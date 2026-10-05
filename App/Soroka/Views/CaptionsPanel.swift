@@ -183,8 +183,6 @@ struct CaptionsView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .animation(.smooth(duration: 0.3), value: model.lines.last?.text)
-                    .animation(.smooth(duration: 0.3), value: model.volatile)
                 }
                 .defaultScrollAnchor(.bottom)
                 .defaultScrollAnchor(.bottom, for: .sizeChanges)
@@ -240,7 +238,8 @@ struct CaptionLine: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentTransition(.opacity)
+                // No content transition: the line's text changes every hop (320 ms), and a cross-fade of the whole
+                // line made already-shown words blink.
         }
     }
 }
