@@ -1,3 +1,4 @@
+import SorokaAudio
 import SwiftUI
 
 /// Menu bar window: dictation status, the last dictation, quick toggles, call recording and navigation.
@@ -229,6 +230,17 @@ struct CallSection: View {
                     HStack(spacing: 8) {
                         Image(systemName: "phone.badge.waveform").frame(width: 20)
                         Text("Звонок не обнаружен")
+                        Spacer()
+                        // Anything that plays audio (a video, a webinar in the browser…) can be recorded by hand.
+                        Menu("Записать звук…") {
+                            let apps = CallDetector.playingApps()
+                            if apps.isEmpty { Text("Сейчас ничего не играет") }
+                            ForEach(apps, id: \.self) { app in
+                                Button(Self.appName(app)) { Task { await calls.start(app) } }
+                            }
+                        }
+                        .menuStyle(.button)
+                        .fixedSize()
                     }
                     .foregroundStyle(.secondary)
                 }
@@ -309,4 +321,12 @@ struct MenuBarIcon: View {
     MenuBarView()
         .environment(AppModel(autoStart: false))
         .environment(CallController())
+}
+
+extension CallSection {
+    static func appName(_ app: CallDetector.ActiveCall) -> String {
+        NSRunningApplication(processIdentifier: app.pid)?.localizedName
+            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID).map { FileManager.default.displayName(atPath: $0.path) }
+            ?? app.bundleID
+    }
 }

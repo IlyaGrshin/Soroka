@@ -224,6 +224,28 @@ public enum CallDetector {
         }
     }
 
+    /// Apps currently playing audio (for recording something that isn't a call, e.g. a video in a browser).
+    /// One entry per app: helper processes (Chrome/WebKit) are folded into their browser.
+    public static func playingApps(excluding excludedPID: pid_t = getpid()) -> [ActiveCall] {
+        var seen = Set<String>()
+        return processObjects().compactMap { object -> ActiveCall? in
+            guard isRunningOutput(object), let bundle = string(object, kAudioProcessPropertyBundleID) else { return nil }
+            let pid = pid(object)
+            guard pid != excludedPID else { return nil }
+            let key = browsers.first { bundle.hasPrefix($0) }.map { $0 == "com.apple.WebKit" ? "com.apple.Safari" : $0 } ?? bundle
+            guard seen.insert(key).inserted else { return nil }
+            return ActiveCall(bundleID: key, pid: pid)
+        }
+    }
+
+    static func isRunningOutput(_ object: AudioObjectID) -> Bool {
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningOutput,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr && value != 0
+    }
+
     static func processObjects() -> [AudioObjectID] {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
                                                  mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
