@@ -19,7 +19,7 @@ let package = Package(
                 // New (non-deprecated) Accelerate BLAS/LAPACK headers.
                 cSettings: [.define("ACCELERATE_NEW_LAPACK")],
                 swiftSettings: [.unsafeFlags(["-Xcc", "-DACCELERATE_NEW_LAPACK"])]),
-        .target(name: "SorokaRouter", dependencies: ["SorokaCore"]),
+        .target(name: "SorokaRouter", dependencies: ["SorokaCore"], resources: [.copy("Resources/routing.json")]),
         .target(name: "SorokaText", dependencies: ["SorokaCore"]),
         .target(name: "SorokaInput", dependencies: ["SorokaCore", "SorokaMetrics"]),
         .target(name: "SorokaPipelines", dependencies: [

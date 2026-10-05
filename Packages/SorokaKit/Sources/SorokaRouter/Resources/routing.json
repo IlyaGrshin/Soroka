@@ -1,0 +1,3562 @@
+{
+ "version": 2,
+ "generator": "Bench/scripts/make_routing.py",
+ "rule": "fastest (P95 latency / compute per audio second; ±10% = tie → lighter) within δ of the best per test set (WER 0.5 pp, DER 1 pp); lowMemory: lightest within δ; pins where noted",
+ "sources": [
+  "Tools/convert/nemotron_diar/RESULTS.md §4",
+  "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
+  "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
+  "Tools/convert/nemotron_diar/RESULTS.md §4 (pyannote community-1 post-call)",
+  "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (27.9 ms per 27.2 s step)",
+  "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (step P95 24 ms / 0.72 s)",
+  "duel_en/2026-10-04T19-54-39Z-asr",
+  "duel_en/2026-10-04T19-57-34Z-asr",
+  "duel_en/2026-10-04T19-59-55Z-asr",
+  "duel_en/2026-10-04T20-08-54Z-asr",
+  "duel_en/2026-10-04T20-09-57Z-asr",
+  "duel_en/2026-10-04T20-11-22Z-asr",
+  "duel_en_live/2026-10-04T21-40-46Z-asr",
+  "duel_en_live/2026-10-04T21-55-59Z-asr",
+  "duel_ru/2026-10-04T19-23-49Z-asr",
+  "duel_ru/2026-10-04T19-24-29Z-asr",
+  "duel_ru/2026-10-04T19-24-52Z-asr",
+  "duel_ru/2026-10-04T19-26-18Z-asr",
+  "duel_ru/2026-10-04T19-27-18Z-asr",
+  "duel_ru/2026-10-04T19-30-23Z-asr",
+  "duel_ru/2026-10-04T19-32-20Z-asr",
+  "duel_ru/2026-10-04T19-36-54Z-asr",
+  "duel_ru/2026-10-04T19-39-31Z-asr",
+  "duel_ru/2026-10-04T19-46-08Z-asr",
+  "palettize/full_ru/2026-10-05T06-43-31Z-asr",
+  "palettize/full_ru/2026-10-05T06-45-15Z-asr",
+  "palettize/unified_fp16/2026-10-05T09-16-25Z-asr",
+  "palettize/unified_fp16/2026-10-05T09-17-47Z-asr",
+  "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr",
+  "plan.md «Живые метки говорящих в субтитрах» (score_live_diar.py, emb_final)",
+  "plan.md «Живые метки говорящих» (LS-EEND ami + smoothing 0.5 s)",
+  "plan.md «Русские живые субтитры: GigaAM rnnt, буферизованный стриминг» (step P95 18.1 ms / 0.32 s)",
+  "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)",
+  "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr",
+  "remeasure_1005_2128/live_en/2026-10-05T12-50-58Z-asr",
+  "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr"
+ ],
+ "cells": [
+  {
+   "task": "dictation",
+   "language": "ru",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_int8",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "int8",
+     "compute": "cpu",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_fp16_ane",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "fp16_ane",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int4",
+     "engine": "parakeet_ultra",
+     "variant": "int4",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int4.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_ru_test 4.41 (best 4.41), golos_farfield_test 5.88 (best 5.88), latency 42.5, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6",
+    "sources": [
+     "duel_ru/2026-10-04T19-23-49Z-asr",
+     "duel_ru/2026-10-04T19-24-29Z-asr",
+     "duel_ru/2026-10-04T19-24-52Z-asr",
+     "duel_ru/2026-10-04T19-26-18Z-asr",
+     "duel_ru/2026-10-04T19-27-18Z-asr",
+     "duel_ru/2026-10-04T19-30-23Z-asr",
+     "duel_ru/2026-10-04T19-32-20Z-asr",
+     "duel_ru/2026-10-04T19-36-54Z-asr",
+     "duel_ru/2026-10-04T19-39-31Z-asr",
+     "duel_ru/2026-10-04T19-46-08Z-asr",
+     "palettize/full_ru/2026-10-05T06-43-31Z-asr",
+     "palettize/full_ru/2026-10-05T06-45-15Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "ru",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_int8",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "int8",
+     "compute": "cpu",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_fp16_ane",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "fp16_ane",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int4",
+     "engine": "parakeet_ultra",
+     "variant": "int4",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int4.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_ru_test 4.41 (best 4.41), golos_farfield_test 5.88 (best 5.88), latency 42.5, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6",
+    "sources": [
+     "duel_ru/2026-10-04T19-23-49Z-asr",
+     "duel_ru/2026-10-04T19-24-29Z-asr",
+     "duel_ru/2026-10-04T19-24-52Z-asr",
+     "duel_ru/2026-10-04T19-26-18Z-asr",
+     "duel_ru/2026-10-04T19-27-18Z-asr",
+     "duel_ru/2026-10-04T19-30-23Z-asr",
+     "duel_ru/2026-10-04T19-32-20Z-asr",
+     "duel_ru/2026-10-04T19-36-54Z-asr",
+     "duel_ru/2026-10-04T19-39-31Z-asr",
+     "duel_ru/2026-10-04T19-46-08Z-asr",
+     "palettize/full_ru/2026-10-05T06-43-31Z-asr",
+     "palettize/full_ru/2026-10-05T06-45-15Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "ru",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_int8",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "int8",
+     "compute": "cpu",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_fp16_ane",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "fp16_ane",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int4",
+     "engine": "parakeet_ultra",
+     "variant": "int4",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int4.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_ru_test 4.41 (best 4.41), golos_farfield_test 5.88 (best 5.88), latency 42.5, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6",
+    "sources": [
+     "duel_ru/2026-10-04T19-23-49Z-asr",
+     "duel_ru/2026-10-04T19-24-29Z-asr",
+     "duel_ru/2026-10-04T19-24-52Z-asr",
+     "duel_ru/2026-10-04T19-26-18Z-asr",
+     "duel_ru/2026-10-04T19-27-18Z-asr",
+     "duel_ru/2026-10-04T19-30-23Z-asr",
+     "duel_ru/2026-10-04T19-32-20Z-asr",
+     "duel_ru/2026-10-04T19-36-54Z-asr",
+     "duel_ru/2026-10-04T19-39-31Z-asr",
+     "duel_ru/2026-10-04T19-46-08Z-asr",
+     "palettize/full_ru/2026-10-05T06-43-31Z-asr",
+     "palettize/full_ru/2026-10-05T06-45-15Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "ru",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_int8",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "int8",
+     "compute": "cpu",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_fp16_ane",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "fp16_ane",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int4",
+     "engine": "parakeet_ultra",
+     "variant": "int4",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int4.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: fleurs_ru_test 4.41 (best 4.41), golos_farfield_test 5.88 (best 5.88), latency 42.5, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6",
+    "sources": [
+     "duel_ru/2026-10-04T19-23-49Z-asr",
+     "duel_ru/2026-10-04T19-24-29Z-asr",
+     "duel_ru/2026-10-04T19-24-52Z-asr",
+     "duel_ru/2026-10-04T19-26-18Z-asr",
+     "duel_ru/2026-10-04T19-27-18Z-asr",
+     "duel_ru/2026-10-04T19-30-23Z-asr",
+     "duel_ru/2026-10-04T19-32-20Z-asr",
+     "duel_ru/2026-10-04T19-36-54Z-asr",
+     "duel_ru/2026-10-04T19-39-31Z-asr",
+     "duel_ru/2026-10-04T19-46-08Z-asr",
+     "palettize/full_ru/2026-10-05T06-43-31Z-asr",
+     "palettize/full_ru/2026-10-05T06-45-15Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "en",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_int8",
+     "engine": "parakeet_unified_en",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_en_test_100 4.08 (best 3.99), librispeech_other_test_500_100 3.35 (best 3.29), latency 155.3, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6",
+    "sources": [
+     "duel_en/2026-10-04T19-54-39Z-asr",
+     "duel_en/2026-10-04T19-57-34Z-asr",
+     "duel_en/2026-10-04T19-59-55Z-asr",
+     "duel_en/2026-10-04T20-08-54Z-asr",
+     "duel_en/2026-10-04T20-09-57Z-asr",
+     "duel_en/2026-10-04T20-11-22Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-16-25Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-17-47Z-asr",
+     "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr",
+     "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "en",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_int8",
+     "engine": "parakeet_unified_en",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_en_test_100 4.08 (best 3.99), librispeech_other_test_500_100 3.35 (best 3.29), latency 155.3, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6",
+    "sources": [
+     "duel_en/2026-10-04T19-54-39Z-asr",
+     "duel_en/2026-10-04T19-57-34Z-asr",
+     "duel_en/2026-10-04T19-59-55Z-asr",
+     "duel_en/2026-10-04T20-08-54Z-asr",
+     "duel_en/2026-10-04T20-09-57Z-asr",
+     "duel_en/2026-10-04T20-11-22Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-16-25Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-17-47Z-asr",
+     "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr",
+     "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "en",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_int8",
+     "engine": "parakeet_unified_en",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_en_test_100 4.08 (best 3.99), librispeech_other_test_500_100 3.35 (best 3.29), latency 155.3, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6",
+    "sources": [
+     "duel_en/2026-10-04T19-54-39Z-asr",
+     "duel_en/2026-10-04T19-57-34Z-asr",
+     "duel_en/2026-10-04T19-59-55Z-asr",
+     "duel_en/2026-10-04T20-08-54Z-asr",
+     "duel_en/2026-10-04T20-09-57Z-asr",
+     "duel_en/2026-10-04T20-11-22Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-16-25Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-17-47Z-asr",
+     "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr",
+     "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "en",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_int8",
+     "engine": "parakeet_unified_en",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: fleurs_en_test_100 4.08 (best 3.99), librispeech_other_test_500_100 3.35 (best 3.29), latency 155.3, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6",
+    "sources": [
+     "duel_en/2026-10-04T19-54-39Z-asr",
+     "duel_en/2026-10-04T19-57-34Z-asr",
+     "duel_en/2026-10-04T19-59-55Z-asr",
+     "duel_en/2026-10-04T20-08-54Z-asr",
+     "duel_en/2026-10-04T20-09-57Z-asr",
+     "duel_en/2026-10-04T20-11-22Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-16-25Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-17-47Z-asr",
+     "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr",
+     "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "captions",
+   "language": "ru",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "hop": "0.32"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "hop": "0.16"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: ru30 3.66 (best 3.66), fleurs_ru_test_100 5.89 (best 5.89), latency 55.2, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6{hop=0.32}",
+    "sources": [
+     "plan.md «Русские живые субтитры: GigaAM rnnt, буферизованный стриминг» (step P95 18.1 ms / 0.32 s)",
+     "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)",
+     "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "captions",
+   "language": "ru",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "hop": "0.48"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: ru30 3.66 (best 3.66), fleurs_ru_test_100 5.89 (best 5.89), latency 55.2, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6{hop=0.32}",
+    "sources": [
+     "plan.md «Русские живые субтитры: GigaAM rnnt, буферизованный стриминг» (step P95 18.1 ms / 0.32 s)",
+     "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)",
+     "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "captions",
+   "language": "ru",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "hop": "0.64"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: ru30 3.66 (best 3.66), fleurs_ru_test_100 5.89 (best 5.89), latency 55.2, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6{hop=0.32}",
+    "sources": [
+     "plan.md «Русские живые субтитры: GigaAM rnnt, буферизованный стриминг» (step P95 18.1 ms / 0.32 s)",
+     "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)",
+     "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "captions",
+   "language": "ru",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "hop": "0.32"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "hop": "0.16"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: ru30 3.66 (best 3.66), fleurs_ru_test_100 5.89 (best 5.89), latency 55.2, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6{hop=0.32}",
+    "sources": [
+     "plan.md «Русские живые субтитры: GigaAM rnnt, буферизованный стриминг» (step P95 18.1 ms / 0.32 s)",
+     "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)",
+     "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "captions",
+   "language": "en",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {
+      "latency": "560ms"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "latency": "560ms"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "latency": "160ms"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: en30 5.01 (best 5.01), latency 98.7, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6{latency=560ms}",
+    "sources": [
+     "duel_en_live/2026-10-04T21-40-46Z-asr",
+     "duel_en_live/2026-10-04T21-55-59Z-asr",
+     "remeasure_1005_2128/live_en/2026-10-05T12-50-58Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "captions",
+   "language": "en",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {
+      "latency": "560ms"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "latency": "560ms"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "latency": "160ms"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: en30 5.01 (best 5.01), latency 98.7, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6{latency=560ms}",
+    "sources": [
+     "duel_en_live/2026-10-04T21-40-46Z-asr",
+     "duel_en_live/2026-10-04T21-55-59Z-asr",
+     "remeasure_1005_2128/live_en/2026-10-05T12-50-58Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "captions",
+   "language": "en",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {
+      "latency": "560ms"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "latency": "560ms"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "latency": "160ms"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: en30 5.01 (best 5.01), latency 98.7, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6{latency=560ms}",
+    "sources": [
+     "duel_en_live/2026-10-04T21-40-46Z-asr",
+     "duel_en_live/2026-10-04T21-55-59Z-asr",
+     "remeasure_1005_2128/live_en/2026-10-05T12-50-58Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "captions",
+   "language": "en",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {
+      "latency": "560ms"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "latency": "560ms"
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {
+      "latency": "160ms"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: en30 5.01 (best 5.01), latency 98.7, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6{latency=560ms}",
+    "sources": [
+     "duel_en_live/2026-10-04T21-40-46Z-asr",
+     "duel_en_live/2026-10-04T21-55-59Z-asr",
+     "remeasure_1005_2128/live_en/2026-10-05T12-50-58Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "postCall",
+   "language": "ru",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_int8",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "int8",
+     "compute": "cpu",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_fp16_ane",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "fp16_ane",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_fp16_ane.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int4",
+     "engine": "parakeet_ultra",
+     "variant": "int4",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int4.aimodel"
+     ],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_ru_test 4.41 (best 4.41), golos_farfield_test 5.88 (best 5.88), latency 42.5, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6",
+    "sources": [
+     "duel_ru/2026-10-04T19-23-49Z-asr",
+     "duel_ru/2026-10-04T19-24-29Z-asr",
+     "duel_ru/2026-10-04T19-24-52Z-asr",
+     "duel_ru/2026-10-04T19-26-18Z-asr",
+     "duel_ru/2026-10-04T19-27-18Z-asr",
+     "duel_ru/2026-10-04T19-30-23Z-asr",
+     "duel_ru/2026-10-04T19-32-20Z-asr",
+     "duel_ru/2026-10-04T19-36-54Z-asr",
+     "duel_ru/2026-10-04T19-39-31Z-asr",
+     "duel_ru/2026-10-04T19-46-08Z-asr",
+     "palettize/full_ru/2026-10-05T06-43-31Z-asr",
+     "palettize/full_ru/2026-10-05T06-45-15Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "postCall",
+   "language": "ru",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_int8",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "int8",
+     "compute": "cpu",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_fp16_ane",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "fp16_ane",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_fp16_ane.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int4",
+     "engine": "parakeet_ultra",
+     "variant": "int4",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int4.aimodel"
+     ],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_ru_test 4.41 (best 4.41), golos_farfield_test 5.88 (best 5.88), latency 42.5, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6",
+    "sources": [
+     "duel_ru/2026-10-04T19-23-49Z-asr",
+     "duel_ru/2026-10-04T19-24-29Z-asr",
+     "duel_ru/2026-10-04T19-24-52Z-asr",
+     "duel_ru/2026-10-04T19-26-18Z-asr",
+     "duel_ru/2026-10-04T19-27-18Z-asr",
+     "duel_ru/2026-10-04T19-30-23Z-asr",
+     "duel_ru/2026-10-04T19-32-20Z-asr",
+     "duel_ru/2026-10-04T19-36-54Z-asr",
+     "duel_ru/2026-10-04T19-39-31Z-asr",
+     "duel_ru/2026-10-04T19-46-08Z-asr",
+     "palettize/full_ru/2026-10-05T06-43-31Z-asr",
+     "palettize/full_ru/2026-10-05T06-45-15Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "postCall",
+   "language": "ru",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_int8",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "int8",
+     "compute": "cpu",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_fp16_ane",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "fp16_ane",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_fp16_ane.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int4",
+     "engine": "parakeet_ultra",
+     "variant": "int4",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int4.aimodel"
+     ],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_ru_test 4.41 (best 4.41), golos_farfield_test 5.88 (best 5.88), latency 42.5, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6",
+    "sources": [
+     "duel_ru/2026-10-04T19-23-49Z-asr",
+     "duel_ru/2026-10-04T19-24-29Z-asr",
+     "duel_ru/2026-10-04T19-24-52Z-asr",
+     "duel_ru/2026-10-04T19-26-18Z-asr",
+     "duel_ru/2026-10-04T19-27-18Z-asr",
+     "duel_ru/2026-10-04T19-30-23Z-asr",
+     "duel_ru/2026-10-04T19-32-20Z-asr",
+     "duel_ru/2026-10-04T19-36-54Z-asr",
+     "duel_ru/2026-10-04T19-39-31Z-asr",
+     "duel_ru/2026-10-04T19-46-08Z-asr",
+     "palettize/full_ru/2026-10-05T06-43-31Z-asr",
+     "palettize/full_ru/2026-10-05T06-45-15Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "postCall",
+   "language": "ru",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "engine": "gigaam_v3_e2e_rnnt",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+     ],
+     "parameters": {
+      "stepDirectory": "gigaam_v3_e2e_rnnt_fused"
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_int8",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "int8",
+     "compute": "cpu",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_fp16_ane",
+     "engine": "gigaam_v3_e2e_ctc",
+     "variant": "fp16_ane",
+     "compute": "ane",
+     "files": [
+      "gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_fp16_ane.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int4",
+     "engine": "parakeet_ultra",
+     "variant": "int4",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int4.aimodel"
+     ],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: fleurs_ru_test 4.41 (best 4.41), golos_farfield_test 5.88 (best 5.88), latency 42.5, 162 MB",
+    "rulePick": "gigaam_v3_e2e_rnnt_pal6",
+    "sources": [
+     "duel_ru/2026-10-04T19-23-49Z-asr",
+     "duel_ru/2026-10-04T19-24-29Z-asr",
+     "duel_ru/2026-10-04T19-24-52Z-asr",
+     "duel_ru/2026-10-04T19-26-18Z-asr",
+     "duel_ru/2026-10-04T19-27-18Z-asr",
+     "duel_ru/2026-10-04T19-30-23Z-asr",
+     "duel_ru/2026-10-04T19-32-20Z-asr",
+     "duel_ru/2026-10-04T19-36-54Z-asr",
+     "duel_ru/2026-10-04T19-39-31Z-asr",
+     "duel_ru/2026-10-04T19-46-08Z-asr",
+     "palettize/full_ru/2026-10-05T06-43-31Z-asr",
+     "palettize/full_ru/2026-10-05T06-45-15Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "postCall",
+   "language": "en",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_unified_en_int8",
+     "engine": "parakeet_unified_en",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_en_test_100 4.08 (best 3.99), librispeech_other_test_500_100 3.35 (best 3.29), latency 155.3, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6",
+    "sources": [
+     "duel_en/2026-10-04T19-54-39Z-asr",
+     "duel_en/2026-10-04T19-57-34Z-asr",
+     "duel_en/2026-10-04T19-59-55Z-asr",
+     "duel_en/2026-10-04T20-08-54Z-asr",
+     "duel_en/2026-10-04T20-09-57Z-asr",
+     "duel_en/2026-10-04T20-11-22Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-16-25Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-17-47Z-asr",
+     "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr",
+     "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "postCall",
+   "language": "en",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_unified_en_int8",
+     "engine": "parakeet_unified_en",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_en_test_100 4.08 (best 3.99), librispeech_other_test_500_100 3.35 (best 3.29), latency 155.3, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6",
+    "sources": [
+     "duel_en/2026-10-04T19-54-39Z-asr",
+     "duel_en/2026-10-04T19-57-34Z-asr",
+     "duel_en/2026-10-04T19-59-55Z-asr",
+     "duel_en/2026-10-04T20-08-54Z-asr",
+     "duel_en/2026-10-04T20-09-57Z-asr",
+     "duel_en/2026-10-04T20-11-22Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-16-25Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-17-47Z-asr",
+     "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr",
+     "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "postCall",
+   "language": "en",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_unified_en_int8",
+     "engine": "parakeet_unified_en",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_en_test_100 4.08 (best 3.99), librispeech_other_test_500_100 3.35 (best 3.29), latency 155.3, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6",
+    "sources": [
+     "duel_en/2026-10-04T19-54-39Z-asr",
+     "duel_en/2026-10-04T19-57-34Z-asr",
+     "duel_en/2026-10-04T19-59-55Z-asr",
+     "duel_en/2026-10-04T20-08-54Z-asr",
+     "duel_en/2026-10-04T20-09-57Z-asr",
+     "duel_en/2026-10-04T20-11-22Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-16-25Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-17-47Z-asr",
+     "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr",
+     "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "postCall",
+   "language": "en",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "engine": "parakeet_unified_en",
+     "variant": "pal6",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_unified_en_int8",
+     "engine": "parakeet_unified_en",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_int8.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "engine": "parakeet_unified_en",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_unified_en/parakeet_unified_en_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "engine": "parakeet_ultra",
+     "variant": "fp16",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_fp16.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "engine": "parakeet_ultra",
+     "variant": "int8",
+     "compute": "ane",
+     "files": [
+      "parakeet_ultra/parakeet_ultra_int8.aimodel"
+     ],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: fleurs_en_test_100 4.08 (best 3.99), librispeech_other_test_500_100 3.35 (best 3.29), latency 155.3, 536 MB",
+    "rulePick": "parakeet_unified_en_pal6",
+    "sources": [
+     "duel_en/2026-10-04T19-54-39Z-asr",
+     "duel_en/2026-10-04T19-57-34Z-asr",
+     "duel_en/2026-10-04T19-59-55Z-asr",
+     "duel_en/2026-10-04T20-08-54Z-asr",
+     "duel_en/2026-10-04T20-09-57Z-asr",
+     "duel_en/2026-10-04T20-11-22Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-16-25Z-asr",
+     "palettize/unified_fp16/2026-10-05T09-17-47Z-asr",
+     "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr",
+     "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "speakers.live",
+   "language": "auto",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
+     "model": "nemotron_diar_low_fp16",
+     "engine": "nemotron_diar",
+     "variant": "low_fp16",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_fp16.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_fp16.aimodel"
+     }
+    },
+    {
+     "model": "pyannote_community_1",
+     "engine": "pyannote_community_1",
+     "variant": "fp16",
+     "compute": "cpu",
+     "files": [
+      "pyannote/pipeline.json"
+     ],
+     "parameters": {
+      "labeller": "embedding"
+     }
+    },
+    {
+     "model": "ls_eend_dih3",
+     "engine": "ls_eend",
+     "variant": "dih3_fp16",
+     "compute": "cpu",
+     "files": [
+      "ls_eend/ls_eend_dih3_step_fp16.aimodel"
+     ],
+     "parameters": {
+      "file": "ls_eend_dih3_step_fp16.aimodel",
+      "minTurn": "0.5"
+     }
+    },
+    {
+     "model": "ls_eend_ami",
+     "engine": "ls_eend",
+     "variant": "ami_fp16",
+     "compute": "cpu",
+     "files": [
+      "ls_eend/ls_eend_ami_step_fp16.aimodel"
+     ],
+     "parameters": {
+      "file": "ls_eend_ami_step_fp16.aimodel",
+      "minTurn": "0.5"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "pinned: fp16 is 7 ms/s cheaper by P95 (33 vs 40 ms per audio second, both ≤ 4% of real time) but 2.4× heavier for the same DER; pal6 is the shipped asset (live test 2026-10-06: «работает очень хорошо») (rule: nemotron_diar_low_fp16)",
+    "rulePick": "nemotron_diar_low_fp16",
+    "sources": [
+     "Tools/convert/nemotron_diar/RESULTS.md §4",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (step P95 24 ms / 0.72 s)",
+     "plan.md «Живые метки говорящих в субтитрах» (score_live_diar.py, emb_final)",
+     "plan.md «Живые метки говорящих» (LS-EEND ami + smoothing 0.5 s)"
+    ]
+   }
+  },
+  {
+   "task": "speakers.live",
+   "language": "auto",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
+     "model": "nemotron_diar_low_fp16",
+     "engine": "nemotron_diar",
+     "variant": "low_fp16",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_fp16.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_fp16.aimodel"
+     }
+    },
+    {
+     "model": "pyannote_community_1",
+     "engine": "pyannote_community_1",
+     "variant": "fp16",
+     "compute": "cpu",
+     "files": [
+      "pyannote/pipeline.json"
+     ],
+     "parameters": {
+      "labeller": "embedding"
+     }
+    },
+    {
+     "model": "ls_eend_dih3",
+     "engine": "ls_eend",
+     "variant": "dih3_fp16",
+     "compute": "cpu",
+     "files": [
+      "ls_eend/ls_eend_dih3_step_fp16.aimodel"
+     ],
+     "parameters": {
+      "file": "ls_eend_dih3_step_fp16.aimodel",
+      "minTurn": "0.5"
+     }
+    },
+    {
+     "model": "ls_eend_ami",
+     "engine": "ls_eend",
+     "variant": "ami_fp16",
+     "compute": "cpu",
+     "files": [
+      "ls_eend/ls_eend_ami_step_fp16.aimodel"
+     ],
+     "parameters": {
+      "file": "ls_eend_ami_step_fp16.aimodel",
+      "minTurn": "0.5"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "pinned: same as normal (rule: nemotron_diar_low_fp16)",
+    "rulePick": "nemotron_diar_low_fp16",
+    "sources": [
+     "Tools/convert/nemotron_diar/RESULTS.md §4",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (step P95 24 ms / 0.72 s)",
+     "plan.md «Живые метки говорящих в субтитрах» (score_live_diar.py, emb_final)",
+     "plan.md «Живые метки говорящих» (LS-EEND ami + smoothing 0.5 s)"
+    ]
+   }
+  },
+  {
+   "task": "speakers.live",
+   "language": "auto",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
+     "model": "nemotron_diar_low_fp16",
+     "engine": "nemotron_diar",
+     "variant": "low_fp16",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_fp16.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_fp16.aimodel"
+     }
+    },
+    {
+     "model": "pyannote_community_1",
+     "engine": "pyannote_community_1",
+     "variant": "fp16",
+     "compute": "cpu",
+     "files": [
+      "pyannote/pipeline.json"
+     ],
+     "parameters": {
+      "labeller": "embedding"
+     }
+    },
+    {
+     "model": "ls_eend_dih3",
+     "engine": "ls_eend",
+     "variant": "dih3_fp16",
+     "compute": "cpu",
+     "files": [
+      "ls_eend/ls_eend_dih3_step_fp16.aimodel"
+     ],
+     "parameters": {
+      "file": "ls_eend_dih3_step_fp16.aimodel",
+      "minTurn": "0.5"
+     }
+    },
+    {
+     "model": "ls_eend_ami",
+     "engine": "ls_eend",
+     "variant": "ami_fp16",
+     "compute": "cpu",
+     "files": [
+      "ls_eend/ls_eend_ami_step_fp16.aimodel"
+     ],
+     "parameters": {
+      "file": "ls_eend_ami_step_fp16.aimodel",
+      "minTurn": "0.5"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "pinned: same as normal (rule: nemotron_diar_low_fp16)",
+    "rulePick": "nemotron_diar_low_fp16",
+    "sources": [
+     "Tools/convert/nemotron_diar/RESULTS.md §4",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (step P95 24 ms / 0.72 s)",
+     "plan.md «Живые метки говорящих в субтитрах» (score_live_diar.py, emb_final)",
+     "plan.md «Живые метки говорящих» (LS-EEND ami + smoothing 0.5 s)"
+    ]
+   }
+  },
+  {
+   "task": "speakers.live",
+   "language": "auto",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
+     "model": "nemotron_diar_low_fp16",
+     "engine": "nemotron_diar",
+     "variant": "low_fp16",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_fp16.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_fp16.aimodel"
+     }
+    },
+    {
+     "model": "pyannote_community_1",
+     "engine": "pyannote_community_1",
+     "variant": "fp16",
+     "compute": "cpu",
+     "files": [
+      "pyannote/pipeline.json"
+     ],
+     "parameters": {
+      "labeller": "embedding"
+     }
+    },
+    {
+     "model": "ls_eend_dih3",
+     "engine": "ls_eend",
+     "variant": "dih3_fp16",
+     "compute": "cpu",
+     "files": [
+      "ls_eend/ls_eend_dih3_step_fp16.aimodel"
+     ],
+     "parameters": {
+      "file": "ls_eend_dih3_step_fp16.aimodel",
+      "minTurn": "0.5"
+     }
+    },
+    {
+     "model": "ls_eend_ami",
+     "engine": "ls_eend",
+     "variant": "ami_fp16",
+     "compute": "cpu",
+     "files": [
+      "ls_eend/ls_eend_ami_step_fp16.aimodel"
+     ],
+     "parameters": {
+      "file": "ls_eend_ami_step_fp16.aimodel",
+      "minTurn": "0.5"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 1.0 DER: ytru 13.1 (best 13.1), ami_fa 13.8 (best 13.6), latency 40.3, 79 MB",
+    "rulePick": "nemotron_diar_low_pal6",
+    "sources": [
+     "Tools/convert/nemotron_diar/RESULTS.md §4",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (step P95 24 ms / 0.72 s)",
+     "plan.md «Живые метки говорящих в субтитрах» (score_live_diar.py, emb_final)",
+     "plan.md «Живые метки говорящих» (LS-EEND ami + smoothing 0.5 s)"
+    ]
+   }
+  },
+  {
+   "task": "speakers.offline",
+   "language": "auto",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "nemotron_diar_offline_fp16",
+     "engine": "nemotron_diar",
+     "variant": "offline_fp16",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_offline_fp16.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_offline_fp16.aimodel",
+      "bridge": "0.5"
+     }
+    },
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
+     "model": "pyannote_community_1",
+     "engine": "pyannote_community_1",
+     "variant": "fp16",
+     "compute": "cpu",
+     "files": [
+      "pyannote/pipeline.json"
+     ],
+     "parameters": {
+      "labeller": "offline"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 1.0 DER: ytru 13.8 (best 13.1), ami_fa 13.2 (best 13.2), latency 1.0, 190 MB",
+    "rulePick": "nemotron_diar_offline_fp16",
+    "sources": [
+     "Tools/convert/nemotron_diar/RESULTS.md §4",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (pyannote community-1 post-call)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (27.9 ms per 27.2 s step)"
+    ]
+   }
+  },
+  {
+   "task": "speakers.offline",
+   "language": "auto",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "nemotron_diar_offline_fp16",
+     "engine": "nemotron_diar",
+     "variant": "offline_fp16",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_offline_fp16.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_offline_fp16.aimodel",
+      "bridge": "0.5"
+     }
+    },
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
+     "model": "pyannote_community_1",
+     "engine": "pyannote_community_1",
+     "variant": "fp16",
+     "compute": "cpu",
+     "files": [
+      "pyannote/pipeline.json"
+     ],
+     "parameters": {
+      "labeller": "offline"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 1.0 DER: ytru 13.8 (best 13.1), ami_fa 13.2 (best 13.2), latency 1.0, 190 MB",
+    "rulePick": "nemotron_diar_offline_fp16",
+    "sources": [
+     "Tools/convert/nemotron_diar/RESULTS.md §4",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (pyannote community-1 post-call)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (27.9 ms per 27.2 s step)"
+    ]
+   }
+  },
+  {
+   "task": "speakers.offline",
+   "language": "auto",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "nemotron_diar_offline_fp16",
+     "engine": "nemotron_diar",
+     "variant": "offline_fp16",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_offline_fp16.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_offline_fp16.aimodel",
+      "bridge": "0.5"
+     }
+    },
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
+     "model": "pyannote_community_1",
+     "engine": "pyannote_community_1",
+     "variant": "fp16",
+     "compute": "cpu",
+     "files": [
+      "pyannote/pipeline.json"
+     ],
+     "parameters": {
+      "labeller": "offline"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 1.0 DER: ytru 13.8 (best 13.1), ami_fa 13.2 (best 13.2), latency 1.0, 190 MB",
+    "rulePick": "nemotron_diar_offline_fp16",
+    "sources": [
+     "Tools/convert/nemotron_diar/RESULTS.md §4",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (pyannote community-1 post-call)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (27.9 ms per 27.2 s step)"
+    ]
+   }
+  },
+  {
+   "task": "speakers.offline",
+   "language": "auto",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
+     "model": "nemotron_diar_offline_fp16",
+     "engine": "nemotron_diar",
+     "variant": "offline_fp16",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_offline_fp16.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_offline_fp16.aimodel",
+      "bridge": "0.5"
+     }
+    },
+    {
+     "model": "pyannote_community_1",
+     "engine": "pyannote_community_1",
+     "variant": "fp16",
+     "compute": "cpu",
+     "files": [
+      "pyannote/pipeline.json"
+     ],
+     "parameters": {
+      "labeller": "offline"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 1.0 DER: ytru 13.1 (best 13.1), ami_fa 13.8 (best 13.2), latency 40.3, 79 MB",
+    "rulePick": "nemotron_diar_low_pal6",
+    "sources": [
+     "Tools/convert/nemotron_diar/RESULTS.md §4",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (pyannote community-1 post-call)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (27.9 ms per 27.2 s step)"
+    ]
+   }
+  },
+  {
+   "task": "vad",
+   "language": "auto",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "silero_vad_v6",
+     "engine": "silero_vad",
+     "variant": "v6_fp32_explicit",
+     "compute": "cpu",
+     "files": [
+      "silero_vad/silero_vad_v6_fp32_explicit.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "energy_vad",
+     "engine": "energy_vad",
+     "variant": "builtin",
+     "compute": "cpu",
+     "files": [],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "pinned: no accuracy bench; Silero is the VAD every bench run used; CPU 66 µs vs ANE 661 µs per window (Bench/README.md Core AI findings)",
+    "rulePick": null,
+    "sources": []
+   }
+  },
+  {
+   "task": "vad",
+   "language": "auto",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "silero_vad_v6",
+     "engine": "silero_vad",
+     "variant": "v6_fp32_explicit",
+     "compute": "cpu",
+     "files": [
+      "silero_vad/silero_vad_v6_fp32_explicit.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "energy_vad",
+     "engine": "energy_vad",
+     "variant": "builtin",
+     "compute": "cpu",
+     "files": [],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "pinned: no accuracy bench; Silero is the VAD every bench run used; CPU 66 µs vs ANE 661 µs per window (Bench/README.md Core AI findings)",
+    "rulePick": null,
+    "sources": []
+   }
+  },
+  {
+   "task": "vad",
+   "language": "auto",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "silero_vad_v6",
+     "engine": "silero_vad",
+     "variant": "v6_fp32_explicit",
+     "compute": "cpu",
+     "files": [
+      "silero_vad/silero_vad_v6_fp32_explicit.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "energy_vad",
+     "engine": "energy_vad",
+     "variant": "builtin",
+     "compute": "cpu",
+     "files": [],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "pinned: no accuracy bench; Silero is the VAD every bench run used; CPU 66 µs vs ANE 661 µs per window (Bench/README.md Core AI findings)",
+    "rulePick": null,
+    "sources": []
+   }
+  },
+  {
+   "task": "vad",
+   "language": "auto",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "silero_vad_v6",
+     "engine": "silero_vad",
+     "variant": "v6_fp32_explicit",
+     "compute": "cpu",
+     "files": [
+      "silero_vad/silero_vad_v6_fp32_explicit.aimodel"
+     ],
+     "parameters": {}
+    },
+    {
+     "model": "energy_vad",
+     "engine": "energy_vad",
+     "variant": "builtin",
+     "compute": "cpu",
+     "files": [],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "pinned: no accuracy bench; Silero is the VAD every bench run used; CPU 66 µs vs ANE 661 µs per window (Bench/README.md Core AI findings)",
+    "rulePick": null,
+    "sources": []
+   }
+  },
+  {
+   "task": "endOfTurn",
+   "language": "auto",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "smart_turn_v3_2",
+     "engine": "smart_turn",
+     "variant": "v3_2_fp16",
+     "compute": "ane",
+     "files": [
+      "smart_turn/smart_turn_v3_2_fp16.aimodel",
+      "smart_turn/mel_filters.f32"
+     ],
+     "parameters": {
+      "threshold": "0.7"
+     }
+    },
+    {
+     "model": "pause_only",
+     "engine": "pause",
+     "variant": "builtin",
+     "compute": "cpu",
+     "files": [],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st, plan.md «Замеры на свободной машине»); still opt-in via Settings → Smart Turn",
+    "rulePick": null,
+    "sources": []
+   }
+  },
+  {
+   "task": "endOfTurn",
+   "language": "auto",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "smart_turn_v3_2",
+     "engine": "smart_turn",
+     "variant": "v3_2_fp16",
+     "compute": "ane",
+     "files": [
+      "smart_turn/smart_turn_v3_2_fp16.aimodel",
+      "smart_turn/mel_filters.f32"
+     ],
+     "parameters": {
+      "threshold": "0.7"
+     }
+    },
+    {
+     "model": "pause_only",
+     "engine": "pause",
+     "variant": "builtin",
+     "compute": "cpu",
+     "files": [],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st, plan.md «Замеры на свободной машине»); still opt-in via Settings → Smart Turn",
+    "rulePick": null,
+    "sources": []
+   }
+  },
+  {
+   "task": "endOfTurn",
+   "language": "auto",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "smart_turn_v3_2",
+     "engine": "smart_turn",
+     "variant": "v3_2_fp16",
+     "compute": "ane",
+     "files": [
+      "smart_turn/smart_turn_v3_2_fp16.aimodel",
+      "smart_turn/mel_filters.f32"
+     ],
+     "parameters": {
+      "threshold": "0.7"
+     }
+    },
+    {
+     "model": "pause_only",
+     "engine": "pause",
+     "variant": "builtin",
+     "compute": "cpu",
+     "files": [],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st, plan.md «Замеры на свободной машине»); still opt-in via Settings → Smart Turn",
+    "rulePick": null,
+    "sources": []
+   }
+  },
+  {
+   "task": "endOfTurn",
+   "language": "auto",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "smart_turn_v3_2",
+     "engine": "smart_turn",
+     "variant": "v3_2_fp16",
+     "compute": "ane",
+     "files": [
+      "smart_turn/smart_turn_v3_2_fp16.aimodel",
+      "smart_turn/mel_filters.f32"
+     ],
+     "parameters": {
+      "threshold": "0.7"
+     }
+    },
+    {
+     "model": "pause_only",
+     "engine": "pause",
+     "variant": "builtin",
+     "compute": "cpu",
+     "files": [],
+     "parameters": {}
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st, plan.md «Замеры на свободной машине»); still opt-in via Settings → Smart Turn",
+    "rulePick": null,
+    "sources": []
+   }
+  }
+ ],
+ "evidence": {
+  "dictation/ru": {
+   "metric": "wer",
+   "delta": 0.5,
+   "sets": [
+    "fleurs_ru_test",
+    "golos_farfield_test"
+   ],
+   "best": {
+    "fleurs_ru_test": 4.41,
+    "golos_farfield_test": 5.88
+   },
+   "note": "Golos crowd is left out: its references spell brands and numbers in Cyrillic words and Parakeet Ultra likely saw it in training (plan.md «Важная оговорка по метрикам на Golos»). Partials: hop 0.32 s costs ~20 ms per update (plan.md «потоковые частичные гипотезы»); lowPower/hot values are manual (no bench).",
+   "candidates": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "parameters": {},
+     "sizeMB": 162,
+     "qualified": true,
+     "gap": 0.0,
+     "latency": 42.5,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.41,
+       "latency": 64.7816009125674,
+       "run": "palettize/full_ru/2026-10-05T06-43-31Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 5.88,
+       "latency": 20.223249677653598,
+       "run": "palettize/full_ru/2026-10-05T06-45-15Z-asr"
+      }
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_fp16_ane",
+     "parameters": {},
+     "sizeMB": 422,
+     "qualified": false,
+     "gap": 0.61,
+     "latency": 32.5,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.52,
+       "latency": 49.02901975076928,
+       "run": "duel_ru/2026-10-04T19-23-49Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 6.49,
+       "latency": 15.927146432552666,
+       "run": "duel_ru/2026-10-04T19-24-29Z-asr"
+      }
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_int8",
+     "parameters": {},
+     "sizeMB": 213,
+     "qualified": true,
+     "gap": 0.5,
+     "latency": 80.8,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.47,
+       "latency": 115.36959171214362,
+       "run": "duel_ru/2026-10-04T19-24-52Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 6.38,
+       "latency": 46.18755444539659,
+       "run": "duel_ru/2026-10-04T19-26-18Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "parameters": {},
+     "sizeMB": 1203,
+     "qualified": false,
+     "gap": 1.25,
+     "latency": 170.5,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.52,
+       "latency": 248.22020899697986,
+       "run": "duel_ru/2026-10-04T19-27-18Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 7.13,
+       "latency": 92.68749233678929,
+       "run": "duel_ru/2026-10-04T19-30-23Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "parameters": {},
+     "sizeMB": 613,
+     "qualified": false,
+     "gap": 1.34,
+     "latency": 251.6,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.63,
+       "latency": 373.26172779048494,
+       "run": "duel_ru/2026-10-04T19-32-20Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 7.22,
+       "latency": 130.00134365734928,
+       "run": "duel_ru/2026-10-04T19-36-54Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_ultra_int4",
+     "parameters": {},
+     "sizeMB": 358,
+     "qualified": false,
+     "gap": 2.39,
+     "latency": 360.9,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.94,
+       "latency": 544.7856579195488,
+       "run": "duel_ru/2026-10-04T19-39-31Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 8.27,
+       "latency": 176.97439174078238,
+       "run": "duel_ru/2026-10-04T19-46-08Z-asr"
+      }
+     }
+    }
+   ]
+  },
+  "dictation/en": {
+   "metric": "wer",
+   "delta": 0.5,
+   "sets": [
+    "fleurs_en_test_100",
+    "librispeech_other_test_500_100",
+    "fleurs_en_test",
+    "librispeech_other_test_500"
+   ],
+   "best": {
+    "fleurs_en_test_100": 3.99,
+    "librispeech_other_test_500_100": 3.29,
+    "fleurs_en_test": 4.51,
+    "librispeech_other_test_500": 3.14
+   },
+   "note": null,
+   "candidates": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "parameters": {},
+     "sizeMB": 536,
+     "qualified": true,
+     "gap": 0.09,
+     "latency": 155.3,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_en_test_100": {
+       "value": 4.08,
+       "latency": 197.44472703553876,
+       "run": "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr"
+      },
+      "librispeech_other_test_500_100": {
+       "value": 3.35,
+       "latency": 113.09635497710383,
+       "run": "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "parameters": {},
+     "sizeMB": 1189,
+     "qualified": true,
+     "gap": 0.02,
+     "latency": 207.7,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_en_test": {
+       "value": 4.53,
+       "latency": 253.20943519781915,
+       "run": "duel_en/2026-10-04T19-54-39Z-asr"
+      },
+      "librispeech_other_test_500": {
+       "value": 3.14,
+       "latency": 258.2989448452953,
+       "run": "duel_en/2026-10-04T20-08-54Z-asr"
+      },
+      "fleurs_en_test_100": {
+       "value": 3.99,
+       "latency": 201.4133660489531,
+       "run": "palettize/unified_fp16/2026-10-05T09-16-25Z-asr"
+      },
+      "librispeech_other_test_500_100": {
+       "value": 3.29,
+       "latency": 117.6885205055577,
+       "run": "palettize/unified_fp16/2026-10-05T09-17-47Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_unified_en_int8",
+     "parameters": {},
+     "sizeMB": 607,
+     "qualified": true,
+     "gap": 0.15,
+     "latency": 346.4,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_en_test": {
+       "value": 4.66,
+       "latency": 344.7009432092727,
+       "run": "duel_en/2026-10-04T19-57-34Z-asr"
+      },
+      "librispeech_other_test_500": {
+       "value": 3.15,
+       "latency": 348.1479526413654,
+       "run": "duel_en/2026-10-04T20-09-57Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "parameters": {},
+     "sizeMB": 1203,
+     "qualified": true,
+     "gap": 0.34,
+     "latency": 298.5,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_en_test": {
+       "value": 4.51,
+       "latency": 291.0577163083559,
+       "run": "duel_en/2026-10-04T19-59-55Z-asr"
+      },
+      "librispeech_other_test_500": {
+       "value": 3.48,
+       "latency": 305.9045849992367,
+       "run": "duel_en/2026-10-04T20-11-22Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "parameters": {},
+     "sizeMB": 613,
+     "qualified": false,
+     "gap": null,
+     "latency": null,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {}
+    }
+   ]
+  },
+  "captions/ru": {
+   "metric": "wer",
+   "delta": 0.5,
+   "sets": [
+    "fleurs_ru_test_100",
+    "ru30"
+   ],
+   "best": {
+    "ru30": 3.66,
+    "fleurs_ru_test_100": 5.89
+   },
+   "note": "Cost = encoder pass per hop: 0.16 s doubles compute for the same WER. lowPower/hot hops are manual (no bench beyond 0.16/0.32 s): fewer passes, words commit later.",
+   "candidates": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "parameters": {
+      "hop": "0.32"
+     },
+     "sizeMB": 162,
+     "qualified": true,
+     "gap": 0.0,
+     "latency": 55.2,
+     "latencyKind": "compute ms per audio second (P95 hop)",
+     "measurements": {
+      "ru30": {
+       "value": 3.66,
+       "latency": 53.9,
+       "run": "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr"
+      },
+      "fleurs_ru_test_100": {
+       "value": 5.89,
+       "latency": 56.6,
+       "source": "plan.md «Русские живые субтитры: GigaAM rnnt, буферизованный стриминг» (step P95 18.1 ms / 0.32 s)"
+      }
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "parameters": {
+      "hop": "0.16"
+     },
+     "sizeMB": 162,
+     "qualified": true,
+     "gap": 0.05,
+     "latency": 112.5,
+     "latencyKind": "compute ms per audio second (P95 hop)",
+     "measurements": {
+      "fleurs_ru_test_100": {
+       "value": 5.94,
+       "latency": 112.5,
+       "source": "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)"
+      }
+     }
+    }
+   ]
+  },
+  "captions/en": {
+   "metric": "wer",
+   "delta": 0.5,
+   "sets": [
+    "fleurs_en_test_100",
+    "en30"
+   ],
+   "best": {
+    "en30": 5.01,
+    "fleurs_en_test_100": 5.38
+   },
+   "note": null,
+   "candidates": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "parameters": {
+      "latency": "560ms"
+     },
+     "sizeMB": 536,
+     "qualified": true,
+     "gap": 0.0,
+     "latency": 98.7,
+     "latencyKind": "compute ms per audio second (P95 hop)",
+     "measurements": {
+      "en30": {
+       "value": 5.01,
+       "latency": 98.7,
+       "run": "remeasure_1005_2128/live_en/2026-10-05T12-50-58Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "parameters": {
+      "latency": "560ms"
+     },
+     "sizeMB": 1189,
+     "qualified": true,
+     "gap": 0.0,
+     "latency": 115.7,
+     "latencyKind": "compute ms per audio second (P95 hop)",
+     "measurements": {
+      "fleurs_en_test_100": {
+       "value": 5.38,
+       "latency": 115.7,
+       "run": "duel_en_live/2026-10-04T21-40-46Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "parameters": {
+      "latency": "160ms"
+     },
+     "sizeMB": 1189,
+     "qualified": false,
+     "gap": 2.64,
+     "latency": 438.4,
+     "latencyKind": "compute ms per audio second (P95 hop)",
+     "measurements": {
+      "fleurs_en_test_100": {
+       "value": 8.02,
+       "latency": 438.4,
+       "run": "duel_en_live/2026-10-04T21-55-59Z-asr"
+      }
+     }
+    }
+   ]
+  },
+  "postCall/ru": {
+   "metric": "wer",
+   "delta": 0.5,
+   "sets": [
+    "golos_farfield_test",
+    "fleurs_ru_test"
+   ],
+   "best": {
+    "fleurs_ru_test": 4.41,
+    "golos_farfield_test": 5.88
+   },
+   "note": "Calls are far-field/compressed audio: Golos farfield first.",
+   "candidates": [
+    {
+     "model": "gigaam_v3_e2e_rnnt_pal6",
+     "parameters": {},
+     "sizeMB": 162,
+     "qualified": true,
+     "gap": 0.0,
+     "latency": 42.5,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.41,
+       "latency": 64.7816009125674,
+       "run": "palettize/full_ru/2026-10-05T06-43-31Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 5.88,
+       "latency": 20.223249677653598,
+       "run": "palettize/full_ru/2026-10-05T06-45-15Z-asr"
+      }
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_fp16_ane",
+     "parameters": {},
+     "sizeMB": 422,
+     "qualified": false,
+     "gap": 0.61,
+     "latency": 32.5,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.52,
+       "latency": 49.02901975076928,
+       "run": "duel_ru/2026-10-04T19-23-49Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 6.49,
+       "latency": 15.927146432552666,
+       "run": "duel_ru/2026-10-04T19-24-29Z-asr"
+      }
+     }
+    },
+    {
+     "model": "gigaam_v3_e2e_ctc_int8",
+     "parameters": {},
+     "sizeMB": 213,
+     "qualified": true,
+     "gap": 0.5,
+     "latency": 80.8,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.47,
+       "latency": 115.36959171214362,
+       "run": "duel_ru/2026-10-04T19-24-52Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 6.38,
+       "latency": 46.18755444539659,
+       "run": "duel_ru/2026-10-04T19-26-18Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "parameters": {},
+     "sizeMB": 1203,
+     "qualified": false,
+     "gap": 1.25,
+     "latency": 170.5,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.52,
+       "latency": 248.22020899697986,
+       "run": "duel_ru/2026-10-04T19-27-18Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 7.13,
+       "latency": 92.68749233678929,
+       "run": "duel_ru/2026-10-04T19-30-23Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "parameters": {},
+     "sizeMB": 613,
+     "qualified": false,
+     "gap": 1.34,
+     "latency": 251.6,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.63,
+       "latency": 373.26172779048494,
+       "run": "duel_ru/2026-10-04T19-32-20Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 7.22,
+       "latency": 130.00134365734928,
+       "run": "duel_ru/2026-10-04T19-36-54Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_ultra_int4",
+     "parameters": {},
+     "sizeMB": 358,
+     "qualified": false,
+     "gap": 2.39,
+     "latency": 360.9,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_ru_test": {
+       "value": 4.94,
+       "latency": 544.7856579195488,
+       "run": "duel_ru/2026-10-04T19-39-31Z-asr"
+      },
+      "golos_farfield_test": {
+       "value": 8.27,
+       "latency": 176.97439174078238,
+       "run": "duel_ru/2026-10-04T19-46-08Z-asr"
+      }
+     }
+    }
+   ]
+  },
+  "postCall/en": {
+   "metric": "wer",
+   "delta": 0.5,
+   "sets": [
+    "librispeech_other_test_500_100",
+    "fleurs_en_test_100",
+    "librispeech_other_test_500",
+    "fleurs_en_test"
+   ],
+   "best": {
+    "fleurs_en_test_100": 3.99,
+    "librispeech_other_test_500_100": 3.29,
+    "fleurs_en_test": 4.51,
+    "librispeech_other_test_500": 3.14
+   },
+   "note": null,
+   "candidates": [
+    {
+     "model": "parakeet_unified_en_pal6",
+     "parameters": {},
+     "sizeMB": 536,
+     "qualified": true,
+     "gap": 0.09,
+     "latency": 155.3,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_en_test_100": {
+       "value": 4.08,
+       "latency": 197.44472703553876,
+       "run": "remeasure_1005_2128/asr_en/2026-10-05T12-50-12Z-asr"
+      },
+      "librispeech_other_test_500_100": {
+       "value": 3.35,
+       "latency": 113.09635497710383,
+       "run": "palettize/unified_pal6_v4/2026-10-05T10-11-52Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_unified_en_fp16",
+     "parameters": {},
+     "sizeMB": 1189,
+     "qualified": true,
+     "gap": 0.02,
+     "latency": 207.7,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_en_test": {
+       "value": 4.53,
+       "latency": 253.20943519781915,
+       "run": "duel_en/2026-10-04T19-54-39Z-asr"
+      },
+      "librispeech_other_test_500": {
+       "value": 3.14,
+       "latency": 258.2989448452953,
+       "run": "duel_en/2026-10-04T20-08-54Z-asr"
+      },
+      "fleurs_en_test_100": {
+       "value": 3.99,
+       "latency": 201.4133660489531,
+       "run": "palettize/unified_fp16/2026-10-05T09-16-25Z-asr"
+      },
+      "librispeech_other_test_500_100": {
+       "value": 3.29,
+       "latency": 117.6885205055577,
+       "run": "palettize/unified_fp16/2026-10-05T09-17-47Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_unified_en_int8",
+     "parameters": {},
+     "sizeMB": 607,
+     "qualified": true,
+     "gap": 0.15,
+     "latency": 346.4,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_en_test": {
+       "value": 4.66,
+       "latency": 344.7009432092727,
+       "run": "duel_en/2026-10-04T19-57-34Z-asr"
+      },
+      "librispeech_other_test_500": {
+       "value": 3.15,
+       "latency": 348.1479526413654,
+       "run": "duel_en/2026-10-04T20-09-57Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_ultra_fp16",
+     "parameters": {},
+     "sizeMB": 1203,
+     "qualified": true,
+     "gap": 0.34,
+     "latency": 298.5,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {
+      "fleurs_en_test": {
+       "value": 4.51,
+       "latency": 291.0577163083559,
+       "run": "duel_en/2026-10-04T19-59-55Z-asr"
+      },
+      "librispeech_other_test_500": {
+       "value": 3.48,
+       "latency": 305.9045849992367,
+       "run": "duel_en/2026-10-04T20-11-22Z-asr"
+      }
+     }
+    },
+    {
+     "model": "parakeet_ultra_int8",
+     "parameters": {},
+     "sizeMB": 613,
+     "qualified": false,
+     "gap": null,
+     "latency": null,
+     "latencyKind": "P95 ms per utterance",
+     "measurements": {}
+    }
+   ]
+  },
+  "speakers.live/auto": {
+   "metric": "der",
+   "delta": 1.0,
+   "sets": [
+    "ytru",
+    "ami_fa"
+   ],
+   "best": {
+    "ytru": 13.1,
+    "ami_fa": 13.6
+   },
+   "note": "Sets: YT-RU (real Russian conversations, closest to captions) and AMI with forced-alignment references (collar 0). RU synthetic splices and the AMI bench references are left out: they mark pauses as speech, which scores boundary style rather than who is talking (RESULTS.md §4).",
+   "candidates": [
+    {
+     "model": "nemotron_diar_low_pal6",
+     "parameters": {},
+     "sizeMB": 79,
+     "qualified": true,
+     "gap": 0.2,
+     "latency": 40.3,
+     "latencyKind": "compute ms per audio second",
+     "measurements": {
+      "ytru": {
+       "value": 13.1,
+       "latency": 40.3,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)"
+      },
+      "ami_fa": {
+       "value": 13.8,
+       "latency": 40.3,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)"
+      }
+     }
+    },
+    {
+     "model": "nemotron_diar_low_fp16",
+     "parameters": {},
+     "sizeMB": 190,
+     "qualified": true,
+     "gap": 0.3,
+     "latency": 33.3,
+     "latencyKind": "compute ms per audio second",
+     "measurements": {
+      "ytru": {
+       "value": 13.4,
+       "latency": 33.3,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (step P95 24 ms / 0.72 s)"
+      },
+      "ami_fa": {
+       "value": 13.6,
+       "latency": 33.3,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4"
+      }
+     }
+    },
+    {
+     "model": "pyannote_community_1",
+     "parameters": {
+      "labeller": "embedding"
+     },
+     "sizeMB": 30,
+     "qualified": false,
+     "gap": 6.7,
+     "latency": 48.0,
+     "latencyKind": "compute ms per audio second",
+     "measurements": {
+      "ytru": {
+       "value": 19.8,
+       "latency": 48,
+       "source": "plan.md «Живые метки говорящих в субтитрах» (score_live_diar.py, emb_final)"
+      }
+     }
+    },
+    {
+     "model": "ls_eend_ami",
+     "parameters": {},
+     "sizeMB": 21,
+     "qualified": false,
+     "gap": 29.1,
+     "latency": 7.0,
+     "latencyKind": "compute ms per audio second",
+     "measurements": {
+      "ytru": {
+       "value": 30.9,
+       "latency": 7,
+       "source": "plan.md «Живые метки говорящих» (LS-EEND ami + smoothing 0.5 s)"
+      },
+      "ami_fa": {
+       "value": 42.7,
+       "latency": 7,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4"
+      }
+     }
+    },
+    {
+     "model": "ls_eend_dih3",
+     "parameters": {},
+     "sizeMB": 21,
+     "qualified": false,
+     "gap": 17.5,
+     "latency": 7.0,
+     "latencyKind": "compute ms per audio second",
+     "measurements": {
+      "ytru": {
+       "value": 30.6,
+       "latency": 7,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4"
+      }
+     }
+    }
+   ]
+  },
+  "speakers.offline/auto": {
+   "metric": "der",
+   "delta": 1.0,
+   "sets": [
+    "ytru",
+    "ami_fa"
+   ],
+   "best": {
+    "ytru": 13.1,
+    "ami_fa": 13.2
+   },
+   "note": null,
+   "candidates": [
+    {
+     "model": "nemotron_diar_offline_fp16",
+     "parameters": {},
+     "sizeMB": 190,
+     "qualified": true,
+     "gap": 0.7,
+     "latency": 1.0,
+     "latencyKind": "compute ms per audio second",
+     "measurements": {
+      "ytru": {
+       "value": 13.8,
+       "latency": 1.03,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (27.9 ms per 27.2 s step)"
+      },
+      "ami_fa": {
+       "value": 13.2,
+       "latency": 1.03,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4"
+      }
+     }
+    },
+    {
+     "model": "nemotron_diar_low_pal6",
+     "parameters": {},
+     "sizeMB": 79,
+     "qualified": true,
+     "gap": 0.6,
+     "latency": 40.3,
+     "latencyKind": "compute ms per audio second",
+     "measurements": {
+      "ytru": {
+       "value": 13.1,
+       "latency": 40.3,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)"
+      },
+      "ami_fa": {
+       "value": 13.8,
+       "latency": 40.3,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)"
+      }
+     }
+    },
+    {
+     "model": "pyannote_community_1",
+     "parameters": {
+      "labeller": "offline"
+     },
+     "sizeMB": 30,
+     "qualified": false,
+     "gap": 25.1,
+     "latency": null,
+     "latencyKind": "compute ms per audio second",
+     "measurements": {
+      "ytru": {
+       "value": 16.2,
+       "latency": null,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4 (pyannote community-1 post-call)"
+      },
+      "ami_fa": {
+       "value": 38.3,
+       "latency": null,
+       "source": "Tools/convert/nemotron_diar/RESULTS.md §4"
+      }
+     }
+    }
+   ]
+  },
+  "vad/auto": {
+   "metric": null,
+   "delta": null,
+   "sets": [],
+   "best": {},
+   "note": null,
+   "candidates": [
+    {
+     "model": "silero_vad_v6",
+     "parameters": {},
+     "sizeMB": 1.2,
+     "qualified": false,
+     "gap": null,
+     "latency": null,
+     "latencyKind": null,
+     "measurements": {}
+    },
+    {
+     "model": "energy_vad",
+     "parameters": {},
+     "sizeMB": 0,
+     "qualified": false,
+     "gap": null,
+     "latency": null,
+     "latencyKind": null,
+     "measurements": {}
+    }
+   ]
+  },
+  "endOfTurn/auto": {
+   "metric": null,
+   "delta": null,
+   "sets": [],
+   "best": {},
+   "note": null,
+   "candidates": [
+    {
+     "model": "smart_turn_v3_2",
+     "parameters": {
+      "threshold": "0.7"
+     },
+     "sizeMB": 15,
+     "qualified": false,
+     "gap": null,
+     "latency": null,
+     "latencyKind": null,
+     "measurements": {}
+    },
+    {
+     "model": "pause_only",
+     "parameters": {},
+     "sizeMB": 0,
+     "qualified": false,
+     "gap": null,
+     "latency": null,
+     "latencyKind": null,
+     "measurements": {}
+    }
+   ]
+  }
+ }
+}

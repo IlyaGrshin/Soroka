@@ -21,7 +21,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaCalls            per-role call transcription, post-call pass, live captions, storage, export
   SorokaText             filler removal, insertion formatting
   SorokaInput            Fn monitor, text insertion (AX → pasteboard), caret locator
-  SorokaRouter           routing table
+  SorokaRouter           routing.json (task × language × condition → model), ModelRouter, power/thermal/memory monitor
   SorokaBench            soroka-bench CLI
 Tools/convert/<model>/   Python exporters to .aimodel (coreai-torch / coreai-opt) + parity checks + RESULTS.md
 Bench/                   manifests, scripts (fetch, score, summarize, gates), results (gitignored)

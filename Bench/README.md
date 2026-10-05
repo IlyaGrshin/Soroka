@@ -77,7 +77,9 @@ soroka-bench asr --manifest dev --engine gigaam-rnnt --model … --step-dir … 
                             # ref_text = your edit of the inserted text (read back via AX 10 s later); unlabeled/"bad" skipped
 # gates
 uv run scripts/check_budget.py --app <Soroka.app>    # app ≤ 40 MB, release packs ≤ 1.5 GB, debug ≤ 20 GB
-uv run scripts/make_routing.py --cells cells.json --out <routing.json> results/*/
+python3 scripts/make_routing.py [--check]          # cells.json + results/** → SorokaRouter/Resources/routing.json
+                            # per cell: fastest variant within δ of the best (WER 0.5 pp, DER 1 pp), lowMemory: lightest;
+                            # manual measurements/pins in cells.json; evidence (run ids, sources) in the JSON
 ```
 
 ## Project rules for Core AI (from the findings below)
