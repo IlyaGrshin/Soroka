@@ -9,6 +9,13 @@ public final class CallIndex: @unchecked Sendable {
         public var speaker: String
         public var start: Double
         public var snippet: String
+
+        public init(callID: UUID, speaker: String, start: Double, snippet: String) {
+            self.callID = callID
+            self.speaker = speaker
+            self.start = start
+            self.snippet = snippet
+        }
     }
 
     private var db: OpaquePointer?
@@ -43,7 +50,7 @@ public final class CallIndex: @unchecked Sendable {
             try run("DELETE FROM turns WHERE call_id = ?", [t.id.uuidString])
             for turn in t.turns {
                 try run("INSERT INTO turns (text, speaker, call_id, start) VALUES (?, ?, ?, ?)",
-                        [turn.text, turn.speaker.label, t.id.uuidString, String(turn.start)])
+                        [turn.text, t.name(of: turn.speaker), t.id.uuidString, String(turn.start)])
             }
             try exec("COMMIT")
         } catch {

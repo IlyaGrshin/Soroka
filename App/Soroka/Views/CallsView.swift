@@ -1,62 +1,297 @@
+import AppKit
 import SorokaCalls
 import SwiftUI
 
-/// Stored calls (text only): list, transcript by role, export.
+/// Stored calls (text only): the "Звонки" tab. Adapts `CallController` to the browser.
 struct CallsView: View {
     @Environment(CallController.self) private var calls
-    @State private var selection: CallTranscript.ID?
-    @State private var query = ""
-
-    private var visible: [CallTranscript] {
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return calls.transcripts }
-        let ids = Set(calls.searchResults.map(\.callID))
-        return calls.transcripts.filter { ids.contains($0.id) }
-    }
 
     var body: some View {
-        NavigationSplitView {
-            List(visible, selection: $selection) { t in
-                VStack(alignment: .leading) {
-                    Text(t.app ?? "Звонок").font(.headline)
-                    Text("\(t.startedAt.formatted(date: .abbreviated, time: .shortened)) · \(Int(t.duration / 60)) мин")
-                        .font(.caption).foregroundStyle(.secondary)
+        CallsBrowser(library: .live(calls))
+    }
+}
+
+/// What the calls browser needs from storage: `CallController` in the app, in-memory data in previews.
+@MainActor
+struct CallLibrary {
+    /// Newest first (as loaded by the controller).
+    var transcripts: [CallTranscript]
+    var hits: [CallIndex.Hit]
+    var search: (String) -> Void
+    /// Reads the full transcript; called off the main thread.
+    var load: @Sendable (UUID) throws -> CallTranscript
+    /// Persists an edited transcript (title, speaker names) to the store and the index.
+    var save: (CallTranscript) throws -> Void
+    /// Removes the call from the store and the index.
+    var delete: (UUID) throws -> Void
+
+    static func live(_ calls: CallController) -> CallLibrary {
+        let store = calls.store
+        return CallLibrary(
+            transcripts: calls.transcripts,
+            hits: calls.searchResults,
+            search: { calls.search($0) },
+            load: { try store.load($0) },
+            save: { t in
+                try store.save(t)
+                try calls.index?.index(t)
+                if let i = calls.transcripts.firstIndex(where: { $0.id == t.id }) { calls.transcripts[i] = t }
+            },
+            delete: { id in
+                try store.delete(id)
+                try calls.index?.remove(id)
+                calls.transcripts.removeAll { $0.id == id }
+                calls.searchResults.removeAll { $0.callID == id }
+            })
+    }
+}
+
+/// Sidebar selection: a call, optionally opened at a search hit's time.
+struct CallSelection: Hashable {
+    var id: UUID
+    var at: Double?
+}
+
+/// Calls browser: sidebar of calls grouped by day (or search hits with snippets) + call card.
+struct CallsBrowser: View {
+    let library: CallLibrary
+    @State private var selection: CallSelection?
+    @State private var query = ""
+    @State private var pendingDelete: CallTranscript?
+    @State private var failure: String?
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        Group {
+            if library.transcripts.isEmpty {
+                ContentUnavailableView {
+                    Label("Звонков пока нет", systemImage: "phone.bubble")
+                } description: {
+                    Text("Когда вы созвонитесь в Zoom, Телемосте или браузере, начните запись из меню Soroka. Здесь появится расшифровка — хранится только текст, без звука.")
                 }
+            } else {
+                split
             }
-            .searchable(text: $query, prompt: "Поиск по расшифровкам")
-            .onChange(of: query) { _, q in calls.search(q) }
-            .overlay { if visible.isEmpty { ContentUnavailableView(query.isEmpty ? "Звонков пока нет" : "Ничего не найдено", systemImage: "phone") } }
+        }
+        .confirmationDialog("Удалить звонок «\(pendingDelete?.displayTitle ?? "")»?",
+                            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                            presenting: pendingDelete) { t in
+            Button("Удалить", role: .destructive) { delete(t) }
+        } message: { _ in
+            Text("Расшифровка будет удалена с этого Mac. Это действие нельзя отменить.")
+        }
+        .alert("Не удалось сохранить", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        } message: {
+            Text(failure ?? "")
+        }
+    }
+
+    private var split: some View {
+        NavigationSplitView {
+            sidebar
+                .navigationSplitViewColumnWidth(min: 240, ideal: 290, max: 400)
         } detail: {
-            if let t = calls.transcripts.first(where: { $0.id == selection }) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(t.turns.enumerated()), id: \.offset) { _, turn in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(turn.speaker.label) · \(TimeFormat.clock(turn.start))")
-                                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                Text(turn.text).textSelection(.enabled)
-                            }
+            if let id = selection?.id, let t = library.transcripts.first(where: { $0.id == id }) {
+                CallDetailView(call: t, jumpTo: selection?.at, library: library,
+                               onDelete: { pendingDelete = t }, onError: { failure = $0 })
+                    .id(id)
+            } else {
+                ContentUnavailableView("Выберите звонок", systemImage: "text.bubble",
+                                       description: Text("Расшифровка, участники и экспорт появятся здесь."))
+            }
+        }
+    }
+
+    private var sidebar: some View {
+        List(selection: $selection) {
+            if searching {
+                ForEach(hitGroups, id: \.call.id) { group in
+                    Section {
+                        ForEach(group.hits, id: \.self) { hit in
+                            SearchHitRow(hit: hit)
+                                .tag(CallSelection(id: hit.callID, at: hit.start))
                         }
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .toolbar {
-                    Menu("Экспорт") {
-                        ForEach(ExportFormat.allCases, id: \.self) { f in
-                            Button(f.rawValue.uppercased()) { calls.export(t, as: f) }
-                        }
+                    } header: {
+                        Text("\(group.call.displayTitle) · \(group.call.startedAt.formatted(.dateTime.day().month().locale(Self.ru)))")
                     }
                 }
             } else {
-                ContentUnavailableView("Выберите звонок", systemImage: "text.bubble")
+                ForEach(dayGroups, id: \.day) { group in
+                    Section(Self.dayTitle(group.day)) {
+                        ForEach(group.calls) { t in
+                            CallRow(call: t)
+                                .tag(CallSelection(id: t.id))
+                                .contextMenu {
+                                    Button("Удалить…", systemImage: "trash", role: .destructive) { pendingDelete = t }
+                                }
+                        }
+                    }
+                }
             }
         }
+        .searchable(text: $query, placement: .sidebar, prompt: "Поиск по расшифровкам")
+        .task(id: query) {
+            // Debounced: the index answers in milliseconds, but typing should not query on every key.
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            library.search(query)
+        }
+        .onChange(of: searching) { _, isSearching in
+            if !isSearching, let id = selection?.id { selection = CallSelection(id: id) }
+        }
+        .onDeleteCommand {
+            if let id = selection?.id { pendingDelete = library.transcripts.first { $0.id == id } }
+        }
+        .overlay {
+            if searching, hitGroups.isEmpty { ContentUnavailableView.search(text: query) }
+        }
+    }
+
+    private func delete(_ t: CallTranscript) {
+        do {
+            try library.delete(t.id)
+            if selection?.id == t.id { selection = nil }
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    // MARK: Grouping
+
+    private var dayGroups: [(day: Date, calls: [CallTranscript])] {
+        let calendar = Calendar.current
+        var out: [(day: Date, calls: [CallTranscript])] = []
+        for t in library.transcripts {
+            let day = calendar.startOfDay(for: t.startedAt)
+            if out.last?.day == day { out[out.count - 1].calls.append(t) } else { out.append((day, [t])) }
+        }
+        return out
+    }
+
+    /// Hits grouped by call in index order (newest calls first), up to 5 snippets per call.
+    private var hitGroups: [(call: CallTranscript, hits: [CallIndex.Hit])] {
+        let byID = Dictionary(library.transcripts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var order: [UUID] = []
+        var hits: [UUID: [CallIndex.Hit]] = [:]
+        for hit in library.hits where byID[hit.callID] != nil {
+            if hits[hit.callID] == nil { order.append(hit.callID) }
+            if hits[hit.callID, default: []].count < 5 { hits[hit.callID, default: []].append(hit) }
+        }
+        return order.map { (byID[$0]!, hits[$0]!.sorted { $0.start < $1.start }) }
+    }
+
+    static let ru = Locale(identifier: "ru_RU")
+
+    static func dayTitle(_ day: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(day) { return "Сегодня" }
+        if calendar.isDateInYesterday(day) { return "Вчера" }
+        let sameYear = calendar.isDate(day, equalTo: .now, toGranularity: .year)
+        let style = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).locale(ru)
+        return (sameYear ? day.formatted(style) : day.formatted(style.year())).capitalized(with: ru)
+    }
+}
+
+/// Sidebar row: title, time, duration, speakers.
+struct CallRow: View {
+    let call: CallTranscript
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(call.displayTitle).font(.headline).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(call.startedAt, format: .dateTime.hour().minute())
+                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            }
+            HStack(spacing: 6) {
+                if call.title?.isEmpty == false, let app = call.app {
+                    Text(app)
+                    Text("·")
+                }
+                Text(TimeFormat.duration(call.duration))
+                Text("·")
+                Text(call.speakers.map(call.name(of:)).joined(separator: ", ")).lineLimit(1)
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Sidebar row for a full-text hit: speaker, time and the snippet with matched words highlighted.
+struct SearchHitRow: View {
+    let hit: CallIndex.Hit
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(hit.speaker) · \(TranscriptExport.clock(hit.start))")
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
+            Text(Self.highlighted(hit.snippet)).font(.subheadline).lineLimit(3)
+        }
+        .padding(.vertical, 2)
+    }
+
+    /// FTS5 `snippet()` marks matches with "[" … "]".
+    static func highlighted(_ snippet: String) -> AttributedString {
+        var out = AttributedString()
+        var rest = Substring(snippet)
+        while let open = rest.firstIndex(of: "["), let close = rest[open...].firstIndex(of: "]") {
+            out += AttributedString(rest[..<open])
+            var match = AttributedString(rest[rest.index(after: open)..<close])
+            match.font = .subheadline.bold()
+            match.foregroundColor = .accentColor
+            out += match
+            rest = rest[rest.index(after: close)...]
+        }
+        out += AttributedString(rest)
+        return out
     }
 }
 
 enum TimeFormat {
-    static func clock(_ s: Double) -> String {
-        let total = Int(s)
-        return String(format: "%02d:%02d", total / 60, total % 60)
+    static func clock(_ s: Double) -> String { TranscriptExport.clock(s) }
+
+    /// "45 сек", "12 мин", "1 ч 05 мин".
+    static func duration(_ s: Double) -> String {
+        let total = Int(s.rounded())
+        if total < 60 { return "\(total) сек" }
+        let minutes = total / 60
+        return minutes < 60 ? "\(minutes) мин" : String(format: "%d ч %02d мин", minutes / 60, minutes % 60)
     }
 }
+
+#if DEBUG
+/// In-memory library for previews.
+private struct PreviewBrowser: View {
+    @State var transcripts: [CallTranscript]
+    @State private var hits: [CallIndex.Hit] = []
+
+    var body: some View {
+        CallsBrowser(library: CallLibrary(
+            transcripts: transcripts, hits: hits,
+            search: { q in
+                hits = transcripts.flatMap { t in
+                    t.turns.filter { $0.text.localizedCaseInsensitiveContains(q) }.map {
+                        CallIndex.Hit(callID: t.id, speaker: t.name(of: $0.speaker), start: $0.start,
+                                      snippet: $0.text.replacingOccurrences(of: q, with: "[\(q)]", options: .caseInsensitive))
+                    }
+                }
+            },
+            load: { [transcripts] id in transcripts.first { $0.id == id }! },
+            save: { t in if let i = transcripts.firstIndex(where: { $0.id == t.id }) { transcripts[i] = t } },
+            delete: { id in transcripts.removeAll { $0.id == id } }))
+    }
+}
+
+#Preview("Звонки") {
+    PreviewBrowser(transcripts: CallSamples.all).frame(width: 1000, height: 680)
+}
+
+#Preview("Звонков нет") {
+    PreviewBrowser(transcripts: []).frame(width: 800, height: 500)
+}
+#endif

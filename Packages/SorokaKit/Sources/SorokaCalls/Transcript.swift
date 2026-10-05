@@ -14,6 +14,15 @@ public enum Speaker: Sendable, Codable, Hashable {
         case .remote(let n): "Собеседник \(n + 1)"
         }
     }
+
+    /// Stable key for per-call display names (`CallTranscript.speakerNames`).
+    public var key: String {
+        switch self {
+        case .me: "me"
+        case .others: "others"
+        case .remote(let n): "remote\(n)"
+        }
+    }
 }
 
 public struct TranscriptSegment: Sendable, Codable, Hashable {
@@ -41,9 +50,14 @@ public struct CallTranscript: Sendable, Codable, Identifiable {
     public var engine: String
     public var segments: [TranscriptSegment]
     public var summary: String?
+    /// User-edited title (nil: the app name is shown).
+    public var title: String?
+    /// User-given speaker names by `Speaker.key`: renaming changes the UI, the search index and exports, not segments.
+    public var speakerNames: [String: String]
 
     public init(id: UUID = UUID(), startedAt: Date, duration: Double, app: String?, language: Language?, engine: String,
-                segments: [TranscriptSegment], summary: String? = nil) {
+                segments: [TranscriptSegment], summary: String? = nil, title: String? = nil,
+                speakerNames: [String: String] = [:]) {
         self.id = id
         self.startedAt = startedAt
         self.duration = duration
@@ -52,6 +66,27 @@ public struct CallTranscript: Sendable, Codable, Identifiable {
         self.engine = engine
         self.segments = segments.sorted { $0.start < $1.start }
         self.summary = summary
+        self.title = title
+        self.speakerNames = speakerNames
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, startedAt, duration, app, language, engine, segments, summary, title, speakerNames
+    }
+
+    /// Files written before `title`/`speakerNames` existed decode with defaults.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        startedAt = try c.decode(Date.self, forKey: .startedAt)
+        duration = try c.decode(Double.self, forKey: .duration)
+        app = try c.decodeIfPresent(String.self, forKey: .app)
+        language = try c.decodeIfPresent(Language.self, forKey: .language)
+        engine = try c.decode(String.self, forKey: .engine)
+        segments = try c.decode([TranscriptSegment].self, forKey: .segments)
+        summary = try c.decodeIfPresent(String.self, forKey: .summary)
+        title = try c.decodeIfPresent(String.self, forKey: .title)
+        speakerNames = try c.decodeIfPresent([String: String].self, forKey: .speakerNames) ?? [:]
     }
 
     /// Consecutive segments of the same speaker merged into turns (what the UI and exports show).
@@ -67,6 +102,29 @@ public struct CallTranscript: Sendable, Codable, Identifiable {
             }
         }
         return out
+    }
+
+    /// Title shown in lists and exports.
+    public var displayTitle: String {
+        if let title, !title.isEmpty { return title }
+        return app ?? "Звонок"
+    }
+
+    /// Name shown for a speaker in this call: the user's name if renamed, else the default label.
+    public func name(of speaker: Speaker) -> String {
+        speakerNames[speaker.key] ?? speaker.label
+    }
+
+    /// Renames a speaker everywhere in this call; nil, blank or the default label resets the name.
+    public mutating func rename(_ speaker: Speaker, to name: String?) {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        speakerNames[speaker.key] = trimmed.isEmpty || trimmed == speaker.label ? nil : trimmed
+    }
+
+    /// Distinct speakers in order of first appearance.
+    public var speakers: [Speaker] {
+        var seen = Set<Speaker>()
+        return segments.compactMap { seen.insert($0.speaker).inserted ? $0.speaker : nil }
     }
 }
 
