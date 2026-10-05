@@ -18,3 +18,4 @@ link ls_eend            "$ROOT/Tools/convert/diarization/out/ls_eend"
 link gigaam_v3_e2e_rnnt  "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_pal6"   # 6-bit LUT encoder (162 MB), gigaam/RESULTS_palettize.md
 link gigaam_v3_e2e_rnnt_fused "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_fused"   # Swift RNN-T decoder weights + piece scores
 link smart_turn          "$ROOT/Tools/convert/smart_turn/out"
+# AOT: zsh Tools/aot_compile.sh puts <name>.<arch>.aimodelc next to the ANE assets (first load 121 s → ~1 s)

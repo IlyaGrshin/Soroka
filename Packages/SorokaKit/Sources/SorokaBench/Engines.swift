@@ -28,6 +28,8 @@ enum EngineFactory {
                 guard let m = GigaAMRNNTEngine.DecodeMode(rawValue: mode) else { throw BenchError.unknownEngine("rnnt-decode \(mode)") }
                 engine.decodeMode = m
             }
+            // Benchmarks measure the ANE: no CPU bridge unless asked (--cpu-bridge <ms>).
+            engine.cpuBridgeAfter = args.string("cpu-bridge").flatMap(Int.init).map { .milliseconds($0) }
             engine.jointBlock = args.int("joint-block", default: engine.jointBlock)
             engine.tieMargin = Float(args.double("tie-margin", default: Double(engine.tieMargin)))
             engine.inflectionSlack = args.int("bias-slack", default: engine.inflectionSlack)
