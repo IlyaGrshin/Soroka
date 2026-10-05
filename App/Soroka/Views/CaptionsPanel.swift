@@ -64,7 +64,12 @@ final class CaptionsPanel {
                            display: true)
         }
         panel.setFrameAutosaveName(Self.frameName)
+        panel.alphaValue = 0
         panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            panel.animator().alphaValue = 1
+        }
     }
 
     /// Committed words → speakers by time (live labels arrive ≈ 1–1.5 s after the speech).
@@ -105,7 +110,15 @@ final class CaptionsPanel {
         }
     }
 
-    func hide() { panel.orderOut(nil) }
+    func hide() {
+        let panel = panel
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            panel.animator().alphaValue = 0
+        } completionHandler: {
+            MainActor.assumeIsolated { if panel.alphaValue == 0 { panel.orderOut(nil) } }
+        }
+    }
 
     private func applyClickThrough() {
         let clickThrough = UserDefaults.standard.bool(forKey: SettingsKey.captionsClickThrough)
@@ -197,9 +210,14 @@ struct CaptionsView: View {
                         ForEach(model.lines.isEmpty ? [CaptionsModel.Line(id: -1, speaker: nil, text: "")] : model.lines) { line in
                             CaptionLine(speaker: line.speaker, text: line.text,
                                         volatile: line.id == (model.lines.last?.id ?? -1) ? model.volatile : "")
+                                .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
+                                                        removal: .opacity))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // Only line insertions/removals and speaker labels animate here; text changes animate per run in
+                    // `CaptionLine` (a whole-line cross-fade made shown words blink).
+                    .animation(.smooth(duration: 0.35), value: model.lines.map(\.id))
                 }
                 .defaultScrollAnchor(.bottom)
                 .defaultScrollAnchor(.bottom, for: .sizeChanges)
@@ -237,26 +255,96 @@ struct CaptionsView: View {
 }
 
 /// One speaker's line: a coloured name label, committed text, then the volatile tail dimmed.
+/// Text animates per run (`CaptionTextRenderer`): newly committed words "solidify" from the dimmed tail style into the
+/// primary style, newly appended tail words fade and rise in; text already on screen never re-draws or blinks.
 struct CaptionLine: View {
     let speaker: Int?
     let text: String
     let volatile: String
 
+    /// Committed characters already shown solid; the rest of `text` is solidifying.
+    @State private var settled: Int?
+    /// Tail already visible before the last update; only what follows it fades in.
+    @State private var shownVolatile = ""
+    @State private var progress = 1.0
+
     var body: some View {
+        let settledCount = min(settled ?? text.count, text.count)
+        let freshTail = commonPrefixCount(volatile, shownVolatile)
         VStack(alignment: .leading, spacing: 2) {
             if let speaker {
                 let s = Speaker.remote(speaker)
                 Text(s.label)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(s.tint)
+                    .transition(.opacity.combined(with: .move(edge: .leading)))
             }
-            Text("\(Text(text).foregroundStyle(.primary))\(Text(volatile).foregroundStyle(.secondary))")
+            Text("""
+                \(Text(text.prefix(settledCount)))\
+                \(Text(text.dropFirst(settledCount)).customAttribute(CaptionSolidify()))\
+                \(Text(volatile.prefix(freshTail)).foregroundStyle(.secondary))\
+                \(Text(volatile.dropFirst(freshTail)).foregroundStyle(.secondary).customAttribute(CaptionAppear()))
+                """)
+                .foregroundStyle(.primary)
                 .fontWeight(.medium)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                // No content transition: the line's text changes every hop (320 ms), and a cross-fade of the whole
-                // line made already-shown words blink.
+                .textRenderer(CaptionTextRenderer(progress: progress))
+        }
+        .animation(.smooth(duration: 0.3), value: speaker)
+        .onChange(of: text) { old, new in restart(settled: new.hasPrefix(old) ? old.count : new.count, shown: volatile) }
+        .onChange(of: volatile) { old, _ in restart(settled: settled ?? text.count, shown: old) }
+    }
+
+    /// Starts a new 0 → 1 run for what changed since the previous update (what was fresh before is now settled).
+    private func restart(settled: Int, shown: String) {
+        var reset = Transaction()
+        reset.disablesAnimations = true
+        withTransaction(reset) {
+            self.settled = settled
+            shownVolatile = shown
+            progress = 0
+        }
+        Task { @MainActor in
+            withAnimation(.easeOut(duration: 0.35)) { progress = 1 }
+        }
+    }
+
+    private func commonPrefixCount(_ a: String, _ b: String) -> Int {
+        zip(a, b).prefix { $0 == $1 }.count
+    }
+}
+
+struct CaptionSolidify: TextAttribute {}
+struct CaptionAppear: TextAttribute {}
+
+/// Draws caption runs: plain runs as is, `CaptionSolidify` from tail opacity to full, `CaptionAppear` fading in
+/// while rising a few points. `progress` is the animatable 0 → 1 of the latest update.
+struct CaptionTextRenderer: TextRenderer, Animatable {
+    var progress: Double
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout {
+            for run in line {
+                if run[CaptionSolidify.self] != nil {
+                    var c = context
+                    c.opacity = 0.55 + 0.45 * progress
+                    c.draw(run)
+                } else if run[CaptionAppear.self] != nil {
+                    var c = context
+                    c.opacity = progress
+                    c.translateBy(x: 0, y: (1 - progress) * 5)
+                    c.draw(run)
+                } else {
+                    context.draw(run)
+                }
+            }
         }
     }
 }
