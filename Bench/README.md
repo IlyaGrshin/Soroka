@@ -55,6 +55,11 @@ soroka-bench runner-load --model <x.aimodel> --compute ane|cpu [--only f1,f2] [-
 zsh ../Tools/aot_compile.sh [h16g …]                  # <name>.<arch>.aimodelc next to the shipped ANE assets
 # runtime health
 soroka-bench leak --model <explicit-state.aimodel> --compute ane --calls 3000
+# developer data from the Debug app (Settings → Диагностика → Инструменты разработчика; nothing in Release builds)
+python3 scripts/journal_report.py [~/Library/Application\ Support/Soroka-Dev/journal] [--label engine=…]  # P50/P95 per stage
+python3 scripts/journal_report.py --compare <journal A> <journal B>   # ±10% regressions (perf_gate rules), exit 1
+soroka-bench asr --manifest dev --engine gigaam-rnnt --model … --step-dir …   # dictations captured on this Mac:
+                            # ref_text = your edit of the inserted text (read back via AX 10 s later); unlabeled/"bad" skipped
 # gates
 uv run scripts/check_budget.py --app <Soroka.app>    # app ≤ 40 MB, release packs ≤ 1.5 GB, debug ≤ 20 GB
 uv run scripts/make_routing.py --cells cells.json --out <routing.json> results/*/

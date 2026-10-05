@@ -24,6 +24,13 @@ struct MenuBarView: View {
                 Button("Звонки", systemImage: "text.bubble") { open("calls") }
                 Button("Настройки", systemImage: "gearshape") { openSettings(); NSApp.activate() }
                     .keyboardShortcut(",")
+                #if DEBUG
+                if DevTools.shared.enabled {
+                    Button("Инструменты разработчика", systemImage: "hammer") { open("devtools") }
+                        .labelStyle(.iconOnly)
+                        .help("Инструменты разработчика")
+                }
+                #endif
                 Spacer()
                 Button("Выйти", systemImage: "power") { NSApplication.shared.terminate(nil) }
                     .labelStyle(.iconOnly)

@@ -20,6 +20,9 @@ struct SorokaApp: App {
 
     init() {
         OverlayDemo.startIfEnabled() // `defaults write com.soroka.app overlayDemo -bool YES`
+        #if DEBUG
+        _ = DevTools.shared  // arms the developer probe before the first model load / dictation
+        #endif
         let model = AppModel()
         let calls = CallController()
         calls.captionsEnabled = UserDefaults.standard.bool(forKey: SettingsKey.captionsEnabled)
@@ -57,6 +60,15 @@ struct SorokaApp: App {
         .windowStyle(.hiddenTitleBar)
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(showOnboarding ? .presented : .suppressed)
+
+        #if DEBUG
+        Window("Инструменты разработчика", id: "devtools") {
+            DevToolsView()
+                .frame(minWidth: 760, minHeight: 520)
+        }
+        .defaultSize(width: 1100, height: 820)
+        .defaultLaunchBehavior(.suppressed)
+        #endif
 
         Settings {
             SettingsView()

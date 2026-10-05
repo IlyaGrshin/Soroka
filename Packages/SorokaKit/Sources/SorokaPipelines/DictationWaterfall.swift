@@ -182,13 +182,15 @@ public enum DictationWaterfall {
             passKind[e.a] = s.b
             let kind = kinds[Int(max(0, min(2, s.b)))]
             let cancelled = e.b != 0
+            // Live partial passes run beside segment passes: their own lane keeps the ASR lane readable.
+            let lane = s.b == 2 ? Lane.partials : Lane.asr
             if let c = compute[e.a] {
-                spans.append(DevSpan(lane: Lane.asr, label: "\(kind): энкодер", start: max(a, b - c.dec - c.enc), end: b - c.dec))
-                spans.append(DevSpan(lane: Lane.asr, label: "\(kind): декодер", start: b - c.dec, end: b))
+                spans.append(DevSpan(lane: lane, label: "\(kind): энкодер", start: max(a, b - c.dec - c.enc), end: b - c.dec))
+                spans.append(DevSpan(lane: lane, label: "\(kind): декодер", start: b - c.dec, end: b))
                 totalCompute += c.enc + c.dec
                 if s.b != 2 { add("asr_encoder_ms", c.enc); add("asr_decoder_ms", c.dec) }
             } else {
-                spans.append(DevSpan(lane: Lane.asr, label: cancelled ? "\(kind): отменена" : kind, start: a, end: b))
+                spans.append(DevSpan(lane: lane, label: cancelled ? "\(kind): отменена" : kind, start: a, end: b))
             }
             if !cancelled { add(["asr_segment_pass_ms", "asr_speculation_pass_ms", "asr_partial_pass_ms"][Int(max(0, min(2, s.b)))], b - a) }
         }

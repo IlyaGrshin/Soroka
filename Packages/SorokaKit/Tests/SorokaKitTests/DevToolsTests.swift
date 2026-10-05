@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import SorokaAudio
 import SorokaCore
+import SorokaInference
 import SorokaMetrics
 @testable import SorokaPipelines
 import SorokaText
@@ -62,6 +63,46 @@ import SorokaText
         let log = DevProbe.endSession()
         #expect(log?.events.count == DevProbe.capacity)
         #expect((log?.dropped ?? 0) >= 5)
+    }
+
+    /// Real pipeline (fake engine, 20× replay): the session log turns into a waterfall with every stage.
+    @Test func pipelineSessionProducesWaterfall() async throws {
+        DevProbe.setEnabled(true)
+        defer { DevProbe.setEnabled(false) }
+        let audio = PipelineTests.audio()
+        var options = DictationOptions()
+        options.minSegment = 0.5
+        let pipeline = DictationPipeline(engine: FakeEngine(), source: FileAudioSource(samples: audio, speed: 20),
+                                         options: options)
+        DevProbe.beginSession()
+        DevProbe.mark(.fnDown)
+        let stream = try await pipeline.begin(trace: TraceContext())
+        let consumer = Task {
+            var timeline = DictationWordTimeline()
+            for await event in stream {
+                timeline.apply(event)
+                if case .segment(let s) = event {
+                    DevProbe.mark(.insertStart, a: s.index)
+                    DevProbe.mark(.insertEnd, a: s.index)
+                    timeline.inserted(segment: s.index)
+                }
+            }
+            return timeline
+        }
+        try await Task.sleep(for: .seconds(Double(audio.count) / 16_000 / 20 + 0.5))
+        DevProbe.mark(.fnUp)
+        _ = try await pipeline.end(trace: TraceContext())
+        _ = await consumer.value
+        let log = try #require(DevProbe.endSession())
+        #expect(await pipeline.recordedAudio().count >= audio.count - 1_000)
+        let record = DictationWaterfall.build(log)
+        #expect(log.audioOrigin != nil)
+        #expect((record.metrics["segments"] ?? 0) >= 3)  // ≥: other suites may run a pipeline meanwhile
+        #expect((record.samples["cut_to_text_ms"]?.count ?? 0) >= 3)
+        #expect((record.samples["insert_ms"]?.count ?? 0) >= 3)
+        #expect(record.spans.contains { $0.lane == DictationWaterfall.Lane.speech })
+        #expect(log.all(.asrStart).count >= 3)
+        print("pipeline session: \(log.events.count) events, \(record.spans.count) spans")
     }
     #endif
 

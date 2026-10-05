@@ -341,6 +341,9 @@ struct DiagnosticsSettings: View {
             } footer: {
                 Text("P50 — медиана, P95 — 95-й перцентиль, в миллисекундах. Красным — выше бюджета. Замеры остаются на этом Mac.")
             }
+            #if DEBUG
+            DevToolsSettingsSection()
+            #endif
         }
         .formStyle(.grouped)
     }

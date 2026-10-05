@@ -64,6 +64,10 @@ final class AppModel {
     /// An engine restart requested while dictating; performed when the key is released.
     private var restartPending = false
     private var starting = false
+    #if DEBUG
+    /// Developer tools: text inserted in the current dictation (dataset capture only; never logged).
+    private var devInserted = ""
+    #endif
 
     var menuBarSymbol: String {
         switch phase {
@@ -250,6 +254,10 @@ final class AppModel {
         case let .pressed(eventTime, callbackTime):
             log.info("Fn down (phase \(String(describing: self.phase), privacy: .public))")
             guard phase == .ready else { return }
+            #if DEBUG
+            DevTools.shared.dictationBegan(fnDown: eventTime)
+            devInserted = ""
+            #endif
             var trace = TraceContext()
             trace.mark(.hotkeyDown, at: eventTime)
             trace.mark(.hotkeyCallback, at: callbackTime)
@@ -278,13 +286,23 @@ final class AppModel {
                             } else {
                                 hud.show(partial.text)
                             }
+                            #if DEBUG
+                            DevTools.shared.shown(event)
+                            #endif
                         case .segment(let segment):
                             if !useOverlay { hud.hide() }
+                            #if DEBUG
+                            DevTools.shared.shown(event)
+                            DevTools.shared.insertionStarted(segment.index)
+                            #endif
                             if self.tryItActive, NSApp.isActive {
                                 let text = InsertionFormatter.format(vocabulary.replacements.apply(segment.text),
                                                                      precedingText: String(self.tryItText.suffix(64)))
                                 self.tryItText += text
                                 lastInserted = .now()
+                                #if DEBUG
+                                DevTools.shared.insertionEnded(segment.index, method: 2, at: lastInserted!)
+                                #endif
                                 continue
                             }
                             // Context left of the cursor already includes earlier segments (spacing, capitalization).
@@ -292,6 +310,11 @@ final class AppModel {
                                                                  precedingText: inserter.precedingText())
                             if useOverlay { overlay.update(text: text, final: true) }
                             let result = await inserter.insert(text)
+                            #if DEBUG
+                            DevTools.shared.insertionEnded(segment.index, method: result.method == .pasteboard ? 1 : 0,
+                                                           at: result.completedAt)
+                            if DevTools.shared.captureEnabled { self.devInserted += text }
+                            #endif
                             PerfRecorder.shared.record("dictation.segment_insert_ms",
                                                        segment.cutAt.milliseconds(to: result.completedAt))
                             lastInserted = result.completedAt
@@ -301,10 +324,16 @@ final class AppModel {
                     return lastInserted
                 }
                 phase = .listening
+                #if DEBUG
+                DevTools.shared.snapshotField(inserter)
+                #endif
                 // Names/terms from the field being edited; the first segment is ≥ 1.5 s away, so this is off the critical path.
                 await updateBias(context: vocabulary.useFieldText ? ContextTerms.extract(from: inserter.focusedText() ?? "") : [])
             } catch {
                 overlay.cancel()
+                #if DEBUG
+                DevTools.shared.dictationCancelled()
+                #endif
                 phase = .failed(String(describing: error))
             }
         case let .released(eventTime, _):
@@ -312,6 +341,9 @@ final class AppModel {
             phase = .processing
             var release = TraceContext()
             release.mark(.hotkeyUp, at: eventTime)
+            #if DEBUG
+            DevTools.shared.fnReleased(at: eventTime)
+            #endif
             do {
                 let result = try await pipeline.end(trace: release)
                 var trace = result.trace
@@ -327,8 +359,15 @@ final class AppModel {
                 lastText = vocabulary.replacements.apply(result.text)
                 lastLatencyMs = trace.milliseconds(.endToEnd)
                 metrics = PerfRecorder.shared.snapshot()
+                #if DEBUG
+                DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,
+                                                  labels: devLabels(), inserter: inserter)
+                #endif
             } catch {
                 overlay.cancel()
+                #if DEBUG
+                DevTools.shared.dictationCancelled()
+                #endif
                 lastText = "Ошибка: \(error)"
             }
             phase = .ready
@@ -339,11 +378,31 @@ final class AppModel {
             _ = try? await pipeline.end(trace: TraceContext())
             _ = await insertionTask?.value
             overlay.cancel()
+            #if DEBUG
+            DevTools.shared.dictationCancelled()
+            #endif
             insertionTask = nil
             phase = .ready
             if restartPending { await restartEngine() }
         }
     }
+
+    #if DEBUG
+    /// Journal labels of a dictation (settings that change latency; no text).
+    private func devLabels() -> [String: String] {
+        let defaults = UserDefaults.standard
+        return [
+            "engine": modelDescription,
+            "lang": "ru",
+            "streaming_partials": String(defaults.object(forKey: "streamingPartials") as? Bool ?? true),
+            "turn_detection": String(defaults.bool(forKey: SettingsKey.turnDetection)),
+            "mic_keep_warm": MicKeepWarm.current.rawValue,
+            "overlay": String(useOverlay),
+            "remove_fillers": String(removeFillers),
+            "app": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "",
+        ]
+    }
+    #endif
 
     /// Rebuilds the recognizer's phrase-boosting tree when the phrase list changed (off the main thread).
     func updateBias(context: [String] = []) async {

@@ -12,6 +12,8 @@ import SorokaPipelines
 ///   soroka-bench model-load --model … [--repeat 10] --out dir
 ///   soroka-bench runner-load --model x.aimodel --compute ane|cpu [--only f1,f2] [--prewarm 1]
 ///       one CoreAIRunner load: source (aot/aotCache/cache/jit) + ms; run under a fresh binary name for a cold cache
+///   --manifest dev (asr, perf-dictation, asr-stream, call-vad): the dataset the Debug app captured on this Mac
+///       (~/Library/Application Support/Soroka-Dev/dataset/dictation/*/manifest.jsonl); a directory works too
 let args = Arguments(CommandLine.arguments)
 
 do {
