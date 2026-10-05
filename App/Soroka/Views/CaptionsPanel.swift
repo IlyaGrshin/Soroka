@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Live captions bar at the bottom of the screen: last ~2 lines of the other side's speech, click-through.
+/// Committed text is white; the volatile tail (RU captions: words not yet agreed on) is dimmed.
 @MainActor
 final class CaptionsPanel {
     private let panel: NSPanel
@@ -21,6 +22,7 @@ final class CaptionsPanel {
 
     func show() {
         model.text = ""
+        model.volatile = ""
         speaker = nil
         pendingSpeaker = nil
         if let screen = NSScreen.main?.visibleFrame {
@@ -41,6 +43,15 @@ final class CaptionsPanel {
         model.text = String((model.text + piece).suffix(160))
     }
 
+    /// Committed text plus the current volatile tail (replaces the previous tail).
+    func update(committed: String, volatile: String) {
+        if !committed.isEmpty { append(committed) }
+        model.volatile = volatile
+        // Keep about two lines in total.
+        let overflow = model.text.count + volatile.count - 160
+        if overflow > 0 { model.text = String(model.text.dropFirst(min(overflow, model.text.count))) }
+    }
+
     func setSpeaker(_ index: Int) {
         pendingSpeaker = index
     }
@@ -51,13 +62,15 @@ final class CaptionsPanel {
 @MainActor @Observable
 final class CaptionsModel {
     var text = ""
+    var volatile = ""
 }
 
 private struct CaptionsView: View {
     let model: CaptionsModel
 
     var body: some View {
-        Text(model.text.isEmpty ? "…" : model.text)
+        let tail = Text(model.volatile).foregroundStyle(.white.opacity(0.55))
+        (model.text.isEmpty && model.volatile.isEmpty ? Text("…") : Text("\(model.text)\(tail)"))
             .font(.title3)
             .lineLimit(2, reservesSpace: true)
             .frame(maxWidth: .infinity, alignment: .leading)

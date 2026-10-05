@@ -7,7 +7,8 @@ import SorokaInference
 import SorokaMetrics
 
 /// Records a call: mic = "Я", call app audio = "Собеседники" (process tap). Live: per-role transcription +
-/// EN captions; after stop: diarization of the app channel → per-turn recognition → stored text-only transcript.
+/// RU/EN captions (`captionsLanguage`); after stop: diarization of the app channel → per-turn recognition →
+/// stored text-only transcript.
 @MainActor @Observable
 final class CallController {
     enum Phase: Equatable {
@@ -41,6 +42,8 @@ final class CallController {
     private var appName = ""
     private var detectTimer: Timer?
     private var engine: (any ASREngine)?
+    /// RU captions engine, kept loaded between calls.
+    private var captionEngine: GigaAMRNNTEngine?
 
     init() {
         reload()
@@ -80,6 +83,33 @@ final class CallController {
                                 computeUnit: giga.quantization == "fp16_ane" ? .neuralEngine : .cpu)
     }
 
+    /// Live captions engine by the `captionsLanguage` user default: "ru" (default) — GigaAM e2e_rnnt buffered
+    /// streaming (`captionsHop` seconds, default 0.32), "en" — Parakeet Unified. Falls back to the other one if
+    /// the preferred model is not installed.
+    private func makeCaptions() async throws -> LiveCaptions? {
+        let language = UserDefaults.standard.string(forKey: "captionsLanguage") ?? "ru"
+        let ru = ModelLocator.gigaAMRNNT()
+        let en = ModelLocator.parakeetUnified()
+        if let dir = ru, language != "en" || en == nil {
+            if captionEngine == nil {
+                let engine = try GigaAMRNNTEngine(directory: dir, encoderUnit: .neuralEngine,
+                                                  stepDirectory: ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused"))
+                try await engine.prepare()
+                captionEngine = engine
+            }
+            guard let engine = captionEngine else { return nil }
+            // Same vocabulary as dictation (own terms + replacement sources).
+            let phrases = Vocabulary().phrases()
+            _ = await Task.detached(priority: .userInitiated) { engine.setBiasPhrases(phrases) }.value
+            let hop = UserDefaults.standard.object(forKey: "captionsHop") != nil
+                ? UserDefaults.standard.double(forKey: "captionsHop") : 0.32
+            return LiveCaptions(engine: engine, hop: hop, vad: try await makeVAD())
+        }
+        guard let unified = en else { return nil }
+        let engine = try ParakeetEngine(modelURL: unified.url, quantization: unified.quantization, encoderUnit: .neuralEngine)
+        return LiveCaptions(engine: engine)
+    }
+
     private func makeVAD() async throws -> any VoiceActivityDetector {
         if let url = ModelLocator.sileroVAD() { return try await SileroVAD(modelURL: url) }
         return EnergyVAD()
@@ -108,13 +138,13 @@ final class CallController {
             let others = CallTranscriber(speaker: .others, engine: engine, vad: try await makeVAD(), language: nil)
             tasks = [Task { try await me.run(micStream) }, Task { try await others.run(tapStreams[0]) }]
             spoolTask = Task { await spool.consume(tapStreams[1]) }
-            if captionsEnabled, let unified = ModelLocator.parakeetUnified() {
-                let captionEngine = try ParakeetEngine(modelURL: unified.url, quantization: unified.quantization, encoderUnit: .neuralEngine)
-                let live = LiveCaptions(engine: captionEngine)
+            if captionsEnabled, let live = try await makeCaptions() {
                 let panel = captions
                 panel.show()
                 captionTask = Task {
-                    try? await live.run(tapStreams[2]) { piece in await MainActor.run { panel.append(piece) } }
+                    try? await live.run(tapStreams[2]) { update in
+                        await MainActor.run { panel.update(committed: update.committed, volatile: update.volatile) }
+                    }
                 }
             } else {
                 Task { for await _ in tapStreams[2] {} } // drain

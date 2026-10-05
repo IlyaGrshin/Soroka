@@ -19,6 +19,10 @@ uv run scripts/summarize_duel.py results/duel_ru --out results/summary_ru.md
 #   contextual biasing: --bias manifests/bias_terms_ru.txt [--bias-weight 3 --bias-slack 2 --bias-over-blank 1]
 python3 scripts/make_bias_set.py                     # rare-term TTS set → manifests/tts_bias_ru.jsonl
 uv run --with jiwer --with num2words scripts/score_bias.py results/<run> …   # term recall + WER
+# live captions (buffered streaming, simulated real time): WER of the committed text + latency/flicker/compute per hop
+soroka-bench asr-stream --model …/parakeet_unified_en_pal6.aimodel --latency 560ms --manifest …       # EN
+soroka-bench asr-stream --engine gigaam-rnnt --model …/e2e_rnnt_pal6 --step-dir …/e2e_rnnt_fused --hop 0.32 \
+                        --vad <silero .aimodel> --manifest …   # RU → live.{partial,first_seen,committed}_ms, live.hop_ms, live.flicker_per_min
 # latency
 soroka-bench perf-dictation --engine … --manifest … [--no-incremental] [--no-speculative] [--release-delay 250]
                             [--vad energy|<silero explicit .aimodel>] [--speed 50] --warmup 1 --repeat 10

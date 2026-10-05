@@ -33,7 +33,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     let stepURL: URL
     let encoderUnit: ComputeUnitKind
     private let frontend: LogMelFrontend
-    private let pieces: [String]
+    let pieces: [String]
     private let blankID = 1024
     private let hidden = 320
     private let maxSymbolsPerStep = 10
@@ -133,11 +133,8 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     ]
 
     public func transcribe(_ samples: [Float], language: Language?) async throws -> Transcription {
-        guard let encoder, let stepper else { throw SorokaError.invalidModel("GigaAMRNNTEngine.prepare() not called") }
         let duration = AudioFormat.duration(ofSamples: samples.count)
-        let (features, frames) = frontend.features(samples)
-        guard frames >= 16 else { return .empty(duration: duration) }
-        guard let bucket = Self.buckets.first(where: { frames <= $0.frames }) else {
+        guard samples.count <= 30 * 16_000 else {
             // Longer than 30 s: split (dictation/call segments are cut at pauses well before this).
             let half = samples.count / 2
             let a = try await transcribe(Array(samples[..<half]), language: language)
@@ -145,6 +142,23 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
             return Transcription(text: [a.text, b.text].filter { !$0.isEmpty }.joined(separator: " "), language: .ru,
                                  audioDuration: duration)
         }
+        let start = Timestamp.now()
+        guard let result = try await recognize(samples) else { return .empty(duration: duration) }
+        let elapsed = start.milliseconds(to: .now())
+        PerfRecorder.shared.record("asr.encoder_ms[\(descriptor.variantKey)]", result.encoderMs)
+        PerfRecorder.shared.record("asr.decode_ms[\(descriptor.variantKey)]", result.decodeMs)
+        PerfRecorder.shared.record("asr.segment_ms[\(descriptor.variantKey)]", elapsed)
+        if elapsed > 0 { PerfRecorder.shared.record("asr.rtfx[\(descriptor.variantKey)]", duration * 1000 / elapsed) }
+        let text = result.tokens.filter { $0 > 0 && $0 < pieces.count }.map { pieces[$0] }.joined()
+            .replacingOccurrences(of: "▁", with: " ").trimmingCharacters(in: .whitespaces)
+        return Transcription(text: text, language: .ru, audioDuration: duration)
+    }
+
+    /// Greedy tokens of ≤ 30 s of audio and the encoder frame (40 ms) each was emitted at; nil if too short.
+    func recognize(_ samples: [Float]) async throws -> (tokens: [Int], frames: [Int], encoderMs: Double, decodeMs: Double)? {
+        guard let encoder, let stepper else { throw SorokaError.invalidModel("GigaAMRNNTEngine.prepare() not called") }
+        let (features, frames) = frontend.features(samples)
+        guard frames >= 16, let bucket = Self.buckets.first(where: { frames <= $0.frames }) else { return nil }
         let start = Timestamp.now()
         var padded = [Float](repeating: 0, count: 64 * bucket.frames)
         for m in 0..<64 {
@@ -154,10 +168,10 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                                             output: "encoded", function: bucket.function)
         let stride = encoded.shape[2]
         let valid = min(Self.encodedLength(frames), stride)
-        PerfRecorder.shared.record("asr.encoder_ms[\(descriptor.variantKey)]", start.milliseconds(to: .now()))
+        let encoderMs = start.milliseconds(to: .now())
 
         let decodeStart = Timestamp.now()
-        let tokens: [Int]
+        let decoded: (tokens: [Int], frames: [Int])
         if let math, decodeMode != .coreAI {
             // Encoder frames as contiguous rows [T, 320] (encoded is [1, 320, T]); values are fp16-exact.
             var rows = [Float](repeating: 0, count: valid * hidden)
@@ -166,23 +180,17 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                     for d in 0..<hidden { for t in 0..<valid { dst[t * hidden + d] = src[d * stride + t] } }
                 }
             }
-            tokens = try await decodeSwift(rows, frames: valid, math: math, stepper: stepper)
+            decoded = try await decodeSwift(rows, frames: valid, math: math, stepper: stepper)
         } else {
             var rows = [Float16](repeating: 0, count: valid * hidden)
             for d in 0..<hidden { for t in 0..<valid { rows[t * hidden + d] = Float16(encoded.values[d * stride + t]) } }
-            tokens = try await decodeCoreAI(rows, frames: valid, stepper: stepper)
+            decoded = try await decodeCoreAI(rows, frames: valid, stepper: stepper)
         }
-        let elapsed = start.milliseconds(to: .now())
-        PerfRecorder.shared.record("asr.decode_ms[\(descriptor.variantKey)]", decodeStart.milliseconds(to: .now()))
-        PerfRecorder.shared.record("asr.segment_ms[\(descriptor.variantKey)]", elapsed)
-        if elapsed > 0 { PerfRecorder.shared.record("asr.rtfx[\(descriptor.variantKey)]", duration * 1000 / elapsed) }
-        let text = tokens.filter { $0 > 0 && $0 < pieces.count }.map { pieces[$0] }.joined()
-            .replacingOccurrences(of: "▁", with: " ").trimmingCharacters(in: .whitespaces)
-        return Transcription(text: text, language: .ru, audioDuration: duration)
+        return (decoded.tokens, decoded.frames, encoderMs, decodeStart.milliseconds(to: .now()))
     }
 
     /// Original greedy loop: one Core AI `joint` per step and one `decoder` per emitted token.
-    private func decodeCoreAI(_ rows: [Float16], frames valid: Int, stepper: CoreAIRunner) async throws -> [Int] {
+    private func decodeCoreAI(_ rows: [Float16], frames valid: Int, stepper: CoreAIRunner) async throws -> (tokens: [Int], frames: [Int]) {
         let bias = biasStorage.withLock { $0 }
         let zeros = NDArray.copying([Float16](repeating: 0, count: hidden), shape: [1, 1, hidden], scalarType: .float16)
         var h = zeros, c = zeros
@@ -194,6 +202,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         }
         var decoderOut = try await predict(blankID)
         var tokens: [Int] = []
+        var emittedAt: [Int] = []
         var state = 0
         var scores = [Float](repeating: 0, count: blankID + 1)
         for t in 0..<valid {
@@ -210,16 +219,17 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                 if k == blankID { break }
                 if let bias { state = bias.next(state, k) }
                 tokens.append(k)
+                emittedAt.append(t)
                 decoderOut = try await predict(k) // state changes only after a non-blank emission
             }
         }
-        return tokens
+        return (tokens, emittedAt)
     }
 
     /// Greedy loop with the joint in Swift: while nothing is emitted the decoder output is constant, so `jointBlock`
     /// frames can be scored with one sgemm; the block is cut at the first emission. Same decisions as `decodeCoreAI`
     /// (near-ties are re-scored by the Core AI joint).
-    private func decodeSwift(_ rows: [Float], frames valid: Int, math: RNNTStepMath, stepper: CoreAIRunner) async throws -> [Int] {
+    private func decodeSwift(_ rows: [Float], frames valid: Int, math: RNNTStepMath, stepper: CoreAIRunner) async throws -> (tokens: [Int], frames: [Int]) {
         let bias = biasStorage.withLock { $0 }
         let vocab = math.vocab, n = hidden
         let block = max(1, jointBlock)
@@ -257,6 +267,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         var logits = [Float](repeating: 0, count: block * vocab)
         var input = [Float](repeating: 0, count: block * n)
         var tokens: [Int] = []
+        var emittedAt: [Int] = []
         var biasState = 0
         var deferred = 0
         var t = 0
@@ -289,6 +300,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                 if k == blankID { continue }
                 if let bias { biasState = bias.next(biasState, k) }
                 tokens.append(k)
+                emittedAt.append(frame)
                 try await predict(k)
                 symbols = r == 0 ? symbols + 1 : 1
                 if symbols >= maxSymbolsPerStep {
@@ -306,7 +318,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
             }
         }
         PerfRecorder.shared.record("asr.rnnt_deferred[\(descriptor.variantKey)]", Double(deferred))
-        return tokens
+        return (tokens, emittedAt)
     }
 
     /// Two stride-2 subsampling stages: T′ = ((T − 1) / 2 + 1 − 1) / 2 + 1.
