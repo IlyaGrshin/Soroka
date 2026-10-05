@@ -260,7 +260,8 @@ enum DiarizeSuite {
         let start = Timestamp.now()
         let turns: [SpeakerTurn]
         if args.string("engine") == "ls-eend" {
-            turns = try await LSEENDDiarizer(directory: dir).diarize(audio)
+            turns = try await LSEENDDiarizer(directory: dir, file: args.string("file", default: "ls_eend_dih3_step_fp16.aimodel"))
+                .diarize(audio)
         } else {
             turns = try await PyannoteDiarizer(directory: dir).diarize(audio)
         }

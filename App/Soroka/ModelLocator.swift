@@ -64,9 +64,14 @@ enum ModelLocator {
         return FileManager.default.fileExists(atPath: dir.appending(path: "pipeline.json").path) ? dir : nil
     }
 
-    /// LS-EEND directory (streaming diarization for live captions).
-    static func lsEENDDirectory() -> URL? {
+    /// LS-EEND (streaming diarization for live captions): the meeting-trained `ami` checkpoint
+    /// (AMI DER 19.0% vs 36.7% for `dih3`; up to 4 speakers), falling back to `dih3`.
+    static func lsEEND() -> (directory: URL, file: String)? {
         let dir = modelsDirectory.appending(path: "ls_eend")
-        return FileManager.default.fileExists(atPath: dir.appending(path: "ls_eend_dih3_step_fp16.aimodel").path) ? dir : nil
+        for file in ["ls_eend_ami_step_fp16.aimodel", "ls_eend_dih3_step_fp16.aimodel"]
+        where FileManager.default.fileExists(atPath: dir.appending(path: file).path) {
+            return (dir, file)
+        }
+        return nil
     }
 }

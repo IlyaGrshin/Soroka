@@ -91,6 +91,12 @@ public actor CoreAIRunner {
     }
 
     public nonisolated var functionNames: [String] { functions.keys.sorted() }
+
+    /// Declared shape of an input of the primary function (dynamic dims are ≤ 0).
+    public nonisolated func inputShape(_ name: String) -> [Int]? {
+        guard case .ndArray(let d)? = function.descriptor.inputDescriptor(of: name) else { return nil }
+        return d.shape
+    }
     public nonisolated var inputNames: [String] { function.descriptor.inputNames }
     public nonisolated var outputNames: [String] { function.descriptor.outputNames }
 

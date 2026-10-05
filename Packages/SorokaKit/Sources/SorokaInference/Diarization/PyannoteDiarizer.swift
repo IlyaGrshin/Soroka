@@ -161,19 +161,27 @@ public final class PyannoteDiarizer: @unchecked Sendable {
         var out = [Float](repeating: 0, count: n * 80)
         guard let dft = try? vDSP.DiscreteFourierTransform(previous: nil, count: 512, direction: .forward,
                                                             transformType: .complexComplex, ofType: Float.self) else { return out }
-        var frame = [Float](repeating: 0, count: 512)
         let zeros = [Float](repeating: 0, count: 512)
-        var re = zeros, im = zeros
+        var frame = zeros, re = zeros, im = zeros
+        var x = [Float](repeating: 0, count: 400)
+        var shifted = [Float](repeating: 0, count: 400)
         var power = [Float](repeating: 0, count: 257)
         var mel = [Float](repeating: 0, count: 80)
+        var scaled = chunk
+        vDSP.multiply(32768, chunk, result: &scaled)
         for t in 0..<n {
-            var x = (0..<400).map { Double(chunk[t * 160 + $0]) * 32768 }
-            let mean = x.reduce(0, +) / 400
-            for i in 0..<400 { x[i] -= mean }
-            for i in stride(from: 399, to: 0, by: -1) { x[i] -= 0.97 * x[i - 1] }
-            x[0] -= 0.97 * x[0]
-            for i in 0..<400 { frame[i] = Float(x[i]) * spec.fbankWindow[i] }
-            for i in 400..<512 { frame[i] = 0 }
+            scaled.withUnsafeBufferPointer { s in
+                x.withUnsafeMutableBufferPointer { $0.baseAddress!.update(from: s.baseAddress! + t * 160, count: 400) }
+            }
+            vDSP.add(-vDSP.mean(x), x, result: &x)                      // remove DC offset
+            shifted[0] = x[0]                                           // pre-emphasis: first sample uses itself
+            shifted.withUnsafeMutableBufferPointer { d in
+                x.withUnsafeBufferPointer { d.baseAddress!.advanced(by: 1).update(from: $0.baseAddress!, count: 399) }
+            }
+            vDSP.add(multiplication: (shifted, -0.97), x, result: &x)
+            frame.withUnsafeMutableBufferPointer { f in
+                vDSP.multiply(x, spec.fbankWindow, result: &f[0..<400])
+            }
             dft.transform(inputReal: frame, inputImaginary: zeros, outputReal: &re, outputImaginary: &im)
             for k in 0..<257 { power[k] = re[k] * re[k] + im[k] * im[k] }
             vDSP_mmul(spec.fbankMel, 1, power, 1, &mel, 1, 80, 1, 257)

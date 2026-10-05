@@ -116,8 +116,8 @@ final class CallController {
                 Task { for await _ in tapStreams[2] {} } // drain
             }
             // Live speaker changes for captions (LS-EEND, 100 ms steps); the post-call pass re-labels precisely.
-            if captionsEnabled, let dir = ModelLocator.lsEENDDirectory() {
-                let diarizer = try await LSEENDDiarizer(directory: dir)
+            if captionsEnabled, let ls = ModelLocator.lsEEND() {
+                let diarizer = try await LSEENDDiarizer(directory: ls.directory, file: ls.file)
                 let stream = try diarizer.makeStream()
                 let panel = captions
                 diarizationTask = Task {

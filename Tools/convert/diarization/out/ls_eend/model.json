@@ -1,16 +1,16 @@
 {
-  "model": "LS-EEND (dih3 checkpoint: dih3.ckpt, config spk_onl_conformer_retention_enc_dec_nonautoreg_dihard3_infer.yaml)",
+  "model": "LS-EEND (ami checkpoint: ami.ckpt, config spk_onl_conformer_retention_enc_dec_nonautoreg_ami_infer.yaml)",
   "source": "https://github.com/Audio-WestlakeU/FS-EEND (LS-EEND/), checkpoints from the README Google-Drive links; paper arXiv:2410.06670 (IEEE TASLP 2025)",
   "license": "MIT",
   "files": {
-    "ls_eend_dih3_step_fp16.aimodel": "fp16 weights+activations, f32 state math",
-    "ls_eend_dih3_step_int8.aimodel": "int8 per-channel weights (linear/conv), fp16 compute"
+    "ls_eend_ami_step_fp16.aimodel": "fp16 weights+activations, f32 state math",
+    "ls_eend_ami_step_int8.aimodel": "int8 per-channel weights (linear/conv), fp16 compute"
   },
   "function": "main",
   "frame_rate_hz": 10.0,
   "step_ms": 100,
-  "max_speakers": 10,
-  "num_slots": 12,
+  "max_speakers": 4,
+  "num_slots": 6,
   "inputs": {
     "feat": {
       "shape": [
@@ -58,7 +58,7 @@
     "dec_kv": {
       "shape": [
         2,
-        12,
+        6,
         4,
         64,
         64
@@ -93,7 +93,7 @@
     "logits": {
       "shape": [
         1,
-        12
+        6
       ],
       "dtype": "float16",
       "desc": "cosine(emb, attractor) per slot; slot 0 unused"
@@ -101,7 +101,7 @@
     "probs": {
       "shape": [
         1,
-        11
+        5
       ],
       "dtype": "float16",
       "desc": "sigmoid(logits[:, 1:]) = speaker activity"
@@ -144,7 +144,7 @@
     "new_dec_kv": {
       "shape": [
         2,
-        12,
+        6,
         4,
         64,
         64

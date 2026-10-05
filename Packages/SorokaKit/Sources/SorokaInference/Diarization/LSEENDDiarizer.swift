@@ -11,14 +11,22 @@ import SorokaMetrics
 public final class LSEENDDiarizer: @unchecked Sendable {
     static let rate = 8_000.0, win = 200, hop = 80, nFFT = 256, context = 7, sub = 10, delay = 9, mels = 23, bins = 129
     static let stateNames = ["enc_kv", "enc_scale", "enc_conv", "cnn_buf", "dec_kv", "dec_scale"]
-    static let stateShapes: [[Int]] = [[4, 4, 64, 64], [4, 4], [4, 256, 15], [256, 18], [2, 12, 4, 64, 64], [2, 4]]
 
     let runner: CoreAIRunner
+    /// State shapes read from the model (the number of speaker slots differs per checkpoint: dih3 12, ami 6).
+    let stateShapes: [[Int]]
     let window: [Float]  // [256], Hann(200) centered
     let mel: [Float]     // [23 × 129]
 
     public init(directory: URL, file: String = "ls_eend_dih3_step_fp16.aimodel") async throws {
-        runner = try await CoreAIRunner(url: directory.appending(path: file), computeUnit: .cpu)
+        let runner = try await CoreAIRunner(url: directory.appending(path: file), computeUnit: .cpu)
+        var shapes: [[Int]] = []
+        for name in Self.stateNames {
+            guard let shape = runner.inputShape(name) else { throw SorokaError.invalidModel("\(file): no input '\(name)'") }
+            shapes.append(shape)
+        }
+        self.runner = runner
+        stateShapes = shapes
         let w = try LogMelFrontend.readFloats(directory.appending(path: "frontend_window_200.f32"))
         var padded = [Float](repeating: 0, count: Self.nFFT)
         padded.replaceSubrange((Self.nFFT - Self.win) / 2..<(Self.nFFT - Self.win) / 2 + Self.win, with: w)
@@ -75,7 +83,7 @@ public final class LSEENDDiarizer: @unchecked Sendable {
         init(model: LSEENDDiarizer) throws {
             self.model = model
             resampler = try StreamingResampler(inputRate: 16_000, outputRate: LSEENDDiarizer.rate)
-            state = zip(LSEENDDiarizer.stateNames, LSEENDDiarizer.stateShapes).map { _, shape in
+            state = zip(LSEENDDiarizer.stateNames, model.stateShapes).map { _, shape in
                 NDArray.copying([Float](repeating: 0, count: shape.reduce(1, *)), shape: shape, scalarType: .float32)
             }
         }
