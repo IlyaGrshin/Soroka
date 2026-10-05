@@ -1,0 +1,92 @@
+"""Parakeet Unified EN for the Neural Engine, split per use, 6-bit LUT encoder weights (see RESULTS_split.md).
+
+    .venv/bin/python split.py build stream encoder_stream_560ms          # live captions (ANE)    -> 501 MB
+    .venv/bin/python split.py build step decoder,joint --fp16            # decoder + joint (CPU)  -> 16 MB
+    .venv/bin/python split.py build offline encoder_5s,encoder_15s,encoder_30s   # NOT on the ANE yet (see RESULTS)
+    .venv/bin/python split.py ir <name> <fn,...>                          # IR census only (no save)
+    options: --variant pal6|pal6c|pal8 (default pal6 = 6-bit LUT, per-grouped-channel g16), --suffix X
+
+Writes out/parakeet_unified_en_v2/parakeet_unified_en_<name>_<variant>.aimodel (never overwrites) + front-end symlinks.
+Run each build in its own process. PARAKEET_CACHE / PARAKEET_OUT point a worktree at the main checkout's data.
+
+Differences from palettize.py (whose 10-function asset never ran on the ANE — GPU fallback, 9.6 GB .aimodelc, ~25 s
+load on every launch):
+  * encoder linears are 1x1 convs (fastconformer.LinearConv): a LUT weight behind nn.Linear's transpose is
+    miscomputed on the ANE and, from ~4 layers, makes the ANE compiler fail;
+  * the static streaming window's chunk mask is a precomputed constant (no floor/divide index math in the graph:
+    from Swift that math gave wrong attention masks on the ANE);
+  * one function per asset for the streaming window, so captions load only what they use.
+K-means results are cached on disk per weight content (.cache/kmeans/<variant>/).
+"""
+
+from __future__ import annotations
+
+import gc
+import os
+import sys
+import time
+from collections import Counter
+
+from common import CACHE, OUT, SPECS, load_model
+from export import DecoderFn, JointFn, build_asset, metadata
+from palettize import LINKS, _fingerprint, palettize_program
+
+DEST = OUT / "parakeet_unified_en_v2"
+KMEANS = CACHE / "kmeans"
+
+
+def ir_census(program) -> dict:
+    """Constants / LUT ops per graph and what consumes the dequantized weights."""
+    users, graphs, consts = Counter(), Counter(), Counter()
+
+    def walk(op):
+        o = op.operation if hasattr(op, "operation") else op
+        name = o.name
+        if name == "coreai.lut_to_dense":
+            for u in o.result.uses:
+                users[u.owner.name] += 1
+        if name == "coreai.constant":
+            consts["n"] += 1
+        if name == "coreai.graph":
+            graphs["n"] += 1
+        return __import__("coreai_opt.coreai_utils._coreai_imports", fromlist=["WalkResult"]).WalkResult.ADVANCE
+
+    program._module._mlir_module.operation.walk(walk)
+    return {"graphs": dict(graphs), "constants": consts["n"], "lut_users": dict(users)}
+
+
+def main():
+    cmd, name, fns = sys.argv[1], sys.argv[2], sys.argv[3].split(",")
+    fp16 = "--fp16" in sys.argv
+    variant = "fp16" if fp16 else (sys.argv[sys.argv.index("--variant") + 1] if "--variant" in sys.argv else "pal6")
+    spec = SPECS["unified"]
+    t0 = time.time()
+    program = build_asset(spec, "fp16", fns, conv_linears=not fp16, const_mask=True)
+    if not fp16:
+        model = load_model(spec)
+        skip = {_fingerprint(p.detach().numpy()) for m in (DecoderFn(model), JointFn(model))
+                for p in m.parameters() if p.dim() > 1}
+        del model
+        gc.collect()
+        program = palettize_program(program, variant, skip, cache_dir=KMEANS / variant)
+    print("IR:", ir_census(program), flush=True)
+    if cmd == "ir":
+        return
+    DEST.mkdir(parents=True, exist_ok=True)
+    suffix = sys.argv[sys.argv.index("--suffix") + 1] if "--suffix" in sys.argv else ""
+    path = DEST / f"{spec.stem}_{name}{suffix}_{variant}.aimodel"
+    if path.exists():  # never overwrite
+        path = path.with_name(f"{path.stem}_{time.strftime('%H%M%S')}.aimodel")
+    m = metadata(spec, "fp16")
+    m.model_description = (f"{spec.repo} FastConformer RNN-T, functions: {', '.join(fns)} "
+                           f"({'fp16' if fp16 else variant + ' LUT encoder weights, fp16 activations'}). "
+                           "See model.json / frontend.json next to the asset.")
+    program.save_asset(path, m)
+    for link in LINKS:
+        if not (DEST / link).exists():
+            os.symlink(os.path.relpath(OUT / spec.key / link, DEST), DEST / link)
+    print(f"[{name}] saved {path} in {time.time() - t0:.0f}s", flush=True)
+
+
+if __name__ == "__main__":
+    main()

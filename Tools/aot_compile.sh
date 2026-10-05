@@ -16,8 +16,9 @@
 #   - CPU runners (Silero VAD, LS-EEND, pyannote, RNN-T decoder/joint steps): coreai-build has no CPU target
 #     (`--preferred-compute none` puts Silero on the GPU); they stay JIT (0.06–0.25 s; pyannote segmentation 90 s →
 #     CoreAIRunner.prewarm in the background).
-#   - Parakeet Unified pal6: its 10 functions compile to a 9.6 GB .aimodelc and load in ~25 s either way (the weights
-#     are not shared across functions). Split the asset per use first (offline buckets / one streaming latency).
+#   - the legacy Parakeet Unified pal6 single asset: its LUT encoder never compiled for the ANE (GPU fallback with dense
+#     weights per function → 9.6 GB .aimodelc, ~25 s load every launch). Its replacement, the split streaming asset
+#     (parakeet_unified_en_v2, linears as 1×1 convs), is compiled below (parakeet/RESULTS_split.md).
 # Skips a model whose .aimodelc is up to date (metadata sourceHash == the asset's main.hash). Nothing is deleted.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,6 +29,7 @@ ARCHS=("$@")
 ASSETS=(
   "$MODELS/gigaam/out/e2e_rnnt_pal6/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"   # RU dictation + captions encoder (ANE)
   "$MODELS/smart_turn/out/smart_turn_v3_2_fp16.aimodel"                    # end-of-turn detector (ANE)
+  "$MODELS/parakeet/out/parakeet_unified_en_v2/parakeet_unified_en_stream_pal6.aimodel"   # EN live captions (ANE)
 )
 
 hexhash() { xxd -p -c 64 "$1/main.hash" | tr '[:lower:]' '[:upper:]'; }

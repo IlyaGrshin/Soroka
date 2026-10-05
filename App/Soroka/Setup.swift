@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import SorokaInference
 import SorokaInput
 
 /// Persistent keys for settings shared between the app, onboarding and the Settings window.
@@ -148,7 +149,8 @@ struct ModelPack: Identifiable, Sendable {
             ModelPack(id: "parakeet-ultra", name: "Parakeet Ultra", purpose: "Русский и английский, расшифровка звонков",
                       urls: ModelLocator.parakeetUltra().map { [$0.url] } ?? [], isRecognizer: true),
             ModelPack(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: "Живые субтитры звонков",
-                      urls: ModelLocator.parakeetUnified().map { [$0.url] } ?? [], isRecognizer: false),
+                      urls: ModelLocator.parakeetUnified().map { ParakeetEngine.Assets.resolve($0.url).all } ?? [],
+                      isRecognizer: false),
             ModelPack(id: "silero", name: "Silero VAD", purpose: "Определение речи и пауз",
                       urls: ModelLocator.sileroVAD().map { [$0] } ?? [], isRecognizer: false),
             ModelPack(id: "smart-turn", name: "Smart Turn v3.2", purpose: "Смысловой конец фразы",

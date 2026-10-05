@@ -1,5 +1,8 @@
 # Parakeet Unified EN: 6-bit palettization (partial)
 
+> **Superseded by RESULTS_split.md:** this asset never ran on the ANE (the ANE compile fails → GPU fallback); the
+> "ANE" latencies below are GPU latencies.
+
 Method and rationale: see `../gigaam/RESULTS_palettize.md` (post-conversion `palettize_weights`, 6-bit LUT,
 per-grouped-channel, group 16; torch-level KMeansPalettizer aborts on the M4 ANE). Script: `palettize.py`.
 
