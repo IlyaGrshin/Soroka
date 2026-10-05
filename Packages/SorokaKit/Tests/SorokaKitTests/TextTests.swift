@@ -45,4 +45,13 @@ import Testing
         #expect(ReplacementMap(["кафка": "Kafka"]).apply("Кафка упала.") == "Kafka упала.")
         #expect(ReplacementMap([String: String]()).apply("без изменений") == "без изменений")
     }
+
+    @Test func contextTerms() {
+        let text = "Привет, Ашот! Вчера Мкртчян отправил отчёт в Сбербанк. Мкртчян ждёт ответа по СБП. Отчёт готов. Meeting в Zoom."
+        let terms = ContextTerms.extract(from: text)
+        #expect(terms.first == "Мкртчян")
+        #expect(terms.contains("Ашот") && terms.contains("Сбербанк") && terms.contains("СБП"))
+        #expect(!terms.contains("Привет") && !terms.contains("Вчера") && !terms.contains("Отчёт"))
+        #expect(!terms.contains("Zoom"))
+    }
 }

@@ -30,12 +30,16 @@ final class AppModel {
     var lastLatencyMs: Double?
     var removeFillers = true
     var metrics: [String: LatencyHistogram.Summary] = [:]
+    let vocabulary = Vocabulary()
 
     private let mic = MicSource()
     private let hotkey = FnKeyMonitor()
     private let inserter = TextInserter()
     private let hud = PartialHUD()
     private var engine: (any ASREngine)?
+    /// The RU dictation engine when it supports phrase boosting (GigaAM e2e_rnnt).
+    private var biasEngine: GigaAMRNNTEngine?
+    private var lastBiasPhrases: [String] = []
     private var pipeline: DictationPipeline?
     private var hotkeyTask: Task<Void, Never>?
     private var pressTrace: TraceContext?
@@ -71,6 +75,8 @@ final class AppModel {
             let engine = try makeEngine()
             try await engine.prepare()
             self.engine = engine
+            biasEngine = engine as? GigaAMRNNTEngine
+            await updateBias()
             modelDescription = engine.descriptor.variantKey
             try mic.warmUp()
             let vad: any VoiceActivityDetector
@@ -157,7 +163,8 @@ final class AppModel {
                         case .segment(let segment):
                             hud.hide()
                             // Context left of the cursor already includes earlier segments (spacing, capitalization).
-                            let text = InsertionFormatter.format(segment.text, precedingText: inserter.precedingText())
+                            let text = InsertionFormatter.format(vocabulary.replacements.apply(segment.text),
+                                                                 precedingText: inserter.precedingText())
                             let result = await inserter.insert(text)
                             PerfRecorder.shared.record("dictation.segment_insert_ms",
                                                        segment.cutAt.milliseconds(to: result.completedAt))
@@ -168,6 +175,8 @@ final class AppModel {
                     return lastInserted
                 }
                 phase = .listening
+                // Names/terms from the field being edited; the first segment is ≥ 1.5 s away, so this is off the critical path.
+                await updateBias(context: vocabulary.useFieldText ? ContextTerms.extract(from: inserter.focusedText() ?? "") : [])
             } catch {
                 phase = .failed(String(describing: error))
             }
@@ -184,7 +193,7 @@ final class AppModel {
                 else { trace.mark(.inserted) }
                 insertionTask = nil
                 PerfRecorder.shared.record(trace)
-                lastText = result.text
+                lastText = vocabulary.replacements.apply(result.text)
                 lastLatencyMs = trace.milliseconds(.endToEnd)
                 metrics = PerfRecorder.shared.snapshot()
             } catch {
@@ -199,5 +208,16 @@ final class AppModel {
             insertionTask = nil
             phase = .ready
         }
+    }
+
+    /// Rebuilds the recognizer's phrase-boosting tree when the phrase list changed (off the main thread).
+    func updateBias(context: [String] = []) async {
+        guard let biasEngine else { return }
+        let phrases = vocabulary.phrases(context: context)
+        guard phrases != lastBiasPhrases else { return }
+        lastBiasPhrases = phrases
+        let rejected = await Task.detached(priority: .userInitiated) { biasEngine.setBiasPhrases(phrases) }.value
+        vocabulary.rejected = rejected
+        vocabulary.activeCount = phrases.count - rejected.count
     }
 }

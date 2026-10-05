@@ -3,6 +3,7 @@ import Foundation
 import SorokaAudio
 import SorokaCore
 import SorokaMetrics
+import Synchronization
 
 /// GigaAM-v3 `e2e_rnnt` (MIT) from `Tools/convert/gigaam/out/e2e_rnnt` (see its `model.json`):
 /// encoder buckets `encoder_5s…30s` in `…_fp16_ane.aimodel` on the Neural Engine (padding is masked in-graph, so
@@ -50,7 +51,8 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     public var jointBlock = 1
     /// Top-2 logit margin below which the Swift joint defers to the Core AI joint (fp16 numerics differ ~1e-2).
     public var tieMargin: Float = 0.25
-    private var bias: PhraseBoostingTree?
+    /// Swapped by `setBiasPhrases` from any thread; each decode takes one snapshot (tree states are per-tree indices).
+    private let biasStorage = Mutex<PhraseBoostingTree?>(nil)
 
     /// - Parameters:
     ///   - directory: `…/gigaam/out/e2e_rnnt` (contains both assets and the front-end files).
@@ -108,11 +110,11 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         let lengths = tokenizer.pieces.map { $0.replacingOccurrences(of: "▁", with: "").count }
         let tree = PhraseBoostingTree(phrases: sequences, weight: weight, tokenLength: { lengths[$0] },
                                       inflectionSlack: inflectionSlack)
-        bias = tree.isEmpty ? nil : tree
+        biasStorage.withLock { $0 = tree.isEmpty ? nil : tree }
         return failed
     }
 
-    public var biasPhraseCount: Int { bias?.phraseCount ?? 0 }
+    public var biasPhraseCount: Int { biasStorage.withLock { $0?.phraseCount ?? 0 } }
 
     public func prepare() async throws {
         if encoder == nil {
@@ -181,6 +183,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
 
     /// Original greedy loop: one Core AI `joint` per step and one `decoder` per emitted token.
     private func decodeCoreAI(_ rows: [Float16], frames valid: Int, stepper: CoreAIRunner) async throws -> [Int] {
+        let bias = biasStorage.withLock { $0 }
         let zeros = NDArray.copying([Float16](repeating: 0, count: hidden), shape: [1, 1, hidden], scalarType: .float16)
         var h = zeros, c = zeros
         func predict(_ token: Int) async throws -> NDArray {
@@ -217,6 +220,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     /// frames can be scored with one sgemm; the block is cut at the first emission. Same decisions as `decodeCoreAI`
     /// (near-ties are re-scored by the Core AI joint).
     private func decodeSwift(_ rows: [Float], frames valid: Int, math: RNNTStepMath, stepper: CoreAIRunner) async throws -> [Int] {
+        let bias = biasStorage.withLock { $0 }
         let vocab = math.vocab, n = hidden
         let block = max(1, jointBlock)
         let coreLSTM = decodeMode == .hybrid

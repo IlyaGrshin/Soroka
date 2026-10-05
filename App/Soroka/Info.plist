@@ -26,6 +26,8 @@
 	<true/>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Soroka расшифровывает звук звонков локально, на этом Mac.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Soroka берёт из Контактов только имена, чтобы правильно их распознавать. Ничего не отправляется.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Soroka распознаёт вашу речь на этом Mac. Звук никуда не отправляется.</string>
 </dict>

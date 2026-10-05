@@ -34,6 +34,18 @@ public final class TextInserter: Sendable {
         AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
+    /// Text of the focused element (the document or message being edited) plus its window title, capped at
+    /// `maxLength` characters from the end — the source of context terms for recognition biasing.
+    public func focusedText(maxLength: Int = 20_000) -> String? {
+        guard let element = focusedElement() else { return nil }
+        var parts: [String] = []
+        if let window = attribute(element, kAXWindowAttribute), let title = attribute(window as! AXUIElement, kAXTitleAttribute) as? String {
+            parts.append(title)
+        }
+        if let value = attribute(element, kAXValueAttribute) as? String { parts.append(String(value.suffix(maxLength))) }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
+    }
+
     /// Text immediately left of the cursor in the focused element (for spacing/capitalization), if readable.
     public func precedingText(maxLength: Int = 64) -> String? {
         guard let element = focusedElement(),

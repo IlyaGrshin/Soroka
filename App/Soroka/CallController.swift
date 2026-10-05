@@ -109,7 +109,7 @@ final class CallController {
             tasks = [Task { try await me.run(micStream) }, Task { try await others.run(tapStreams[0]) }]
             spoolTask = Task { await spool.consume(tapStreams[1]) }
             if captionsEnabled, let unified = ModelLocator.parakeetUnified() {
-                let captionEngine = try ParakeetEngine(modelURL: unified, quantization: "fp16", encoderUnit: .neuralEngine)
+                let captionEngine = try ParakeetEngine(modelURL: unified.url, quantization: unified.quantization, encoderUnit: .neuralEngine)
                 let live = LiveCaptions(engine: captionEngine)
                 let panel = captions
                 panel.show()

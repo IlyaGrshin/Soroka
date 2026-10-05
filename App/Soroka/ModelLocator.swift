@@ -57,12 +57,12 @@ enum ModelLocator {
         return nil
     }
 
-    /// Parakeet Unified EN (live captions).
-    static func parakeetUnified() -> URL? {
+    /// Parakeet Unified EN (live captions). `pal6` (6-bit LUT, 544 MB) first: same ANE speed and WER (±0.1 pp) as fp16.
+    static func parakeetUnified() -> (url: URL, quantization: String)? {
         for dir in [modelsDirectory.appending(path: "parakeet_unified_en"), modelsDirectory] {
-            for quant in ["fp16", "int8"] {
+            for quant in ["pal6", "fp16", "int8"] {
                 let url = dir.appending(path: "parakeet_unified_en_\(quant).aimodel")
-                if FileManager.default.fileExists(atPath: url.path) { return url }
+                if FileManager.default.fileExists(atPath: url.path) { return (url, quant) }
             }
         }
         return nil

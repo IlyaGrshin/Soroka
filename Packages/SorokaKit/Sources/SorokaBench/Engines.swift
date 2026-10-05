@@ -63,7 +63,7 @@ enum EngineFactory {
     }
 
     static func quantization(from filename: String) -> String {
-        for q in ["fp16_ane", "pal4", "int4", "int8", "fp4", "fp8", "fp16", "fp32"] where filename.contains(q) { return q }
+        for q in ["fp16_ane", "pal6", "pal4", "int4", "int8", "fp4", "fp8", "fp16", "fp32"] where filename.contains(q) { return q }
         return "unknown"
     }
 }
