@@ -1,5 +1,6 @@
 import Foundation
 import SorokaCore
+import SorokaInference
 import SorokaMetrics
 
 /// What the user saw while dictating, word by word (developer tools; mirrors the bench's `WordTiming.Display`):
@@ -97,6 +98,50 @@ public struct DictationWordTimeline: Sendable {
             }
         }
         return pairs
+    }
+}
+
+/// Developer-probe hooks shared by the app (DevTools) and the bench (`perf-dictation --dev-probe`): the same marks
+/// and word timeline on both sides, so the bench validates the app's waterfall rather than a copy of it.
+public struct DictationDevRecorder: Sendable {
+    /// `.insertEnd` payload `b`.
+    public enum InsertMethod: Int, Sendable { case accessibility, pasteboard, inApp }
+
+    public private(set) var timeline = DictationWordTimeline()
+
+    public init() {}
+
+    /// Every pipeline event as the overlay/HUD shows it.
+    public mutating func shown(_ event: DictationEvent, at time: Timestamp = .now()) {
+        if case .partial(let partial) = event, !partial.isEmpty {
+            let stable = partial.stable.split(whereSeparator: \.isWhitespace).count
+            let volatile = partial.volatile.split(whereSeparator: \.isWhitespace).count
+            DevProbe.mark(.partialShown, at: time, a: stable, b: volatile, c: partial.text.count)
+        }
+        timeline.apply(event, at: time)
+    }
+
+    public func insertionStarted(_ index: Int) {
+        DevProbe.mark(.insertStart, a: index)
+    }
+
+    public mutating func insertionEnded(_ index: Int, method: InsertMethod, at time: Timestamp) {
+        DevProbe.mark(.insertEnd, at: time, a: index, b: method.rawValue)
+        timeline.inserted(segment: index, at: time)
+    }
+
+    /// Word end times from an offline RNN-T pass per segment cut (the same audio the segments were cut from).
+    public func wordLatencies(_ log: DevEventLog, audio: [Float], rnnt: GigaAMRNNTEngine?) async
+        -> (visible: [Double], inserted: [Double]) {
+        guard let rnnt, let origin = log.audioOrigin else { return ([], []) }
+        var alignment: [(word: String, end: Double)] = []
+        for cut in log.all(.segmentCut) {
+            let range = Int(cut.value)..<min(Int(cut.value2), audio.count)
+            guard !range.isEmpty else { continue }
+            let words = (try? await rnnt.alignWords(Array(audio[range]), offsetSamples: range.lowerBound)) ?? []
+            alignment += words.map { ($0.text, $0.end) }
+        }
+        return timeline.latencies(alignment: alignment, origin: origin)
     }
 }
 

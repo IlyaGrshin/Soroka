@@ -96,8 +96,7 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
 
         var format = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioTapPropertyFormat, mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
+        var address = AudioObjectPropertyAddress.global(kAudioTapPropertyFormat)
         try check(AudioObjectGetPropertyData(tapID, &address, 0, nil, &size, &format), "read tap format")
         channels = max(Int(format.mChannelsPerFrame), 1)
         tapLog.info("tap format \(format.mSampleRate) Hz × \(format.mChannelsPerFrame) ch, output \(outputUID, privacy: .public)")
@@ -156,16 +155,17 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
     }
 
     private func check(_ status: OSStatus, _ what: String) throws {
-        if status != noErr { tapLog.error("\(what, privacy: .public): OSStatus \(status)") }
-        guard status == noErr else { throw SorokaError.audio("\(what): OSStatus \(status)") }
+        guard status == noErr else {
+            tapLog.error("\(what, privacy: .public): OSStatus \(status)")
+            throw SorokaError.audio("\(what): OSStatus \(status)")
+        }
     }
 
     static func processObject(_ pid: pid_t) throws -> AudioObjectID {
         var pid = pid
         var object = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var address = AudioObjectPropertyAddress.global(kAudioHardwarePropertyTranslatePIDToProcessObject)
         let status = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
                                                 UInt32(MemoryLayout<pid_t>.size), &pid, &size, &object)
         guard status == noErr, object != kAudioObjectUnknown else {
@@ -177,8 +177,7 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
     static func defaultOutputUID() throws -> String {
         var device = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var address = AudioObjectPropertyAddress.global(kAudioHardwarePropertyDefaultSystemOutputDevice)
         guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr else {
             throw SorokaError.audio("no default output device")
         }
@@ -245,17 +244,19 @@ public enum CallDetector {
         }
     }
 
-    static func isRunningOutput(_ object: AudioObjectID) -> Bool {
+    static func isRunningOutput(_ object: AudioObjectID) -> Bool { flag(object, kAudioProcessPropertyIsRunningOutput) }
+
+    static func isRunningInput(_ object: AudioObjectID) -> Bool { flag(object, kAudioProcessPropertyIsRunningInput) }
+
+    private static func flag(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> Bool {
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningOutput,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var address = AudioObjectPropertyAddress.global(selector)
         return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr && value != 0
     }
 
     static func processObjects() -> [AudioObjectID] {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var address = AudioObjectPropertyAddress.global(kAudioHardwarePropertyProcessObjectList)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else { return [] }
         var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
@@ -263,19 +264,10 @@ public enum CallDetector {
         return objects
     }
 
-    static func isRunningInput(_ object: AudioObjectID) -> Bool {
-        var value: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningInput,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr && value != 0
-    }
-
     static func pid(_ object: AudioObjectID) -> pid_t {
         var value: pid_t = 0
         var size = UInt32(MemoryLayout<pid_t>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyPID,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var address = AudioObjectPropertyAddress.global(kAudioProcessPropertyPID)
         _ = AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value)
         return value
     }
@@ -283,14 +275,20 @@ public enum CallDetector {
     static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
         var value: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
+        var address = AudioObjectPropertyAddress.global(selector)
         guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr, let value else { return nil }
         return value.takeRetainedValue() as String
     }
 }
 
 private let tapLog = Logger(subsystem: "com.soroka.app", category: "tap")
+
+extension AudioObjectPropertyAddress {
+    /// Address of `selector` in the global scope, main element.
+    static func global(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    }
+}
 
 /// Real-time-safe counter shared with an IO proc.
 public final class CallbackCounter: Sendable {

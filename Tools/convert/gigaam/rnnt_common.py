@@ -6,10 +6,7 @@ the encoder wrapper (pad-masked static buckets) and the RNN-T decoder/joint wrap
 
 from __future__ import annotations
 
-import json
 import re
-import sys
-from pathlib import Path
 
 import numpy as np
 import torch
@@ -17,6 +14,7 @@ from torch import nn
 
 import common
 from common import N_MELS, SAMPLE_RATE, bucket_frames, encoder_frames  # noqa: F401  (re-exported)
+from common import edit_distance as _ed
 
 REVISION = "e2e_rnnt"
 STEM = "gigaam_v3_e2e_rnnt"
@@ -34,23 +32,8 @@ NEG = -10000.0                                # masked attention score (GigaAM f
 
 
 def load_asr(revision: str = REVISION):
-    """GigaAMASR for `revision`, built like common.load_asr (direct modeling_gigaam import)."""
-    from huggingface_hub import snapshot_download
-    from hydra.utils import instantiate
-
-    snap = snapshot_download(common.REPO_ID, revision=revision)
-    if snap not in sys.path:
-        sys.path.insert(0, snap)
-    import modeling_gigaam  # noqa: F401
-
-    cfg = json.loads(Path(snap, "config.json").read_text())["cfg"]["model"]
-    cfg["cfg"]["decoding"]["model_path"] = str(Path(snap, "tokenizer.model"))
-    asr = instantiate(cfg, _recursive_=False)
-    state = torch.load(Path(snap, "pytorch_model.bin"), map_location="cpu", weights_only=True)
-    asr.load_state_dict({k.removeprefix("model."): v for k, v in state.items()})
-    asr.eval()
-    asr.encoder.pos_enc.extend_pe(asr.encoder.pos_emb_max_len, torch.device("cpu"))
-    return asr, Path(snap)
+    """GigaAMASR for `revision` (default e2e_rnnt), loaded by common.load_asr."""
+    return common.load_asr(revision)
 
 
 # ------------------------------------------------------------------ encoder ----
@@ -248,16 +231,6 @@ def normalize(text: str) -> str:
     text = text.lower().replace("ё", "е")
     text = re.sub(r"[^\w\s]", " ", text)
     return " ".join(text.split())
-
-
-def _ed(a, b) -> int:
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        cur = [i]
-        for j, cb in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
-        prev = cur
-    return prev[-1]
 
 
 def cer_wer(hyps: list[str], refs: list[str]) -> tuple[float, float]:

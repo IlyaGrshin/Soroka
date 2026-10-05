@@ -5,7 +5,6 @@ usage: uv run scripts/check_budget.py [--app path/to/Soroka.app] [--packs Bench/
 """
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -42,11 +41,13 @@ def main() -> int:
         packs = json.loads(a.packs.read_text())["packs"]
         total = 0
         for pack in packs:
-            pack_size = sum(size(Path(os.path.expanduser(p))) for p in pack["files"] if Path(os.path.expanduser(p)).exists())
-            missing = [p for p in pack["files"] if not Path(os.path.expanduser(p)).exists()]
+            paths = [Path(p).expanduser() for p in pack["files"]]
+            present = [p for p in paths if p.exists()]
+            pack_size = sum(size(p) for p in present)
+            missing = len(paths) - len(present)
             if pack.get("release", True):
                 total += pack_size
-            flag = f"  (missing: {len(missing)})" if missing else ""
+            flag = f"  (missing: {missing})" if missing else ""
             print(f"pack {pack['name']:<14}{human(pack_size):>10}{'' if pack.get('release', True) else '  [optional]'}{flag}")
         print(f"release packs     {human(total):>10}  limit {human(LIMITS['release_packs'])}")
         if total > LIMITS["release_packs"]:

@@ -158,7 +158,7 @@ public actor DictationPipeline {
     public func begin(trace: TraceContext) async throws -> AsyncStream<DictationEvent> {
         self.trace = trace
         samples.removeAll(keepingCapacity: true)
-        samples.reserveCapacity(16_000 * 60)
+        samples.reserveCapacity(AudioFormat.samples(forSeconds: 60))
         committed = 0
         silenceRun = 0
         speechSinceCommit = false
@@ -290,12 +290,12 @@ public actor DictationPipeline {
 
         let frame = vad.frameSize
         var position = vadPosition
-        let minPause = Int(options.minPause * 16_000)
-        let minSegment = Int(options.minSegment * 16_000)
-        let speculativePause = Int(options.speculativePause * 16_000)
+        let minPause = AudioFormat.samples(forSeconds: options.minPause)
+        let minSegment = AudioFormat.samples(forSeconds: options.minSegment)
+        let speculativePause = AudioFormat.samples(forSeconds: options.speculativePause)
         let useTurn = options.turnDetection && turnDetector != nil
-        let turnCheckPause = Int(options.turnCheckPause * 16_000)
-        let incompletePause = Int(options.incompletePause * 16_000)
+        let turnCheckPause = AudioFormat.samples(forSeconds: options.turnCheckPause)
+        let incompletePause = AudioFormat.samples(forSeconds: options.incompletePause)
         while position + frame <= samples.count {
             let p = try await vad.speechProbability(Array(samples[position..<position + frame]))
             if p >= 0.5 {
@@ -310,7 +310,7 @@ public actor DictationPipeline {
                 turnIncomplete = false
                 if speculation != nil { speechAfterSpeculation = true }
                 // Long continuous speech: refresh the partial hypothesis (not adoptable while speech continues).
-                if options.speculativeTail, position + frame - max(lastPartialAt, committed) >= Int(options.partialInterval * 16_000) {
+                if options.speculativeTail, position + frame - max(lastPartialAt, committed) >= AudioFormat.samples(forSeconds: options.partialInterval) {
                     speculate(upTo: position + frame)
                 }
             } else {
@@ -362,8 +362,7 @@ public actor DictationPipeline {
         speculation?.task.cancel()
         speculation = nil
         speculationGeneration += 1
-        resetLive()
-        segmentContinuation?.yield(.partial(DictationPartial()))
+        clearPartial()
         let pass = DevProbe.nextPass()
         enqueue(recognize(segment, pass: pass), range: range, turn: turn, pass: pass)
     }
@@ -371,12 +370,17 @@ public actor DictationPipeline {
     /// Turns the current speculation into a committed segment: the audio after `spec.end` was silence.
     private func adoptSpeculation(turn: Bool = false) {
         guard let spec = speculation else { return }
-        resetLive()
-        segmentContinuation?.yield(.partial(DictationPartial()))
+        clearPartial()
         enqueue(spec.task, range: spec.start..<spec.end, turn: turn, pass: spec.pass)
         committed = spec.end
         speechSinceCommit = false
         speculation = nil
+    }
+
+    /// The open segment became final: drop its live state and clear the HUD.
+    private func clearPartial() {
+        resetLive()
+        segmentContinuation?.yield(.partial(DictationPartial()))
     }
 
     private func speculate(upTo end: Int) {
@@ -423,9 +427,9 @@ public actor DictationPipeline {
     /// segment cut follows), never after release, never two at once.
     private func maybeStartLivePass() {
         guard options.streamingPartials, options.incremental, !releasing, livePass == nil, speechSinceCommit,
-              silenceRun < Int(options.speculativePause * 16_000) else { return }
+              silenceRun < AudioFormat.samples(forSeconds: options.speculativePause) else { return }
         let end = samples.count
-        guard end - max(liveEnd, committed) >= Int(options.partialHop * 16_000), liveDoneAt.milliseconds(to: .now()) >= liveCooldownMs else { return }
+        guard end - max(liveEnd, committed) >= AudioFormat.samples(forSeconds: options.partialHop), liveDoneAt.milliseconds(to: .now()) >= liveCooldownMs else { return }
         liveEnd = end
         let audio = Array(samples[committed..<end])
         let engine = engine, language = options.language, epoch = liveEpoch

@@ -16,7 +16,7 @@ import numpy as np
 import soundfile as sf
 import torch
 
-from common import CONFIGS, NEMO_FILE, OUT, SAMPLE_RATE, manifest, probs_to_turns, write_rttm
+from common import CONFIGS, NEMO_FILE, OUT, SAMPLE_RATE, latency_s, manifest, probs_to_turns, write_rttm
 
 
 def load_model(config: str):
@@ -42,7 +42,7 @@ def main():
     model = load_model(args.config)
     out = OUT / "ref" / args.config / args.set
     out.mkdir(parents=True, exist_ok=True)
-    _, _, ch, rc, _ = CONFIGS[args.config]
+    latency = latency_s(args.config)
     for it in manifest(args.set):
         if args.only and it["id"] not in args.only:
             continue
@@ -62,7 +62,7 @@ def main():
         turns = probs_to_turns(p)
         write_rttm(out / f"{it['id']}.rttm", it["id"], turns)
         audio_s = len(audio) / SAMPLE_RATE
-        info = {"id": it["id"], "audio_s": audio_s, "latency_p50_s": (ch + rc) * 0.08, "latency_p95_s": (ch + rc) * 0.08,
+        info = {"id": it["id"], "audio_s": audio_s, "latency_p50_s": latency, "latency_p95_s": latency,
                 "ms_per_audio_s": dt * 1000 / audio_s, "speakers": len({k for _, _, k in turns}),
                 "engine": "nemo-cpu-fp32", "config": args.config, "frames": int(p.shape[0])}
         (out / f"{it['id']}.json").write_text(json.dumps(info))

@@ -41,8 +41,6 @@ import Testing
     }
 
     @Test func smootherHoldsFramesOnlyWhileUndecided() {
-        var smoother = SpeakerTurnSmoother(step: 0.1, config: .init(minTurn: 0.5))
-        _ = run(&smoother, frames([(0, 10)]))
         var s = SpeakerTurnSmoother(step: 0.1, config: .init(minTurn: 0.5))
         for f in frames([(0, 10), (1, 3)]) { _ = s.push(f) }
         #expect(abs(s.decidedUntil - 1.0) < 1e-9) // 0.3 s of B held

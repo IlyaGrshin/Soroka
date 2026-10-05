@@ -10,11 +10,9 @@ import SorokaPipelines
 /// punctuation ignored) is compared with the end of that word in an offline pass over the same audio
 /// (GigaAM rnnt emission frames: a pseudo-alignment, ±40 ms).
 enum WordTiming {
-    /// Word without case and punctuation.
-    static func key<S: StringProtocol>(_ word: S) -> String { word.lowercased().filter { $0.isLetter || $0.isNumber } }
-
+    /// Words without case and punctuation (`DictationWordTimeline.key`).
     static func words(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isWhitespace).map(key).filter { !$0.isEmpty }
+        text.split(whereSeparator: \.isWhitespace).map(DictationWordTimeline.key).filter { !$0.isEmpty }
     }
 
     static func firstWord(_ text: String) -> String? { words(text).first }
@@ -84,7 +82,7 @@ enum WordTiming {
             recorder.record("dictation.partial_rewrites_per_min", Double(rewrites) / max(audioSeconds / 60, 1e-9))
             guard !alignment.isEmpty else { return }
             let final = segmentWords
-            let reference = alignment.map { WordTiming.key($0.text) }
+            let reference = alignment.map { DictationWordTimeline.key($0.text) }
             for (i, j) in WordTiming.lcs(final, reference) {
                 let end = alignment[j].end * 1000 / speed
                 if let seen = shown[i], seen.key == final[i] {

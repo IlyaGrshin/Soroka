@@ -12,9 +12,9 @@ async def main(units):
     print("load_s", round(m.load_s, 1))
     for fn, n in (("decode", 1), ("verify", 8), ("prefill_256", 256)):
         f = m.fns[fn]
-        ins = {"input_ids": np.full((1, n), 500, np.int32), "position_ids": (np.arange(n, dtype=np.int32) + 300)[None]}
-        ins.update({k: f.prepare(k, v) for k, v in m.np.items()})
-        ins = {k: (f.prepare(k, v) if isinstance(v, np.ndarray) else v) for k, v in ins.items()}
+        ins = {"input_ids": np.full((1, n), 500, np.int32), "position_ids": (np.arange(n, dtype=np.int32) + 300)[None],
+               **m.np}
+        ins = {k: f.prepare(k, v) for k, v in ins.items()}
         ts = []
         for _ in range(12 if n < 256 else 5):
             t0 = time.perf_counter(); await f(ins); ts.append(time.perf_counter() - t0)

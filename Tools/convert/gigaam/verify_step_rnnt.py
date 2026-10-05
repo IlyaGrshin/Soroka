@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from parity_rnnt import BLANK, WORK, CoreAIModel, bucket_for, feats_of, load_clips
-from rnnt_common import BUCKETS, OUT, STEM, greedy_decode
+from rnnt_common import BUCKETS, OUT, asset_name, greedy_decode
 
 
 def worker(job_path: str, result_path: str) -> None:
@@ -28,12 +28,12 @@ def worker(job_path: str, result_path: str) -> None:
     job = pickle.loads(Path(job_path).read_bytes())
     res: dict = {"ok": False}
     try:
-        step = CoreAIModel(str(OUT / f"{STEM}_step_fp16.aimodel"), "cpu")
-        full = CoreAIModel(str(OUT / f"{STEM}_fp16.aimodel"), "cpu", ["decoder", "joint"])
+        step = CoreAIModel(str(OUT / asset_name("step_fp16")), "cpu")
+        full = CoreAIModel(str(OUT / asset_name("fp16")), "cpu", ["decoder", "joint"])
         res["functions"] = sorted(step.fns)
         res["desc_equal"] = step.desc == {k: full.desc[k] for k in ("decoder", "joint")}
         res["desc"] = step.desc
-        ane = CoreAIModel(str(OUT / f"{STEM}_fp16_ane.aimodel"), "ane", list(BUCKETS))
+        ane = CoreAIModel(str(OUT / asset_name("fp16_ane")), "ane", list(BUCKETS))
         res["load_s"] = {"step": step.load_s, "ane": ane.load_s}
         dmax = hcmax = jmax = 0.0
         jarg = jn = 0

@@ -363,7 +363,7 @@ public final class CaretLocator: Sendable {
         return (frame(of: element)?.height ?? .infinity) <= CaretGeometry.maxCaretHeight * 3
     }
 
-    // MARK: - AX helpers
+    // MARK: - AX helpers (shared with `TextInserter`)
 
     static func activeDisplays() -> [CGRect] {
         var count: UInt32 = 0
@@ -373,7 +373,7 @@ public final class CaretLocator: Sendable {
         return ids.prefix(Int(count)).map(CGDisplayBounds)
     }
 
-    private static func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    static func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
@@ -383,12 +383,12 @@ public final class CaretLocator: Sendable {
         return AXUIElementCopyParameterizedAttributeValue(element, name as CFString, parameter, &value) == .success ? value : nil
     }
 
-    private static func element(_ element: AXUIElement, _ name: String) -> AXUIElement? {
+    static func element(_ element: AXUIElement, _ name: String) -> AXUIElement? {
         guard let value = value(element, name), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         return (value as! AXUIElement)
     }
 
-    private static func string(_ element: AXUIElement, _ name: String) -> String? {
+    static func string(_ element: AXUIElement, _ name: String) -> String? {
         value(element, name) as? String
     }
 
@@ -401,7 +401,7 @@ public final class CaretLocator: Sendable {
         return (value as! AXValue)
     }
 
-    private static func range(_ element: AXUIElement, _ name: String) -> CFRange? {
+    static func range(_ element: AXUIElement, _ name: String) -> CFRange? {
         guard let value = axValue(value(element, name)), AXValueGetType(value) == .cfRange else { return nil }
         var range = CFRange()
         return AXValueGetValue(value, .cfRange, &range) ? range : nil

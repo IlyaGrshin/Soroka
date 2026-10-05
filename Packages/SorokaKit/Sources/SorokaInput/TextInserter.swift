@@ -39,20 +39,18 @@ public final class TextInserter: Sendable {
     public func focusedText(maxLength: Int = 20_000) -> String? {
         guard let element = focusedElement() else { return nil }
         var parts: [String] = []
-        if let window = attribute(element, kAXWindowAttribute), let title = attribute(window as! AXUIElement, kAXTitleAttribute) as? String {
+        if let window = CaretLocator.element(element, kAXWindowAttribute), let title = CaretLocator.string(window, kAXTitleAttribute) {
             parts.append(title)
         }
-        if let value = attribute(element, kAXValueAttribute) as? String { parts.append(String(value.suffix(maxLength))) }
+        if let value = CaretLocator.string(element, kAXValueAttribute) { parts.append(String(value.suffix(maxLength))) }
         return parts.isEmpty ? nil : parts.joined(separator: "\n")
     }
 
     /// Text immediately left of the cursor in the focused element (for spacing/capitalization), if readable.
     public func precedingText(maxLength: Int = 64) -> String? {
         guard let element = focusedElement(),
-              let value = attribute(element, kAXValueAttribute) as? String,
-              let rangeValue = attribute(element, kAXSelectedTextRangeAttribute) else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(rangeValue as! AXValue, .cfRange, &range) else { return nil }
+              let value = CaretLocator.string(element, kAXValueAttribute),
+              let range = CaretLocator.range(element, kAXSelectedTextRangeAttribute) else { return nil }
         let utf16 = value.utf16
         let end = min(range.location, utf16.count)
         let start = max(0, end - maxLength)
@@ -84,11 +82,11 @@ public final class TextInserter: Sendable {
         var settable: DarwinBoolean = false
         guard AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable) == .success,
               settable.boolValue else { return false }
-        let before = (attribute(element, kAXValueAttribute) as? String)?.utf16.count
+        let before = CaretLocator.string(element, kAXValueAttribute)?.utf16.count
         guard AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success else {
             return false
         }
-        guard let before, let after = (attribute(element, kAXValueAttribute) as? String)?.utf16.count else {
+        guard let before, let after = CaretLocator.string(element, kAXValueAttribute)?.utf16.count else {
             return false
         }
         return after != before || text.isEmpty
@@ -126,14 +124,7 @@ public final class TextInserter: Sendable {
     }
 
     private func focusedElement() -> AXUIElement? {
-        let system = AXUIElementCreateSystemWide()
-        guard let value = attribute(system, kAXFocusedUIElementAttribute) else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        CaretLocator.element(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute)
     }
 }
 
@@ -144,20 +135,11 @@ public final class FocusedField: @unchecked Sendable {
     init(_ element: AXUIElement) { self.element = element }
 
     /// Full text of the element, if the app exposes it.
-    public var value: String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value) == .success else { return nil }
-        return value as? String
-    }
+    public var value: String? { CaretLocator.string(element, kAXValueAttribute) }
 
     /// Caret / selection in UTF-16 units.
     public var selectedRange: Range<Int>? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
-        return range.location..<range.location + range.length
+        CaretLocator.range(element, kAXSelectedTextRangeAttribute).map { $0.location..<$0.location + $0.length }
     }
 
     /// Process of the element's app.

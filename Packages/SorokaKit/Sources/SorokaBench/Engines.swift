@@ -6,23 +6,24 @@ import SorokaInference
 enum EngineFactory {
     static func make(_ args: Arguments) throws -> any ASREngine {
         let name = args.string("engine", default: "gigaam")
+        let compute = computeUnit(args.string("compute"))
         switch name {
         case "gigaam":
             let model = URL(filePath: try args.require("model"))
             let quant = args.string("quant") ?? quantization(from: model.lastPathComponent)
             let engine = try GigaAMEngine(modelURL: model, quantization: quant, stride: args.int("stride", default: 4),
-                                          computeUnit: computeUnit(args.string("compute")))
+                                          computeUnit: compute)
             engine.expectFrequentReshapes = args.flag("reshapes")
             return engine
         case "parakeet":
             let model = URL(filePath: try args.require("model"))
             return try ParakeetEngine(modelURL: model, quantization: args.string("quant") ?? quantization(from: model.lastPathComponent),
-                                      encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine)
+                                      encoderUnit: compute ?? .neuralEngine)
         case "gigaam-rnnt":
             // --step-dir <dir with rnnt_step_weights.f16 / vocab_scores.json>  --rnnt-decode coreai|hybrid|swift
             // --joint-block 8  --tie-margin 0.25  --bias <phrases.txt, one per line>  --bias-weight 3 --bias-slack 2 --bias-over-blank 1
             let engine = try GigaAMRNNTEngine(directory: URL(filePath: try args.require("model")),
-                                              encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine,
+                                              encoderUnit: compute ?? .neuralEngine,
                                               stepDirectory: args.string("step-dir").map { URL(filePath: $0) })
             if let mode = args.string("rnnt-decode") {
                 guard let m = GigaAMRNNTEngine.DecodeMode(rawValue: mode) else { throw BenchError.unknownEngine("rnnt-decode \(mode)") }
@@ -45,7 +46,7 @@ enum EngineFactory {
             return engine
         case "whisper":
             return try WhisperEngine(encoderURL: URL(filePath: try args.require("model")),
-                                     encoderUnit: computeUnit(args.string("compute")) ?? .cpu)
+                                     encoderUnit: compute ?? .cpu)
         case "apple":
             return SpeechTranscriberEngine(language: args.string("lang") == "ru" ? .ru : .en)
         case "apple-dictation":

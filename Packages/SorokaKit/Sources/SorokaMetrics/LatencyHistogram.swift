@@ -6,6 +6,7 @@ public struct LatencyHistogram: Sendable, Codable, Equatable {
     static let minValue = 0.01
     static let growth = 1.01
     static let bucketCount = 1_800
+    private static let logGrowth = log(growth)
 
     public private(set) var counts: [UInt32]
     public private(set) var count: Int = 0
@@ -20,7 +21,7 @@ public struct LatencyHistogram: Sendable, Codable, Equatable {
     public mutating func record(_ value: Double) {
         guard value.isFinite else { return }
         let v = Swift.max(value, Self.minValue)
-        let index = Swift.min(Int(log(v / Self.minValue) / log(Self.growth)), Self.bucketCount - 1)
+        let index = Swift.min(Int(log(v / Self.minValue) / Self.logGrowth), Self.bucketCount - 1)
         counts[index] &+= 1
         count += 1
         sum += value

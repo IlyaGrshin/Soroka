@@ -93,7 +93,11 @@ def apply_edits(src, edits, lenient=True):
     out, applied = src, 0
     for e in edits:
         f, t = e["from"], e["to"]
-        hit = (lambda o, f: (o.find(f), o.find(f) + len(f), False) if f and f in o else None)(out, f) if not lenient else _find(out, f)
+        if lenient:
+            hit = _find(out, f)
+        else:
+            i = out.find(f) if f else -1
+            hit = (i, i + len(f), False) if i >= 0 else None
         if hit:
             a, b, stripped = hit
             if stripped:

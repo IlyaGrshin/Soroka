@@ -24,9 +24,7 @@ public final class SmartTurnDetector: TurnDetector, Sendable {
     }
 
     /// Whisper log-mel, 80 bins; `validFramesOnly` drops the trailing STFT frame (128 000 samples → 800 frames).
-    static let frontendConfig = FrontendConfig(sampleRate: 16_000, nFFT: 400, winLength: 400, hopLength: 160, nMels: 80,
-                                               window: "hann", center: true, padMode: "reflect", power: 2, logType: "log10",
-                                               logClampMin: 1e-10, logOffset: 0, normalize: "none", validFramesOnly: true)
+    static let frontendConfig = FrontendConfig.whisper(nMels: 80)
 
     public func completionProbability(_ samples: [Float]) async throws -> Float {
         let start = Timestamp.now()
@@ -55,8 +53,7 @@ public final class SmartTurnDetector: TurnDetector, Sendable {
         let shift = Float(mean)
         for i in x.indices { x[i] = (x[i] - shift) * scale }
         var (values, _) = frontend.features(x)
-        let floor = (values.max() ?? 0) - 8
-        for i in values.indices { values[i] = (Swift.max(values[i], floor) + 4) / 4 }
+        LogMelFrontend.whisperScale(&values)
         return values
     }
 }

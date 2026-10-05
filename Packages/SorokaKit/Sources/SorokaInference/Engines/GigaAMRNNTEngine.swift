@@ -165,10 +165,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         let (features, frames) = frontend.features(samples)
         guard frames >= 16, let bucket = Self.buckets.first(where: { frames <= $0.frames }) else { return nil }
         let start = Timestamp.now()
-        var padded = [Float](repeating: 0, count: 64 * bucket.frames)
-        for m in 0..<64 {
-            padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames, with: features[m * frames..<(m + 1) * frames])
-        }
+        let padded = LogMelFrontend.zeroPadded(features, rows: 64, columns: frames, width: bucket.frames)
         let encoded = try await encoder.run(inputs: ["features": (padded, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
                                             output: "encoded", function: bucket.function)
         let stride = encoded.shape[2]
@@ -187,8 +184,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
             }
             decoded = try await decodeSwift(rows, frames: valid, math: math, stepper: stepper)
         } else {
-            var rows = [Float16](repeating: 0, count: valid * hidden)
-            for d in 0..<hidden { for t in 0..<valid { rows[t * hidden + d] = Float16(encoded.values[d * stride + t]) } }
+            let rows = ParakeetEngine.rows(encoded.values, stride: stride, range: 0..<valid, hidden: hidden)
             decoded = try await decodeCoreAI(rows, frames: valid, stepper: stepper)
         }
         return (decoded.tokens, decoded.frames, encoderMs, decodeStart.milliseconds(to: .now()))

@@ -23,7 +23,7 @@ def trips(src, out):
     return False
 
 
-rules = {json.loads(l)["id"]: json.loads(l)["output"] for l in open(HERE / "runs/A_rules.jsonl")}
+rules = {r["id"]: r["output"] for r in map(json.loads, open(HERE / "runs/A_rules.jsonl"))}
 for tag in sys.argv[1:]:
     rows = [json.loads(l) for l in open(HERE / f"runs/A_{tag}.jsonl")]
     n = 0

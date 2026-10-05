@@ -29,10 +29,7 @@ public final class WhisperEngine: ASREngine, @unchecked Sendable {
         self.encoderUnit = encoderUnit
         let directory = encoderURL.deletingLastPathComponent()
         prefix = encoderURL.path.replacingOccurrences(of: "_encoder.aimodel", with: "")
-        let config = FrontendConfig(sampleRate: 16_000, nFFT: 400, winLength: 400, hopLength: 160, nMels: 128,
-                                    window: "hann", center: true, padMode: "reflect", power: 2, logType: "log10",
-                                    logClampMin: 1e-10, logOffset: 0, normalize: "none", validFramesOnly: true)
-        frontend = try LogMelFrontend(config: config,
+        frontend = try LogMelFrontend(config: .whisper(nMels: 128),
                                       filters: LogMelFrontend.readFloats(directory.appending(path: "mel_filters.f32")))
         special = try JSONSerialization.jsonObject(with: Data(contentsOf: directory.appending(path: "special_tokens.json"))) as? [String: Any] ?? [:]
         suppress = Set(special["suppress_tokens"] as? [Int] ?? [])
@@ -62,13 +59,7 @@ public final class WhisperEngine: ASREngine, @unchecked Sendable {
         guard let encoder, let crossKV, let decoder else { throw SorokaError.invalidModel("WhisperEngine.prepare() not called") }
         let duration = AudioFormat.duration(ofSamples: samples.count)
         if samples.count > Self.window {
-            var parts: [Transcription] = []
-            var start = 0
-            while start < samples.count {
-                let end = min(start + Self.window, samples.count)
-                parts.append(try await transcribe(Array(samples[start..<end]), language: language))
-                start = end
-            }
+            let parts = try await transcribeChunks(samples, length: Self.window, language: language)
             return Transcription(text: parts.map(\.text).joined(separator: " "), language: language, audioDuration: duration)
         }
         let start = Timestamp.now()
@@ -158,8 +149,7 @@ public final class WhisperEngine: ASREngine, @unchecked Sendable {
         var padded = Array(samples.prefix(Self.window))
         padded += [Float](repeating: 0, count: Self.window - padded.count)
         var (values, _) = frontend.features(padded)
-        let floor = (values.max() ?? 0) - 8
-        for i in values.indices { values[i] = (Swift.max(values[i], floor) + 4) / 4 }
+        LogMelFrontend.whisperScale(&values)
         return values
     }
 

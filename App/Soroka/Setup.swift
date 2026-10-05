@@ -129,7 +129,7 @@ struct ModelPack: Identifiable, Sendable {
 
     /// All packs the app knows about, installed or not.
     static func all() -> [ModelPack] {
-        let rnnt = ModelLocator.gigaAMRNNT().map { [$0, ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused")] } ?? []
+        let rnnt = ModelLocator.gigaAMRNNT().map { [$0, ModelLocator.gigaAMRNNTStepDirectory] } ?? []
         return [
             ModelPack(id: "gigaam-rnnt", name: "GigaAM v3 RNN-T", purpose: "Диктовка по-русски (по умолчанию)",
                       urls: rnnt.filter { FileManager.default.fileExists(atPath: $0.path) }, isRecognizer: true),

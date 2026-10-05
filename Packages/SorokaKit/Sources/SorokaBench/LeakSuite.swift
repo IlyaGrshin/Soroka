@@ -38,8 +38,7 @@ enum LeakSuite {
             let elapsed = ContinuousClock.now - start
             let growth = Double(footprint() - before) / Double(calls)
             print(String(format: "%-14@ calls=%d  growth=%.2f KB/call  mean=%.1f µs/call", mode as NSString, calls,
-                         growth / 1024, Double(elapsed.components.attoseconds) / 1e12 / Double(calls)
-                             + Double(elapsed.components.seconds) * 1e6 / Double(calls)))
+                         growth / 1024, elapsed / .microseconds(1) / Double(calls)))
         }
     }
 

@@ -36,6 +36,21 @@ def static_len(cfg: str) -> int:
     return c + f + ch + rc
 
 
+def latency_s(cfg: str) -> float:
+    """Algorithmic latency of a config: chunk + right context (80 ms encoder frames)."""
+    _, _, ch, rc, _ = CONFIGS[cfg]
+    return (ch + rc) * 0.08
+
+
+def compare_probs(p, q, tail: int = 80):
+    """|p - q| and binary (> 0.5) agreement over the common prefix of two [T, 8] probability arrays,
+    minus the last `tail` frames (the last chunk differs by NeMo's pad_to=16 tail)."""
+    import numpy as np
+
+    t = min(len(p), len(q)) - tail
+    return np.abs(p[:t] - q[:t]), ((p[:t] > 0.5) == (q[:t] > 0.5)).mean()
+
+
 def manifest(name: str) -> list[dict]:
     path = BENCH / "manifests" / f"diar_{name}.jsonl"
     items = [json.loads(l) for l in path.read_text().splitlines() if l.strip()]

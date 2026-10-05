@@ -239,14 +239,17 @@ def worker(job_path: str, result_path: str) -> None:
             if job.get("stream"):
                 from common import frontend_arrays, log_mel, SPECS
                 win, fb = frontend_arrays(SPECS[job["model"]])
+
+                def feats_fn(a):
+                    return log_mel(a, win, fb)
                 res["stream_ids"] = {}
                 for cname, ctx in job["stream"].items():
                     if job["units"] == "cpu":  # dynamic function: CPU job only
-                        res["stream_ids"][cname] = [run_stream(m, lambda a: log_mel(a, win, fb), a, ctx, blank,
-                                                               durs) for a in job["stream_audio"]]
+                        res["stream_ids"][cname] = [run_stream(m, feats_fn, a, ctx, blank, durs)
+                                                    for a in job["stream_audio"]]
                     res["stream_ids"][cname + "_static"] = [
-                        run_stream(m, lambda a: log_mel(a, win, fb), a, ctx, blank, durs,
-                                   static=f"encoder_stream_{cname}") for a in job["stream_audio"]]
+                        run_stream(m, feats_fn, a, ctx, blank, durs, static=f"encoder_stream_{cname}")
+                        for a in job["stream_audio"]]
         # timings
         runs = job["runs"]
         res["timing"] = {}

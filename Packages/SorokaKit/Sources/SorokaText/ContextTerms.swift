@@ -34,7 +34,8 @@ public enum ContextTerms {
             let (ca, cb) = (counts[a.element]!, counts[b.element]!)
             return ca != cb ? ca > cb : a.offset < b.offset
         }
-        return ranked.prefix(limit).map { $0.element.trimmingCharacters(in: CharacterSet(charactersIn: "-")) }
+        let hyphen = CharacterSet(charactersIn: "-")
+        return ranked.prefix(limit).map { $0.element.trimmingCharacters(in: hyphen) }
     }
 
     private static func isCyrillicOrHyphen(_ c: Character) -> Bool {

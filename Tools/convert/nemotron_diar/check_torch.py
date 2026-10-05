@@ -15,7 +15,7 @@ import numpy as np
 import soundfile as sf
 import torch
 
-from common import CONFIGS, OUT, manifest, static_len
+from common import CONFIGS, OUT, compare_probs, manifest, static_len
 from nd_model import load_state
 from stream import log_mel, run_stream, stack_embed, torch_step
 
@@ -65,9 +65,7 @@ def main():
         ref = ref[0].squeeze(0).float().numpy()
     else:
         ref = np.load(OUT / "ref" / args.config / args.set / f"{args.id}.npy")
-    t = min(len(ref), len(probs)) - 80  # the last chunk differs by NeMo's pad_to=16 tail
-    d = np.abs(probs[:t] - ref[:t])
-    agree = ((probs[:t] > 0.5) == (ref[:t] > 0.5)).mean()
+    d, agree = compare_probs(probs, ref)
     print(f"probs: ours {probs.shape} nemo {ref.shape}; max|Δ| {d.max():.4f} mean|Δ| {d.mean():.2e} p99 {np.quantile(d, .99):.4f};"
           f" binary agreement {agree * 100:.3f}%")
     np.save(OUT / "ref" / f"torch_{args.config}_{args.id}.npy", probs)

@@ -21,7 +21,7 @@ import time
 import numpy as np
 import torch
 
-from common import CONFIGS, OUT, static_len
+from common import CONFIGS, OUT, latency_s, static_len
 from nd_model import Step, StepANE, load_state
 
 
@@ -101,7 +101,7 @@ def write_model_json():
     d = OUT / "coreai"
     d.mkdir(parents=True, exist_ok=True)
     cfg = {k: dict(zip(("spkcache_len", "fifo_len", "chunk_len", "right_context", "update_period"), v),
-                   static_frames=static_len(k), latency_s=round((v[2] + v[3]) * 0.08, 2)) for k, v in CONFIGS.items()}
+                   static_frames=static_len(k), latency_s=round(latency_s(k), 2)) for k, v in CONFIGS.items()}
     j = {
         "model": "nvidia/Nemotron-3-Diarization (sha256 .nemo 867c53f5…)", "license": "OpenMDW-1.1",
         "sample_rate": 16000, "hop": 160, "n_fft": 512, "win_length": 400, "n_mels": 128, "preemphasis": 0.97,

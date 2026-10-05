@@ -47,7 +47,8 @@ public actor CallTranscriber {
         for t in tasks {
             let text = try await t.task.value.text.trimmingCharacters(in: .whitespaces)
             if !text.isEmpty {
-                out.append(TranscriptSegment(speaker: speaker, start: Double(t.start) / 16_000, end: Double(t.end) / 16_000,
+                out.append(TranscriptSegment(speaker: speaker, start: AudioFormat.duration(ofSamples: t.start),
+                                             end: AudioFormat.duration(ofSamples: t.end),
                                              text: FillerRemover.russian.apply(text)))
             }
         }
@@ -72,7 +73,7 @@ public actor CallTranscriber {
                 silenceRun += frame
             }
             let length = vadPosition - committed
-            if speech, silenceRun >= Int(minPause * 16_000) || length >= Int(maxSegment * 16_000) {
+            if speech, silenceRun >= AudioFormat.samples(forSeconds: minPause) || length >= AudioFormat.samples(forSeconds: maxSegment) {
                 cut(at: vadPosition - silenceRun / 2)
             }
         }

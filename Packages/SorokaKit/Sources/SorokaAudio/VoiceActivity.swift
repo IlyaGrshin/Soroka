@@ -45,16 +45,3 @@ public final class EnergyVAD: VoiceActivityDetector, @unchecked Sendable {
 }
 
 import Foundation
-
-/// Finds cut points: positions after a pause of at least `minPause` following speech.
-public struct PauseSegmenter: Sendable {
-    public var minPauseSamples: Int
-    public var minSegmentSamples: Int
-    public var threshold: Float
-
-    public init(minPause: Double = 0.3, minSegment: Double = 1.0, threshold: Float = 0.5) {
-        minPauseSamples = Int(minPause * 16_000)
-        minSegmentSamples = Int(minSegment * 16_000)
-        self.threshold = threshold
-    }
-}

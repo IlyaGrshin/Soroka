@@ -45,6 +45,14 @@ public struct FrontendConfig: Sendable, Codable, Equatable {
         self.logType = logType; self.logClampMin = logClampMin; self.logOffset = logOffset; self.normalize = normalize
         self.preemphasis = preemphasis; self.validFramesOnly = validFramesOnly
     }
+
+    /// Whisper log-mel (also Smart Turn's encoder): n_fft 400, hop 160, reflect-centered periodic Hann, log10;
+    /// `validFramesOnly` drops the trailing STFT frame (30 s → 3000 frames). Finish with `LogMelFrontend.whisperScale`.
+    static func whisper(nMels: Int) -> FrontendConfig {
+        FrontendConfig(sampleRate: 16_000, nFFT: 400, winLength: 400, hopLength: 160, nMels: nMels,
+                       window: "hann", center: true, padMode: "reflect", power: 2, logType: "log10",
+                       logClampMin: 1e-10, logOffset: 0, normalize: "none", validFramesOnly: true)
+    }
 }
 
 /// Log-mel spectrogram on the CPU with vDSP. ~0.2 ms per second of audio on M4.
@@ -64,14 +72,6 @@ public final class LogMelFrontend: Sendable {
         self.config = config
         self.filters = filters
         self.bins = bins
-        let symmetric = config.window == "hann_symmetric"
-        let n = config.winLength
-        var w = [Float](repeating: 0, count: config.nFFT)
-        let offset = (config.nFFT - n) / 2
-        for i in 0..<n {
-            let denom = Float(symmetric ? n - 1 : n)
-            w[offset + i] = 0.5 - 0.5 * cos(2 * .pi * Float(i) / denom)
-        }
         if let customWindow {
             guard customWindow.count == config.nFFT || customWindow.count == config.winLength else {
                 throw SorokaError.invalidModel("window: expected \(config.nFFT) or \(config.winLength) values, got \(customWindow.count)")
@@ -82,6 +82,11 @@ public final class LogMelFrontend: Sendable {
             padded.replaceSubrange(start..<start + customWindow.count, with: customWindow)
             self.window = padded
         } else {
+            let n = config.winLength
+            let denom = Float(config.window == "hann_symmetric" ? n - 1 : n)
+            var w = [Float](repeating: 0, count: config.nFFT)
+            let offset = (config.nFFT - n) / 2
+            for i in 0..<n { w[offset + i] = 0.5 - 0.5 * cos(2 * .pi * Float(i) / denom) }
             self.window = w
         }
     }
@@ -92,8 +97,7 @@ public final class LogMelFrontend: Sendable {
 
     public convenience init(directory: URL) throws {
         let config = try JSONDecoder().decode(FrontendConfig.self, from: Data(contentsOf: directory.appending(path: "frontend.json")))
-        let data = try Data(contentsOf: directory.appending(path: "mel_filters.f32"))
-        let filters = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        let filters = try Self.readFloats(directory.appending(path: "mel_filters.f32"))
         try self.init(config: config, filters: filters)
     }
 
@@ -158,13 +162,30 @@ public final class LogMelFrontend: Sendable {
         var mel = [Float](repeating: 0, count: config.nMels * frames)
         cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, Int32(config.nMels), Int32(frames), Int32(bins),
                     1, filters, Int32(bins), power, Int32(bins), 0, &mel, Int32(frames))
-        var out = mel
-        for i in out.indices {
+        let useLog10 = config.logType == "log10"
+        for i in mel.indices {
             let v = Swift.max(mel[i], config.logClampMin) + config.logOffset
-            out[i] = config.logType == "log10" ? log10(v) : log(v)
+            mel[i] = useLog10 ? log10(v) : log(v)
         }
-        if config.normalize == "per_feature", frames > 1 { normalizePerFeature(&out, frames: frames) }
-        return (out, frames)
+        if config.normalize == "per_feature", frames > 1 { normalizePerFeature(&mel, frames: frames) }
+        return (mel, frames)
+    }
+
+    /// Whisper's log-mel post-processing: dynamic range clamp (max − 8), then (x + 4) / 4.
+    static func whisperScale(_ values: inout [Float]) {
+        let floor = (values.max() ?? 0) - 8
+        for i in values.indices { values[i] = (Swift.max(values[i], floor) + 4) / 4 }
+    }
+
+    /// Features [rows, columns] (row-major) → [rows, width]: the first `min(columns, width)` columns of each row,
+    /// zero-padded (static-shape encoder inputs).
+    static func zeroPadded(_ features: [Float], rows: Int, columns: Int, width: Int) -> [Float] {
+        let copied = min(columns, width)
+        var out = [Float](repeating: 0, count: rows * width)
+        for m in 0..<rows {
+            out.replaceSubrange(m * width..<m * width + copied, with: features[m * columns..<m * columns + copied])
+        }
+        return out
     }
 
     /// Real-input DFT basis [nFFT, bins] (row-major), cached per size.

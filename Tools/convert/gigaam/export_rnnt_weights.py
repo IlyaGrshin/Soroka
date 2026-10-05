@@ -51,6 +51,10 @@ def main() -> None:
             "unk_id": sp.unk_id(),
         }, ensure_ascii=False) + "\n")
         print(f"wrote {scores_path}")
+    path = out / "rnnt_step_weights.f16"
+    if path.exists():
+        print(f"{path} exists; not overwriting")
+        return
     head = asr.head
     lstm = head.decoder.lstm
     tensors = {
@@ -71,10 +75,6 @@ def main() -> None:
         layout[name] = {"offset": len(blob) // 2, "shape": list(a.shape)}
         blob += a.astype("<f2").tobytes()
     assert not np.asarray(tensors["embed"].detach()[1024]).any(), "blank embedding must be zero"
-    path = out / "rnnt_step_weights.f16"
-    if path.exists():
-        print(f"{path} exists; not overwriting")
-        return
     path.write_bytes(bytes(blob))
     (out / "rnnt_step_weights.json").write_text(json.dumps({
         "source": "ai-sage/GigaAM-v3 revision e2e_rnnt (MIT)",

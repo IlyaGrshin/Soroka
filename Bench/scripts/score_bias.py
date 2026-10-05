@@ -35,9 +35,9 @@ def main() -> None:
     for run in args.runs:
         path = run if run.name == "hypotheses.jsonl" else next(run.rglob("hypotheses.jsonl"))
         records = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-        scored = [r for r in records if r.get("ref") and normalize(r["ref"], r.get("lang"))]
-        refs = [normalize(r["ref"], r.get("lang")) for r in scored]
-        hyps = [normalize(r["hyp"], r.get("lang")) for r in scored]
+        pairs = [(normalize(r["ref"], r.get("lang")), r) for r in records if r.get("ref")]
+        refs = [ref for ref, _ in pairs if ref]
+        hyps = [normalize(r["hyp"], r.get("lang")) for ref, r in pairs if ref]
         wer = 100 * jiwer.wer(refs, hyps)
         found = total = 0
         misses = []

@@ -26,7 +26,7 @@ import soundfile as sf
 
 from common import (
     ANE_BUCKETS_S, CACHE, MODEL_STEM, N_MELS, OUT, SAMPLE_RATE, VARIANTS, bucket_frames,
-    ctc_greedy, encoder_frames, load_frontend_arrays, load_vocab, log_mel,
+    ctc_greedy, edit_distance, encoder_frames, load_frontend_arrays, load_vocab, log_mel,
 )
 
 MIN_FRAMES, MAX_FRAMES = 16, 4000  # dynamic-shape bounds baked into export.py
@@ -77,16 +77,6 @@ def normalize(text: str) -> str:
     text = re.sub(r"[^\w\s]", " ", text)
     text = re.sub(r"(?<=\d) (?=\d{3}\b)", "", text)  # "3 500" -> "3500"
     return " ".join(text.split())
-
-
-def edit_distance(a: str, b: str) -> int:
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        cur = [i]
-        for j, cb in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
-        prev = cur
-    return prev[-1]
 
 
 def cer(hyps: list[str], refs: list[str]) -> float:

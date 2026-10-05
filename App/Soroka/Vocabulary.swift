@@ -21,9 +21,10 @@ final class Vocabulary {
     init() {
         let defaults = UserDefaults.standard
         terms = defaults.string(forKey: "vocabularyTerms") ?? ""
-        replacementsText = defaults.string(forKey: "vocabularyReplacements") ?? ""
+        let replacementsText = defaults.string(forKey: "vocabularyReplacements") ?? ""
+        self.replacementsText = replacementsText
         useFieldText = defaults.object(forKey: "vocabularyFieldText") as? Bool ?? true
-        replacements = ReplacementMap(text: defaults.string(forKey: "vocabularyReplacements") ?? "")
+        replacements = ReplacementMap(text: replacementsText)
     }
 
     /// Phrases for the recognizer: own terms, replacement sources (so the model produces the form that gets replaced)

@@ -52,6 +52,8 @@ final class AppModel {
     /// falls back to the plain hint under the caret.
     private let overlay = CaretOverlay()
     private var useOverlay: Bool { UserDefaults.standard.object(forKey: "caretOverlay") as? Bool ?? true }
+    /// Live text every ~0.3 s (default); `defaults write com.soroka.app streamingPartials -bool NO` → 1 s partials.
+    private var streamingPartials: Bool { UserDefaults.standard.object(forKey: "streamingPartials") as? Bool ?? true }
     private var engine: (any ASREngine)?
     /// The RU dictation engine when it supports phrase boosting (GigaAM e2e_rnnt).
     private var biasEngine: GigaAMRNNTEngine?
@@ -147,7 +149,7 @@ final class AppModel {
             // the first Neural Engine compile (Nemotron live speakers, Parakeet EN captions).
             var later: [ModelPrewarmRequest] = []
             if let dir = ModelLocator.nemotronDiarization() {
-                later.append(ModelPrewarmRequest(url: dir.appending(path: "nemotron_diar_low_pal6.aimodel"), computeUnit: .neuralEngine))
+                later.append(ModelPrewarmRequest(url: dir.appending(path: ModelLocator.nemotronDiarizationFile), computeUnit: .neuralEngine))
             }
             if let unified = ModelLocator.parakeetUnified() {
                 later.append(ModelPrewarmRequest(url: unified.url, computeUnit: .neuralEngine))
@@ -177,14 +179,13 @@ final class AppModel {
     /// Dictation engine: `dictationEngine` user default ("gigaam-rnnt" default | "gigaam" (ctc) | "parakeet").
     /// GigaAM e2e_rnnt won the RU duel on all three real-speech sets.
     private func makeEngine() throws -> any ASREngine {
-        let preferred = DictationEngineChoice.effective.rawValue
-        if preferred == "parakeet", let found = ModelLocator.parakeetUltra() {
+        let preferred = DictationEngineChoice.effective
+        if preferred == .parakeet, let found = ModelLocator.parakeetUltra() {
             return try ParakeetEngine(modelURL: found.url, quantization: found.quantization, encoderUnit: .neuralEngine)
         }
-        if preferred == "gigaam-rnnt", let dir = ModelLocator.gigaAMRNNT() {
-            // Swift greedy decoder weights (rnnt_step_weights.f16), if linked by Tools/install_dev_models.sh.
+        if preferred == .gigaAMRNNT, let dir = ModelLocator.gigaAMRNNT() {
             return try GigaAMRNNTEngine(directory: dir, encoderUnit: .neuralEngine,
-                                        stepDirectory: ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused"))
+                                        stepDirectory: ModelLocator.gigaAMRNNTStepDirectory)
         }
         guard let found = ModelLocator.gigaAM() else {
             throw SorokaError.modelNotFound("распознавание (\(ModelLocator.modelsDirectory.path))")
@@ -266,8 +267,7 @@ final class AppModel {
             options.removeFillers = removeFillers
             options.turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
             options.turnThreshold = UserDefaults.standard.float(forKey: SettingsKey.turnThreshold)
-            // Live text every ~0.3 s (default); `defaults write com.soroka.app streamingPartials -bool NO` → 1 s partials.
-            options.streamingPartials = UserDefaults.standard.object(forKey: "streamingPartials") as? Bool ?? true
+            options.streamingPartials = streamingPartials
             await pipeline.setOptions(options)
             do {
                 let events = try await pipeline.begin(trace: trace)
@@ -301,7 +301,7 @@ final class AppModel {
                                 self.tryItText += text
                                 lastInserted = .now()
                                 #if DEBUG
-                                DevTools.shared.insertionEnded(segment.index, method: 2, at: lastInserted!)
+                                DevTools.shared.insertionEnded(segment.index, method: .inApp, at: lastInserted!)
                                 #endif
                                 continue
                             }
@@ -311,7 +311,7 @@ final class AppModel {
                             if useOverlay { overlay.update(text: text, final: true) }
                             let result = await inserter.insert(text)
                             #if DEBUG
-                            DevTools.shared.insertionEnded(segment.index, method: result.method == .pasteboard ? 1 : 0,
+                            DevTools.shared.insertionEnded(segment.index, method: result.method == .pasteboard ? .pasteboard : .accessibility,
                                                            at: result.completedAt)
                             if DevTools.shared.captureEnabled { self.devInserted += text }
                             #endif
@@ -394,7 +394,7 @@ final class AppModel {
         return [
             "engine": modelDescription,
             "lang": "ru",
-            "streaming_partials": String(defaults.object(forKey: "streamingPartials") as? Bool ?? true),
+            "streaming_partials": String(streamingPartials),
             "turn_detection": String(defaults.bool(forKey: SettingsKey.turnDetection)),
             "mic_keep_warm": MicKeepWarm.current.rawValue,
             "overlay": String(useOverlay),

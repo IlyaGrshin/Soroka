@@ -174,7 +174,7 @@ struct CallSettings: View {
                 Text("Запись начинается, когда приложение звонка (Zoom, Телемост, Meet в браузере…) включает микрофон, и заканчивается через 15 секунд после звонка. Сохраняется только текст.")
             }
             Section {
-                Toggle("Показывать субтитры", isOn: CaptionsSetting.binding(calls))
+                Toggle("Показывать субтитры", isOn: $calls.captionsEnabled)
                 Picker("Язык субтитров", selection: $captionsLanguage) {
                     Text("Русский").tag("ru")
                     Text("Английский").tag("en")
@@ -201,18 +201,6 @@ struct CallSettings: View {
             }
         }
         .formStyle(.grouped)
-    }
-}
-
-/// `CallController.captionsEnabled` is in-memory; the setting is persisted here and applied at launch.
-enum CaptionsSetting {
-    @MainActor static func binding(_ calls: CallController) -> Binding<Bool> {
-        Binding {
-            calls.captionsEnabled
-        } set: {
-            calls.captionsEnabled = $0
-            UserDefaults.standard.set($0, forKey: SettingsKey.captionsEnabled)
-        }
     }
 }
 

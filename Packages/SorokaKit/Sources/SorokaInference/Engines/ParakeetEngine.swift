@@ -68,13 +68,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         guard let encoder, let stepper else { throw SorokaError.invalidModel("ParakeetEngine.prepare() not called") }
         let duration = AudioFormat.duration(ofSamples: samples.count)
         if samples.count > 30 * 16_000 {
-            var parts: [Transcription] = []
-            var start = 0
-            while start < samples.count {
-                let end = min(start + 30 * 16_000, samples.count)
-                parts.append(try await transcribe(Array(samples[start..<end]), language: language))
-                start = end
-            }
+            let parts = try await transcribeChunks(samples, length: 30 * 16_000, language: language)
             return Transcription(text: parts.map(\.text).filter { !$0.isEmpty }.joined(separator: " "),
                                  language: parts.first?.language, audioDuration: duration)
         }
@@ -87,11 +81,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         let validEncoded = Self.encodedLength(frames)
         if encoderUnit == .neuralEngine, let bucket = Self.buckets.first(where: { frames <= $0.frames }) {
             // Valid frames first, zero-padded to the bucket; the model masks the padding using `length`.
-            var padded = [Float](repeating: 0, count: 128 * bucket.frames)
-            for m in 0..<128 {
-                padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames,
-                                       with: features[m * frames..<(m + 1) * frames])
-            }
+            let padded = LogMelFrontend.zeroPadded(features, rows: 128, columns: frames, width: bucket.frames)
             let out = try await encoder.run(inputs: ["features": (padded, [1, 128, bucket.frames]),
                                                      "length": ([Float(frames)], [1])],
                                             output: "encoded", function: bucket.function)
@@ -314,11 +304,8 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             let (features, frames) = engine.frontend.features(buffer)
             guard frames >= 9 else { return "" }
             let windowFrames = (left + chunk + right) * F / 160
-            var padded = [Float](repeating: 0, count: 128 * windowFrames)
             let valid = min(frames, windowFrames)
-            for m in 0..<128 {
-                padded.replaceSubrange(m * windowFrames..<m * windowFrames + valid, with: features[m * frames..<m * frames + valid])
-            }
+            let padded = LogMelFrontend.zeroPadded(features, rows: 128, columns: frames, width: windowFrames)
             let encoded = try await encoder.run(inputs: ["features": (padded, [1, 128, windowFrames]), "length": ([Float(valid)], [1])],
                                                 output: "encoded", function: latency.function)
             let encodedFrames = encoded.shape[2]

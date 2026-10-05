@@ -51,11 +51,12 @@ def main() -> None:
     lines = ["# Duel summary", ""]
     for manifest, engines in sorted(by_set.items()):
         common = set.intersection(*(set(e["rows"]) for e in engines.values()))
-        lang = next(iter(next(iter(engines.values()))["rows"].values()))["lang"]
+        first = next(iter(engines.values()))["rows"]
+        lang = next(iter(first.values()))["lang"]
         fmt = FORMAT.get(lang, FORMAT["ru"])
         plain = [i for i in common
                  if all(not fmt.search(e["rows"][i]["hyp"]) for e in engines.values())
-                 and normalize(next(iter(engines.values()))["rows"][i].get("ref") or "", lang)]
+                 and normalize(first[i].get("ref") or "", lang)]
         lines += [f"## {manifest}", "",
                   f"Plain subset (no {'digits/Latin' if lang == 'ru' else 'digits'} in any hypothesis): {len(plain)} of {len(common)} items.", "",
                   "| engine | size | WER | CER | punct F1 | WER plain | CER plain | ms/utt P50 | P95 | RTFx |",

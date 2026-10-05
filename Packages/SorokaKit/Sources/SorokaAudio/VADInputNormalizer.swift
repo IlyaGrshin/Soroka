@@ -42,7 +42,7 @@ public struct VADInputNormalizer: Sendable {
 
     /// Updates the trackers with the frame and returns the linear gain to apply to it.
     public mutating func update(_ frame: [Float]) -> Float {
-        let seconds = Float(frame.count) / 16_000
+        let seconds = Float(frame.count) / Float(AudioFormat.sampleRate)
         let db = 10 * log10(vDSP.meanSquare(frame) + 1e-12)
         guard db > -119 else { return 1 } // digital silence (e.g. a muted tap) says nothing about the background
         if db < floor { floor = db } else { floor = min(db, floor + floorRiseDBPerSecond * seconds) }

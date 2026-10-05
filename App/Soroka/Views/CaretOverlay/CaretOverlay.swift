@@ -217,8 +217,8 @@ final class CaretOverlay {
         guard moved else { return }
         var target = viewRect(found.rect)
         let region = CGRect(origin: .zero, size: Self.regionSize)
-        let reach = CGRect(x: target.minX - OverlayLayout.Metrics().paddingX, y: target.minY,
-                           width: OverlayLayout.Metrics().maxTextWidth + 40, height: target.height + 60)
+        let reach = CGRect(x: target.minX - view.metrics.paddingX, y: target.minY,
+                           width: view.metrics.maxTextWidth + 40, height: target.height + 60)
         if OverlayLayout.needsReanchor(reach, in: region, margin: Self.glowMargin) {
             let old = panel.frame.origin
             anchorPanel(at: found.rect)
