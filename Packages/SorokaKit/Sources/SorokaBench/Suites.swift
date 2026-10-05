@@ -385,29 +385,106 @@ enum CallSimSuite {
     }
 }
 
-/// Offline diarization of one file → RTTM (compare with the Python reference via pyannote.metrics).
+/// Offline diarization → RTTM (compare with the Python reference via pyannote.metrics).
 ///   soroka-bench diarize --dir Tools/convert/diarization/out/pyannote --audio x.wav --rttm out.rttm
+///   soroka-bench diarize --engine nemotron --dir Tools/convert/nemotron_diar/out/coreai \
+///       [--file nemotron_diar_low_fp16.aimodel] [--compute ane|cpu] [--bridge 0.5] \
+///       --manifest Bench/manifests/diar_ami.jsonl --out <run dir> [--dump-probs true]
+/// Manifest mode writes <id>.rttm + <id>.json (audio_s, latency, ms_per_audio_s, speakers — the format of
+/// Bench/scripts/score_live_diar.py) per item; `--dump-probs` also writes the 10 ms probabilities <id>.f32 [T, 8].
 enum DiarizeSuite {
-    static func run(_ args: Arguments) async throws {
+    struct Item: Decodable { var id: String; var audio: String }
+
+    enum Diarizer {
+        case pyannote(PyannoteDiarizer), lseend(LSEENDDiarizer), nemotron(NemotronDiarizer, bridge: Double)
+    }
+
+    static func make(_ args: Arguments) async throws -> Diarizer {
         let dir = URL(filePath: try args.require("dir"))
+        switch args.string("engine") {
+        case "ls-eend":
+            return .lseend(try await LSEENDDiarizer(directory: dir, file: args.string("file", default: "ls_eend_dih3_step_fp16.aimodel")))
+        case "nemotron":
+            let unit = EngineFactory.computeUnit(args.string("compute")) ?? .neuralEngine
+            let model = try await NemotronDiarizer(directory: dir, file: args.string("file", default: "nemotron_diar_low_fp16.aimodel"),
+                                                   computeUnit: unit)
+            return .nemotron(model, bridge: args.double("bridge", default: 0))
+        default:
+            return .pyannote(try await PyannoteDiarizer(directory: dir))
+        }
+    }
+
+    /// Turns + (Nemotron only) 10 ms probabilities and the per-step latency.
+    static func diarize(_ d: Diarizer, _ audio: [Float]) async throws -> (turns: [SpeakerTurn], probs: [[Float]]?, latency: Double) {
+        switch d {
+        case .pyannote(let m): return (try await m.diarize(audio), nil, 0)
+        case .lseend(let m): return (try await m.diarize(audio), nil, 0.95)
+        case .nemotron(let m, let bridge):
+            let stream = try m.makeStream()
+            _ = try await stream.feed(audio)
+            _ = try await stream.finish()
+            return (NemotronDiarizer.turns(stream.activity, bridge: bridge), stream.activity, m.config.latencySeconds)
+        }
+    }
+
+    static func rttm(_ turns: [SpeakerTurn], uri: String) -> String {
+        turns.map { String(format: "SPEAKER %@ 1 %.3f %.3f <NA> <NA> SPEAKER_%02d <NA> <NA>\n", uri, $0.start, $0.end - $0.start, $0.speaker) }
+            .joined()
+    }
+
+    static func run(_ args: Arguments) async throws {
+        let diarizer = try await make(args)
+        if let manifest = args.string("manifest") {
+            try await runManifest(args, diarizer: diarizer, manifest: URL(filePath: manifest))
+            return
+        }
         let audioURL = URL(filePath: try args.require("audio"))
         let audio = try AudioFileLoader.load(audioURL)
         let start = Timestamp.now()
-        let turns: [SpeakerTurn]
-        if args.string("engine") == "ls-eend" {
-            turns = try await LSEENDDiarizer(directory: dir, file: args.string("file", default: "ls_eend_dih3_step_fp16.aimodel"))
-                .diarize(audio)
-        } else {
-            turns = try await PyannoteDiarizer(directory: dir).diarize(audio)
-        }
+        let turns = try await diarize(diarizer, audio).turns
         let ms = start.milliseconds(to: .now())
         let uri = audioURL.deletingPathExtension().lastPathComponent
-        let rttm = turns.map { String(format: "SPEAKER %@ 1 %.3f %.3f <NA> <NA> SPEAKER_%02d <NA> <NA>", uri, $0.start, $0.end - $0.start, $0.speaker) }
-        try (rttm.joined(separator: "\n") + "\n").write(to: URL(filePath: try args.require("rttm")), atomically: true, encoding: .utf8)
+        try rttm(turns, uri: uri).write(to: URL(filePath: try args.require("rttm")), atomically: true, encoding: .utf8)
         let seconds = Double(audio.count) / 16_000
         print(String(format: "%d turns, %d speakers, %.1f s audio in %.0f ms (RTFx %.1f)", turns.count,
                      Set(turns.map(\.speaker)).count, seconds, ms, seconds * 1000 / ms))
         Output.printSummary(PerfRecorder.shared.snapshot().filter { $0.key.hasPrefix("diarization.") })
+    }
+
+    static func runManifest(_ args: Arguments, diarizer: Diarizer, manifest: URL) async throws {
+        let out = URL(filePath: try args.require("out"))
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let items = try String(contentsOf: manifest, encoding: .utf8).split(whereSeparator: \.isNewline)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .map { try JSONDecoder().decode(Item.self, from: Data($0.utf8)) }
+        let only = args.string("only").map { Set($0.split(separator: ",").map(String.init)) }
+        for item in items where only?.contains(item.id) ?? true {
+            let url = item.audio.hasPrefix("/") ? URL(filePath: item.audio)
+                : manifest.deletingLastPathComponent().appending(path: item.audio)
+            let audio = try AudioFileLoader.load(url)
+            PerfRecorder.shared.reset()
+            let start = Timestamp.now()
+            let (turns, probs, latency) = try await diarize(diarizer, audio)
+            let ms = start.milliseconds(to: .now())
+            let seconds = Double(audio.count) / 16_000
+            try rttm(turns, uri: item.id).write(to: out.appending(path: "\(item.id).rttm"), atomically: true, encoding: .utf8)
+            let step = PerfRecorder.shared.snapshot()["diarization.nemotron_step_ms"]
+            let info: [String: Any] = [
+                "id": item.id, "audio_s": seconds, "compute_ms": ms, "ms_per_audio_s": ms / seconds,
+                "latency_p50_s": latency + (step?.p50 ?? 0) / 1000, "latency_p95_s": latency + (step?.p95 ?? 0) / 1000,
+                "speakers": Set(turns.map(\.speaker)).count, "step_ms_p50": step?.p50 ?? 0, "step_ms_p95": step?.p95 ?? 0,
+                "steps": step?.count ?? 0, "args": CommandLine.arguments.dropFirst().joined(separator: " "),
+            ]
+            try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys])
+                .write(to: out.appending(path: "\(item.id).json"))
+            if args.flag("dump-probs"), let probs {
+                let flat = probs.flatMap { $0 }
+                try flat.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: out.appending(path: "\(item.id).f32"))
+            }
+            print(String(format: "%@: %.0f s audio in %.1f s (RTFx %.1f), %d speakers, step p50 %.1f / p95 %.1f ms",
+                         item.id, seconds, ms / 1000, seconds * 1000 / ms, Set(turns.map(\.speaker)).count,
+                         step?.p50 ?? 0, step?.p95 ?? 0))
+        }
     }
 }
 
