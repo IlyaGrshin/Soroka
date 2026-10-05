@@ -9,6 +9,13 @@ public final class CallIndex: @unchecked Sendable {
         public var speaker: String
         public var start: Double
         public var snippet: String
+
+        public init(callID: UUID, speaker: String, start: Double, snippet: String) {
+            self.callID = callID
+            self.speaker = speaker
+            self.start = start
+            self.snippet = snippet
+        }
     }
 
     private var db: OpaquePointer?
