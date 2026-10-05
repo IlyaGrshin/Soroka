@@ -75,6 +75,16 @@ import Testing
         #expect(aligner.speaker == 1)
     }
 
+    @Test func alignerGivesTurnInitialWordToTheNewSpeaker() {
+        var aligner = CaptionSpeakerAligner()
+        // The labeller confirms speaker 1 only 0.2 s into "давай": without the onset rule it sticks to speaker 0.
+        _ = aligner.add(words: [StreamWord(text: "ну", start: 0.3, end: 0.8), StreamWord(text: "давай", start: 1.1, end: 1.5),
+                                StreamWord(text: "начнём", start: 1.6, end: 2.1)])
+        let pieces = aligner.add(LiveSpeakerLabels(spans: [SpeakerSpan(start: 0, end: 1.3, speaker: 0),
+                                                           SpeakerSpan(start: 1.3, end: 2.5, speaker: 1)], decidedUntil: 2.5))
+        #expect(pieces == [.init(speaker: 0, text: " ну"), .init(speaker: 1, text: " давай начнём")])
+    }
+
     @Test func alignerReleasesStaleWordsWithCurrentSpeaker() {
         var aligner = CaptionSpeakerAligner(maxHold: 1.0)
         _ = aligner.add(LiveSpeakerLabels(spans: [SpeakerSpan(start: 0, end: 1, speaker: 0)], decidedUntil: 1))

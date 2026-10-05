@@ -172,7 +172,10 @@ final class CallController {
             // Default: Nemotron 3 Diarization (best on Russian conversations; ~20 ms per 0.72 s step on the ANE).
             if choice == "nemotron", let dir = ModelLocator.nemotronDiarization() {
                 if nemotron == nil { nemotron = try await NemotronDiarizer(directory: dir, file: "nemotron_diar_low_pal6.aimodel") }
-                if let nemotron { return try NemotronLabeller(diarizer: nemotron) }
+                if let nemotron {
+                    callLog.info("live speakers: Nemotron (\(nemotron.config.latencySeconds, format: .fixed(precision: 2)) s latency)")
+                    return try NemotronLabeller(diarizer: nemotron)
+                }
             }
             if !preferLSEEND || ModelLocator.lsEEND() == nil, let dir = ModelLocator.pyannoteDirectory() {
                 if labellerModel == nil { labellerModel = try await PyannoteDiarizer(directory: dir) }

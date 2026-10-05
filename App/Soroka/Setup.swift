@@ -39,7 +39,7 @@ enum SettingsKey {
             captionsLanguage: "ru",
             captionsClickThrough: true,
             captionsTextSize: "medium",
-            liveDiarizer: "embedding",
+            liveDiarizer: "nemotron",
             micKeepWarm: MicKeepWarm.off.rawValue,
         ])
     }

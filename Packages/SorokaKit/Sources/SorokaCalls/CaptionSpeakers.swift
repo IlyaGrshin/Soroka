@@ -1,3 +1,4 @@
+import os
 import Foundation
 import SorokaAudio
 import SorokaInference
@@ -22,6 +23,8 @@ public struct CaptionSpeakerAligner: Sendable {
     private var spans: [SpeakerSpan] = []
     private var decidedUntil = 0.0
     private var pending: [StreamWord] = []
+    /// End of the last released word (pause detection at speaker changes).
+    private var lastWordEnd = -Double.infinity
 
     public init(maxHold: Double = 1.5) {
         self.maxHold = maxHold
@@ -68,7 +71,8 @@ public struct CaptionSpeakerAligner: Sendable {
         var out: [Piece] = []
         while let word = pending.first, force || word.end <= decidedUntil + 1e-6 || newest - word.end > maxHold {
             pending.removeFirst()
-            let s = speakerOf(word) ?? speaker
+            let s = speakerOf(word, pauseBefore: word.start - lastWordEnd) ?? speaker
+            lastWordEnd = word.end
             speaker = s
             if let last = out.last, last.speaker == s {
                 out[out.count - 1].text += " " + word.text
@@ -80,7 +84,19 @@ public struct CaptionSpeakerAligner: Sendable {
     }
 
     /// The span overlapping the word most, else the nearest one within 0.5 s of its middle.
-    func speakerOf(_ word: StreamWord) -> Int? {
+    /// Turn onsets come out of the labeller a little late (its probabilities ramp up over the first syllables), so a
+    /// word that follows a pause and is followed within `onsetSlack` by a different speaker's span belongs to that
+    /// speaker — otherwise the first word of each turn sticks to the previous line.
+    func speakerOf(_ word: StreamWord, pauseBefore: Double = 0, onsetSlack: Double = 0.35) -> Int? {
+        if pauseBefore >= 0.15,
+           let next = spans.first(where: { $0.start > word.start && $0.start - word.start <= onsetSlack }),
+           let current = overlapSpeaker(word), next.speaker != current {
+            return next.speaker
+        }
+        return overlapSpeaker(word)
+    }
+
+    private func overlapSpeaker(_ word: StreamWord) -> Int? {
         var best: (overlap: Double, speaker: Int)?
         for span in spans.reversed() {
             if span.end < word.start - 1 { break }
@@ -104,7 +120,14 @@ public enum LiveSpeakerLabelling {
                            onLabels: @Sendable (LiveSpeakerLabels) async -> Void) async {
         var reported = 0.0
         for await chunk in chunks {
-            guard let labels = try? await labeller.feed(chunk.samples) else { continue }
+            let labels: LiveSpeakerLabels
+            do { labels = try await labeller.feed(chunk.samples) } catch {
+                speakerLog.error("speaker labeller failed: \(String(describing: error), privacy: .public)")
+                continue
+            }
+            if !labels.spans.isEmpty {
+                speakerLog.debug("labels: \(labels.spans.count) spans, speakers \(Set(labels.spans.map(\.speaker)).sorted(), privacy: .public), decided \(labels.decidedUntil, format: .fixed(precision: 1)) s")
+            }
             // Silence also moves the decided time (held words are released by it).
             if !labels.spans.isEmpty || labels.decidedUntil - reported >= 0.1 {
                 reported = labels.decidedUntil
@@ -114,3 +137,5 @@ public enum LiveSpeakerLabelling {
         if let labels = try? await labeller.finish(), !labels.spans.isEmpty { await onLabels(labels) }
     }
 }
+
+private let speakerLog = Logger(subsystem: "com.soroka.app", category: "speakers")
