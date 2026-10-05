@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from common import CONFIGS, HERE, OUT, compare_probs, latency_s, manifest, probs_to_turns, static_len, write_rttm
+from common import CONFIGS, HERE, OUT, manifest, probs_to_turns, static_len, write_rttm
 from stream import log_mel, run_stream, stack_embed
 
 sys.path.insert(0, str(HERE.parent / "diarization"))
@@ -82,16 +82,18 @@ def main():
     np.save(run / f"{args.id}.npy", probs)
     turns = probs_to_turns(probs[: len(audio) // 160])
     write_rttm(run / f"{args.id}.rttm", args.id, turns)
-    latency = latency_s(args.config)
-    info = {"id": args.id, "audio_s": audio_s, "latency_p50_s": latency, "latency_p95_s": latency,
+    _, _, ch, rc, _ = CONFIGS[args.config]
+    info = {"id": args.id, "audio_s": audio_s, "latency_p50_s": (ch + rc) * 0.08, "latency_p95_s": (ch + rc) * 0.08,
             "ms_per_audio_s": wall * 1000 / audio_s, "speakers": len({k for *_, k in turns}),
             "step_ms_p50": float(np.median(times[1:])), "step_ms_p95": float(np.quantile(times[1:], .95)),
             "steps": len(times)}
     ref_path = Path(args.ref) if args.ref else OUT / "ref" / args.config / args.set / f"{args.id}.npy"
     if ref_path.exists():
-        d, agree = compare_probs(probs, np.load(ref_path))
+        ref = np.load(ref_path)
+        t = min(len(ref), len(probs)) - 80
+        d = np.abs(probs[:t] - ref[:t])
         info |= {"ref": str(ref_path.name), "max_abs": float(d.max()), "mean_abs": float(d.mean()),
-                 "p99_abs": float(np.quantile(d, .99)), "agree": float(agree)}
+                 "p99_abs": float(np.quantile(d, .99)), "agree": float(((probs[:t] > .5) == (ref[:t] > .5)).mean())}
     (run / f"{args.id}.json").write_text(json.dumps(info))
     print(info, flush=True)
     emit(res | info)

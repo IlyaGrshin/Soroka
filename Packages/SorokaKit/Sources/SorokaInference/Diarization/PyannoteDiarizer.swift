@@ -66,12 +66,7 @@ public final class PyannoteDiarizer: @unchecked Sendable {
         } else {
             logp = try await segmentation.run(inputs: ["audio": (chunk, [1, 1, Self.window])], output: "log_probs").values
         }
-        return powersetActivity(logp)
-    }
-
-    /// Powerset log-probabilities [589 × 7] → binary activity [589][3] (argmax class → its member speakers).
-    func powersetActivity(_ logp: [Float]) -> [[Float]] {
-        (0..<Self.frames).map { f in
+        return (0..<Self.frames).map { f in
             var best = 0
             for k in 1..<Self.classes where logp[f * Self.classes + k] > logp[f * Self.classes + best] { best = k }
             var row = [Float](repeating: 0, count: Self.localSpeakers)
@@ -120,7 +115,12 @@ public final class PyannoteDiarizer: @unchecked Sendable {
             let chunk = Self.chunk(audio, s)
             let out = try await segmentation.call("main", ["audio": NDArray.copying(chunk, shape: [1, 1, Self.window], scalarType: .float32)],
                                                   outputs: ["log_probs"])[0]
-            binary[c] = powersetActivity(CoreAIRunner.floats(from: out)) // log_probs [1, F, 7]
+            let logp = CoreAIRunner.floats(from: out) // [1, F, 7]
+            for f in 0..<F {
+                var best = 0
+                for k in 1..<Self.classes where logp[f * Self.classes + k] > logp[f * Self.classes + best] { best = k }
+                for member in spec.powerset[best] { binary[c][f][member] = 1 }
+            }
         }
 
         PerfRecorder.shared.record("diarization.segmentation_ms", segStart.milliseconds(to: .now()))
@@ -453,9 +453,11 @@ public final class PyannoteDiarizer: @unchecked Sendable {
         let K = (hard.flatMap { $0 }.max() ?? -1) + 1
         guard K > 0 else { return [] }
         let clustered: [[[Float]]] = binary.enumerated().map { c, chunk in
-            let members = (0..<K).map { k in (0..<Self.localSpeakers).filter { hard[c][$0] == k } }
-            return chunk.map { row in
-                members.map { m in m.isEmpty ? .nan : m.map { row[$0] }.max()! }
+            chunk.map { row in
+                (0..<K).map { k in
+                    let members = (0..<Self.localSpeakers).filter { hard[c][$0] == k }
+                    return members.isEmpty ? .nan : members.map { row[$0] }.max()!
+                }
             }
         }
         var activity = aggregate(clustered, starts, skipAverage: true)
@@ -496,7 +498,9 @@ public final class PyannoteDiarizer: @unchecked Sendable {
         let seg = p["segmentation_stage"] as! [String: Any]
         let emb = p["embedding_stage"] as! [String: Any]
         let c = (p["clustering"] as! [String: Any])["params"] as! [String: Any]
-        func f32(_ name: String) throws -> [Float] { try LogMelFrontend.readFloats(dir.appending(path: name)) }
+        func f32(_ name: String) throws -> [Float] {
+            try Data(contentsOf: dir.appending(path: name)).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        }
         func f64(_ name: String) throws -> [Double] {
             try Data(contentsOf: dir.appending(path: name)).withUnsafeBytes { Array($0.bindMemory(to: Double.self)) }
         }

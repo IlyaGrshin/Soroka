@@ -1,14 +1,10 @@
 """Shared paths/helpers for the diarization converters."""
 
 import os
-import sys
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
-from rttm_io import read_rttm  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / ".cache"
@@ -49,6 +45,19 @@ def write_rttm(path: Path, uri: str, segments) -> None:
             if e - s <= 0:
                 continue
             f.write(f"SPEAKER {uri} 1 {s:.3f} {e - s:.3f} <NA> <NA> {lab} <NA> <NA>\n")
+
+
+def read_rttm(path: Path):
+    from pyannote.core import Annotation, Segment
+
+    ann = Annotation(uri=Path(path).stem)
+    for line in Path(path).read_text().splitlines():
+        p = line.split()
+        if not p or p[0] != "SPEAKER":
+            continue
+        s, d = float(p[3]), float(p[4])
+        ann[Segment(s, s + d)] = p[7]
+    return ann
 
 
 def der(ref_path: Path, hyp_path: Path, collar: float = 0.0) -> dict:

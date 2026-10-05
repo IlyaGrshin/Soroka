@@ -30,20 +30,6 @@ public protocol LiveSpeakerLabeller: AnyObject, Sendable {
     func finish() async throws -> LiveSpeakerLabels
 }
 
-/// Internal speaker indices → display indices 0, 1, … in order of first emitted span.
-struct SpeakerDisplayOrder {
-    private var order: [Int: Int] = [:]
-
-    mutating func display(_ spans: [SpeakerSpan]) -> [SpeakerSpan] {
-        spans.map { span in
-            var s = span
-            if order[span.speaker] == nil { order[span.speaker] = order.count }
-            s.speaker = order[span.speaker]!
-            return s
-        }
-    }
-}
-
 // MARK: - Turn smoothing
 
 /// Hysteresis + minimum-turn smoothing of per-frame speaker scores (fixed frame step).
@@ -189,7 +175,7 @@ public final class LSEENDLabeller: LiveSpeakerLabeller, @unchecked Sendable {
     let stream: LSEENDDiarizer.Stream
     var smoother: SpeakerTurnSmoother
     /// LS-EEND slots in order of first confirmed appearance → 0, 1, …
-    private var order = SpeakerDisplayOrder()
+    private var order: [Int: Int] = [:]
 
     public init(diarizer: LSEENDDiarizer, smoothing: SpeakerTurnSmoother.Config = .init()) throws {
         stream = try diarizer.makeStream()
@@ -211,7 +197,12 @@ public final class LSEENDLabeller: LiveSpeakerLabeller, @unchecked Sendable {
     }
 
     private func labels(_ spans: [SpeakerSpan]) -> LiveSpeakerLabels {
-        LiveSpeakerLabels(spans: order.display(spans), decidedUntil: smoother.decidedUntil)
+        LiveSpeakerLabels(spans: spans.map { span in
+            var s = span
+            if order[span.speaker] == nil { order[span.speaker] = order.count }
+            s.speaker = order[span.speaker]!
+            return s
+        }, decidedUntil: smoother.decidedUntil)
     }
 }
 
@@ -220,7 +211,7 @@ public final class LSEENDLabeller: LiveSpeakerLabeller, @unchecked Sendable {
 public final class NemotronLabeller: LiveSpeakerLabeller, @unchecked Sendable {
     let stream: NemotronDiarizer.Stream
     var smoother: SpeakerTurnSmoother
-    private var order = SpeakerDisplayOrder()
+    private var order: [Int: Int] = [:]
 
     public init(diarizer: NemotronDiarizer, smoothing: SpeakerTurnSmoother.Config = .init()) throws {
         stream = try diarizer.makeStream(retainActivity: false)
@@ -242,7 +233,12 @@ public final class NemotronLabeller: LiveSpeakerLabeller, @unchecked Sendable {
     }
 
     private func labels(_ spans: [SpeakerSpan]) -> LiveSpeakerLabels {
-        LiveSpeakerLabels(spans: order.display(spans), decidedUntil: smoother.decidedUntil)
+        LiveSpeakerLabels(spans: spans.map { span in
+            var s = span
+            if order[span.speaker] == nil { order[span.speaker] = order.count }
+            s.speaker = order[span.speaker]!
+            return s
+        }, decidedUntil: smoother.decidedUntil)
     }
 }
 
@@ -398,7 +394,7 @@ public final class EmbeddingLabeller: LiveSpeakerLabeller, @unchecked Sendable {
     /// Spans released by a merge, returned with the next feed.
     private var held: [SpeakerSpan] = []
     /// Cluster → display index (0, 1, … in order of first emitted label).
-    private var order = SpeakerDisplayOrder()
+    private var order: [Int: Int] = [:]
 
     public init(model: PyannoteDiarizer, segmenter: Segmenter = .segmentation, config: Config = Config()) {
         self.model = model
@@ -431,7 +427,16 @@ public final class EmbeddingLabeller: LiveSpeakerLabeller, @unchecked Sendable {
                 spans += finalize(upTo: Double(fed) / Self.rate - config.latency)
             }
         }
-        return LiveSpeakerLabels(spans: order.display(spans), decidedUntil: smoother.decidedUntil)
+        return LiveSpeakerLabels(spans: display(spans), decidedUntil: smoother.decidedUntil)
+    }
+
+    private func display(_ spans: [SpeakerSpan]) -> [SpeakerSpan] {
+        spans.map { span in
+            var s = span
+            if order[span.speaker] == nil { order[span.speaker] = order.count }
+            s.speaker = order[span.speaker]!
+            return s
+        }
     }
 
     public func finish() async throws -> LiveSpeakerLabels {
@@ -442,7 +447,7 @@ public final class EmbeddingLabeller: LiveSpeakerLabeller, @unchecked Sendable {
         var spans = held + finalize(upTo: Double(fed) / Self.rate)
         held = []
         spans += smoother.finish()
-        return LiveSpeakerLabels(spans: order.display(spans), decidedUntil: .infinity)
+        return LiveSpeakerLabels(spans: display(spans), decidedUntil: .infinity)
     }
 
     private func runVAD(_ samples: [Float], _ vad: any VoiceActivityDetector) async throws {
@@ -513,7 +518,7 @@ public final class EmbeddingLabeller: LiveSpeakerLabeller, @unchecked Sendable {
             if Self.debug {
                 let normalized = usable.map { OnlineSpeakerClusters.normalize(embeddings[$0]!) }
                 let sims = normalized.map { e in (0..<clusters.count).map { String(format: "%.2f", clusters.similarity(e, $0)) }.joined(separator: ",") }
-                let pair = normalized.count > 1 ? String(format: " pair %.2f", OnlineSpeakerClusters.dot(normalized[0], normalized[1])) : ""
+                let pair = normalized.count > 1 ? String(format: " pair %.2f", zip(normalized[0], normalized[1]).reduce(0) { $0 + $1.0 * $1.1 }) : ""
                 print(String(format: "t=%.1f", Double(fed) / Self.rate), zip(cleanSpeech, zip(sims, assigned)).map { "[\(String(format: "%.1f", $0.0))s \($0.1.0) → \($0.1.1.map(String.init) ?? "-")]" }.joined(separator: " ") + pair)
             }
         }

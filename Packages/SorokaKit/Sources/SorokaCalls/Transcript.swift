@@ -147,16 +147,8 @@ extension CallTranscript {
                 if o > 0 { overlap[t.speaker, default: 0] += o }
             }
             guard let best = overlap.max(by: { $0.value < $1.value })?.key else { continue }
-            segments[i].speaker = .remote(order.ordinal(of: best))
+            let index = order[best] ?? { order[best] = order.count; return order.count - 1 }()
+            segments[i].speaker = .remote(index)
         }
-    }
-}
-
-extension Dictionary where Value == Int {
-    /// Index of `key` in order of first appearance (a new key gets the next index).
-    mutating func ordinal(of key: Key) -> Int {
-        if let index = self[key] { return index }
-        self[key] = count
-        return count - 1
     }
 }

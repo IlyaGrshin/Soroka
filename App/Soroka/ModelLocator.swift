@@ -16,19 +16,22 @@ enum ModelLocator {
     static let quantPreference = ["fp16_ane", "int8", "int4", "pal4", "fp16"]
 
     static func gigaAM() -> (url: URL, quantization: String)? {
-        firstVariant("gigaam_v3_e2e_ctc", quantizations: quantPreference)
+        let candidates = [modelsDirectory.appending(path: "gigaam_v3_e2e_ctc"), modelsDirectory]
+        for dir in candidates {
+            for quant in quantPreference {
+                let url = dir.appending(path: "gigaam_v3_e2e_ctc_\(quant).aimodel")
+                if FileManager.default.fileExists(atPath: url.path) { return (url, quant) }
+            }
+        }
+        return nil
     }
 
     /// Parakeet Ultra (RU+EN). fp16 first: compressed variants are slower on the ANE.
     static func parakeetUltra() -> (url: URL, quantization: String)? {
-        firstVariant("parakeet_ultra", quantizations: ["fp16", "int8", "int4"])
-    }
-
-    /// First installed `<name>_<quantization>.aimodel`, in `<name>/` or the models directory itself.
-    private static func firstVariant(_ name: String, quantizations: [String]) -> (url: URL, quantization: String)? {
-        for dir in [modelsDirectory.appending(path: name), modelsDirectory] {
-            for quant in quantizations {
-                let url = dir.appending(path: "\(name)_\(quant).aimodel")
+        let candidates = [modelsDirectory.appending(path: "parakeet_ultra"), modelsDirectory]
+        for dir in candidates {
+            for quant in ["fp16", "int8", "int4"] {
+                let url = dir.appending(path: "parakeet_ultra_\(quant).aimodel")
                 if FileManager.default.fileExists(atPath: url.path) { return (url, quant) }
             }
         }
@@ -56,7 +59,13 @@ enum ModelLocator {
 
     /// Parakeet Unified EN (live captions). `pal6` (6-bit LUT, 544 MB) first: same ANE speed and WER (±0.1 pp) as fp16.
     static func parakeetUnified() -> (url: URL, quantization: String)? {
-        firstVariant("parakeet_unified_en", quantizations: ["pal6", "fp16", "int8"])
+        for dir in [modelsDirectory.appending(path: "parakeet_unified_en"), modelsDirectory] {
+            for quant in ["pal6", "fp16", "int8"] {
+                let url = dir.appending(path: "parakeet_unified_en_\(quant).aimodel")
+                if FileManager.default.fileExists(atPath: url.path) { return (url, quant) }
+            }
+        }
+        return nil
     }
 
     /// pyannote community-1 directory (pipeline.json + assets) for post-call diarization.
@@ -82,15 +91,9 @@ enum ModelLocator {
         return FileManager.default.fileExists(atPath: dir.appending(path: "gigaam_v3_e2e_rnnt_fp16_ane.aimodel").path) ? dir : nil
     }
 
-    /// Swift greedy decoder weights for GigaAM e2e_rnnt (`rnnt_step_weights.f16`), if linked by Tools/install_dev_models.sh.
-    static var gigaAMRNNTStepDirectory: URL { modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused") }
-
     /// Nemotron 3 Diarization streaming step (6-bit, ANE) — live speaker labels.
     static func nemotronDiarization() -> URL? {
         let dir = modelsDirectory.appending(path: "nemotron_diar")
-        return FileManager.default.fileExists(atPath: dir.appending(path: nemotronDiarizationFile).path) ? dir : nil
+        return FileManager.default.fileExists(atPath: dir.appending(path: "nemotron_diar_low_pal6.aimodel").path) ? dir : nil
     }
-
-    /// The model file inside `nemotronDiarization()`.
-    static let nemotronDiarizationFile = "nemotron_diar_low_pal6.aimodel"
 }

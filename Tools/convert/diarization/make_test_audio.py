@@ -14,20 +14,17 @@ Writes .cache/audio/<name>.wav and out/testdata/<name>.rttm (+ .json with turn l
 
 import argparse
 import json
-import sys
+import subprocess
 import urllib.request
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
-from common import AUDIO, CACHE, write_rttm
-from common import TESTDATA as REF
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
-from say_tts import say_wav  # noqa: E402
-
-TTS = CACHE / "tts"
+ROOT = Path(__file__).resolve().parent
+AUDIO = ROOT / ".cache" / "audio"
+TTS = ROOT / ".cache" / "tts"
+REF = ROOT / "out" / "testdata"
 SR = 16000
 
 VOICES = {"milena": "Milena", "samantha": "Samantha", "daniel": "Daniel", "karen": "Karen"}
@@ -70,9 +67,12 @@ CONV_2SPK = [
 
 def tts(voice: str, text: str, key: str) -> np.ndarray:
     TTS.mkdir(parents=True, exist_ok=True)
-    wav = TTS / f"{key}.wav"
+    aiff, wav = TTS / f"{key}.aiff", TTS / f"{key}.wav"
     if not wav.exists():
-        say_wav(voice, text, wav)
+        subprocess.run(["say", "-v", voice, "-o", str(aiff), text], check=True)
+        subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1",
+                        str(aiff), str(wav)], check=True)
+        aiff.unlink()
     audio, sr = sf.read(wav, dtype="float32")
     assert sr == SR
     return audio
@@ -123,8 +123,11 @@ def build(name: str, script) -> None:
         mix[i: i + len(a)] += a
     mix /= max(1.0, np.abs(mix).max() / 0.95)
     AUDIO.mkdir(parents=True, exist_ok=True)
+    REF.mkdir(parents=True, exist_ok=True)
     sf.write(AUDIO / f"{name}.wav", mix, SR, subtype="PCM_16")
-    write_rttm(REF / f"{name}.rttm", name, turns)  # voiced regions are >= 0.05 s, so none is dropped
+    with open(REF / f"{name}.rttm", "w") as f:
+        for a, b, spk in sorted(turns):
+            f.write(f"SPEAKER {name} 1 {a:.3f} {b - a:.3f} <NA> <NA> {spk} <NA> <NA>\n")
     (REF / f"{name}.json").write_text(json.dumps({
         "uri": name, "duration": round(total, 3), "speakers": sorted({t[2] for t in turns}),
         "script": [{"speaker": s, "text": t, "offset": o} for s, t, o in script],

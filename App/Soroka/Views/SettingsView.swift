@@ -174,7 +174,7 @@ struct CallSettings: View {
                 Text("Запись начинается, когда приложение звонка (Zoom, Телемост, Meet в браузере…) включает микрофон, и заканчивается через 15 секунд после звонка. Сохраняется только текст.")
             }
             Section {
-                Toggle("Показывать субтитры", isOn: $calls.captionsEnabled)
+                Toggle("Показывать субтитры", isOn: CaptionsSetting.binding(calls))
                 Picker("Язык субтитров", selection: $captionsLanguage) {
                     Text("Русский").tag("ru")
                     Text("Английский").tag("en")
@@ -201,6 +201,18 @@ struct CallSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// `CallController.captionsEnabled` is in-memory; the setting is persisted here and applied at launch.
+enum CaptionsSetting {
+    @MainActor static func binding(_ calls: CallController) -> Binding<Bool> {
+        Binding {
+            calls.captionsEnabled
+        } set: {
+            calls.captionsEnabled = $0
+            UserDefaults.standard.set($0, forKey: SettingsKey.captionsEnabled)
+        }
     }
 }
 
@@ -245,7 +257,7 @@ struct StorageSettings: View {
             }
         }
         .formStyle(.grouped)
-        .task(id: calls.transcripts.count) { await refresh() }
+        .task(id: calls.transcripts.count) { refresh() }
         .confirmationDialog("Удалить все расшифровки звонков?", isPresented: $confirmingDelete) {
             Button("Удалить \(usage?.count ?? 0) звонков", role: .destructive) { deleteAll() }
         } message: {
@@ -253,10 +265,8 @@ struct StorageSettings: View {
         }
     }
 
-    /// Sizes every call file: off the main thread.
-    private func refresh() async {
-        let store = calls.store
-        usage = await Task.detached(priority: .utility) { store.usage() }.value
+    private func refresh() {
+        usage = calls.store.usage()
     }
 
     private func deleteAll() {
@@ -269,7 +279,7 @@ struct StorageSettings: View {
         }
         calls.reload()
         calls.search("")
-        Task { await refresh() }
+        refresh()
     }
 }
 

@@ -1,7 +1,6 @@
 import Darwin
 import Foundation
 import IOKit.ps
-import SorokaCore
 
 /// Process resource snapshot: CPU time per thread (grouped by thread name), memory, thermal state, power source.
 /// One sample walks the task's threads (`task_threads` + `THREAD_EXTENDED_INFO`): ~50–150 µs for ~60 threads.
@@ -92,7 +91,7 @@ public enum ProcessSampler {
 
     /// CPU% between two samples. Groups whose threads exited in between are clamped at 0.
     public static func delta(from a: ProcessSample, to b: ProcessSample) -> ProcessLoad {
-        let seconds = max(1e-6, Double(b.ticks &- a.ticks) * Timestamp.nanosPerTick / 1e9)
+        let seconds = max(1e-6, Double(b.ticks &- a.ticks) * nanosPerTick / 1e9)
         var byGroup: [String: Double] = [:]
         for (name, cpu) in b.cpuByGroup {
             let d = cpu - (a.cpuByGroup[name] ?? 0)
@@ -103,6 +102,12 @@ public enum ProcessSampler {
                            threadCount: b.threadCount, thermalState: b.thermalState, powerSource: b.powerSource,
                            lowPowerMode: b.lowPowerMode)
     }
+
+    private static let nanosPerTick: Double = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return Double(info.numer) / Double(info.denom)
+    }()
 
     private static func threadName(_ info: thread_extended_info_data_t) -> String {
         var name = info.pth_name
@@ -119,6 +124,7 @@ public enum ProcessSampler {
         if name.hasPrefix("com.apple.coreai") || name.localizedCaseInsensitiveContains("espresso")
             || name.localizedCaseInsensitiveContains("ane") || name.localizedCaseInsensitiveContains("mps") { return "Core AI / ANE / MPS" }
         if name.hasPrefix("com.apple.NSEventThread") { return "события AppKit" }
+        if name.hasPrefix("soroka.") { return name }
         return name
     }
 

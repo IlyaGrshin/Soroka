@@ -40,17 +40,3 @@ public protocol ASREngine: Sendable {
     func prepare() async throws
     func transcribe(_ samples: [Float], language: Language?) async throws -> Transcription
 }
-
-extension ASREngine {
-    /// Transcribes consecutive pieces of at most `length` samples (input longer than the engine's largest window).
-    func transcribeChunks(_ samples: [Float], length: Int, language: Language?) async throws -> [Transcription] {
-        var parts: [Transcription] = []
-        var start = 0
-        while start < samples.count {
-            let end = min(start + length, samples.count)
-            parts.append(try await transcribe(Array(samples[start..<end]), language: language))
-            start = end
-        }
-        return parts
-    }
-}

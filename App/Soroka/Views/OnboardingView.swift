@@ -151,7 +151,8 @@ struct OnboardingView: View {
                     feature("lock", "Всё остаётся на этом Mac", "Распознавание работает локально, без сети. Звук не сохраняется.")
                 }
             }
-            .onboardingFormStyle()
+            .formStyle(.grouped)
+            .contentMargins(.horizontal, 0, for: .scrollContent)
             .scrollDisabled(true)
 
         case .microphone:
@@ -168,7 +169,8 @@ struct OnboardingView: View {
                     }
                 }
             }
-            .onboardingFormStyle()
+            .formStyle(.grouped)
+            .contentMargins(.horizontal, 0, for: .scrollContent)
 
         case .inputMonitoring:
             OnboardingPageText("Чтобы заметить нажатие Fn в любом приложении, нужен «Мониторинг ввода». Soroka реагирует только на клавишу Fn и не записывает, что вы печатаете.")
@@ -192,7 +194,8 @@ struct OnboardingView: View {
                     }
                 }
             }
-            .onboardingFormStyle()
+            .formStyle(.grouped)
+            .contentMargins(.horizontal, 0, for: .scrollContent)
 
         case .accessibility:
             OnboardingPageText("Универсальный доступ нужен, чтобы вставлять распознанный текст туда, где стоит курсор, и учитывать соседний текст (пробелы, заглавные буквы, имена из поля).")
@@ -208,7 +211,8 @@ struct OnboardingView: View {
                     }
                 }
             }
-            .onboardingFormStyle()
+            .formStyle(.grouped)
+            .contentMargins(.horizontal, 0, for: .scrollContent)
 
         case .systemAudio:
             OnboardingPageText("Необязательно. Для расшифровки звонков Soroka записывает звук приложения звонка (Zoom, Телемост, браузер) — так слышно собеседников. Для диктовки это не нужно.")
@@ -227,7 +231,8 @@ struct OnboardingView: View {
                     Text("macOS не сообщает приложениям, выдан ли этот доступ. Проверить можно в Системных настройках → Конфиденциальность и безопасность → Запись экрана и системного звука → «Только запись системного звука». Если не дать доступ сейчас, macOS спросит при первой записи звонка.")
                 }
             }
-            .onboardingFormStyle()
+            .formStyle(.grouped)
+            .contentMargins(.horizontal, 0, for: .scrollContent)
 
         case .fnKey:
             OnboardingPageText("Иначе при удержании Fn macOS будет открывать панель эмодзи, переключать язык или включать свою диктовку.")
@@ -246,7 +251,8 @@ struct OnboardingView: View {
                     Text("Системные настройки → Клавиатура → «Нажатие клавиши 🌐» → «Ничего не делать».")
                 }
             }
-            .onboardingFormStyle()
+            .formStyle(.grouped)
+            .contentMargins(.horizontal, 0, for: .scrollContent)
 
         case .models:
             OnboardingPageText("Распознавание работает на нейронном движке этого Mac. Для диктовки нужна хотя бы одна модель распознавания.")
@@ -306,13 +312,6 @@ struct OnboardingPage<Content: View>: View {
     }
 }
 
-private extension View {
-    /// Grouped form whose rows line up with `OnboardingPageText`.
-    func onboardingFormStyle() -> some View {
-        formStyle(.grouped).contentMargins(.horizontal, 0, for: .scrollContent)
-    }
-}
-
 /// Body copy under the step title.
 struct OnboardingPageText: View {
     let text: String
@@ -343,7 +342,8 @@ private struct ModelsStep: View {
                 }
             }
         }
-        .onboardingFormStyle()
+        .formStyle(.grouped)
+        .contentMargins(.horizontal, 0, for: .scrollContent)
     }
 }
 

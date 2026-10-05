@@ -58,7 +58,7 @@ public final class AudioRingBuffer: @unchecked Sendable {
     /// Copies the most recent `count` samples without consuming them (used for pre-roll).
     public func latest(_ count: Int) -> [Float] {
         let w = written.load(ordering: .acquiring)
-        let n = min(count, w, capacity)
+        let n = min(count, min(w, capacity))
         return copy(from: w - n, count: n)
     }
 

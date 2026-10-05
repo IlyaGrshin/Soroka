@@ -25,13 +25,13 @@ public final class CallStore: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
-        let url = url(for: t.id)
+        let url = fileURL(t.id)
         try Self.compress(encoder.encode(t)).write(to: url, options: .atomic)
         return url
     }
 
     public func load(_ id: UUID) throws -> CallTranscript {
-        let data = try Self.decompress(Data(contentsOf: url(for: id)))
+        let data = try Self.decompress(Data(contentsOf: fileURL(id)))
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(CallTranscript.self, from: data)
@@ -39,7 +39,7 @@ public final class CallStore: Sendable {
 
     public func list() -> [UUID] {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return files.compactMap(Self.id(fileName:))
+        return files.compactMap { UUID(uuidString: $0.replacingOccurrences(of: ".json.lzfse", with: "")) }
     }
 
     /// Stored calls with their files' modification dates (one directory read, no file is opened).
@@ -47,7 +47,7 @@ public final class CallStore: Sendable {
         let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         var out: [UUID: Date] = [:]
         for url in urls {
-            guard let id = Self.id(fileName: url.lastPathComponent) else { continue }
+            guard let id = UUID(uuidString: url.lastPathComponent.replacingOccurrences(of: ".json.lzfse", with: "")) else { continue }
             out[id] = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
         }
         return out
@@ -85,14 +85,7 @@ public final class CallStore: Sendable {
         return out.sorted { $0.startedAt > $1.startedAt }
     }
 
-    public func url(for id: UUID) -> URL { directory.appending(path: "\(id.uuidString)\(Self.fileExtension)") }
-
-    private static let fileExtension = ".json.lzfse"
-
-    /// The call a file in `directory` belongs to (nil for other files).
-    private static func id(fileName: String) -> UUID? {
-        UUID(uuidString: fileName.replacingOccurrences(of: fileExtension, with: ""))
-    }
+    public func url(for id: UUID) -> URL { directory.appending(path: "\(id.uuidString).json.lzfse") }
 
     /// Deletes one stored call (no error if it is already gone).
     public func delete(_ id: UUID) throws {
@@ -115,6 +108,8 @@ public final class CallStore: Sendable {
         }
         return (ids.count, bytes)
     }
+
+    private func fileURL(_ id: UUID) -> URL { url(for: id) }
 
     static func compress(_ data: Data) throws -> Data { try (data as NSData).compressed(using: .lzfse) as Data }
     static func decompress(_ data: Data) throws -> Data { try (data as NSData).decompressed(using: .lzfse) as Data }

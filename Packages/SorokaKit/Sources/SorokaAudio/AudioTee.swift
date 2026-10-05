@@ -26,7 +26,7 @@ public final class TemporaryAudioSpool: @unchecked Sendable {
 
     public func consume(_ chunks: AsyncStream<AudioChunk>) async {
         for await chunk in chunks {
-            chunk.samples.withUnsafeBytes { try? handle.write(contentsOf: $0) }
+            chunk.samples.withUnsafeBytes { try? handle.write(contentsOf: Data($0)) }
         }
         try? handle.close()
     }

@@ -24,9 +24,8 @@ enum LiveDiarizeSuite {
 
     static func run(_ args: Arguments) async throws {
         let manifest = URL(filePath: try args.require("manifest"))
-        let decoder = JSONDecoder()
         let items = try String(contentsOf: manifest, encoding: .utf8).split(whereSeparator: \.isNewline)
-            .map { try decoder.decode(Item.self, from: Data($0.utf8)) }
+            .map { try JSONDecoder().decode(Item.self, from: Data($0.utf8)) }
         let out = URL(filePath: try args.require("out"))
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let chunk = Int(args.double("chunk", default: 0.1) * 16_000)
@@ -60,6 +59,7 @@ enum LiveDiarizeSuite {
                                                       merge: Float(args.double("merge", default: 2)))
         config.smoothing = smoothing
 
+        var summary: [String] = []
         for item in items where only?.contains(item.id) ?? true {
             let url = item.audio.hasPrefix("/") ? URL(filePath: item.audio) : manifest.deletingLastPathComponent().appending(path: item.audio)
             let audio = try AudioFileLoader.load(url)
@@ -98,26 +98,26 @@ enum LiveDiarizeSuite {
                 computeMs += started.milliseconds(to: .now())
                 collect(labels, fed: Double(offset) / 16_000)
             }
-            let seconds = Double(audio.count) / 16_000
             let started = Timestamp.now()
-            collect(try await labeller.finish(), fed: seconds)
+            collect(try await labeller.finish(), fed: Double(audio.count) / 16_000)
             computeMs += started.milliseconds(to: .now())
+            let seconds = Double(audio.count) / 16_000
             let rttm = spans.map { String(format: "SPEAKER %@ 1 %.3f %.3f <NA> <NA> S%d <NA> <NA>", item.id, $0.start, $0.end - $0.start, $0.speaker) }
             try (rttm.joined(separator: "\n") + "\n").write(to: out.appending(path: "\(item.id).rttm"), atomically: true, encoding: .utf8)
             let sorted = latencies.sorted()
             func pct(_ p: Double) -> Double { sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * p))] }
-            let (p50, p95) = (pct(0.5), pct(0.95))
-            let speakers = Set(spans.map(\.speaker)).count
             let window = PerfRecorder.shared.snapshot()["live.labeller_window_ms"]
             let info: [String: Any] = [
                 "id": item.id, "labeller": kind, "audio_s": seconds, "compute_ms": computeMs,
-                "ms_per_audio_s": computeMs / seconds, "latency_p50_s": p50, "latency_p95_s": p95,
-                "speakers": speakers, "window_ms_p50": window?.p50 ?? 0, "window_ms_p95": window?.p95 ?? 0,
+                "ms_per_audio_s": computeMs / seconds, "latency_p50_s": pct(0.5), "latency_p95_s": pct(0.95),
+                "speakers": Set(spans.map(\.speaker)).count, "window_ms_p50": window?.p50 ?? 0, "window_ms_p95": window?.p95 ?? 0,
                 "args": CommandLine.arguments.dropFirst(2).joined(separator: " "),
             ]
             try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]).write(to: out.appending(path: "\(item.id).json"))
-            print(String(format: "%@: %.0f s, %d speakers, %.1f ms per audio s, label latency P50 %.2f / P95 %.2f s",
-                         item.id, seconds, speakers, computeMs / seconds, p50, p95))
+            let line = String(format: "%@: %.0f s, %d speakers, %.1f ms per audio s, label latency P50 %.2f / P95 %.2f s",
+                              item.id, seconds, Set(spans.map(\.speaker)).count, computeMs / seconds, pct(0.5), pct(0.95))
+            print(line)
+            summary.append(line)
         }
     }
 }

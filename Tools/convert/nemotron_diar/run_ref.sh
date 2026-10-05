@@ -1,9 +1,8 @@
 #!/bin/zsh
 # NeMo reference runs (CPU): zsh run_ref.sh <config> <set> [<set> …]  → out/ref/<config>/<set>/, logs in out/logs/
-HERE=${0:A:h}
-cd "$HERE"
-PY=$HERE/.venv/bin/python
-LOGS=${NEMOTRON_DIAR_OUT:-$HERE/out}/logs
+cd "${0:A:h}"
+PY=/Users/grshn/Documents/GitHub/Soroka/Tools/convert/nemotron_diar/.venv/bin/python
+LOGS=/Users/grshn/Documents/GitHub/Soroka/Tools/convert/nemotron_diar/out/logs
 mkdir -p $LOGS
 config=$1; shift
 for s in "$@"; do

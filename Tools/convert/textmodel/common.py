@@ -1,4 +1,4 @@
-import os, time
+import os, json, re, time
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
 os.environ.setdefault("HF_HOME", str(HERE / ".hf"))
@@ -28,6 +28,8 @@ def chat_ids(tok, msgs):
         text = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, enable_thinking=False)
     except TypeError:
         text = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+    if "<think>" not in text.split("<|im_start|>assistant")[-1] and "qwen3" in str(type(tok)).lower():
+        pass
     return text, tok(text, return_tensors="pt", add_special_tokens=False).input_ids.to(DEVICE)
 
 

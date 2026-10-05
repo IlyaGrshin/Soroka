@@ -1,5 +1,4 @@
 import SorokaCore
-import Synchronization
 
 /// Per-session record of stage timestamps (one dictation, one live chunk, one model load).
 /// A value type passed along the pipeline; cheap to copy, no locking.
@@ -36,6 +35,8 @@ public struct TraceContext: Sendable {
         return out
     }
 }
+
+import Synchronization
 
 final class Counter: Sendable {
     private let value = Atomic<UInt64>(0)

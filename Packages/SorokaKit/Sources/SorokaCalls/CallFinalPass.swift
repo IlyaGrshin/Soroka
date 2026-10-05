@@ -28,12 +28,13 @@ public enum CallFinalPass {
         var order: [Int: Int] = [:]
         var out: [TranscriptSegment] = []
         for t in merged {
-            let from = max(0, AudioFormat.samples(forSeconds: t.start)), to = min(audio.count, AudioFormat.samples(forSeconds: t.end))
+            let from = max(0, Int(t.start * 16_000)), to = min(audio.count, Int(t.end * 16_000))
             guard to - from >= 4_800 else { continue } // < 0.3 s: not worth a pass
             let text = try await engine.transcribe(Array(audio[from..<to]), language: language).text
                 .trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
-            out.append(TranscriptSegment(speaker: .remote(order.ordinal(of: t.speaker)), start: t.start, end: t.end,
+            let index = order[t.speaker] ?? { order[t.speaker] = order.count; return order.count - 1 }()
+            out.append(TranscriptSegment(speaker: .remote(index), start: t.start, end: t.end,
                                          text: FillerRemover.russian.apply(text)))
         }
         return out

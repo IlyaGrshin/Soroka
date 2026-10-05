@@ -41,7 +41,7 @@ final class DevTools {
     let capture = DevCapture(root: root.appending(path: "dataset", directoryHint: .isDirectory))
 
     /// The dictation being recorded (between Fn down and the session's finish).
-    private var recorder = DictationDevRecorder()
+    private var timeline = DictationWordTimeline()
     private var startedAt = Date()
     private var fieldBefore: (field: FocusedField, value: String)?
 
@@ -55,19 +55,9 @@ final class DevTools {
         DevProbe.setEnabled(enabled)
         if enabled {
             resources.start()
-            if sessions.isEmpty { loadJournal() }
+            if sessions.isEmpty { sessions = Array(journal.load(days: 2).filter { $0.kind == "dictation" }.reversed().prefix(Self.maxSessions)) }
         } else {
             resources.stop()
-        }
-    }
-
-    /// Today's and yesterday's sessions from the journal, read off the main thread; sessions recorded meanwhile stay first.
-    private func loadJournal() {
-        let journal = journal
-        Task {
-            let loaded = await Task.detached(priority: .utility) { journal.load(days: 2).filter { $0.kind == "dictation" } }.value
-            let known = Set(sessions.map(\.id))
-            sessions = Array((sessions + loaded.reversed().filter { !known.contains($0.id) }).prefix(Self.maxSessions))
         }
     }
 
@@ -78,7 +68,7 @@ final class DevTools {
         guard enabled else { return }
         DevProbe.beginSession()
         DevProbe.mark(.fnDown, at: fnDown)
-        recorder = DictationDevRecorder()
+        timeline = DictationWordTimeline()
         startedAt = Date()
         fieldBefore = nil
     }
@@ -97,16 +87,24 @@ final class DevTools {
     /// Every pipeline event as the overlay/HUD shows it.
     func shown(_ event: DictationEvent) {
         guard DevProbe.isRecording else { return }
-        recorder.shown(event)
+        let now = Timestamp.now()
+        if case .partial(let partial) = event, !partial.isEmpty {
+            let stable = partial.stable.split(whereSeparator: \.isWhitespace).count
+            let volatile = partial.volatile.split(whereSeparator: \.isWhitespace).count
+            DevProbe.mark(.partialShown, at: now, a: stable, b: volatile, c: partial.text.count)
+        }
+        timeline.apply(event, at: now)
     }
 
     func insertionStarted(_ index: Int) {
-        recorder.insertionStarted(index)
+        DevProbe.mark(.insertStart, a: index)
     }
 
-    func insertionEnded(_ index: Int, method: DictationDevRecorder.InsertMethod, at time: Timestamp) {
+    /// `method`: 0 Accessibility, 1 pasteboard, 2 in-app (onboarding).
+    func insertionEnded(_ index: Int, method: Int, at time: Timestamp) {
         guard DevProbe.isRecording else { return }
-        recorder.insertionEnded(index, method: method, at: time)
+        DevProbe.mark(.insertEnd, at: time, a: index, b: method)
+        timeline.inserted(segment: index, at: time)
     }
 
     /// After the last insertion: builds the waterfall (word alignment runs at utility priority off the main thread),
@@ -114,7 +112,7 @@ final class DevTools {
     func dictationFinished(pipeline: DictationPipeline, engine: (any ASREngine)?, result: DictationResult?,
                            insertedText: String, labels: [String: String], inserter: TextInserter) {
         guard enabled, let log = DevProbe.endSession() else { return }
-        let recorder = recorder
+        let timeline = timeline
         let startedAt = startedAt
         let fieldBefore = fieldBefore
         self.fieldBefore = nil
@@ -130,15 +128,23 @@ final class DevTools {
             let rnnt = engine as? GigaAMRNNTEngine
             // Word end times: offline RNN-T pass per segment (same audio the segments were cut from), after the
             // insertion and at low priority so it never competes with the next dictation's first segment.
-            let words = await Task.detached(priority: .utility) {
-                await recorder.wordLatencies(log, audio: audio, rnnt: rnnt)
+            let words = await Task.detached(priority: .utility) { () -> (visible: [Double], inserted: [Double]) in
+                guard let rnnt, let origin = log.audioOrigin else { return ([], []) }
+                var alignment: [(word: String, end: Double)] = []
+                for cut in log.all(.segmentCut) {
+                    let range = Int(cut.value)..<min(Int(cut.value2), audio.count)
+                    guard !range.isEmpty else { continue }
+                    let words = (try? await rnnt.alignWords(Array(audio[range]), offsetSamples: range.lowerBound)) ?? []
+                    alignment += words.map { ($0.text, $0.end) }
+                }
+                return timeline.latencies(alignment: alignment, origin: origin)
             }.value
             var record = DictationWaterfall.build(log, words: words, labels: labels, date: startedAt)
             for (key, value) in load { record.metrics[key] = value }
             if let result {
                 record.metrics["speculative_hit"] = result.speculativeHit ? 1 : 0
-                record.metrics["partial_updates"] = Double(recorder.timeline.partialUpdates)
-                record.metrics["partial_rewrites"] = Double(recorder.timeline.rewrites)
+                record.metrics["partial_updates"] = Double(timeline.partialUpdates)
+                record.metrics["partial_rewrites"] = Double(timeline.rewrites)
             }
             self.add(record)
             if capture, let result, !audio.isEmpty {

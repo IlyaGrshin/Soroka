@@ -83,7 +83,7 @@ def boundaries(row):
 
 
 def score(manifest_path, run_dir):
-    rows = {r["id"]: r for r in (json.loads(l) for l in manifest_path.read_text().splitlines() if l.strip())}
+    rows = {json.loads(l)["id"]: json.loads(l) for l in manifest_path.read_text().splitlines() if l.strip()}
     items = [json.loads(l) for l in (run_dir / "segments.jsonl").read_text().splitlines() if l.strip()]
     perf = json.loads((run_dir / "perf.json").read_text())["metrics"]
     s = {"items": len(items), "segs": 0, "cuts": 0, "mid": 0, "turn": 0, "err": 0, "words": 0, "texts": {},

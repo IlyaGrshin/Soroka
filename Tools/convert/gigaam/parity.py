@@ -20,18 +20,14 @@ import statistics
 import subprocess
 import sys
 import time
-from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
 from common import (
     ANE_BUCKETS_S, CACHE, MODEL_STEM, N_MELS, OUT, SAMPLE_RATE, VARIANTS, bucket_frames,
-    ctc_greedy, edit_distance, encoder_frames, load_frontend_arrays, load_vocab, log_mel,
+    ctc_greedy, encoder_frames, load_frontend_arrays, load_vocab, log_mel,
 )
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
-from say_tts import say_wav  # noqa: E402
 
 MIN_FRAMES, MAX_FRAMES = 16, 4000  # dynamic-shape bounds baked into export.py
 TIMING_CLIPS_S = (5, 15)
@@ -66,9 +62,11 @@ WORK = CACHE / "parity"
 
 def synthesize(i: int, text: str) -> np.ndarray:
     TTS.mkdir(parents=True, exist_ok=True)
-    wav = TTS / f"s{i:02d}.wav"
+    aiff, wav = TTS / f"s{i:02d}.aiff", TTS / f"s{i:02d}.wav"
     if not wav.exists():
-        say_wav("Milena", text, wav, keep_aiff=True)
+        subprocess.run(["say", "-v", "Milena", "-o", str(aiff), text], check=True)
+        subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1",
+                        str(aiff), str(wav)], check=True)
     audio, sr = sf.read(wav, dtype="float32")
     assert sr == SAMPLE_RATE
     return audio
@@ -79,6 +77,16 @@ def normalize(text: str) -> str:
     text = re.sub(r"[^\w\s]", " ", text)
     text = re.sub(r"(?<=\d) (?=\d{3}\b)", "", text)  # "3 500" -> "3500"
     return " ".join(text.split())
+
+
+def edit_distance(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
 
 
 def cer(hyps: list[str], refs: list[str]) -> float:

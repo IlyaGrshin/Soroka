@@ -118,7 +118,16 @@ final class DevCapture {
         guard var line = try? DevDatasetItem.encoder.encode(item) else { return }
         line.append(0x0A)
         let url = dir.appending(path: "manifest.jsonl")
-        io.async { appendLine(line, to: url) }
+        io.async {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            if let handle = try? FileHandle(forWritingTo: url) {
+                defer { try? handle.close() }
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: line)
+            } else {
+                try? line.write(to: url)
+            }
+        }
     }
 
     /// Waits for queued writes (the review list reloads after this).
@@ -179,9 +188,11 @@ final class DevCallCapture: Sendable {
         }
     }
 
+    private var sessionDirectory: URL? { directory }
+
     /// 16 kHz mono audio of one source ("mic", "remote", …). Ignored unless capture is on.
     func audio(_ samples: [Float], source: String) {
-        guard let dir = directory, !samples.isEmpty else { return }
+        guard let dir = sessionDirectory, !samples.isEmpty else { return }
         queue.async { [self] in
             state.withLock { s in
                 guard !s.finished else { return }
@@ -193,7 +204,7 @@ final class DevCallCapture: Sendable {
 
     /// A committed caption (text kept only when capture is on).
     func caption(_ text: String, speaker: String?, start: Double, end: Double) {
-        guard directory != nil else { return }
+        guard sessionDirectory != nil else { return }
         state.withLock { $0.captions.append(Caption(text: text, speaker: speaker, start: start, end: end)) }
     }
 
@@ -213,7 +224,8 @@ final class DevCallCapture: Sendable {
         record.metrics["duration_s"] = duration
         record.metrics["captions"] = Double(captions.count)
         Task { @MainActor in DevTools.shared.add(record) }
-        guard let dir = directory else { return }
+        guard let dir = sessionDirectory else { return }
+        let id = id, language = language, kind = kind
         queue.async { [self] in
             let sources = state.withLock { s -> [String] in
                 for writer in s.writers.values { writer.finish() }
@@ -226,16 +238,21 @@ final class DevCallCapture: Sendable {
             // One manifest line per source; the captions are the hypothesis (references: label by hand).
             let manifest = dir.deletingLastPathComponent().appending(path: "manifest.jsonl")
             let hyp = captions.map(\.text).joined(separator: " ")
-            let speakers = Array(Set(captions.compactMap(\.speaker))).sorted()
             for source in sources {
                 let entry: [String: Any] = ["id": "\(kind)-\(id)-\(source)",
                                             "audio": "\(dir.lastPathComponent)/\(source).wav", "lang": language,
                                             "hyp_text": hyp, "kind": kind, "source": source,
-                                            "speakers": speakers]
+                                            "speakers": Array(Set(captions.compactMap(\.speaker))).sorted()]
                 guard var line = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys, .withoutEscapingSlashes])
                 else { continue }
                 line.append(0x0A)
-                appendLine(line, to: manifest)
+                if let handle = try? FileHandle(forWritingTo: manifest) {
+                    _ = try? handle.seekToEnd()
+                    try? handle.write(contentsOf: line)
+                    try? handle.close()
+                } else {
+                    try? line.write(to: manifest)
+                }
             }
         }
     }
@@ -308,8 +325,8 @@ final class DevDatasetStore {
     }
 
     var counts: (total: Int, labeled: Int, corrected: Int, bad: Int) {
-        (entries.count, entries.count(where: { $0.item.refText != nil }),
-         entries.count(where: { $0.item.corrected == true }), entries.count(where: { $0.item.review == "bad" }))
+        (entries.count, entries.filter { $0.item.refText != nil }.count,
+         entries.filter { $0.item.corrected == true }.count, entries.filter { $0.item.review == "bad" }.count)
     }
 
     func update(_ item: DevDatasetItem) {

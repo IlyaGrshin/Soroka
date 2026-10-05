@@ -152,7 +152,7 @@ struct QuickToggles: View {
         @Bindable var calls = calls
         VStack(alignment: .leading, spacing: 8) {
             toggle("Убирать слова-паразиты", "text.badge.minus", isOn: $model.removeFillers)
-            toggle("Живые субтитры", "captions.bubble", isOn: $calls.captionsEnabled)
+            toggle("Живые субтитры", "captions.bubble", isOn: CaptionsSetting.binding(calls))
             toggle("Записывать звонки автоматически", "record.circle", isOn: $calls.autoStart)
         }
     }
@@ -242,8 +242,20 @@ struct CallSection: View {
                     .foregroundStyle(.secondary)
                     // Anything that plays audio (a video, a webinar in the browser…): live captions only, or a recording.
                     HStack {
-                        playingAppsMenu("Субтитры к…", systemImage: "captions.bubble", record: false)
-                        playingAppsMenu("Записать…", systemImage: "record.circle", record: true)
+                        Menu("Субтитры к…", systemImage: "captions.bubble") {
+                            let apps = CallDetector.playingApps()
+                            if apps.isEmpty { Text("Сейчас ничего не играет") }
+                            ForEach(apps, id: \.self) { app in
+                                Button(Self.appName(app)) { Task { await calls.startCaptions(app) } }
+                            }
+                        }
+                        Menu("Записать…", systemImage: "record.circle") {
+                            let apps = CallDetector.playingApps()
+                            if apps.isEmpty { Text("Сейчас ничего не играет") }
+                            ForEach(apps, id: \.self) { app in
+                                Button(Self.appName(app)) { Task { await calls.start(app) } }
+                            }
+                        }
                     }
                     .menuStyle(.button)
                     .buttonStyle(.glass)
@@ -340,19 +352,6 @@ struct MenuBarIcon: View {
 }
 
 extension CallSection {
-    /// Apps playing audio right now; picking one starts a recording (`record`) or captions only.
-    private func playingAppsMenu(_ title: String, systemImage: String, record: Bool) -> some View {
-        Menu(title, systemImage: systemImage) {
-            let apps = CallDetector.playingApps()
-            if apps.isEmpty { Text("Сейчас ничего не играет") }
-            ForEach(apps, id: \.self) { app in
-                Button(Self.appName(app)) {
-                    Task { if record { await calls.start(app) } else { await calls.startCaptions(app) } }
-                }
-            }
-        }
-    }
-
     static func appName(_ app: CallDetector.ActiveCall) -> String {
         NSRunningApplication(processIdentifier: app.pid)?.localizedName
             ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID).map { FileManager.default.displayName(atPath: $0.path) }

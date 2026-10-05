@@ -83,7 +83,8 @@ final class CaretOverlayView: NSView {
         collapsed = true
         phase = .caret
         // Start as the thin system caret, then grow into the glowing one.
-        apply(shape: thinCaret, style: .caret, alpha: 0, motion: nil)
+        let thin = CGRect(x: caret.minX - 0.75, y: caret.minY, width: 1.5, height: max(caret.height, metrics.minCaretHeight))
+        apply(shape: thin, style: .caret, alpha: 0, motion: nil)
         startAmbientAnimations()
         apply(shape: OverlayLayout.caretShape(caret: caret, metrics: metrics), style: .caret, alpha: 1, motion: .appear(reduceMotion))
         placeText(animated: false)
@@ -147,6 +148,7 @@ final class CaretOverlayView: NSView {
         collapsed = true
         text.exit = .revise
         withAnimation(.easeOut(duration: 0.15)) { _ = text.setText("") }
+        let thin = CGRect(x: caret.minX - 0.75, y: caret.minY, width: 1.5, height: max(caret.height, metrics.minCaretHeight))
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {
@@ -155,16 +157,11 @@ final class CaretOverlayView: NSView {
                 completion()
             }
         }
-        apply(shape: thinCaret, style: .caret, alpha: 0, motion: .disappear(reduceMotion))
+        apply(shape: thin, style: .caret, alpha: 0, motion: .disappear(reduceMotion))
         CATransaction.commit()
     }
 
     // MARK: - Layout
-
-    /// The system caret's size at `caret`: where the glowing caret grows from and shrinks back to.
-    private var thinCaret: CGRect {
-        CGRect(x: caret.minX - 0.75, y: caret.minY, width: 1.5, height: max(caret.height, metrics.minCaretHeight))
-    }
 
     private func textSizeChanged(_ size: CGSize) {
         textSize = size
@@ -301,6 +298,7 @@ final class CaretOverlayView: NSView {
         animate(glowHost, "opacity", alpha * (bubble ? glowStrength * 0.8 : glowStrength), motion, fade: true)
         animate(fill, "opacity", bubble ? alpha : Float(0), motion, fade: true)
         animate(rimHost, "opacity", alpha, motion, fade: true)
+        // The caret is solid color; the bubble keeps a hairline of it as its rim.
         // The caret is the rim at half its width (a solid bar), so a closing bubble condenses into it as an
         // outline instead of flashing a big gradient slab; the bubble keeps a hairline.
         animate(rimMask, "borderWidth", bubble ? CGFloat(1.5) : metrics.caretWidth / 2 + 0.25, motion, fade: true)

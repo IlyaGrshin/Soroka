@@ -10,8 +10,8 @@ import SorokaMetrics
 ///   soroka-bench mic-start [--idle stop|stop-prepared|pause|all] [--cycles 10] [--gap 1.0] [--io 256]
 enum MicStartSuite {
     static func run(_ args: Arguments) async throws {
-        let idle = args.string("idle", default: "all")
-        let modes: [MicSource.IdleMode] = idle == "all" ? MicSource.IdleMode.allCases : [MicSource.IdleMode(rawValue: idle)].compactMap { $0 }
+        let modes: [MicSource.IdleMode] = args.string("idle", default: "all") == "all"
+            ? MicSource.IdleMode.allCases : [MicSource.IdleMode(rawValue: args.string("idle", default: "stop"))].compactMap { $0 }
         let cycles = args.int("cycles", default: 10)
         let gap = args.double("gap", default: 1.0)
         let io = UInt32(args.int("io", default: 256))

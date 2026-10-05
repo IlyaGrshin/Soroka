@@ -15,9 +15,10 @@ import time
 import numpy as np
 import torch
 from coreai.runtime import AIModelAssetMetadata
+from coreai_torch import TorchConverter, get_decomp_table
 
 from common import OUT
-from export_pyannote import convert, int8
+from export_pyannote import int8
 from ls_eend_models import CKPTS, INPUT_NAMES, OUTPUT_NAMES, STATE_NAMES, LSEENDStep, load_original
 
 LDIR = OUT / "ls_eend"
@@ -48,7 +49,12 @@ def export(ckpt: str, variant: str) -> None:
         return
     t0 = time.time()
     step, ex, cfg, C = build(ckpt, variant)
-    prog = convert(step, ex, INPUT_NAMES, OUTPUT_NAMES)
+    with torch.no_grad():
+        ep = torch.export.export(step, ex)
+    ep = ep.run_decompositions(get_decomp_table())
+    prog = (TorchConverter(mode=TorchConverter.Mode.RELEASE)
+            .add_exported_program(ep, input_names=INPUT_NAMES, output_names=OUTPUT_NAMES)
+            .to_coreai())
     m = AIModelAssetMetadata()
     m.author = "Di Liang & Xiaofei Li (Westlake University, LS-EEND); converted for Soroka"
     m.license = "MIT"

@@ -98,11 +98,14 @@ public final class CallIndex: @unchecked Sendable {
 
     /// Calls that have rows in `turns` (one scan: `call_id` is not indexed in FTS5).
     private func indexedCallIDs() throws -> Set<UUID> {
-        let statement = try prepare("SELECT DISTINCT call_id FROM turns")
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT DISTINCT call_id FROM turns", -1, &statement, nil) == SQLITE_OK else {
+            throw IndexError.sqlite(message)
+        }
         defer { sqlite3_finalize(statement) }
         var ids = Set<UUID>()
         while sqlite3_step(statement) == SQLITE_ROW {
-            if let id = UUID(uuidString: Self.text(statement, 0)) { ids.insert(id) }
+            if let id = UUID(uuidString: String(cString: sqlite3_column_text(statement, 0))) { ids.insert(id) }
         }
         return ids
     }
@@ -122,13 +125,16 @@ public final class CallIndex: @unchecked Sendable {
     /// Stored metadata of every indexed call with the file date it was indexed from (unordered).
     public func metadata() throws -> [(meta: CallMetadata, fileDate: Date)] {
         lock.lock(); defer { lock.unlock() }
-        let statement = try prepare("SELECT file_date, meta FROM calls")
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT file_date, meta FROM calls", -1, &statement, nil) == SQLITE_OK else {
+            throw IndexError.sqlite(message)
+        }
         defer { sqlite3_finalize(statement) }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         var out: [(CallMetadata, Date)] = []
         while sqlite3_step(statement) == SQLITE_ROW {
-            let date = Double(Self.text(statement, 0)) ?? 0
+            let date = Double(String(cString: sqlite3_column_text(statement, 0))) ?? 0
             let bytes = Data(bytes: sqlite3_column_blob(statement, 1), count: Int(sqlite3_column_bytes(statement, 1)))
             // A row from a newer/older schema that no longer decodes is simply rebuilt from its file.
             guard let meta = try? decoder.decode(CallMetadata.self, from: bytes) else { continue }
@@ -150,32 +156,25 @@ public final class CallIndex: @unchecked Sendable {
             .map { "\"\($0.replacingOccurrences(of: "\"", with: ""))\"*" }
         guard !terms.isEmpty else { return [] }
         lock.lock(); defer { lock.unlock() }
+        var statement: OpaquePointer?
         let sql = "SELECT call_id, speaker, start, snippet(turns, 0, '[', ']', '…', 12) FROM turns WHERE turns MATCH ? ORDER BY rowid DESC LIMIT ?"
-        let statement = try prepare(sql)
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw IndexError.sqlite(message) }
         defer { sqlite3_finalize(statement) }
         sqlite3_bind_text(statement, 1, terms.joined(separator: " "), -1, Self.transient)
         sqlite3_bind_int(statement, 2, Int32(limit))
         var hits: [Hit] = []
         while sqlite3_step(statement) == SQLITE_ROW {
-            guard let id = UUID(uuidString: Self.text(statement, 0)) else { continue }
-            hits.append(Hit(callID: id, speaker: Self.text(statement, 1), start: Double(Self.text(statement, 2)) ?? 0,
-                            snippet: Self.text(statement, 3)))
+            guard let id = UUID(uuidString: String(cString: sqlite3_column_text(statement, 0))) else { continue }
+            hits.append(Hit(callID: id, speaker: String(cString: sqlite3_column_text(statement, 1)),
+                            start: Double(String(cString: sqlite3_column_text(statement, 2))) ?? 0,
+                            snippet: String(cString: sqlite3_column_text(statement, 3))))
         }
         return hits
     }
 
-    private func prepare(_ sql: String) throws -> OpaquePointer? {
+    private func run(_ sql: String, _ values: [String]) throws {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw IndexError.sqlite(message) }
-        return statement
-    }
-
-    private static func text(_ statement: OpaquePointer?, _ column: Int32) -> String {
-        String(cString: sqlite3_column_text(statement, column))
-    }
-
-    private func run(_ sql: String, _ values: [String]) throws {
-        let statement = try prepare(sql)
         defer { sqlite3_finalize(statement) }
         for (i, v) in values.enumerated() { sqlite3_bind_text(statement, Int32(i + 1), v, -1, Self.transient) }
         guard sqlite3_step(statement) == SQLITE_DONE else { throw IndexError.sqlite(message) }

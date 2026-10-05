@@ -16,14 +16,24 @@ final class DevJournal: Sendable {
     }
 
     static func fileName(for date: Date) -> String {
-        DevCapture.dayDirectoryName(date) + ".jsonl"
+        date.formatted(.iso8601.year().month().day().dateSeparator(.dash)) + ".jsonl"
     }
 
     func append(_ record: DevSessionRecord) {
         guard var line = try? DevSessionRecord.encoder().encode(record) else { return }
         line.append(0x0A)
         let url = directory.appending(path: Self.fileName(for: record.date))
-        queue.async { appendLine(line, to: url) }
+        let directory = directory
+        queue.async {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if let handle = try? FileHandle(forWritingTo: url) {
+                defer { try? handle.close() }
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: line)
+            } else {
+                try? line.write(to: url)
+            }
+        }
     }
 
     /// Records of the last `days` days, oldest first.
@@ -54,18 +64,6 @@ final class DevJournal: Sendable {
             for file in files { if let d = try? Data(contentsOf: file) { data.append(d) } }
             try? data.write(to: url, options: .atomic)
         }
-    }
-}
-
-/// Appends `line` to the file at `url` (created, with its directory, if missing). Blocking: call on a background queue.
-func appendLine(_ line: Data, to url: URL) {
-    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    if let handle = try? FileHandle(forWritingTo: url) {
-        defer { try? handle.close() }
-        _ = try? handle.seekToEnd()
-        try? handle.write(contentsOf: line)
-    } else {
-        try? line.write(to: url)
     }
 }
 #endif

@@ -123,10 +123,12 @@ def main():
     sets = []
     for i, (m, w) in enumerate(zip(male, female)):
         sets.append((f"mf_{i + 1}", [m, w]))
-    for name, group in (("mm", male), ("ff", female)):
-        if len(group) >= 2:  # the two readers of the closest median pitch
-            pair = min(((a, b) for a in group for b in group if a < b), key=lambda p: abs(f0[p[0]] - f0[p[1]]))
-            sets.append((name, list(pair)))
+    if len(male) >= 2:
+        pair = min(((a, b) for a in male for b in male if a < b), key=lambda p: abs(f0[p[0]] - f0[p[1]]))
+        sets.append(("mm", list(pair)))
+    if len(female) >= 2:
+        pair = min(((a, b) for a in female for b in female if a < b), key=lambda p: abs(f0[p[0]] - f0[p[1]]))
+        sets.append(("ff", list(pair)))
     if len(male) + len(female) >= 3:
         sets.append(("3spk", (male[:2] + female[:1]) if len(male) >= 2 else (male[:1] + female[:2])))
     manifest = []

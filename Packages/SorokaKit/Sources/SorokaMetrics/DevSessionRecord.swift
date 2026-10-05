@@ -84,11 +84,10 @@ public struct DevSessionRecord: Sendable, Codable, Identifiable {
 /// P50/P95 of pooled values (exact, by sorting — sessions are few).
 public enum DevStats {
     public static func percentile(_ values: [Double], _ p: Double) -> Double? {
-        values.isEmpty ? nil : percentile(sorted: values.sorted(), p)
-    }
-
-    private static func percentile(sorted: [Double], _ p: Double) -> Double {
-        sorted[max(0, min(sorted.count - 1, Int((p / 100 * Double(sorted.count)).rounded(.up)) - 1))]
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        let rank = max(0, min(sorted.count - 1, Int((p / 100 * Double(sorted.count)).rounded(.up)) - 1))
+        return sorted[rank]
     }
 
     public struct Row: Sendable, Identifiable {
@@ -107,11 +106,10 @@ public enum DevStats {
             for (k, v) in r.metrics where v.isFinite { pooled[k, default: []].append(v) }
             for (k, list) in r.samples { pooled[k, default: []].append(contentsOf: list.filter(\.isFinite)) }
         }
-        return pooled.sorted { $0.key < $1.key }.compactMap { key, values in
-            let sorted = values.sorted()
-            guard let max = sorted.last else { return nil }
-            return Row(key: key, count: sorted.count, p50: percentile(sorted: sorted, 50),
-                       p95: percentile(sorted: sorted, 95), max: max)
+        return pooled.keys.sorted().compactMap { key in
+            let values = pooled[key]!
+            guard let p50 = percentile(values, 50), let p95 = percentile(values, 95) else { return nil }
+            return Row(key: key, count: values.count, p50: p50, p95: p95, max: values.max() ?? 0)
         }
     }
 }

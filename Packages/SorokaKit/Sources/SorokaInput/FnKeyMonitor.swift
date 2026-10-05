@@ -102,16 +102,16 @@ public final class FnKeyMonitor: @unchecked Sendable {
 
     /// Fn state from either source (event tap or HID); duplicates are ignored, so both can be active.
     fileprivate func fnChanged(down: Bool, eventTime: Timestamp, callbackTime: Timestamp) {
-        let emit = state.withLock { s -> HotkeyEvent? in
-            guard down != s.fnDown else { return nil }
-            s.fnDown = down
-            if down {
-                s.chord = false
-                return .pressed(eventTime: eventTime, callbackTime: callbackTime)
+            let emit = state.withLock { s -> HotkeyEvent? in
+                guard down != s.fnDown else { return nil }
+                s.fnDown = down
+                if down {
+                    s.chord = false
+                    return .pressed(eventTime: eventTime, callbackTime: callbackTime)
+                }
+                return s.chord ? nil : .released(eventTime: eventTime, callbackTime: callbackTime)
             }
-            return s.chord ? nil : .released(eventTime: eventTime, callbackTime: callbackTime)
-        }
-        if let emit { continuation.yield(emit) }
+            if let emit { continuation.yield(emit) }
     }
 
     // MARK: HID fallback
@@ -140,7 +140,8 @@ public final class FnKeyMonitor: @unchecked Sendable {
         guard IOHIDElementGetUsagePage(element) == 0xFF, IOHIDElementGetUsage(element) == 0x03 else { return }
         let callbackTime = Timestamp.now()
         // HID timestamps are mach absolute time; fall back to the callback time if they look off.
-        let eventTime = Timestamp.fromAbsolute(IOHIDValueGetTimeStamp(value), fallback: callbackTime)
+        let candidate = Timestamp.fromAbsolute(IOHIDValueGetTimeStamp(value))
+        let eventTime = (0...1_000).contains(candidate.milliseconds(to: callbackTime)) ? candidate : callbackTime
         fnChanged(down: IOHIDValueGetIntegerValue(value) != 0, eventTime: eventTime, callbackTime: callbackTime)
     }
 }
@@ -165,12 +166,9 @@ extension Timestamp {
     /// `CGEvent.timestamp` is nanoseconds of mach absolute time. Falls back to `fallback` if the value
     /// looks inconsistent (clock domain mismatch), so latency metrics never go negative.
     static func fromEventTimestamp(_ nanoseconds: CGEventTimestamp, fallback: Timestamp) -> Timestamp {
-        fromAbsolute(UInt64(Double(nanoseconds) / nanosPerTick), fallback: fallback)
-    }
-
-    /// Mach absolute ticks → continuous timestamp, or `fallback` unless it lies 0…1 s before `fallback`.
-    static func fromAbsolute(_ absoluteTicks: UInt64, fallback: Timestamp) -> Timestamp {
-        let candidate = Timestamp.fromAbsolute(absoluteTicks)
-        return (0...1_000).contains(candidate.milliseconds(to: fallback)) ? candidate : fallback
+        let ticks = UInt64(Double(nanoseconds) / nanosPerTick)
+        let candidate = Timestamp.fromAbsolute(ticks)
+        let delta = candidate.milliseconds(to: fallback)
+        return (0...1_000).contains(delta) ? candidate : fallback
     }
 }

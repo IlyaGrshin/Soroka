@@ -56,7 +56,13 @@ public final class GigaAMEngine: ASREngine, @unchecked Sendable {
         let buckets = staticBuckets(runner)
         if let maxBucket = buckets.last, samples.count > maxBucket.seconds * rate {
             // Longer than the largest static shape: split (dictation segments are cut at pauses well before this).
-            let parts = try await transcribeChunks(samples, length: maxBucket.seconds * rate, language: language)
+            var parts: [Transcription] = []
+            var start = 0
+            while start < samples.count {
+                let end = min(start + maxBucket.seconds * rate, samples.count)
+                parts.append(try await transcribe(Array(samples[start..<end]), language: language))
+                start = end
+            }
             return Transcription(text: parts.map(\.text).filter { !$0.isEmpty }.joined(separator: " "),
                                  language: .ru, words: parts.flatMap(\.words), audioDuration: duration)
         }

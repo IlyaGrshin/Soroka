@@ -12,9 +12,10 @@ import math
 
 import numpy as np
 
-from common import CONFIGS, D_MODEL, HOP, N_SPK, SUB
+from common import CONFIGS, HOP, N_SPK, SUB
 
 N_FFT, WIN, N_MELS, PREEMPH, LOG_GUARD = 512, 400, 128, 0.97, 2.0 ** -24
+D_MODEL = 512
 
 
 # ------------------------------------------------------------------ front-end ----

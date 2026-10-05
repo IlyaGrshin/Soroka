@@ -103,7 +103,7 @@ public enum CaretGeometry {
         guard needle.count <= haystack.count else { return nil }
         var i = from
         while i + needle.count <= haystack.count {
-            if haystack[i] == needle[0], haystack[i..<(i + needle.count)].elementsEqual(needle) { return i }
+            if haystack[i] == needle[0], Array(haystack[i..<(i + needle.count)]) == needle { return i }
             i += 1
         }
         return nil

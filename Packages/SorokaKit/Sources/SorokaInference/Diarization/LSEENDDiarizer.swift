@@ -77,15 +77,12 @@ public final class LSEENDDiarizer: @unchecked Sendable {
         private var state: [NDArray]
         private var finished = false
         private var realSamples = 0
-        private let dft: vDSP.DiscreteFourierTransform<Float>
         /// Speaker activity per 100 ms frame [frame][slot] (probabilities).
         public private(set) var activity: [[Float]] = []
 
         init(model: LSEENDDiarizer) throws {
             self.model = model
             resampler = try StreamingResampler(inputRate: 16_000, outputRate: LSEENDDiarizer.rate)
-            dft = try vDSP.DiscreteFourierTransform(previous: nil, count: LSEENDDiarizer.nFFT, direction: .forward,
-                                                    transformType: .complexComplex, ofType: Float.self)
             state = zip(LSEENDDiarizer.stateNames, model.stateShapes).map { _, shape in
                 NDArray.copying([Float](repeating: 0, count: shape.reduce(1, *)), shape: shape, scalarType: .float32)
             }
@@ -113,6 +110,8 @@ public final class LSEENDDiarizer: @unchecked Sendable {
             let n = LSEENDDiarizer.nFFT, hop = LSEENDDiarizer.hop
             // Frame i covers padded audio [i·hop, i·hop + nFFT); total frames = 1 + N / hop (drop last if N % hop == 0).
             let total = final ? 1 + realSamples / hop - (realSamples % hop == 0 ? 1 : 0) : Int.max
+            guard let dft = try? vDSP.DiscreteFourierTransform(previous: nil, count: n, direction: .forward,
+                                                                transformType: .complexComplex, ofType: Float.self) else { return }
             let zeros = [Float](repeating: 0, count: n)
             var re = zeros, im = zeros, frame = zeros
             var power = [Float](repeating: 0, count: LSEENDDiarizer.bins)

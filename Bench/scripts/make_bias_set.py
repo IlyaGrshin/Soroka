@@ -9,11 +9,8 @@ Every other sentence is read at a faster rate (-r 220) for some acoustic variety
 measures whether biasing recovers the spelling of a term, not robustness to real speech.
 """
 import json
-import sys
+import subprocess
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools" / "convert" / "shared"))
-from say_tts import say_wav  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "tts_bias"
@@ -79,6 +76,14 @@ def parse(sentence: str) -> tuple[str, list[str]]:
     return out + rest, terms
 
 
+def synth(text: str, out: Path, rate: int | None) -> None:
+    aiff = out.with_suffix(".aiff")
+    cmd = ["say", "-v", VOICE, "-o", str(aiff)] + (["-r", str(rate)] if rate else []) + [text]
+    subprocess.run(cmd, check=True)
+    subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(aiff), str(out)], check=True)
+    aiff.unlink()
+
+
 def main() -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     lines = []
@@ -88,7 +93,7 @@ def main() -> None:
             text, terms = parse(sentence)
             wav = DATA / f"bias_{i:03d}.wav"
             if not wav.exists():
-                say_wav(VOICE, text, wav, rate=220 if i % 2 else None)
+                synth(text, wav, 220 if i % 2 else None)
             lines.append(json.dumps({"id": f"tts_bias_{i:03d}", "audio": f"../data/tts_bias/{wav.name}", "lang": "ru",
                                      "domain": "tts_bias", "ref_text": text, "ref_punct_text": text,
                                      "term": term, "terms": terms}, ensure_ascii=False))

@@ -25,6 +25,7 @@ struct SorokaApp: App {
         #endif
         let model = AppModel()
         let calls = CallController()
+        calls.captionsEnabled = UserDefaults.standard.bool(forKey: SettingsKey.captionsEnabled)
         _model = State(initialValue: model)
         _calls = State(initialValue: calls)
         let setupMissing = Permissions.microphone != .granted || !Permissions.inputMonitoring

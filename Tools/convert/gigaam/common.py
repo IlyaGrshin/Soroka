@@ -36,8 +36,8 @@ LOG_CLAMP_MIN = 1e-9
 LOG_CLAMP_MAX = 1e9
 
 
-def load_asr(revision: str = REVISION):
-    """Return (GigaAMASR nn.Module in eval mode, snapshot dir) for checkpoint `revision`.
+def load_asr():
+    """Return (GigaAMASR nn.Module in eval mode, snapshot dir).
 
     The HF repo ships `modeling_gigaam.py` as remote code; transformers' AutoModel
     refuses to load it because a lazily-imported optional dep (pyannote) is missing,
@@ -46,7 +46,7 @@ def load_asr(revision: str = REVISION):
     from huggingface_hub import snapshot_download
     from hydra.utils import instantiate
 
-    snap = snapshot_download(REPO_ID, revision=revision)
+    snap = snapshot_download(REPO_ID, revision=REVISION)
     if snap not in sys.path:
         sys.path.insert(0, snap)
     import modeling_gigaam  # noqa: F401  (hydra resolves `modeling_gigaam.*` targets)
@@ -133,17 +133,6 @@ def torch_log_mel(asr, audio: np.ndarray) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- decoding ----
-
-def edit_distance(a, b) -> int:
-    """Levenshtein distance between two sequences (strings or word lists)."""
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        cur = [i]
-        for j, cb in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
-        prev = cur
-    return prev[-1]
-
 
 def load_vocab() -> dict:
     return json.loads((OUT / "vocab.json").read_text())

@@ -94,18 +94,17 @@ private struct OverviewChart: View {
     var body: some View {
         Chart {
             ForEach(sessions) { session in
-                let y = label(session)
                 ForEach(Array(session.spans.enumerated()), id: \.offset) { _, span in
                     if Self.lanes.contains(span.lane) {
                         BarMark(xStart: .value("Начало", span.start), xEnd: .value("Конец", span.end),
-                                y: .value("Диктовка", y), height: .ratio(span.lane == DictationWaterfall.Lane.fn ? 0.8 : 0.45))
+                                y: .value("Диктовка", label(session)), height: .ratio(span.lane == DictationWaterfall.Lane.fn ? 0.8 : 0.45))
                             .foregroundStyle(by: .value("Стадия", StageKind.of(span)))
                             .opacity(session.id == (selection ?? sessions.first?.id) ? 1 : 0.55)
                     }
                 }
                 ForEach(Array(session.points.enumerated()), id: \.offset) { _, point in
                     if point.lane == DictationWaterfall.Lane.partials {
-                        PointMark(x: .value("t", point.t), y: .value("Диктовка", y))
+                        PointMark(x: .value("t", point.t), y: .value("Диктовка", label(session)))
                             .symbolSize(10)
                             .foregroundStyle(.secondary)
                     }

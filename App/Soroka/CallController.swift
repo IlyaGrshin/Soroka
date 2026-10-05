@@ -26,7 +26,8 @@ final class CallController {
     var phase: Phase = .idle
     /// A call app currently using the microphone (offered in the menu when not recording).
     var detected: CallDetector.ActiveCall?
-    /// Persisted in `SettingsKey.captionsEnabled` (default on).
+    /// Persisted in `SettingsKey.captionsEnabled` (default on). Setting it from outside (SorokaApp still injects
+    /// the stored value at launch) just rewrites the same value.
     var captionsEnabled = UserDefaults.standard.object(forKey: SettingsKey.captionsEnabled) as? Bool ?? true {
         didSet { UserDefaults.standard.set(captionsEnabled, forKey: SettingsKey.captionsEnabled) }
     }
@@ -144,7 +145,7 @@ final class CallController {
         if let dir = ru, language != "en" || en == nil {
             if captionEngine == nil {
                 let engine = try GigaAMRNNTEngine(directory: dir, encoderUnit: .neuralEngine,
-                                                  stepDirectory: ModelLocator.gigaAMRNNTStepDirectory)
+                                                  stepDirectory: ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused"))
                 try await engine.prepare()
                 captionEngine = engine
             }
@@ -170,7 +171,7 @@ final class CallController {
         do {
             // Default: Nemotron 3 Diarization (best on Russian conversations; ~20 ms per 0.72 s step on the ANE).
             if choice == "nemotron", let dir = ModelLocator.nemotronDiarization() {
-                if nemotron == nil { nemotron = try await NemotronDiarizer(directory: dir, file: ModelLocator.nemotronDiarizationFile) }
+                if nemotron == nil { nemotron = try await NemotronDiarizer(directory: dir, file: "nemotron_diar_low_pal6.aimodel") }
                 if let nemotron {
                     callLog.info("live speakers: Nemotron (\(nemotron.config.latencySeconds, format: .fixed(precision: 2)) s latency)")
                     return try NemotronLabeller(diarizer: nemotron)
@@ -199,37 +200,16 @@ final class CallController {
         }
     }
 
-    /// Shows the captions panel and feeds it `live`'s output for `chunks`.
-    private func showCaptions(_ live: LiveCaptions, _ chunks: AsyncStream<AudioChunk>) {
-        let panel = captions
-        panel.show()
-        captionTask = Task {
-            try? await live.run(chunks) { update in
-                await MainActor.run { panel.update(update) }
-            }
-        }
-    }
-
-    /// Consumes an unused tee branch so the tap is never blocked on it.
-    private func drain(_ chunks: AsyncStream<AudioChunk>) {
-        Task { for await _ in chunks {} }
-    }
-
-    /// Recording or captions can start only from idle (or after a failure).
-    private var canStart: Bool {
-        switch phase {
-        case .idle, .failed: true
-        case .recording, .captioning, .processing: false
-        }
-    }
-
     private func makeVAD() async throws -> any VoiceActivityDetector {
         if let url = ModelLocator.sileroVAD() { return try await SileroVAD(modelURL: url) }
         return EnergyVAD()
     }
 
     func start(_ call: CallDetector.ActiveCall) async {
-        guard canStart else { return }
+        switch phase {
+        case .idle, .failed: break
+        case .recording, .captioning, .processing: return
+        }
         do {
             let engine = try engine ?? makeEngine()
             if self.engine == nil { try await engine.prepare(); self.engine = engine }
@@ -249,15 +229,21 @@ final class CallController {
             tasks = [Task { try await me.run(micStream) }, Task { try await others.run(tapStreams[0]) }]
             spoolTask = Task { await spool.consume(tapStreams[1]) }
             if captionsEnabled, let live = try await makeCaptions() {
-                showCaptions(live, tapStreams[2])
+                let panel = captions
+                panel.show()
+                captionTask = Task {
+                    try? await live.run(tapStreams[2]) { update in
+                        await MainActor.run { panel.update(update) }
+                    }
+                }
             } else {
-                drain(tapStreams[2])
+                Task { for await _ in tapStreams[2] {} } // drain
             }
             // Live speaker labels for captions; the post-call pass re-labels precisely.
             if captionsEnabled, let labeller = await makeSpeakerLabeller() {
                 diarizationTask = labelSpeakers(labeller, tapStreams[3])
             } else {
-                drain(tapStreams[3])
+                Task { for await _ in tapStreams[3] {} }
             }
             self.mic = mic
             self.tap = tap
@@ -271,7 +257,10 @@ final class CallController {
     /// Live captions for whatever `app` plays (a video, a stream): only the app's audio is tapped, the microphone
     /// stays off, and no audio or text is kept after `stopCaptions()`.
     func startCaptions(_ app: CallDetector.ActiveCall) async {
-        guard canStart else { return }
+        switch phase {
+        case .idle, .failed: break
+        case .recording, .captioning, .processing: return
+        }
         do {
             guard let live = try await makeCaptions() else { throw SorokaError.modelNotFound("модель субтитров") }
             let name = NSRunningApplication(processIdentifier: app.pid)?.localizedName ?? app.bundleID
@@ -297,11 +286,17 @@ final class CallController {
                     }
                 }
             }
-            showCaptions(live, streams[0])
+            let panel = captions
+            panel.show()
+            captionTask = Task {
+                try? await live.run(streams[0]) { update in
+                    await MainActor.run { panel.update(update) }
+                }
+            }
             if let labeller = await makeSpeakerLabeller() {
                 diarizationTask = labelSpeakers(labeller, streams[1])
             } else {
-                drain(streams[1])
+                Task { for await _ in streams[1] {} }
             }
             self.tap = tap
             phase = .captioning(app: name)

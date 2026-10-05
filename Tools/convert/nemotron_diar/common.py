@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# Big outputs (gitignored); override with NEMOTRON_DIAR_OUT (e.g. the main checkout's out/ when running from a worktree).
-OUT = Path(os.environ.get("NEMOTRON_DIAR_OUT", HERE / "out"))
+# Big outputs live in the MAIN checkout (gitignored), also when this file runs from a worktree.
+MAIN = Path("/Users/grshn/Documents/GitHub/Soroka/Tools/convert/nemotron_diar")
+OUT = MAIN / "out"
 NEMO_FILE = OUT / "hf" / "Nemotron-3-Diarization.nemo"
 HF_DIR = OUT / "hf"
-# Diarization test sets of the bench (read only).
-BENCH = HERE.parents[2] / "Bench"
+# Diarization test sets prepared by the bench agent (read only).
+BENCH = Path("/Users/grshn/Documents/GitHub/Soroka/.claude/worktrees/agent-a25cc8632362222e2/Bench")
 
 SAMPLE_RATE = 16_000
 HOP = 160          # 10 ms mel hop
@@ -34,21 +34,6 @@ def static_len(cfg: str) -> int:
     """Encoder frames of the static step input: cache + fifo + chunk + right context."""
     c, f, ch, rc, _ = CONFIGS[cfg]
     return c + f + ch + rc
-
-
-def latency_s(cfg: str) -> float:
-    """Algorithmic latency of a config: chunk + right context (80 ms encoder frames)."""
-    _, _, ch, rc, _ = CONFIGS[cfg]
-    return (ch + rc) * 0.08
-
-
-def compare_probs(p, q, tail: int = 80):
-    """|p - q| and binary (> 0.5) agreement over the common prefix of two [T, 8] probability arrays,
-    minus the last `tail` frames (the last chunk differs by NeMo's pad_to=16 tail)."""
-    import numpy as np
-
-    t = min(len(p), len(q)) - tail
-    return np.abs(p[:t] - q[:t]), ((p[:t] > 0.5) == (q[:t] > 0.5)).mean()
 
 
 def manifest(name: str) -> list[dict]:

@@ -4,11 +4,8 @@
 usage: uv run scripts/make_tts_set.py   → Bench/data/tts/*.wav + Bench/manifests/tts_smoke_{ru,en}.jsonl
 """
 import json
-import sys
+import subprocess
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools" / "convert" / "shared"))
-from say_tts import say_wav  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "tts"
@@ -39,6 +36,13 @@ SETS = {
 }
 
 
+def synth(voice: str, text: str, out: Path) -> None:
+    aiff = out.with_suffix(".aiff")
+    subprocess.run(["say", "-v", voice, "-o", str(aiff), text], check=True)
+    subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(aiff), str(out)], check=True)
+    aiff.unlink()
+
+
 def main() -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     for lang, (voice, sentences) in SETS.items():
@@ -46,7 +50,7 @@ def main() -> None:
         for i, text in enumerate(sentences):
             wav = DATA / f"{lang}_{i:02d}.wav"
             if not wav.exists():
-                say_wav(voice, text, wav)
+                synth(voice, text, wav)
             lines.append(json.dumps({"id": f"tts_{lang}_{i:02d}", "audio": f"../data/tts/{wav.name}", "lang": lang,
                                      "domain": "tts", "ref_text": text, "ref_punct_text": text}, ensure_ascii=False))
         (ROOT / "manifests" / f"tts_smoke_{lang}.jsonl").write_text("\n".join(lines) + "\n")
