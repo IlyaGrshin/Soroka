@@ -66,4 +66,82 @@ import Testing
         #expect(try index.search("отчёт").count == 1)
         try? FileManager.default.removeItem(at: url)
     }
+
+    @Test func renameSpeakerAndTitlePersist() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = CallStore(directory: dir)
+        var t = transcript
+        #expect(t.speakers == [.me, .others])
+        #expect(t.displayTitle == "Zoom")
+        t.rename(.others, to: "  Анна ")
+        t.title = "Планёрка"
+        try store.save(t)
+        let back = try store.load(t.id)
+        #expect(back.name(of: .others) == "Анна")
+        #expect(back.name(of: .me) == "Я")
+        #expect(back.displayTitle == "Планёрка")
+        #expect(back.segments == t.segments) // segments keep their speakers; only display names change
+        var reset = back
+        reset.rename(.others, to: "Собеседники")
+        reset.rename(.me, to: " ")
+        #expect(reset.speakerNames.isEmpty)
+    }
+
+    @Test func filesWithoutNewFieldsStayReadable() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let id = UUID()
+        let legacy = """
+            {"app":"Zoom","duration":75,"engine":"test","id":"\(id.uuidString)","language":"ru",
+             "segments":[{"end":2,"speaker":{"me":{}},"start":0,"text":"Привет."}],"startedAt":"1970-01-01T00:00:00Z"}
+            """
+        try CallStore.compress(Data(legacy.utf8)).write(to: dir.appending(path: "\(id.uuidString).json.lzfse"))
+        let t = try CallStore(directory: dir).load(id)
+        #expect(t.title == nil)
+        #expect(t.speakerNames.isEmpty)
+        #expect(t.turns.first?.text == "Привет.")
+    }
+
+    @Test func deleteRemovesFile() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = CallStore(directory: dir)
+        try store.save(transcript)
+        try store.delete(transcript.id)
+        #expect(store.list().isEmpty)
+        try store.delete(transcript.id) // already gone: no error
+    }
+
+    @Test func exportsUseRenamedSpeakers() throws {
+        var t = transcript
+        t.rename(.me, to: "Илья")
+        t.rename(.others, to: "Анна")
+        t.title = "Планёрка"
+        let md = try TranscriptExport.render(t, as: .markdown)
+        #expect(md.hasPrefix("# Планёрка"))
+        #expect(md.contains("**Илья** [00:00]: Привет. Начнём."))
+        #expect(md.contains("**Анна** [00:04]: Как дела?"))
+        #expect(try TranscriptExport.render(t, as: .text).contains("[00:04] Анна: Как дела?"))
+        #expect(try TranscriptExport.render(t, as: .srt).contains("Илья: Привет."))
+        #expect(try TranscriptExport.render(t, as: .vtt).contains("<v Анна>Как дела?"))
+        let json = try JSONSerialization.jsonObject(with: Data(TranscriptExport.render(t, as: .json).utf8)) as? [String: Any]
+        let segments = json?["segments"] as? [[String: Any]]
+        #expect(segments?.first?["speaker"] as? String == "Илья")
+        #expect(segments?.last?["speakerID"] as? String == "others")
+        #expect(json?["title"] as? String == "Планёрка")
+    }
+
+    @Test func indexUsesRenamedSpeakers() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "soroka-index-\(UUID().uuidString).sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let index = try CallIndex(url: url)
+        var t = transcript
+        t.rename(.others, to: "Анна")
+        try index.index(t)
+        #expect(try index.search("дела").first?.speaker == "Анна")
+        try index.remove(t.id)
+        #expect(try index.search("дела").isEmpty)
+    }
 }
