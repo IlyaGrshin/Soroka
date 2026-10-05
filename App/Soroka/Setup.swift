@@ -10,7 +10,7 @@ enum SettingsKey {
     static let turnDetection = "turnDetection"
     static let turnThreshold = "turnThreshold"
     static let captionsEnabled = "captionsEnabled"
-    /// Live captions language ("ru" | "en"), read by the captions pipeline.
+    /// Live captions language ("auto" — detected per speaker, default | "ru" | "en"), read by the captions pipeline.
     static let captionsLanguage = "captionsLanguage"
     /// Captions panel lets clicks through to the window below (then it cannot be moved or resized).
     static let captionsClickThrough = "captionsClickThrough"
@@ -36,7 +36,7 @@ enum SettingsKey {
             turnDetection: false,
             turnThreshold: Float(0.7),
             captionsEnabled: true,
-            captionsLanguage: "ru",
+            captionsLanguage: "auto",
             captionsClickThrough: true,
             captionsTextSize: "medium",
             liveDiarizer: "nemotron",

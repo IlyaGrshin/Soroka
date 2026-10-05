@@ -45,10 +45,12 @@ public actor CallTranscriber {
         if speech || committed < samples.count { cut(at: samples.count) }
         var out: [TranscriptSegment] = []
         for t in tasks {
-            let text = try await t.task.value.text.trimmingCharacters(in: .whitespaces)
+            let result = try await t.task.value
+            let text = result.text.trimmingCharacters(in: .whitespaces)
             if !text.isEmpty {
+                let fillers = result.language == .en ? FillerRemover.english : FillerRemover.russian
                 out.append(TranscriptSegment(speaker: speaker, start: Double(t.start) / 16_000, end: Double(t.end) / 16_000,
-                                             text: FillerRemover.russian.apply(text)))
+                                             text: fillers.apply(text), language: result.language))
             }
         }
         return out

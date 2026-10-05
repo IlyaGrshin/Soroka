@@ -154,8 +154,19 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         return Transcription(text: text, language: .ru, audioDuration: duration)
     }
 
+    /// Text and decode confidence statistics of ≤ 30 s of audio (language ID); nil if too short to decode.
+    public func transcribeWithStats(_ samples: [Float]) async throws -> (text: String, stats: DecodeStats)? {
+        guard let result = try await recognize(Array(samples.prefix(30 * 16_000)), collectStats: true),
+              let stats = result.stats else { return nil }
+        let text = result.tokens.filter { $0 > 0 && $0 < pieces.count }.map { pieces[$0] }.joined()
+            .replacingOccurrences(of: "▁", with: " ").trimmingCharacters(in: .whitespaces)
+        return (text, stats)
+    }
+
     /// Greedy tokens of ≤ 30 s of audio and the encoder frame (40 ms) each was emitted at; nil if too short.
-    func recognize(_ samples: [Float]) async throws -> (tokens: [Int], frames: [Int], encoderMs: Double, decodeMs: Double)? {
+    /// `collectStats`: also return the decode's confidence statistics (language ID).
+    func recognize(_ samples: [Float], collectStats: Bool = false)
+        async throws -> (tokens: [Int], frames: [Int], encoderMs: Double, decodeMs: Double, stats: DecodeStats?)? {
         guard let encoder, let stepper else { throw SorokaError.invalidModel("GigaAMRNNTEngine.prepare() not called") }
         let (features, frames) = frontend.features(samples)
         guard frames >= 16, let bucket = Self.buckets.first(where: { frames <= $0.frames }) else { return nil }
@@ -172,6 +183,8 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
 
         let decodeStart = Timestamp.now()
         let decoded: (tokens: [Int], frames: [Int])
+        var stats: DecodeStats? = collectStats ? DecodeStats() : nil
+        stats?.frames = valid
         if let math, decodeMode != .coreAI {
             // Encoder frames as contiguous rows [T, 320] (encoded is [1, 320, T]); values are fp16-exact.
             var rows = [Float](repeating: 0, count: valid * hidden)
@@ -180,17 +193,18 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                     for d in 0..<hidden { for t in 0..<valid { dst[t * hidden + d] = src[d * stride + t] } }
                 }
             }
-            decoded = try await decodeSwift(rows, frames: valid, math: math, stepper: stepper)
+            decoded = try await decodeSwift(rows, frames: valid, math: math, stepper: stepper, stats: &stats)
         } else {
             var rows = [Float16](repeating: 0, count: valid * hidden)
             for d in 0..<hidden { for t in 0..<valid { rows[t * hidden + d] = Float16(encoded.values[d * stride + t]) } }
-            decoded = try await decodeCoreAI(rows, frames: valid, stepper: stepper)
+            decoded = try await decodeCoreAI(rows, frames: valid, stepper: stepper, stats: &stats)
         }
-        return (decoded.tokens, decoded.frames, encoderMs, decodeStart.milliseconds(to: .now()))
+        return (decoded.tokens, decoded.frames, encoderMs, decodeStart.milliseconds(to: .now()), stats)
     }
 
     /// Original greedy loop: one Core AI `joint` per step and one `decoder` per emitted token.
-    private func decodeCoreAI(_ rows: [Float16], frames valid: Int, stepper: CoreAIRunner) async throws -> (tokens: [Int], frames: [Int]) {
+    private func decodeCoreAI(_ rows: [Float16], frames valid: Int, stepper: CoreAIRunner,
+                              stats: inout DecodeStats?) async throws -> (tokens: [Int], frames: [Int]) {
         let bias = biasStorage.withLock { $0 }
         let zeros = NDArray.copying([Float16](repeating: 0, count: hidden), shape: [1, 1, hidden], scalarType: .float16)
         var h = zeros, c = zeros
@@ -211,6 +225,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                 let logits = try await stepper.call("joint", ["encoder_frame": frame, "decoder_out": decoderOut],
                                                     outputs: ["token_logits"])[0]
                 var k = ParakeetEngine.argmax(logits)
+                if stats != nil { stats?.add(logits: CoreAIRunner.floats(from: logits), blank: blankID, chosen: k) }
                 if let bias, k != blankID || (biasOverBlank && state != 0) {
                     scores = CoreAIRunner.floats(from: logits)
                     k = scores.withUnsafeBufferPointer { bias.choose($0.baseAddress!, blank: blankID, rawBest: k, state: state,
@@ -229,7 +244,8 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     /// Greedy loop with the joint in Swift: while nothing is emitted the decoder output is constant, so `jointBlock`
     /// frames can be scored with one sgemm; the block is cut at the first emission. Same decisions as `decodeCoreAI`
     /// (near-ties are re-scored by the Core AI joint).
-    private func decodeSwift(_ rows: [Float], frames valid: Int, math: RNNTStepMath, stepper: CoreAIRunner) async throws -> (tokens: [Int], frames: [Int]) {
+    private func decodeSwift(_ rows: [Float], frames valid: Int, math: RNNTStepMath, stepper: CoreAIRunner,
+                             stats: inout DecodeStats?) async throws -> (tokens: [Int], frames: [Int]) {
         let bias = biasStorage.withLock { $0 }
         let vocab = math.vocab, n = hidden
         let block = max(1, jointBlock)
@@ -292,6 +308,12 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                     deferred += 1
                     logits.replaceSubrange(r * vocab..<(r + 1) * vocab, with: try await exactLogits(frame))
                     k = logits.withUnsafeMutableBufferPointer { RNNTStepMath.top2($0.baseAddress! + r * vocab, count: vocab).best }
+                }
+                if stats != nil {
+                    let chosen = k
+                    logits.withUnsafeBufferPointer {
+                        stats?.add(logits: $0.baseAddress! + r * vocab, count: vocab, blank: blankID, chosen: chosen)
+                    }
                 }
                 if let bias, k != blankID || (biasOverBlank && biasState != 0) {
                     k = logits.withUnsafeBufferPointer { bias.choose($0.baseAddress! + r * vocab, blank: blankID, rawBest: k,

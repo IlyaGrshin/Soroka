@@ -161,7 +161,7 @@ struct VocabularyView: View {
 
 struct CallSettings: View {
     @Environment(CallController.self) private var calls
-    @AppStorage(SettingsKey.captionsLanguage) private var captionsLanguage = "ru"
+    @AppStorage(SettingsKey.captionsLanguage) private var captionsLanguage = "auto"
     @AppStorage(SettingsKey.captionsClickThrough) private var captionsClickThrough = true
     @AppStorage(SettingsKey.captionsTextSize) private var captionsTextSize = CaptionsTextSize.medium.rawValue
 
@@ -176,6 +176,7 @@ struct CallSettings: View {
             Section {
                 Toggle("Показывать субтитры", isOn: CaptionsSetting.binding(calls))
                 Picker("Язык субтитров", selection: $captionsLanguage) {
+                    Text("Авто").tag("auto")
                     Text("Русский").tag("ru")
                     Text("Английский").tag("en")
                 }
@@ -190,7 +191,7 @@ struct CallSettings: View {
             } header: {
                 Text("Живые субтитры")
             } footer: {
-                Text("Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики» — положение и размер запомнятся.")
+                Text("«Авто» определяет язык по первым секундам речи и заново для каждого нового собеседника. Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики» — положение и размер запомнятся.")
             }
             Section {
                 LabeledContent("Запись системного звука") {

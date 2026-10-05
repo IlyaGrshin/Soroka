@@ -111,6 +111,33 @@ public final class NemotronDiarizer: @unchecked Sendable {
         return out.sorted { $0.start < $1.start }
     }
 
+    /// Like `turns`, but without overlap: a frame belongs to its most probable speaker above `threshold`
+    /// (for recognizing each stretch of audio once, e.g. the post-call pass).
+    public static func exclusiveTurns(_ probs: [[Float]], threshold: Float = 0.5, bridge: Double = 0,
+                                      frame: Double = 0.01) -> [SpeakerTurn] {
+        var out: [SpeakerTurn] = []
+        var current: (speaker: Int, start: Int)?
+        for t in 0...probs.count {
+            var best: Int?
+            if t < probs.count {
+                let p = probs[t]
+                if let i = p.indices.max(by: { p[$0] < p[$1] }), p[i] > threshold { best = i }
+            }
+            if best == current?.speaker { continue }
+            if let c = current {
+                let turn = SpeakerTurn(start: Double(c.start) * frame, end: Double(t) * frame, speaker: c.speaker)
+                // Bridge a short pause of the same speaker (the last turn of this speaker, nothing else since).
+                if let last = out.last, last.speaker == turn.speaker, turn.start - last.end < bridge {
+                    out[out.count - 1].end = turn.end
+                } else {
+                    out.append(turn)
+                }
+            }
+            current = best.map { ($0, t) }
+        }
+        return out
+    }
+
     // MARK: - Speaker cache (AOSC + FIFO), port of NeMo `SortformerModules.streaming_update` / `_compress_spkcache`
 
     struct SpeakerCache {
