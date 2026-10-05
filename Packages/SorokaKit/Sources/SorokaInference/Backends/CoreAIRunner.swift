@@ -39,10 +39,26 @@ public actor CoreAIRunner {
         PerfRecorder.shared.record(.modelLoad, loadMilliseconds)
     }
 
+    /// Specialization writes 2–5 GB into `$TMPDIR/TemporaryItems/NSIRD_<process>_*`; a crashed or killed process
+    /// leaves it behind. Once per process, remove this process name's leftovers older than an hour
+    /// (younger ones may belong to a concurrent run of the same binary).
+    static let sweepStaleSpecializationTemps: Void = {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appending(path: "TemporaryItems")
+        let prefix = "NSIRD_\(ProcessInfo.processInfo.processName)_"
+        guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        let cutoff = Date.now.addingTimeInterval(-3600)
+        for item in items where item.lastPathComponent.hasPrefix(prefix) {
+            let modified = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .now
+            if modified < cutoff { try? fm.removeItem(at: item) }
+        }
+    }()
+
     /// Loads functions from the specialization cache, or specializes the asset.
     /// A stale/corrupted cache entry (e.g. partially purged) fails to load: it is dropped and the asset re-specialized.
     static func loadFunctions(url: URL, options: SpecializationOptions,
                               only: Set<String>?) async throws -> [String: InferenceFunction] {
+        _ = sweepStaleSpecializationTemps
         let persistent = ProcessInfo.processInfo.environment["SOROKA_CACHE_POLICY"] == "persistent"
         func loadAll(_ model: AIModel) throws -> [String: InferenceFunction] {
             var functions: [String: InferenceFunction] = [:]
