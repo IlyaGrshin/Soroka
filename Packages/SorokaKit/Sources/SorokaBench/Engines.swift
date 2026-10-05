@@ -23,6 +23,8 @@ enum EngineFactory {
                                      encoderUnit: computeUnit(args.string("compute")) ?? .cpu)
         case "apple":
             return SpeechTranscriberEngine(language: args.string("lang") == "ru" ? .ru : .en)
+        case "apple-dictation":
+            return SpeechTranscriberEngine(language: args.string("lang") == "en" ? .en : .ru, kind: .dictation)
         default:
             throw BenchError.unknownEngine(name)
         }

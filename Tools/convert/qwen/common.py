@@ -152,9 +152,12 @@ class GDN(nn.Module):
         self.in_proj_qkv = nn.Linear(h, self.conv_dim, bias=False)
         self.in_proj_z = nn.Linear(h, self.vdim, bias=False)
         self.in_proj_b = nn.Linear(h, self.nh, bias=False)
-        self.in_proj_a = nn.Linear(h, self.nh, bias=False)
+        # dt_bias is folded into in_proj_a as an extra input column fed with a constant 1
+        # (x_aug = [x, 1]): `a + dt_bias` (a [N>1,16] + param [16]) feeding softplus makes the
+        # Core AI CPU backend SIGSEGV at load (tests/probe_gdn.py full-spdt / full-linbias vs full-aug).
+        # Plain parameter (not nn.Linear) so it stays fp16: in-dim 1025 has no 32-blocking.
+        self.a_w = nn.Parameter(torch.zeros(self.nh, h + 1))
         self.conv_w = nn.Parameter(torch.zeros(self.conv_dim, self.K))      # depthwise taps
-        self.dt_bias = nn.Parameter(torch.zeros(self.nh))
         self.A_log = nn.Parameter(torch.zeros(self.nh))
         self.norm_w = nn.Parameter(torch.ones(self.dv))
         self.out_proj = nn.Linear(self.vdim, h, bias=False)
@@ -166,7 +169,7 @@ class GDN(nn.Module):
         qkv = self.in_proj_qkv(x)                                            # [N, conv_dim]
         z = self.in_proj_z(x).view(N, nh, dv)
         b = self.in_proj_b(x)
-        a = self.in_proj_a(x)
+        a = F.linear(torch.cat([x, torch.ones(N, 1, dtype=x.dtype)], dim=1), self.a_w)  # + dt_bias
         xc = torch.cat([conv_state, qkv.transpose(0, 1)], dim=1)            # [conv_dim, N+K-1]
         # depthwise causal conv as K shifted multiply-adds (no conv / no K=1 matmul)
         acc = xc[:, 0:N] * self.conv_w[:, 0:1]
@@ -183,7 +186,7 @@ class GDN(nn.Module):
         q = l2n(q) * (dk ** -0.5)
         k = l2n(k)
         beta = torch.sigmoid(b)                                               # [N, nh]
-        g = -torch.exp(self.A_log) * F.softplus(a + self.dt_bias)             # [N, nh]
+        g = -torch.exp(self.A_log) * softplus(a)                              # [N, nh]
         if valid is not None:
             beta = beta * valid[:, None]
             g = g * valid[:, None]
@@ -193,6 +196,12 @@ class GDN(nn.Module):
             o, S = gdn_recurrent(q, k, v, g, beta, rec_state)
         o = rms(o, self.norm_w, self.eps, plus_one=False) * F.silu(z)         # gated RMSNorm
         return self.out_proj(o.reshape(N, nh * dv)), new_conv, S
+
+
+def softplus(x):
+    # NB: aten softplus on an [N>1, 16] tensor makes Core AI's CPU backend SIGSEGV while loading
+    # the asset (libBNNS, macOS 27.0; tests/probe_gdn.py full-noconv vs full-nosoftplus).
+    return torch.relu(x) + torch.log(1.0 + torch.exp(-torch.abs(x)))
 
 
 def l2n(x):
@@ -415,10 +424,11 @@ def build_step(sd: dict, c: dict, kept: list[int] | None, n: int, all_logits: bo
                 mx.k_norm.copy_(sd[a + "k_norm.weight"])
             else:
                 a = p + "linear_attn."
-                for nm in ("in_proj_qkv", "in_proj_z", "in_proj_b", "in_proj_a", "out_proj"):
+                for nm in ("in_proj_qkv", "in_proj_z", "in_proj_b", "out_proj"):
                     getattr(mx, nm).weight.copy_(sd[a + nm + ".weight"])
+                mx.a_w.copy_(torch.cat([sd[a + "in_proj_a.weight"],
+                                                     sd[a + "dt_bias"][:, None]], dim=1))
                 mx.conv_w.copy_(sd[a + "conv1d.weight"][:, 0, :])
-                mx.dt_bias.copy_(sd[a + "dt_bias"])
                 mx.A_log.copy_(sd[a + "A_log"])
                 mx.norm_w.copy_(sd[a + "norm.weight"])
     return m.to(dtype).eval()

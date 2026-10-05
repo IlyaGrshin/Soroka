@@ -96,7 +96,11 @@ final class CallController {
             appName = NSRunningApplication(processIdentifier: call.pid)?.localizedName ?? call.bundleID
             startedAt = Date()
             let mic = MicSource(preRollSeconds: 0)
-            let tap = ProcessTapCapture(processIDs: CallDetector.isBrowser(call.bundleID) ? [] : [call.pid])
+            // Browsers: tap the browser's audio processes by bundle ID (helpers/WebKit play the call audio);
+            // if none are found, fall back to all system audio except Soroka.
+            let tap = CallDetector.isBrowser(call.bundleID)
+                ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: call.bundleID))
+                : ProcessTapCapture(processIDs: [call.pid])
             let micStream = try await mic.startCapture()
             let tapStreams = AudioTee.split(try await tap.startCapture(), into: 4)
             let spool = try TemporaryAudioSpool()

@@ -1,0 +1,105 @@
+112 clips: tts_ru 12, golos_crowd 50, golos_farfield 50
+Fetching 6 files:   0%|          | 0/6 [00:00<?, ?it/s]Fetching 6 files: 100%|██████████| 6/6 [00:00<00:00, 4647.43it/s]
+W1005 13:09:35.319000 24686 torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+W1005 13:09:35.365000 24686 torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1005 13:09:35.450000 24686 torch/utils/_pytree.py:630] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+
+=== PyTorch fp32 e2e_rnnt (103s) ===
+  numpy-front-end wrapper == official pipeline: 112/112
+  tts_ru_00: Привет! Как у тебя дела?
+  tts_ru_01: Давай созвонимся завтра в 10:00 утра и обсудим план релиза.
+  tts_ru_02: Мне нужно отправить отчёт до пятницы, но данных пока не хватает.
+  tts_ru_03: Купи, пожалуйста, молоко, хлеб и 2 кг яблок.
+  tts_ru_04: Встреча переносится на вторник, 15 октября.
+  tts_ru_05: Сегодня мы выпустили новую версию приложения для Makoes.
+  tts_ru_06: Почему тесты падают только на сервере сборки?
+  tts_ru_07: Я думаю, что это решение слишком сложное для первой версии.
+  tts_ru_08: Пожалуйста, проверь ссылку и напиши мне, если что-то не работает.
+  tts_ru_09: Итого три задачи готовы, две в работе, одна заблокирована.
+  tts_ru_10: Добавь в план пункт про метрики задержки энергопотребления.
+  tts_ru_11: Мы обсуждали бюджет, сроки и риски проекта почти 2 часа и в итоге решили сократить объём первой версии.
+  official: tts_ru CER 5.16% WER 7.14% | golos_crowd CER 9.73% WER 12.89% | golos_farfield CER 4.02% WER 6.48% | all CER 6.79% WER 9.44%
+  wrapper : tts_ru CER 5.16% WER 7.14% | golos_crowd CER 9.73% WER 12.89% | golos_farfield CER 4.02% WER 6.48% | all CER 6.79% WER 9.44%
+  encoder fp32 CPU: 5s 211 ms, 15s 304 ms
+Fetching 6 files:   0%|          | 0/6 [00:00<?, ?it/s]Fetching 6 files: 100%|██████████| 6/6 [00:00<00:00, 3971.25it/s]
+
+=== PyTorch fp32 e2e_ctc (for comparison) ===
+  tts_ru CER 4.57% WER 6.25% | golos_crowd CER 11.48% WER 14.98% | golos_farfield CER 3.95% WER 6.07% | all CER 7.46% WER 10.06%
+
+=== gigaam_v3_e2e_rnnt_fp16.aimodel [cpu] ===
+  worker 63s; stage done; ok True
+  load cpu_only 16.7s
+  [dyn] encoded max|d| 0.2561, mean|d| 0.01118; ids == torch 112/112
+  [dyn] tts_ru CER 5.16% WER 7.14% | golos_crowd CER 9.73% WER 12.89% | golos_farfield CER 4.02% WER 6.48% | all CER 6.79% WER 9.44%
+  [static] encoded max|d| 0.2405, mean|d| 0.01118; ids == torch 112/112
+  [static] tts_ru CER 5.16% WER 7.14% | golos_crowd CER 9.73% WER 12.89% | golos_farfield CER 4.02% WER 6.48% | all CER 6.79% WER 9.44%
+  teacher-forced joint argmax agreement 12140/12148 = 99.9341%; decoder_out max|d| along path 0.1491
+  isolated (torch inputs): decoder_out max|d| 0.1097, h/c max|d| 0.0681 (200 steps); joint logits max|d| 0.8923, argmax 479/480
+   5s: dynamic 28.5 ms, static 28.5 ms, decode_loop 26.4 ms, tokens 30, frames 125
+  10s: dynamic 58.5 ms, static 56.1 ms
+  15s: dynamic 96.7 ms, static 85.7 ms, decode_loop 75.4 ms, tokens 86, frames 375
+  20s: dynamic 130.5 ms, static 114.6 ms
+  30s: dynamic 245.1 ms, static 181.9 ms
+  decoder 0.19 ms/call, joint 0.14 ms/call
+
+=== gigaam_v3_e2e_rnnt_fp16.aimodel [ane] ===
+  worker 35s; stage done; ok True
+  load cpu_only 0.0s, ane 15.8s
+  [static] encoded max|d| 0.0199, mean|d| 0.00114; ids == torch 112/112
+  [static] tts_ru CER 5.16% WER 7.14% | golos_crowd CER 9.73% WER 12.89% | golos_farfield CER 4.02% WER 6.48% | all CER 6.79% WER 9.44%
+   5s: static 31.0 ms
+  10s: static 61.5 ms
+  15s: static 83.9 ms
+  20s: static 102.5 ms
+  30s: static 166.2 ms
+
+=== gigaam_v3_e2e_rnnt_int8.aimodel [cpu] ===
+  worker 60s; stage done; ok True
+  load cpu_only 18.9s
+  [dyn] encoded max|d| 1.4272, mean|d| 0.03682; ids == torch 108/112
+  [dyn] tts_ru CER 5.16% WER 7.14% | golos_crowd CER 9.78% WER 13.24% | golos_farfield CER 4.08% WER 6.88% | all CER 6.84% WER 9.75%
+    golos_crowd_test_1k_00009: Афина, уже стемнело. Пора выключить свет.
+                        torch: Афина, уже стемнело, пора выключить свет.
+    golos_crowd_test_1k_00023: Включи на ТВ передачу НТВ.
+                        torch: Включи на ТВ передачу НСТВ.
+    golos_farfield_test_00013: Что делать, если родители не возрешают взять собаку?
+                        torch: Что делать, если родители не разрешают взять собаку?
+    golos_farfield_test_00027: Облака Поля.
+                        torch: Глоблака поля.
+  [static] encoded max|d| 1.4836, mean|d| 0.03683; ids == torch 109/112
+  [static] tts_ru CER 4.87% WER 6.25% | golos_crowd CER 9.73% WER 12.89% | golos_farfield CER 4.08% WER 6.88% | all CER 6.77% WER 9.44%
+    tts_ru_05: Сегодня мы выпустили новую версию приложения для Macos.
+        torch: Сегодня мы выпустили новую версию приложения для Makoes.
+    golos_farfield_test_00013: Что делать, если родители не возрешают взять собаку?
+                        torch: Что делать, если родители не разрешают взять собаку?
+    golos_farfield_test_00027: Облака Поля.
+                        torch: Глоблака поля.
+  teacher-forced joint argmax agreement 12090/12148 = 99.5226%; decoder_out max|d| along path 0.1385
+  isolated (torch inputs): decoder_out max|d| 0.1476, h/c max|d| 0.1274 (200 steps); joint logits max|d| 1.1583, argmax 480/480
+   5s: dynamic 31.2 ms, static 31.1 ms, decode_loop 27.6 ms, tokens 30, frames 125
+  10s: dynamic 61.8 ms, static 58.5 ms
+  15s: dynamic 98.3 ms, static 87.7 ms, decode_loop 78.0 ms, tokens 86, frames 375
+  20s: dynamic 138.0 ms, static 120.0 ms
+  30s: dynamic 244.2 ms, static 198.1 ms
+  decoder 0.18 ms/call, joint 0.14 ms/call
+
+=== gigaam_v3_e2e_rnnt_int8.aimodel [ane] ===
+  worker 37s; stage done; ok True
+  load cpu_only 0.0s, ane 15.7s
+  [static] encoded max|d| 1.3147, mean|d| 0.03469; ids == torch 108/112
+  [static] tts_ru CER 4.87% WER 6.25% | golos_crowd CER 9.78% WER 13.24% | golos_farfield CER 4.08% WER 6.88% | all CER 6.79% WER 9.60%
+    tts_ru_05: Сегодня мы выпустили новую версию приложения для Macos.
+        torch: Сегодня мы выпустили новую версию приложения для Makoes.
+    golos_crowd_test_1k_00023: Включи на ТВ передачу НТВ.
+                        torch: Включи на ТВ передачу НСТВ.
+    golos_farfield_test_00013: Что делать, если родители не возрешают взять собаку?
+                        torch: Что делать, если родители не разрешают взять собаку?
+    golos_farfield_test_00027: Облака Поля.
+                        torch: Глоблака поля.
+   5s: static 33.5 ms
+  10s: static 78.9 ms
+  15s: static 105.7 ms
+  20s: static 142.2 ms
+  30s: static 222.8 ms
+
+summary -> /Users/grshn/Documents/GitHub/Soroka/Tools/convert/gigaam/out/e2e_rnnt/parity_rnnt_results.json

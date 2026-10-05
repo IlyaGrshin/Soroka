@@ -5,17 +5,29 @@ import SorokaAudio
 import SorokaCore
 import SorokaMetrics
 
-/// Apple's on-device SpeechTranscriber (macOS 26+). Zero app size: the model is a system asset.
-/// Russian is not supported by the system model; `isSupported(_:)` checks at runtime.
+/// Apple's on-device speech models (macOS 26+). Zero app size: the models are system assets.
+/// `.transcription` = SpeechTranscriber (no Russian on macOS 27); `.dictation` = DictationTranscriber
+/// (supports ru-RU on macOS 27, punctuation, far-field / short-form hints). `isSupported(_:)` checks at runtime.
 public final class SpeechTranscriberEngine: ASREngine, @unchecked Sendable {
+    public enum Kind: String, Sendable { case transcription, dictation }
+
     public let descriptor: EngineDescriptor
     public let language: Language
+    public let kind: Kind
     private var format: AVAudioFormat?
 
-    public init(language: Language = .en) {
+    public init(language: Language = .en, kind: Kind = .transcription) {
         self.language = language
-        descriptor = EngineDescriptor(id: "apple_speech_transcriber", languages: [language], backend: .system,
-                                      quantization: "system", sizeBytes: 0, streaming: true)
+        self.kind = kind
+        descriptor = EngineDescriptor(id: kind == .dictation ? "apple_dictation_transcriber" : "apple_speech_transcriber",
+                                      languages: [language], backend: .system, quantization: "system", sizeBytes: 0,
+                                      streaming: true)
+    }
+
+    public func isSupported() async -> Bool {
+        let wanted = Locale(identifier: language.localeIdentifier).identifier(.bcp47)
+        let locales = kind == .dictation ? await DictationTranscriber.supportedLocales : await SpeechTranscriber.supportedLocales
+        return locales.contains { $0.identifier(.bcp47) == wanted }
     }
 
     public static func isSupported(_ language: Language) async -> Bool {
@@ -28,13 +40,29 @@ public final class SpeechTranscriberEngine: ASREngine, @unchecked Sendable {
         return await SpeechTranscriber.installedLocales.contains { $0.identifier(.bcp47) == wanted.identifier(.bcp47) }
     }
 
-    func makeTranscriber() -> SpeechTranscriber {
-        SpeechTranscriber(locale: Locale(identifier: language.localeIdentifier), preset: .transcription)
+    /// The system module plus its result stream (final results only, as text).
+    func makeModule() -> (module: any SpeechModule, finals: AsyncThrowingStream<String, Error>) {
+        let locale = Locale(identifier: language.localeIdentifier)
+        switch kind {
+        case .transcription:
+            let t = SpeechTranscriber(locale: locale, preset: .transcription)
+            return (t, AsyncThrowingStream { c in
+                Task { do { for try await r in t.results where r.isFinal { c.yield(String(r.text.characters)) }; c.finish() } catch { c.finish(throwing: error) } }
+            })
+        case .dictation:
+            // Note: presets (.shortDictation) and the .shortForm hint returned empty finals in our batch setup;
+            // with this configuration text is returned but without punctuation (to investigate).
+            let t = DictationTranscriber(locale: locale, contentHints: [], transcriptionOptions: [.punctuation],
+                                         reportingOptions: [], attributeOptions: [])
+            return (t, AsyncThrowingStream { c in
+                Task { do { for try await r in t.results where r.isFinal { c.yield(String(r.text.characters)) }; c.finish() } catch { c.finish(throwing: error) } }
+            })
+        }
     }
 
     public func prepare() async throws {
-        guard await Self.isSupported(language) else { throw SorokaError.unsupported("SpeechTranscriber \(language)") }
-        let transcriber = makeTranscriber()
+        guard await isSupported() else { throw SorokaError.unsupported("\(descriptor.id) \(language)") }
+        let transcriber = makeModule().module
         // Installing the system asset is done by the OS (like any system language download).
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             try await request.downloadAndInstall()
@@ -47,7 +75,7 @@ public final class SpeechTranscriberEngine: ASREngine, @unchecked Sendable {
 
     public func transcribe(_ samples: [Float], language: Language?) async throws -> Transcription {
         let duration = AudioFormat.duration(ofSamples: samples.count)
-        let transcriber = makeTranscriber()
+        let (transcriber, finals) = makeModule()
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let buffer = try Self.buffer(samples, format: format)
         let start = Timestamp.now()
@@ -55,9 +83,7 @@ public final class SpeechTranscriberEngine: ASREngine, @unchecked Sendable {
 
         let collector = Task {
             var text = ""
-            for try await result in transcriber.results where result.isFinal {
-                text += String(result.text.characters)
-            }
+            for try await piece in finals { text += piece }
             return text
         }
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()

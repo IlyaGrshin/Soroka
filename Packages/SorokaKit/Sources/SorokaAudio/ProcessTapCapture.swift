@@ -13,6 +13,9 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
     /// Processes to capture; empty = all system audio except this app (browsers play call audio from
     /// helper processes other than the one holding the microphone).
     public let processIDs: [pid_t]
+    /// macOS 26+: capture by bundle IDs (all matching processes, re-attached if they restart) — used for browsers,
+    /// whose call audio comes from helper / WebKit processes.
+    public let bundleIDs: [String]
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProc: AudioDeviceIOProcID?
@@ -21,8 +24,9 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
     private var channels = 2
     private let capture = Mutex<(continuation: AsyncStream<AudioChunk>.Continuation, task: Task<Void, Never>, delivered: Int)?>(nil)
 
-    public init(processIDs: [pid_t]) {
+    public init(processIDs: [pid_t], bundleIDs: [String] = []) {
         self.processIDs = processIDs
+        self.bundleIDs = bundleIDs
     }
 
     public func startCapture() async throws -> AsyncStream<AudioChunk> {
@@ -54,7 +58,11 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
     private func startTap() throws {
         guard tapID == kAudioObjectUnknown else { return }
         let description: CATapDescription
-        if processIDs.isEmpty {
+        if !bundleIDs.isEmpty {
+            description = CATapDescription(stereoMixdownOfProcesses: [])
+            description.bundleIDs = bundleIDs
+            description.isProcessRestoreEnabled = true
+        } else if processIDs.isEmpty {
             let own = (try? Self.processObject(getpid())).map { [$0] } ?? []
             description = CATapDescription(stereoGlobalTapButExcludeProcesses: own)
         } else {
@@ -189,6 +197,16 @@ public enum CallDetector {
                                   "com.apple.WebKit"]
 
     public static func isBrowser(_ bundleID: String) -> Bool { browsers.contains { bundleID.hasPrefix($0) } }
+
+    /// Bundle IDs of running audio processes that belong to the browser of `bundleID` (main app, helpers,
+    /// and WebKit processes for Safari) — the set to tap for a browser call.
+    public static func browserAudioBundleIDs(for bundleID: String) -> [String] {
+        let family = browsers.first { bundleID.hasPrefix($0) } ?? bundleID
+        let prefixes = family == "com.apple.Safari" ? [family, "com.apple.WebKit"] : [family]
+        let ids = processObjects().compactMap { string($0, kAudioProcessPropertyBundleID) }
+            .filter { id in prefixes.contains { id.hasPrefix($0) } }
+        return Array(Set(ids)).sorted()
+    }
 
     /// Bundle-ID prefixes of apps treated as calls (browsers count only while capturing the mic, e.g. Meet).
     public static let knownApps = [

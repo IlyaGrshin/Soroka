@@ -1,0 +1,316 @@
+{
+  "name": "gigaam_v3_e2e_rnnt",
+  "source": "https://huggingface.co/ai-sage/GigaAM-v3 (revision e2e_rnnt)",
+  "license": "MIT",
+  "assets": {
+    "fp16": "gigaam_v3_e2e_rnnt_fp16.aimodel",
+    "int8": "gigaam_v3_e2e_rnnt_int8.aimodel",
+    "fp16_ane": "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+  },
+  "architecture": {
+    "encoder": "Conformer (rotary MHSA, conv1d striding x4 subsampling, layer-norm conv module)",
+    "d_model": 768,
+    "layers": 16,
+    "heads": 16,
+    "subsampling_factor": 4,
+    "encoder_frame_seconds": 0.04,
+    "transducer": "RNN-T",
+    "vocab_size": 1024,
+    "blank_id": 1024,
+    "durations": null,
+    "pred_layers": 1,
+    "pred_hidden": 320,
+    "joint_hidden": 320,
+    "output": "punctuated, normalized Russian text (digits, %, °C, ₽ ...)"
+  },
+  "functions": {
+    "encoder": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            64,
+            "T"
+          ],
+          "T_range": [
+            16,
+            4000
+          ]
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            320,
+            "T_enc"
+          ],
+          "note": "already projected by the joint's encoder linear (head.joint.enc); T_enc = 2x (t-1)//2+1 (= ceil(T/4))"
+        }
+      },
+      "note": "dynamic shape, full-context Conformer; run on CPU"
+    },
+    "decoder": {
+      "inputs": {
+        "token": {
+          "dtype": "int32",
+          "shape": [
+            1,
+            1
+          ],
+          "note": "previous emitted token; blank_id=1024 as start-of-sequence"
+        },
+        "h": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            1,
+            320
+          ]
+        },
+        "c": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            1,
+            320
+          ]
+        }
+      },
+      "outputs": {
+        "decoder_out": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            320
+          ],
+          "note": "already projected by the joint's prediction linear (head.joint.pred)"
+        },
+        "h_out": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            1,
+            320
+          ]
+        },
+        "c_out": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            1,
+            320
+          ]
+        }
+      },
+      "note": "one LSTM (1 layer, 320) prediction-network step; state explicit, zeros at start; embedding(blank) is the zero vector = GigaAM's start input. Run on CPU"
+    },
+    "joint": {
+      "inputs": {
+        "encoder_frame": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            320
+          ],
+          "note": "encoded[0, :, t]"
+        },
+        "decoder_out": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            320
+          ]
+        }
+      },
+      "outputs": {
+        "token_logits": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            1025
+          ],
+          "note": "1024 pieces + blank (blank_id=1024); unnormalized (apply log_softmax if scores are needed)"
+        }
+      },
+      "note": "relu(encoder_frame + decoder_out) -> linear 320->1025. Run on CPU"
+    },
+    "encoder_5s": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            64,
+            499
+          ],
+          "note": "valid frames first, then padding (zeros); padding is masked"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "number of valid mel frames T <= Tb"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            320,
+            125
+          ],
+          "note": "use the first T_enc(length) frames only"
+        }
+      },
+      "note": "static-shape bucket (<= 5s) for the Neural Engine; same math as `encoder` on the unpadded input (pad-masked subsampling, attention keys, conv)"
+    },
+    "encoder_10s": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            64,
+            999
+          ],
+          "note": "valid frames first, then padding (zeros); padding is masked"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "number of valid mel frames T <= Tb"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            320,
+            250
+          ],
+          "note": "use the first T_enc(length) frames only"
+        }
+      },
+      "note": "static-shape bucket (<= 10s) for the Neural Engine; same math as `encoder` on the unpadded input (pad-masked subsampling, attention keys, conv)"
+    },
+    "encoder_15s": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            64,
+            1499
+          ],
+          "note": "valid frames first, then padding (zeros); padding is masked"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "number of valid mel frames T <= Tb"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            320,
+            375
+          ],
+          "note": "use the first T_enc(length) frames only"
+        }
+      },
+      "note": "static-shape bucket (<= 15s) for the Neural Engine; same math as `encoder` on the unpadded input (pad-masked subsampling, attention keys, conv)"
+    },
+    "encoder_20s": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            64,
+            1999
+          ],
+          "note": "valid frames first, then padding (zeros); padding is masked"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "number of valid mel frames T <= Tb"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            320,
+            500
+          ],
+          "note": "use the first T_enc(length) frames only"
+        }
+      },
+      "note": "static-shape bucket (<= 20s) for the Neural Engine; same math as `encoder` on the unpadded input (pad-masked subsampling, attention keys, conv)"
+    },
+    "encoder_30s": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            64,
+            2999
+          ],
+          "note": "valid frames first, then padding (zeros); padding is masked"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "number of valid mel frames T <= Tb"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            320,
+            750
+          ],
+          "note": "use the first T_enc(length) frames only"
+        }
+      },
+      "note": "static-shape bucket (<= 30s) for the Neural Engine; same math as `encoder` on the unpadded input (pad-masked subsampling, attention keys, conv)"
+    }
+  },
+  "states": "none (LSTM state is explicit decoder input/output)",
+  "decoding": {
+    "name": "rnnt_greedy",
+    "steps": [
+      "h=c=0 [1,1,320]; (dec, h, c) = decoder(token=blank_id, h, c)",
+      "for t in 0..<T_enc: symbols = 0",
+      "  while symbols < max_symbols_per_step: k = argmax(joint(encoded[0, :, t], dec).token_logits)",
+      "    if k == blank_id: break",
+      "    emit k; (dec, h, c) = decoder(k, h, c); symbols += 1",
+      "(dec, h, c) are only updated after a non-blank emission; on blank keep them and move to t+1"
+    ],
+    "max_symbols_per_step": 10,
+    "reference": "modeling_gigaam.RNNTGreedyDecoding._greedy_decode"
+  },
+  "long_audio": "positional table covers 5000 encoder frames; the model card recommends <= 25 s per segment, the largest static bucket is 30 s; segment longer audio (VAD)"
+}

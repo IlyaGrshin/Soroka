@@ -606,3 +606,13 @@ WER на «чистом» подмножестве, выборки по 100 фр
 
 - **fbank pyannote** на vDSP во Float: 3.5 → 1.7 с на встрече AMI, разметка идентична (DER-разница 0.000%); вся диаризация 17.5 мин — **25.4 с (RTFx 41)**.
 - **LS‑EEND, чекпойнт `ami`** (под встречи, до 4 говорящих): живая диаризация на AMI **DER 19.0%** против 36.7% у `dih3` — почти уровень офлайн-pyannote (18.9%), RTFx 144. PyTorch-эталон 18.0% (разница ~1 п.п.: fp16 + передискретизация). Приложение берёт `ami`, если он есть. Размеры состояния LS‑EEND теперь читаются из модели (у `ami` 6 слотов, у `dih3` 12) — несовпадение раньше поймала проверка входов, а не падение.
+
+### WWDC26 / macOS 27 — что релевантно (13:15)
+
+- **`DictationTranscriber` (системная модель диктовки, 0 МБ) поддерживает `ru-RU`** на macOS 27 (`SpeechTranscriber` — нет). Проверено на этой машине и добавлено как движок `apple-dictation`. Но **не конкурент**: FLEURS‑ru WER 12.0 (GigaAM 4.5), Golos farfield 31.5 (GigaAM 6.4); пунктуацию в нашей batch-настройке не ставит (пресет `.shortDictation` и подсказка `.shortForm` дают пустой результат — не разобрано). Отдельной сессии про речь на WWDC26 не было.
+- **Foundation Models (встроенная LLM macOS 27) русский не поддерживает** (проверено: `supportsLocale(ru_RU) == false`). Для RU-чистки и саммари нужен свой LLM (Qwen).
+- **`CoreAILanguageModels` из `apple/coreai-models`** (сессия 326): LLM на Core AI подключается к `LanguageModelSession` — стриминг и структурированный вывод `@Generable` (идеально для «списка правок»). Официальные рецепты: Qwen2/Qwen3 (не Qwen3.5) — агенту Qwen передан запасной трек на Qwen3‑0.6B/1.7B.
+- **AOT-компиляция** `xcrun coreai-build compile <model>.aimodel --platform macOS --preferred-compute neural-engine --architecture h16g` (M4 = `h16g`): GigaAM fp16_ane → `.aimodelc` 429 МБ за 29 с на машине разработчика. Может убрать компиляцию 100–150 с при первом запуске у пользователя (поставлять `.aimodelc` по архитектурам через Background Assets). Загрузка `.aimodelc` пока не проверена: проба зависла при параллельной AOT-компиляции агента (≈ 11 ГБ RAM) — повторить на свободной машине.
+- **`CATapDescription.bundleIDs` + `processRestoreEnabled`** (macOS 26+): захват звука браузера по bundle ID (helpers / WebKit) вместо всего системного звука — внедрено (`CallDetector.browserAudioBundleIDs`).
+- **Известный баг macOS 27** (сторонние отчёты): долгоживущий `AVAudioEngine` с `installTap` перестаёт отдавать звук после первой записи. Наш `MicSource` — sink node без `installTap`, но **проверить в живом тесте** (несколько диктовок подряд); обход — пересоздавать engine.
+- Полезные сессии на потом: 268 «Profile, fix, and verify… with Instruments», 8003 Power and Performance Lab (энергопотребление).
