@@ -92,7 +92,9 @@ final class AppModel {
             return try ParakeetEngine(modelURL: found.url, quantization: found.quantization, encoderUnit: .neuralEngine)
         }
         if preferred == "gigaam-rnnt", let dir = ModelLocator.gigaAMRNNT() {
-            return try GigaAMRNNTEngine(directory: dir, encoderUnit: .neuralEngine)
+            // Swift greedy decoder weights (rnnt_step_weights.f16), if linked by Tools/install_dev_models.sh.
+            return try GigaAMRNNTEngine(directory: dir, encoderUnit: .neuralEngine,
+                                        stepDirectory: ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused"))
         }
         guard let found = ModelLocator.gigaAM() else {
             throw SorokaError.modelNotFound("распознавание (\(ModelLocator.modelsDirectory.path))")

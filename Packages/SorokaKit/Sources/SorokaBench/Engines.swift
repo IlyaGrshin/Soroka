@@ -19,8 +19,28 @@ enum EngineFactory {
             return try ParakeetEngine(modelURL: model, quantization: args.string("quant") ?? quantization(from: model.lastPathComponent),
                                       encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine)
         case "gigaam-rnnt":
-            return try GigaAMRNNTEngine(directory: URL(filePath: try args.require("model")),
-                                        encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine)
+            // --step-dir <dir with rnnt_step_weights.f16 / vocab_scores.json>  --rnnt-decode coreai|hybrid|swift
+            // --joint-block 8  --tie-margin 0.25  --bias <phrases.txt, one per line>  --bias-weight 3 --bias-slack 2 --bias-over-blank 1
+            let engine = try GigaAMRNNTEngine(directory: URL(filePath: try args.require("model")),
+                                              encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine,
+                                              stepDirectory: args.string("step-dir").map { URL(filePath: $0) })
+            if let mode = args.string("rnnt-decode") {
+                guard let m = GigaAMRNNTEngine.DecodeMode(rawValue: mode) else { throw BenchError.unknownEngine("rnnt-decode \(mode)") }
+                engine.decodeMode = m
+            }
+            engine.jointBlock = args.int("joint-block", default: engine.jointBlock)
+            engine.tieMargin = Float(args.double("tie-margin", default: Double(engine.tieMargin)))
+            engine.inflectionSlack = args.int("bias-slack", default: engine.inflectionSlack)
+            if let v = args.string("bias-over-blank") { engine.biasOverBlank = v != "0" }
+            if let path = args.string("bias") {
+                let phrases = try String(contentsOf: URL(filePath: path), encoding: .utf8)
+                    .split(whereSeparator: \.isNewline).map(String.init).filter { !$0.hasPrefix("#") }
+                let failed = engine.setBiasPhrases(phrases, weight: Float(args.double("bias-weight", default: 3)))
+                print("bias: \(engine.biasPhraseCount) token sequences from \(phrases.count) phrases"
+                      + (failed.isEmpty ? "" : "; not tokenizable: \(failed)"))
+            }
+            print("rnnt decode: \(engine.decodeMode.rawValue)")
+            return engine
         case "whisper":
             return try WhisperEngine(encoderURL: URL(filePath: try args.require("model")),
                                      encoderUnit: computeUnit(args.string("compute")) ?? .cpu)

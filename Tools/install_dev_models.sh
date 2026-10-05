@@ -16,3 +16,4 @@ link silero_vad          "$ROOT/Tools/convert/silero_vad/out"
 link pyannote            "$ROOT/Tools/convert/diarization/out/pyannote"
 link ls_eend            "$ROOT/Tools/convert/diarization/out/ls_eend"
 link gigaam_v3_e2e_rnnt  "$ROOT/Tools/convert/gigaam/out/e2e_rnnt"
+link gigaam_v3_e2e_rnnt_fused "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_fused"   # Swift RNN-T decoder weights + piece scores

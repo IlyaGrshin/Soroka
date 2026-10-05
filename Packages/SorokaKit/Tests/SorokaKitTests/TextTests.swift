@@ -28,4 +28,21 @@ import Testing
         #expect(InsertionFormatter.format("API готов.", precedingText: "и") == " API готов.")
         #expect(InsertionFormatter.format("Да.", precedingText: "(") == "да.")
     }
+
+    @Test func replacementMap() {
+        let map = ReplacementMap(text: """
+            # comment
+            ютуб → YouTube
+            джира -> Jira
+            мерж реквест = merge request
+            ёлка → Ёлка
+            """)
+        #expect(map.apply("Открой ютуб и джиру.") == "Открой YouTube и джиру.")
+        #expect(map.apply("Ютуб не грузится") == "YouTube не грузится")
+        #expect(map.apply("Создай мерж  реквест в джира.") == "Создай merge request в Jira.")
+        #expect(map.apply("Елка стоит") == "Ёлка стоит")
+        #expect(map.apply("ютубер") == "ютубер")
+        #expect(ReplacementMap(["кафка": "Kafka"]).apply("Кафка упала.") == "Kafka упала.")
+        #expect(ReplacementMap([String: String]()).apply("без изменений") == "без изменений")
+    }
 }

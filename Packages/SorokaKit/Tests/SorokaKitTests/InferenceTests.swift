@@ -66,3 +66,60 @@ import Testing
         }
     }
 }
+
+@Suite struct ContextBiasingTests {
+    let pieces = ["<unk>", "▁", "а", "б", "в", "▁а", "▁аб", "аб", "бв", "▁в", "в▁"]
+
+    @Test func longestMatchAndViterbi() {
+        let greedy = SentencePieceEncoder(pieces: pieces)
+        #expect(greedy.encode("абв") == [6, 4])            // ▁аб в
+        #expect(greedy.encode("а в") == [5, 9])            // ▁а ▁в
+        #expect(greedy.encode("аг") == nil)                // г is not covered
+        // Scores make "▁а" + "бв" the best segmentation.
+        var scores = [Float](repeating: -10, count: pieces.count)
+        scores[5] = -1; scores[8] = -1; scores[6] = -5
+        let viterbi = SentencePieceEncoder(pieces: pieces, scores: scores)
+        #expect(viterbi.encode("абв") == [5, 8])
+    }
+
+    @Test func boostingTreeBonusesAndRevert() {
+        // Phrases [1, 2, 3] and [2, 4]; weight 1.
+        let tree = PhraseBoostingTree(phrases: [[1, 2, 3], [2, 4]], weight: 1)
+        #expect(tree.phraseCount == 2)
+        #expect(tree.bonus(0, 1) == 1)
+        let s1 = tree.next(0, 1)
+        #expect(tree.bonus(s1, 2) == 1)
+        let s12 = tree.next(s1, 2)
+        #expect(tree.bonus(s12, 3) == 1)                   // completes [1, 2, 3]
+        #expect(tree.bonus(s12, 9) == -2)                  // breaking the match takes back both tokens
+        #expect(tree.bonus(s12, 4) == 0)                   // failure link [1, 2] → [2]: 4 completes [2, 4] (2 − 2)
+        let done = tree.next(s12, 3)
+        #expect(tree.bonus(done, 9) == 0)                  // a completed phrase is banked
+        #expect(tree.bonus(0, 9) == 0)
+    }
+
+    @Test func boostingTreeInflectionSlack() {
+        // One phrase of three 2-character tokens; with slack 2 the stem is the first two tokens.
+        let tree = PhraseBoostingTree(phrases: [[1, 2, 3]], weight: 1, tokenLength: { _ in 2 }, inflectionSlack: 2)
+        let stem = tree.next(tree.next(0, 1), 2)
+        #expect(tree.bonus(stem, 3) == 0)                  // the ending is left to the model
+        #expect(tree.bonus(stem, 7) == 0)                  // another ending keeps the stem bonus
+    }
+
+    @Test func biasedChoicePrefersPhraseContinuation() {
+        let tree = PhraseBoostingTree(phrases: [[1, 2]], weight: 2)
+        // Blank is id 3. Token 0 is the raw best non-blank; in state [1] token 2 gets +2, other tokens −2.
+        let logits: [Float] = [5, 0, 4, 9]
+        let s1 = tree.next(0, 1)
+        logits.withUnsafeBufferPointer { p in
+            #expect(tree.biasedArgmax(p.baseAddress!, count: 3, state: 0) == 0)
+            #expect(tree.biasedArgmax(p.baseAddress!, count: 3, state: s1) == 2)
+            #expect(tree.choose(p.baseAddress!, blank: 3, rawBest: 3, state: s1, overBlank: false) == 3)
+            #expect(tree.choose(p.baseAddress!, blank: 3, rawBest: 3, state: s1, overBlank: true) == 3)  // 4 + 2 < 9
+        }
+        let close: [Float] = [5, 0, 7.5, 9]
+        close.withUnsafeBufferPointer { p in
+            #expect(tree.choose(p.baseAddress!, blank: 3, rawBest: 3, state: s1, overBlank: true) == 2)  // 7.5 + 2 > 9
+        }
+    }
+}
