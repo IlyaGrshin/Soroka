@@ -88,11 +88,27 @@ enum DictationPerfSuite {
         PerfRecorder.shared.reset()
         let dir = try Output.directory(args, suite: "perf-dictation")
         var dump: [String] = []
+        var hypotheses: [String] = []
+        let speed = args.double("speed", default: 1)
+        // Played audio per item: --lead-in S puts the speech onset S seconds after "Fn down" (trims/pads the
+        // file's leading silence); --drop-start-ms N then drops the first N ms (a microphone that starts late).
+        var played: [String: [Float]] = [:]
+        // Word end times of the played audio from an offline pass (pseudo-alignment; GigaAM rnnt only).
+        var alignment: [String: [StreamWord]] = [:]
+        for item in items {
+            var audio = try AudioFileLoader.load(item.audioURL(relativeTo: manifestURL))
+            if let leadIn = args.string("lead-in").flatMap(Double.init) { audio = WordTiming.withLeadIn(audio, seconds: leadIn) }
+            let drop = Int(args.double("drop-start-ms", default: 0) * 16)
+            if drop > 0 { audio = Array(audio.dropFirst(drop)) }
+            played[item.id] = audio
+            if let rnnt = engine as? GigaAMRNNTEngine { alignment[item.id] = try await rnnt.alignWords(audio) }
+        }
+        PerfRecorder.shared.reset()
 
         for round in 0..<(warmup + repeats) {
             if round == warmup { PerfRecorder.shared.reset() }
             for item in items {
-                let audio = try AudioFileLoader.load(item.audioURL(relativeTo: manifestURL))
+                let audio = played[item.id] ?? []
                 let silence = [Float](repeating: 0, count: Int(args.double("release-delay", default: 0) * 16))
                 let source = FileAudioSource(samples: audio + silence, chunkMilliseconds: 10, speed: args.double("speed", default: 1))
                 var options = DictationOptions()
@@ -104,18 +120,24 @@ enum DictationPerfSuite {
                 options.turnThreshold = Float(args.double("turn-threshold", default: Double(options.turnThreshold)))
                 options.turnCheckPause = args.double("turn-pause", default: options.turnCheckPause)
                 options.incompletePause = args.double("incomplete-pause", default: options.minPause)
+                if let v = args.string("streaming-partials") { options.streamingPartials = v != "0" }
+                options.partialHop = args.double("partial-hop", default: options.partialHop)
+                options.partialInterval = args.double("partial-interval", default: options.partialInterval)
                 let pipeline = DictationPipeline(engine: engine, source: source, vad: vad, turnDetector: turnDetector,
                                                  options: options)
                 var trace = TraceContext(labels: ["item": item.id])
                 trace.mark(.hotkeyDown)
                 trace.mark(.hotkeyCallback)
                 let events = try await pipeline.begin(trace: trace)
+                let started = Timestamp.now()  // ≈ first sample played
                 // Streaming insertion KPI: segment cut (pause detected) → final text ready to insert.
-                let consumer = Task { () -> [DictationSegment] in
+                let consumer = Task { () -> (segments: [DictationSegment], display: WordTiming.Display) in
                     var segments: [DictationSegment] = []
+                    var display = WordTiming.Display()
                     for await event in events {
+                        let now = Timestamp.now()
+                        display.apply(event, at: started.milliseconds(to: now))
                         if case .segment(let segment) = event {
-                            let now = Timestamp.now()
                             PerfRecorder.shared.record("dictation.segment_ready_ms", segment.cutAt.milliseconds(to: now))
                             // Commit latency while the key is held: end of speech → final segment text ready.
                             if !segment.atRelease {
@@ -125,19 +147,25 @@ enum DictationPerfSuite {
                             segments.append(segment)
                         }
                     }
-                    return segments
+                    return (segments, display)
                 }
                 // Wait until the file has been fully replayed, then "release" the key.
                 // Users release the key some time after they stop talking: --release-delay (ms, default 0)
                 // keeps feeding silence after the clip before the release.
                 let releaseDelay = args.double("release-delay", default: 0) / 1000
-                let duration = AudioFormat.duration(ofSamples: audio.count) / args.double("speed", default: 1)
+                let duration = AudioFormat.duration(ofSamples: audio.count) / speed
                 try await Task.sleep(for: .seconds(duration + releaseDelay))
                 var release = TraceContext()
                 release.mark(.hotkeyUp)
                 let result = try await pipeline.end(trace: release)
-                let segments = await consumer.value
+                let (segments, display) = await consumer.value
                 PerfRecorder.shared.record("dictation.segments_per_item", Double(result.segments))
+                display.record(alignment: alignment[item.id] ?? [], speed: speed,
+                               audioSeconds: AudioFormat.duration(ofSamples: audio.count))
+                if let ref = item.refText {
+                    PerfRecorder.shared.record("dictation.first_word_ok",
+                                               WordTiming.firstWord(result.text) == WordTiming.firstWord(ref) ? 1 : 0)
+                }
                 if round == warmup + repeats - 1 {
                     let record: [String: Any] = [
                         "id": item.id, "text": result.text, "raw_text": result.rawText, "ref": item.refText,
@@ -148,6 +176,13 @@ enum DictationPerfSuite {
                     ]
                     let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys, .withoutEscapingSlashes])
                     dump.append(String(decoding: data, as: UTF8.self))
+                    let hypothesis = HypothesisRecord(id: item.id, engine: engine.descriptor.variantKey, lang: item.lang,
+                                                      domain: item.domain, hyp: result.text, ref: item.refText,
+                                                      refPunct: item.refPunctText,
+                                                      audioSeconds: AudioFormat.duration(ofSamples: audio.count), computeMs: 0)
+                    let encoder = JSONEncoder()
+                    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+                    hypotheses.append(String(decoding: try encoder.encode(hypothesis), as: UTF8.self))
                 }
                 var finished = result.trace
                 finished.mark(.inserted)
@@ -156,6 +191,7 @@ enum DictationPerfSuite {
             }
         }
         try dump.joined(separator: "\n").write(to: dir.appending(path: "segments.jsonl"), atomically: true, encoding: .utf8)
+        try hypotheses.joined(separator: "\n").write(to: dir.appending(path: "hypotheses.jsonl"), atomically: true, encoding: .utf8)
         let report = PerfReport(suite: "perf-dictation", environment: Output.environment(args),
                                 labels: ["engine": engine.descriptor.variantKey, "incremental": String(incremental),
                                          "speculative": String(!args.flag("no-speculative")),
@@ -163,7 +199,11 @@ enum DictationPerfSuite {
                                          "release_delay_ms": args.string("release-delay", default: "0"),
                                          "smart_turn": args.string("smart-turn") == nil ? "off" :
                                              "t=\(args.string("turn-threshold", default: "0.7")) check=\(args.string("turn-pause", default: "0.2")) incomplete=\(args.string("incomplete-pause", default: "min"))",
-                                         "manifest": manifestURL.lastPathComponent],
+                                         "manifest": manifestURL.lastPathComponent,
+                                         "streaming_partials": args.string("streaming-partials", default: "1"),
+                                         "partial_hop": args.string("partial-hop", default: "0.32"),
+                                         "lead_in": args.string("lead-in", default: "file"),
+                                         "drop_start_ms": args.string("drop-start-ms", default: "0")],
                                 metrics: PerfRecorder.shared.snapshot())
         try report.write(to: dir.appending(path: "perf.json"))
         Output.printSummary(report.metrics)

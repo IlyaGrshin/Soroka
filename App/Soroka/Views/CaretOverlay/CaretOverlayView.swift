@@ -90,11 +90,12 @@ final class CaretOverlayView: NSView {
         placeText(animated: false)
     }
 
-    /// Shows the live (not yet inserted) text. Revised words cross-fade; new ones flow in.
-    func setText(_ string: String) {
+    /// Shows the live (not yet inserted) text; the last `volatileCount` words are dimmed (may still change).
+    /// Revised words cross-fade; new ones flow in.
+    func setText(_ string: String, volatileCount: Int = 0) {
         guard phase != .hidden else { return }
         text.exit = .revise
-        withAnimation(textAnimation) { _ = text.setText(string) }
+        withAnimation(textAnimation) { _ = text.setText(string, volatileCount: volatileCount) }
         if string.isEmpty {
             collapsed = true
             relayout(motion: .collapse(reduceMotion))

@@ -10,7 +10,7 @@ import SorokaInput
 /// no work while hidden. Usage:
 ///
 ///     overlay.begin()                                   // Fn down
-///     overlay.update(text: partial, final: false)       // DictationEvent.partial
+///     overlay.update(text: partial, final: false)       // DictationEvent.partial (or update(stable:volatile:))
 ///     overlay.update(text: segmentText, final: true)    // DictationEvent.segment, right before inserting it
 ///     await overlay.finish { await insertTheRest() }    // Fn up
 ///     overlay.cancel()                                  // Fn chord / error
@@ -101,6 +101,15 @@ final class CaretOverlay {
         } else {
             view.setText(text)
         }
+    }
+
+    /// Streaming partial: `stable` words in the primary color, the `volatile` tail dimmed (it may still change).
+    func update(stable: String, volatile: String) {
+        let text = [stable, volatile].filter { !$0.isEmpty }.joined(separator: " ")
+        guard active, !text.isEmpty else { return update(text: text, final: false) }
+        clearTask?.cancel()
+        if location?.isSecure == true { return }
+        view.setText(text, volatileCount: volatile.split(whereSeparator: \.isWhitespace).count)
     }
 
     /// Re-locate now (after an insertion) instead of waiting for the next tracking tick.
