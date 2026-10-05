@@ -25,16 +25,16 @@ struct SorokaApp: App {
                 .environment(model)
                 .environment(calls)
         } label: {
-            Image(systemName: model.menuBarSymbol)
+            MenuBarIcon(phase: model.phase, symbol: model.menuBarSymbol)
         }
         .menuBarExtraStyle(.window)
 
-        Window("Soroka", id: "main") {
-            MainView()
-                .environment(model)
+        Window("Звонки", id: "calls") {
+            CallsView()
                 .environment(calls)
-                .frame(minWidth: 640, minHeight: 440)
+                .frame(minWidth: 720, minHeight: 440)
         }
+        .defaultSize(width: 1040, height: 700)
         .defaultLaunchBehavior(.suppressed)
 
         Window("Настройка Soroka", id: "onboarding") {

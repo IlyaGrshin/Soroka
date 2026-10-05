@@ -83,11 +83,15 @@ struct CallDetailView: View {
             }
         }
         .animation(.snappy(duration: 0.2), value: findVisible)
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Button("Найти в звонке", systemImage: "text.magnifyingglass", action: showFind)
                     .keyboardShortcut("f")
                     .help("Найти в звонке (⌘F)")
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItemGroup(placement: .primaryAction) {
                 Menu("Экспорт", systemImage: "square.and.arrow.up") {
                     ForEach(ExportFormat.allCases, id: \.self) { format in
                         Button("\(format.title) (.\(format.rawValue))") { export(format) }

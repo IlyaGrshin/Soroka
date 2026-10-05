@@ -271,18 +271,25 @@ struct OnboardingPage<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Image(systemName: step.symbol)
-                    .font(.system(size: 30))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.tint)
-                    .frame(width: 40)
+                if step == .welcome {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 52, height: 52)
+                } else {
+                    Image(systemName: step.symbol)
+                        .font(.system(size: 30))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(.tint)
+                        .frame(width: 40)
+                }
                 Text(step == .welcome ? "Soroka" : step.title)
                     .font(.largeTitle.weight(.semibold))
             }
+            .padding(.horizontal, 20)
             content
         }
         .padding(.top, 24)
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
@@ -298,6 +305,7 @@ struct OnboardingPageText: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.bottom, 4)
+            .padding(.horizontal, 20) // aligned with the grouped form below
     }
 }
 
@@ -343,6 +351,7 @@ private struct TryItStep: View {
                 }
             }
             .frame(minHeight: 140)
+            .padding(.horizontal, 20)
         HStack {
             DictationStatus(phase: model.phase)
             Spacer()
@@ -350,6 +359,7 @@ private struct TryItStep: View {
                 Button("Очистить") { model.tryItText = "" }.controlSize(.small)
             }
         }
+        .padding(.horizontal, 20)
         .onAppear {
             model.tryItActive = true
             focused = true

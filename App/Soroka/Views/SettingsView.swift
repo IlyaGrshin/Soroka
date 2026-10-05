@@ -1,5 +1,6 @@
 import AppKit
 import SorokaCalls
+import SorokaMetrics
 import SwiftUI
 
 /// Settings window (⌘,): one tab per area, grouped forms.
@@ -11,9 +12,10 @@ struct SettingsView: View {
             Tab("Звонки", systemImage: "phone") { CallSettings() }
             Tab("Хранилище", systemImage: "internaldrive") { StorageSettings() }
             Tab("Модели", systemImage: "shippingbox") { ModelSettings() }
+            Tab("Диагностика", systemImage: "gauge.with.dots.needle.33percent") { DiagnosticsSettings() }
             Tab("О программе", systemImage: "info.circle") { AboutSettings() }
         }
-        .frame(width: 600, height: 500)
+        .frame(width: 640, height: 520)
     }
 }
 
@@ -148,7 +150,8 @@ struct VocabularyView: View {
 struct CallSettings: View {
     @Environment(CallController.self) private var calls
     @AppStorage(SettingsKey.captionsLanguage) private var captionsLanguage = "ru"
-    @AppStorage(SettingsKey.systemAudioRequested) private var systemAudioRequested = false
+    @AppStorage(SettingsKey.captionsClickThrough) private var captionsClickThrough = true
+    @AppStorage(SettingsKey.captionsTextSize) private var captionsTextSize = CaptionsTextSize.medium.rawValue
 
     var body: some View {
         @Bindable var calls = calls
@@ -166,10 +169,16 @@ struct CallSettings: View {
                 }
                 .pickerStyle(.segmented)
                 .disabled(!calls.captionsEnabled)
+                Picker("Размер текста", selection: $captionsTextSize) {
+                    ForEach(CaptionsTextSize.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .disabled(!calls.captionsEnabled)
+                Toggle("Пропускать клики сквозь субтитры", isOn: $captionsClickThrough)
+                    .disabled(!calls.captionsEnabled)
             } header: {
                 Text("Живые субтитры")
             } footer: {
-                Text("Изменения применяются со следующего звонка.")
+                Text("Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики» — положение и размер запомнятся.")
             }
             Section {
                 LabeledContent("Запись системного звука") {
@@ -287,6 +296,95 @@ struct ModelSettings: View {
     }
 }
 
+// MARK: - Диагностика
+
+/// Local-only latency metrics (P50/P95) for the current session, against the perf budgets.
+struct DiagnosticsSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Модель диктовки", value: model.modelDescription)
+                LabeledContent("Последняя диктовка") {
+                    if let ms = model.lastLatencyMs {
+                        Text("\(ms, format: .number.precision(.fractionLength(0))) мс").monospacedDigit()
+                    } else {
+                        Text("—")
+                    }
+                }
+            } header: {
+                Text("Распознавание")
+            }
+            Section {
+                if model.metrics.isEmpty {
+                    ContentUnavailableView("Замеров пока нет", systemImage: "gauge.with.dots.needle.0percent",
+                                           description: Text("Подержите Fn и продиктуйте что-нибудь — здесь появятся задержки каждого этапа."))
+                }
+                ForEach(model.metrics.keys.sorted(), id: \.self) { key in
+                    if let summary = model.metrics[key] { MetricRow(key: key, summary: summary) }
+                }
+            } header: {
+                Text("Задержки за этот запуск")
+            } footer: {
+                Text("P50 — медиана, P95 — 95-й перцентиль, в миллисекундах. Красным — выше бюджета. Замеры остаются на этом Mac.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct MetricRow: View {
+    let key: String
+    let summary: LatencyHistogram.Summary
+
+    private var metric: Metric? { Metric(rawValue: key) }
+    private var budget: Budget? { metric.flatMap { PerfBudgets.all[$0] } }
+    private var unit: String { metric == .asrRTFx ? "×" : "мс" }
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 12) {
+                value("P50", summary.p50, over: budget.map { summary.p50 > $0.p50 } ?? false)
+                value("P95", summary.p95, over: budget.map { summary.p95 > $0.p95 } ?? false)
+            }
+        } label: {
+            Text(Self.title(key))
+            Text(budget.map { "n = \(summary.count) · бюджет P95 \($0.p95.formatted()) \(unit)" } ?? "n = \(summary.count)")
+                .monospacedDigit()
+        }
+    }
+
+    private func value(_ name: String, _ v: Double, over: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(name).foregroundStyle(.secondary)
+            Text("\(v, format: .number.precision(.fractionLength(1))) \(unit)")
+                .foregroundStyle(over ? .red : .primary)
+        }
+        .monospacedDigit()
+    }
+
+    static func title(_ key: String) -> String {
+        switch Metric(rawValue: key) {
+        case .hotkeyLatency: "Нажатие Fn → обработчик"
+        case .firstBufferLatency: "Первый звук после нажатия"
+        case .captureTail: "Хвост записи"
+        case .asrTail: "Отпускание Fn → распознано"
+        case .postProcess: "Обработка текста"
+        case .insert: "Вставка текста"
+        case .endToEnd: "Отпускание Fn → текст"
+        case .endToEndVisible: "Отпускание Fn → текст на экране"
+        case .asrSegment: "Распознавание фрагмента"
+        case .asrRTFx: "Скорость распознавания"
+        case .liveChunkCompute: "Субтитры: расчёт фрагмента"
+        case .livePartialLatency: "Субтитры: задержка"
+        case .modelLoad: "Загрузка модели"
+        case .modelWarmup: "Прогрев модели"
+        case nil: key == "dictation.segment_insert_ms" ? "Вставка фрагмента при диктовке" : key
+        }
+    }
+}
+
 // MARK: - О программе
 
 struct AboutSettings: View {
@@ -343,6 +441,12 @@ struct AboutSettings: View {
 #Preview("Хранилище") {
     StorageSettings()
         .environment(CallController())
+        .frame(width: 600, height: 500)
+}
+
+#Preview("Диагностика") {
+    DiagnosticsSettings()
+        .environment(AppModel(autoStart: false))
         .frame(width: 600, height: 500)
 }
 

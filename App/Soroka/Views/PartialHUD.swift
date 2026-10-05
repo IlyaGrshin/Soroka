@@ -15,7 +15,7 @@ final class PartialHUD {
         panel.level = .statusBar
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        panel.hasShadow = true
+        panel.hasShadow = false // the glass draws its own
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.contentView = NSHostingView(rootView: HUDView(model: model))
@@ -48,21 +48,33 @@ final class HUDModel {
     var text = ""
 }
 
-private struct HUDView: View {
+struct HUDView: View {
     let model: HUDModel
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "waveform").foregroundStyle(.secondary)
+        HStack(spacing: 8) {
+            Image(systemName: "waveform")
+                .symbolEffect(.variableColor.iterative.dimInactiveLayers)
+                .foregroundStyle(.tint)
             Text(model.text)
                 .lineLimit(2)
                 .foregroundStyle(.secondary)
+                .contentTransition(.opacity)
         }
         .font(.callout)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
         .frame(maxWidth: 480, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .glassEffect(.regular, in: .capsule)
+        .padding(6) // room for the glass shadow inside the panel
     }
 }
+
+#if DEBUG
+#Preview("Подсказка") {
+    let model = HUDModel()
+    model.text = "привет это проверка диктовки"
+    return HUDView(model: model).padding(30)
+}
+#endif

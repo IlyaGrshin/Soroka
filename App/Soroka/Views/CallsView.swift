@@ -60,6 +60,12 @@ struct CallsBrowser: View {
     @State private var pendingDelete: CallTranscript?
     @State private var failure: String?
 
+    /// `selection`: the call shown first (previews).
+    init(library: CallLibrary, selection: CallSelection? = nil) {
+        self.library = library
+        _selection = State(initialValue: selection)
+    }
+
     private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
@@ -74,6 +80,8 @@ struct CallsBrowser: View {
                 split
             }
         }
+        .navigationTitle("Звонки")
+        .navigationSubtitle(library.transcripts.isEmpty ? "" : Self.callCount(library.transcripts.count))
         .confirmationDialog("Удалить звонок «\(pendingDelete?.displayTitle ?? "")»?",
                             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             presenting: pendingDelete) { t in
@@ -100,6 +108,11 @@ struct CallsBrowser: View {
                 ContentUnavailableView("Выберите звонок", systemImage: "text.bubble",
                                        description: Text("Расшифровка, участники и экспорт появятся здесь."))
             }
+        }
+        .searchable(text: $query, placement: .toolbar, prompt: "Поиск по расшифровкам")
+        .onAppear {
+            // Open on the newest call, like Mail opens on the newest message.
+            if selection == nil, let first = library.transcripts.first { selection = CallSelection(id: first.id) }
         }
     }
 
@@ -130,7 +143,6 @@ struct CallsBrowser: View {
                 }
             }
         }
-        .searchable(text: $query, placement: .sidebar, prompt: "Поиск по расшифровкам")
         .task(id: query) {
             // Debounced: the index answers in milliseconds, but typing should not query on every key.
             try? await Task.sleep(for: .milliseconds(150))
@@ -183,13 +195,23 @@ struct CallsBrowser: View {
 
     static let ru = Locale(identifier: "ru_RU")
 
+    /// "1 звонок", "3 звонка", "12 звонков".
+    static func callCount(_ n: Int) -> String {
+        let mod10 = n % 10, mod100 = n % 100
+        let word = mod10 == 1 && mod100 != 11 ? "звонок"
+            : (2...4).contains(mod10) && !(12...14).contains(mod100) ? "звонка" : "звонков"
+        return "\(n) \(word)"
+    }
+
     static func dayTitle(_ day: Date) -> String {
         let calendar = Calendar.current
         if calendar.isDateInToday(day) { return "Сегодня" }
         if calendar.isDateInYesterday(day) { return "Вчера" }
         let sameYear = calendar.isDate(day, equalTo: .now, toGranularity: .year)
         let style = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).locale(ru)
-        return (sameYear ? day.formatted(style) : day.formatted(style.year())).capitalized(with: ru)
+        let title = sameYear ? day.formatted(style) : day.formatted(style.year())
+        // "Пятница, 2 октября": only the first letter is capitalized.
+        return title.prefix(1).uppercased(with: ru) + title.dropFirst()
     }
 }
 
@@ -289,6 +311,13 @@ private struct PreviewBrowser: View {
 
 #Preview("Звонки") {
     PreviewBrowser(transcripts: CallSamples.all).frame(width: 1000, height: 680)
+}
+
+#Preview("Звонки — выбран звонок") {
+    CallsBrowser(library: CallLibrary(transcripts: CallSamples.all, hits: [], search: { _ in },
+                                      load: { id in CallSamples.all.first { $0.id == id }! }, save: { _ in }, delete: { _ in }),
+                 selection: CallSelection(id: CallSamples.planning.id))
+        .frame(width: 1000, height: 680)
 }
 
 #Preview("Звонков нет") {

@@ -1,33 +1,68 @@
 import AppKit
+import SorokaCalls
 import SwiftUI
 
-/// Live captions bar at the bottom of the screen: last ~2 lines of the other side's speech, click-through.
-/// Committed text is white; the volatile tail (RU captions: words not yet agreed on) is dimmed.
+/// Live captions: a floating Liquid Glass panel (`NSGlassEffectView`) with the other side's speech by speaker.
+/// Committed text is primary, the volatile tail (RU captions: words not yet agreed on) is secondary.
+/// Resizable and movable unless click-through is on (Settings → Звонки); the frame is remembered.
 @MainActor
 final class CaptionsPanel {
     private let panel: NSPanel
     private let model = CaptionsModel()
+    private var defaultsObserver: NSObjectProtocol?
+    private static let frameName = "SorokaCaptionsPanel"
+    private static let defaultSize = NSSize(width: 720, height: 132)
 
     init() {
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 720, height: 64),
-                        styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
+        panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.defaultSize),
+                        styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView, .resizable],
+                        backing: .buffered, defer: true)
         panel.isFloatingPanel = true
         panel.level = .statusBar
+        panel.hidesOnDeactivate = false
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.standardWindowButton(.closeButton)?.isHidden = true
+        panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        panel.standardWindowButton(.zoomButton)?.isHidden = true
         panel.backgroundColor = .clear
         panel.isOpaque = false
-        panel.ignoresMouseEvents = true
+        panel.isMovableByWindowBackground = true
+        panel.minSize = NSSize(width: 360, height: 72)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = NSHostingView(rootView: CaptionsView(model: model))
+
+        let glass = NSGlassEffectView()
+        glass.cornerRadius = 22
+        let hosting = NSHostingView(rootView: CaptionsView(model: model))
+        hosting.sizingOptions = []
+        hosting.safeAreaRegions = [] // full-size content: no title bar inset
+        glass.contentView = hosting
+        panel.contentView = glass
+        hosting.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            hosting.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
+            hosting.trailingAnchor.constraint(equalTo: glass.trailingAnchor),
+            hosting.topAnchor.constraint(equalTo: glass.topAnchor),
+            hosting.bottomAnchor.constraint(equalTo: glass.bottomAnchor),
+        ])
+
+        applyClickThrough()
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyClickThrough() }
+        }
     }
 
     func show() {
-        model.text = ""
-        model.volatile = ""
+        model.reset()
         speaker = nil
         pendingSpeaker = nil
-        if let screen = NSScreen.main?.visibleFrame {
-            panel.setFrame(NSRect(x: screen.midX - 360, y: screen.minY + 40, width: 720, height: 64), display: true)
+        if !panel.setFrameUsingName(Self.frameName), let screen = NSScreen.main?.visibleFrame {
+            let size = Self.defaultSize
+            panel.setFrame(NSRect(x: screen.midX - size.width / 2, y: screen.minY + 40, width: size.width, height: size.height),
+                           display: true)
         }
+        panel.setFrameAutosaveName(Self.frameName)
         panel.orderFrontRegardless()
     }
 
@@ -35,21 +70,18 @@ final class CaptionsPanel {
     private var pendingSpeaker: Int?
 
     func append(_ piece: String) {
-        // Mark a speaker change at the next caption piece ("— " starts a new speaker's line).
+        // A speaker change starts a new labelled line at the next caption piece.
         if let next = pendingSpeaker, next != speaker {
-            if speaker != nil { model.text += "\n— " }
             speaker = next
+            model.startLine(speaker: next)
         }
-        model.text = String((model.text + piece).suffix(160))
+        model.appendCommitted(piece)
     }
 
     /// Committed text plus the current volatile tail (replaces the previous tail).
     func update(committed: String, volatile: String) {
         if !committed.isEmpty { append(committed) }
         model.volatile = volatile
-        // Keep about two lines in total.
-        let overflow = model.text.count + volatile.count - 160
-        if overflow > 0 { model.text = String(model.text.dropFirst(min(overflow, model.text.count))) }
     }
 
     func setSpeaker(_ index: Int) {
@@ -57,25 +89,175 @@ final class CaptionsPanel {
     }
 
     func hide() { panel.orderOut(nil) }
+
+    private func applyClickThrough() {
+        let clickThrough = UserDefaults.standard.bool(forKey: SettingsKey.captionsClickThrough)
+        panel.ignoresMouseEvents = clickThrough
+        model.clickThrough = clickThrough
+        model.textSize = CaptionsTextSize(rawValue: UserDefaults.standard.string(forKey: SettingsKey.captionsTextSize) ?? "") ?? .medium
+    }
+}
+
+/// Caption text size (Settings → Звонки).
+enum CaptionsTextSize: String, CaseIterable, Identifiable {
+    case small, medium, large
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .small: "Мелкий"
+        case .medium: "Средний"
+        case .large: "Крупный"
+        }
+    }
+
+    var font: Font {
+        switch self {
+        case .small: .title3
+        case .medium: .title2
+        case .large: .title
+        }
+    }
 }
 
 @MainActor @Observable
 final class CaptionsModel {
-    var text = ""
+    struct Line: Identifiable {
+        let id: Int
+        /// Live diarization index (`Speaker.remote`), nil when speakers are not separated.
+        var speaker: Int?
+        var text: String
+    }
+
+    var lines: [Line] = []
     var volatile = ""
-}
+    var clickThrough = true
+    var textSize = CaptionsTextSize.medium
+    private var nextID = 0
 
-private struct CaptionsView: View {
-    let model: CaptionsModel
+    func reset() {
+        lines = []
+        volatile = ""
+    }
 
-    var body: some View {
-        let tail = Text(model.volatile).foregroundStyle(.white.opacity(0.55))
-        (model.text.isEmpty && model.volatile.isEmpty ? Text("…") : Text("\(model.text)\(tail)"))
-            .font(.title3)
-            .lineLimit(2, reservesSpace: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 10))
-            .foregroundStyle(.white)
+    func startLine(speaker: Int?) {
+        // An empty line (no text yet) just changes its speaker.
+        if let last = lines.indices.last, lines[last].text.isEmpty {
+            lines[last].speaker = speaker
+            return
+        }
+        lines.append(Line(id: nextID, speaker: speaker, text: ""))
+        nextID += 1
+        if lines.count > 30 { lines.removeFirst(lines.count - 30) }
+    }
+
+    func appendCommitted(_ piece: String) {
+        if lines.isEmpty { startLine(speaker: nil) }
+        var text = lines[lines.count - 1].text + piece
+        if lines[lines.count - 1].text.isEmpty { text = String(text.drop { $0 == " " }) }
+        // Long monologues: keep the tail (the panel shows the last lines anyway).
+        if text.count > 1200 { text = String(text.suffix(900)) }
+        lines[lines.count - 1].text = text
     }
 }
+
+struct CaptionsView: View {
+    let model: CaptionsModel
+    @State private var hovering = false
+
+    var body: some View {
+        Group {
+            if model.lines.allSatisfy({ $0.text.isEmpty }) && model.volatile.isEmpty {
+                Label("Слушаю собеседников…", systemImage: "waveform")
+                    .symbolEffect(.variableColor.iterative.dimInactiveLayers)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // Newest at the bottom; older lines scroll off the top as the panel fills.
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(model.lines.isEmpty ? [CaptionsModel.Line(id: -1, speaker: nil, text: "")] : model.lines) { line in
+                        CaptionLine(speaker: line.speaker, text: line.text,
+                                    volatile: line.id == (model.lines.last?.id ?? -1) ? model.volatile : "")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .clipped()
+            }
+        }
+        .font(model.textSize.font)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .overlay(alignment: .topTrailing) {
+            if !model.clickThrough && hovering {
+                Button("Пропускать клики", systemImage: "pin") {
+                    UserDefaults.standard.set(true, forKey: SettingsKey.captionsClickThrough)
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help("Закрепить: субтитры перестанут перехватывать клики (вернуть — в Настройках → Звонки)")
+                .padding(8)
+                .transition(.opacity)
+            }
+        }
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Субтитры")
+    }
+}
+
+/// One speaker's line: a coloured name label, committed text, then the volatile tail dimmed.
+struct CaptionLine: View {
+    let speaker: Int?
+    let text: String
+    let volatile: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let speaker {
+                let s = Speaker.remote(speaker)
+                Text(s.label)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(s.tint)
+            }
+            Text("\(Text(text).foregroundStyle(.primary))\(Text(volatile).foregroundStyle(.secondary))")
+                .fontWeight(.medium)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentTransition(.opacity)
+        }
+    }
+}
+
+#if DEBUG
+@MainActor
+private func sampleCaptions(clickThrough: Bool = true) -> CaptionsModel {
+    let m = CaptionsModel()
+    m.startLine(speaker: 0)
+    m.appendCommitted("Давайте начнём с итогов прошлой недели: релиз ушёл в четверг, жалоб пока нет.")
+    m.startLine(speaker: 1)
+    m.appendCommitted("Отлично. Тогда по плану на эту неделю — у нас остаётся экспорт и")
+    m.volatile = " поиск по расшифровкам"
+    m.clickThrough = clickThrough
+    return m
+}
+
+#Preview("Субтитры") {
+    CaptionsView(model: sampleCaptions())
+        .frame(width: 720, height: 150)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .padding(30)
+        .background(LinearGradient(colors: [.indigo, .teal], startPoint: .topLeading, endPoint: .bottomTrailing))
+}
+
+#Preview("Субтитры — ожидание") {
+    CaptionsView(model: CaptionsModel())
+        .frame(width: 720, height: 100)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .padding(30)
+}
+#endif

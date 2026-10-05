@@ -12,6 +12,10 @@ enum SettingsKey {
     static let captionsEnabled = "captionsEnabled"
     /// Live captions language ("ru" | "en"), read by the captions pipeline.
     static let captionsLanguage = "captionsLanguage"
+    /// Captions panel lets clicks through to the window below (then it cannot be moved or resized).
+    static let captionsClickThrough = "captionsClickThrough"
+    /// Captions text size: `CaptionsTextSize` raw value.
+    static let captionsTextSize = "captionsTextSize"
     static let autoStartCallRecording = "autoStartCallRecording"
     /// Set once the user asked for system audio access (macOS reports no status for it).
     static let systemAudioRequested = "systemAudioRequested"
@@ -24,6 +28,8 @@ enum SettingsKey {
             turnThreshold: Float(0.7),
             captionsEnabled: true,
             captionsLanguage: "ru",
+            captionsClickThrough: true,
+            captionsTextSize: "medium",
         ])
     }
 }

@@ -1,47 +1,177 @@
 import SwiftUI
 
+/// Menu bar window: dictation status, the last dictation, quick toggles, call recording and navigation.
 struct MenuBarView: View {
     @Environment(AppModel.self) private var model
-    @Environment(CallController.self) private var calls
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Soroka").font(.headline)
-                Spacer()
-                StatusBadge(phase: model.phase)
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            StatusHeader(phase: model.phase)
             if model.phase == .needsSetup {
                 SetupSummary()
-            } else {
-                Text("Удерживайте Fn и говорите").foregroundStyle(.secondary)
-                if !model.lastText.isEmpty {
-                    Text(model.lastText)
-                        .lineLimit(4)
-                        .textSelection(.enabled)
-                    if let ms = model.lastLatencyMs {
-                        Text("Отпускание Fn → текст: \(ms, format: .number.precision(.fractionLength(0))) мс")
-                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                    }
-                }
+            } else if !model.lastText.isEmpty {
+                LastDictation(text: model.lastText, latencyMs: model.lastLatencyMs)
             }
             Divider()
             CallSection()
             Divider()
-            HStack {
-                Button("Открыть Soroka") { openWindow(id: "main"); NSApp.activate() }
-                Button("Настройки…") { openSettings(); NSApp.activate() }
+            QuickToggles()
+            Divider()
+            HStack(spacing: 8) {
+                Button("Звонки", systemImage: "text.bubble") { open("calls") }
+                Button("Настройки", systemImage: "gearshape") { openSettings(); NSApp.activate() }
                     .keyboardShortcut(",")
                 Spacer()
                 Button("Выйти", systemImage: "power") { NSApplication.shared.terminate(nil) }
                     .labelStyle(.iconOnly)
+                    .keyboardShortcut("q")
                     .help("Выйти из Soroka")
             }
+            .buttonStyle(.glass)
         }
-        .padding(14)
-        .frame(width: 320)
+        .padding(16)
+        .frame(width: 330)
+    }
+
+    private func open(_ id: String) {
+        openWindow(id: id)
+        NSApp.activate()
+    }
+}
+
+/// App status: an animated symbol in a tinted circle, the phase and the hint.
+struct StatusHeader: View {
+    let phase: AppModel.Phase
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: phase.symbol)
+                .font(.title2)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(phase.tint)
+                .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating, isActive: phase == .listening)
+                .symbolEffect(.pulse, options: .repeating, isActive: phase == .processing || phase == .starting)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 40, height: 40)
+                .background(phase.tint.opacity(0.15), in: .circle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Soroka").font(.headline)
+                Text(phase.title)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .contentTransition(.opacity)
+            }
+            Spacer(minLength: 0)
+        }
+        .animation(.smooth, value: phase)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension AppModel.Phase {
+    var title: String {
+        switch self {
+        case .starting: "Загружаю модель…"
+        case .needsSetup: "Нужна настройка"
+        case .ready: "Удерживайте Fn и говорите"
+        case .listening: "Слушаю…"
+        case .processing: "Распознаю…"
+        case .failed(let message): "Ошибка: \(message)"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .starting: "hourglass"
+        case .needsSetup: "exclamationmark.triangle.fill"
+        case .ready: "waveform"
+        case .listening: "waveform"
+        case .processing: "ellipsis"
+        case .failed: "exclamationmark.triangle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .ready: .accentColor
+        case .listening: .red
+        case .processing: .orange
+        case .failed, .needsSetup: .yellow
+        case .starting: .secondary
+        }
+    }
+}
+
+/// The last dictated text with its latency and a copy button.
+struct LastDictation: View {
+    let text: String
+    let latencyMs: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Последняя диктовка").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer()
+                Button("Скопировать", systemImage: "doc.on.doc") { TurnView.copy(text) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Скопировать текст")
+            }
+            Text(text)
+                .lineLimit(4)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let latencyMs {
+                Text("Отпускание Fn → текст: \(latencyMs, format: .number.precision(.fractionLength(0))) мс")
+                    .font(.caption).monospacedDigit().foregroundStyle(.tertiary)
+            }
+        }
+        .padding(12)
+        .background(.fill.quaternary, in: .rect(cornerRadius: 14))
+    }
+}
+
+/// Settings used often enough to flip from the menu.
+struct QuickToggles: View {
+    @Environment(AppModel.self) private var model
+    @Environment(CallController.self) private var calls
+
+    var body: some View {
+        @Bindable var model = model
+        @Bindable var calls = calls
+        VStack(alignment: .leading, spacing: 8) {
+            toggle("Убирать слова-паразиты", "text.badge.minus", isOn: $model.removeFillers)
+            toggle("Живые субтитры", "captions.bubble", isOn: CaptionsSetting.binding(calls))
+            toggle("Записывать звонки автоматически", "record.circle", isOn: $calls.autoStart)
+        }
+    }
+
+    private func toggle(_ title: String, _ symbol: String, isOn: Binding<Bool>) -> some View {
+        MenuToggle(title: title, symbol: symbol, isOn: isOn)
+    }
+}
+
+/// A switch row: icon and title on the left, the switch at the trailing edge.
+struct MenuToggle: View {
+    let title: String
+    let symbol: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20)
+                Text(title)
+                Spacer(minLength: 8)
+            }
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
     }
 }
 
@@ -59,6 +189,8 @@ struct SetupSummary: View {
                 openWindow(id: "onboarding")
                 NSApp.activate()
             }
+            .buttonStyle(.glassProminent)
+            .padding(.top, 4)
         }
         .onAppear { model.refreshPermissions() }
     }
@@ -73,69 +205,103 @@ struct SetupSummary: View {
     }
 }
 
-struct StatusBadge: View {
-    let phase: AppModel.Phase
-
-    var body: some View {
-        Text(label)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(color.opacity(0.15), in: Capsule())
-            .foregroundStyle(color)
-    }
-
-    private var label: String {
-        switch phase {
-        case .starting: "Запуск"
-        case .needsSetup: "Нужна настройка"
-        case .ready: "Готово"
-        case .listening: "Слушаю"
-        case .processing: "Распознаю"
-        case .failed: "Ошибка"
-        }
-    }
-
-    private var color: Color {
-        switch phase {
-        case .ready: .green
-        case .listening: .red
-        case .processing: .orange
-        case .failed, .needsSetup: .yellow
-        case .starting: .secondary
-        }
-    }
-}
-
 /// Call recording controls in the menu bar window.
 struct CallSection: View {
     @Environment(CallController.self) private var calls
 
     var body: some View {
-        @Bindable var calls = calls
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Звонок").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             switch calls.phase {
             case .idle, .failed:
                 if let call = calls.detected {
-                    Button("Записать звонок (\(NSRunningApplication(processIdentifier: call.pid)?.localizedName ?? call.bundleID))") {
+                    let name = NSRunningApplication(processIdentifier: call.pid)?.localizedName ?? call.bundleID
+                    Button {
                         Task { await calls.start(call) }
+                    } label: {
+                        Label("Записать звонок · \(name)", systemImage: "record.circle")
+                            .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(.glassProminent)
+                    .tint(.red)
+                    .controlSize(.large)
                 } else {
-                    Text("Звонок не обнаружен").foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Image(systemName: "phone.badge.waveform").frame(width: 20)
+                        Text("Звонок не обнаружен")
+                    }
+                    .foregroundStyle(.secondary)
                 }
-                if case .failed(let message) = calls.phase { Text(message).font(.caption).foregroundStyle(.red).lineLimit(3) }
+                if case .failed(let message) = calls.phase {
+                    Label(message, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.red).lineLimit(3)
+                }
             case .recording(let app):
-                HStack {
-                    Image(systemName: "record.circle").foregroundStyle(.red)
-                    Text("Запись: \(app)")
+                HStack(spacing: 8) {
+                    Image(systemName: "record.circle.fill")
+                        .foregroundStyle(.red)
+                        .symbolEffect(.pulse, options: .repeating)
+                        .frame(width: 20)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Идёт запись")
+                        Text(app).font(.caption).foregroundStyle(.secondary)
+                    }
                     Spacer()
-                    Button("Стоп") { Task { await calls.stop() } }
+                    Button("Стоп", systemImage: "stop.fill") { Task { await calls.stop() } }
+                        .buttonStyle(.glassProminent)
+                        .tint(.red)
                 }
+                if calls.captionsEnabled { CaptionsClickThroughToggle() }
             case .processing:
-                HStack { ProgressView().controlSize(.small); Text("Обработка звонка…") }
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small).frame(width: 20)
+                    Text("Обрабатываю звонок…")
+                }
             }
-            Toggle("Субтитры", isOn: CaptionsSetting.binding(calls))
-            Toggle("Записывать звонки автоматически", isOn: $calls.autoStart)
         }
+    }
+}
+
+/// Lets the captions panel be moved and resized while a call is recorded.
+struct CaptionsClickThroughToggle: View {
+    @AppStorage(SettingsKey.captionsClickThrough) private var clickThrough = true
+
+    var body: some View {
+        MenuToggle(title: "Перемещать субтитры", symbol: "arrow.up.and.down.and.arrow.left.and.right",
+                   isOn: Binding(get: { !clickThrough }, set: { clickThrough = !$0 }))
+    }
+}
+
+/// Menu bar icon: the dictation state. The status item shows a static snapshot of the label (symbol effects do not
+/// run there), so listening and recognizing step the symbol's variable value instead.
+struct MenuBarIcon: View {
+    let phase: AppModel.Phase
+    /// `AppModel.menuBarSymbol`.
+    let symbol: String
+    @State private var tick = 0
+
+    private var animated: Bool { phase == .listening || phase == .processing }
+
+    /// Listening: the waveform bars fill up and back; recognizing: the dots fill one by one.
+    private var value: Double? {
+        switch phase {
+        case .listening: [0.25, 0.5, 0.75, 1, 0.75, 0.5][tick % 6]
+        case .processing: [0.34, 0.67, 1][tick % 3]
+        default: nil
+        }
+    }
+
+    var body: some View {
+        Image(systemName: symbol, variableValue: value)
+            .task(id: phase) {
+                tick = 0
+                guard animated else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(phase == .listening ? 140 : 280))
+                    tick += 1
+                }
+            }
+            .accessibilityLabel("Soroka: \(phase.title)")
     }
 }
 
