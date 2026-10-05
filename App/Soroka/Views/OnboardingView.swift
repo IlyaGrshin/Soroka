@@ -90,6 +90,10 @@ struct OnboardingView: View {
         .onAppear {
             NSApp.setActivationPolicy(.regular)
             NSApp.activate()
+            // The window exists only after this pass; make it key so it has focus, not just visible.
+            Task { @MainActor in
+                NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("onboarding") == true }?.makeKeyAndOrderFront(nil)
+            }
         }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }

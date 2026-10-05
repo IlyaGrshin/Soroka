@@ -1,7 +1,18 @@
 import SwiftUI
 
+/// Menu-bar apps (LSUIElement) are not activated at launch, so the onboarding window would open behind others.
+/// Becoming a regular app *before* launch finishes lets the system activate it normally.
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    static var needsOnboardingAtLaunch = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        if Self.needsOnboardingAtLaunch { NSApp.setActivationPolicy(.regular) }
+    }
+}
+
 @main
 struct SorokaApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model: AppModel
     @State private var calls: CallController
     /// Onboarding opens at launch until completed, and again whenever required setup is missing.
@@ -17,6 +28,7 @@ struct SorokaApp: App {
         let setupMissing = Permissions.microphone != .granted || !Permissions.inputMonitoring
             || !Permissions.accessibility || !ModelPack.hasDictationModel
         showOnboarding = !UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) || setupMissing
+        AppDelegate.needsOnboardingAtLaunch = showOnboarding
     }
 
     var body: some Scene {
