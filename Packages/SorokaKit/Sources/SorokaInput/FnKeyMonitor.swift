@@ -1,5 +1,7 @@
 import CoreGraphics
+import IOKit.hid
 import Foundation
+import os
 import Synchronization
 import SorokaCore
 import SorokaMetrics
@@ -55,6 +57,7 @@ public final class FnKeyMonitor: @unchecked Sendable {
             self.runLoop = CFRunLoopGetCurrent()
             CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
+            self.startHID(on: CFRunLoopGetCurrent())
             ready.signal()
             CFRunLoopRun()
         }
@@ -67,6 +70,8 @@ public final class FnKeyMonitor: @unchecked Sendable {
 
     public func stop() {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        if let hidManager { IOHIDManagerClose(hidManager, IOOptionBits(kIOHIDOptionsTypeNone)) }
+        hidManager = nil
         if let runLoop { CFRunLoopStop(runLoop) }
         tap = nil
         runLoop = nil
@@ -77,6 +82,7 @@ public final class FnKeyMonitor: @unchecked Sendable {
         let callbackTime = Timestamp.now()
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            hotkeyLog.error("event tap disabled (\(type.rawValue)), re-enabling")
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
         case .keyDown:
             let cancel = state.withLock { s -> Bool in
@@ -87,8 +93,15 @@ public final class FnKeyMonitor: @unchecked Sendable {
             if cancel { continuation.yield(.cancelled) }
         case .flagsChanged:
             guard event.getIntegerValueField(.keyboardEventKeycode) == Self.fnKeyCode else { return }
-            let down = event.flags.contains(.maskSecondaryFn)
-            let eventTime = Timestamp.fromEventTimestamp(event.timestamp, fallback: callbackTime)
+            fnChanged(down: event.flags.contains(.maskSecondaryFn),
+                      eventTime: Timestamp.fromEventTimestamp(event.timestamp, fallback: callbackTime), callbackTime: callbackTime)
+        default:
+            break
+        }
+    }
+
+    /// Fn state from either source (event tap or HID); duplicates are ignored, so both can be active.
+    fileprivate func fnChanged(down: Bool, eventTime: Timestamp, callbackTime: Timestamp) {
             let emit = state.withLock { s -> HotkeyEvent? in
                 guard down != s.fnDown else { return nil }
                 s.fnDown = down
@@ -99,11 +112,47 @@ public final class FnKeyMonitor: @unchecked Sendable {
                 return s.chord ? nil : .released(eventTime: eventTime, callbackTime: callbackTime)
             }
             if let emit { continuation.yield(emit) }
-        default:
-            break
-        }
+    }
+
+    // MARK: HID fallback
+
+    /// On macOS 27 the built-in keyboard's 🌐 key produces no CGEvent at all when set to "Do Nothing", so Fn is also
+    /// read from the keyboard itself: Apple vendor top-case page 0xFF, usage 0x03 (what Karabiner calls `keyboard_fn`).
+    /// Covered by the same Input Monitoring permission; non-seizing, other apps still get the key.
+    private var hidManager: IOHIDManager?
+
+    fileprivate func startHID(on runLoop: CFRunLoop) {
+        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        IOHIDManagerSetDeviceMatchingMultiple(manager, [
+            [kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop, kIOHIDDeviceUsageKey: kHIDUsage_GD_Keyboard],
+            [kIOHIDDeviceUsagePageKey: 0xFF, kIOHIDDeviceUsageKey: 0x01], // Apple top case (built-in keyboards)
+        ] as CFArray)
+        IOHIDManagerSetInputValueMatching(manager, [kIOHIDElementUsagePageKey: 0xFF, kIOHIDElementUsageKey: 0x03] as CFDictionary)
+        IOHIDManagerRegisterInputValueCallback(manager, fnHIDCallback, Unmanaged.passUnretained(self).toOpaque())
+        IOHIDManagerScheduleWithRunLoop(manager, runLoop, CFRunLoopMode.defaultMode.rawValue)
+        let result = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        if result != kIOReturnSuccess { hotkeyLog.error("IOHIDManagerOpen failed: \(result)") }
+        hidManager = manager
+    }
+
+    fileprivate func handleHID(_ value: IOHIDValue) {
+        let element = IOHIDValueGetElement(value)
+        guard IOHIDElementGetUsagePage(element) == 0xFF, IOHIDElementGetUsage(element) == 0x03 else { return }
+        let callbackTime = Timestamp.now()
+        // HID timestamps are mach absolute time; fall back to the callback time if they look off.
+        let candidate = Timestamp.fromAbsolute(IOHIDValueGetTimeStamp(value))
+        let eventTime = (0...1_000).contains(candidate.milliseconds(to: callbackTime)) ? candidate : callbackTime
+        fnChanged(down: IOHIDValueGetIntegerValue(value) != 0, eventTime: eventTime, callbackTime: callbackTime)
     }
 }
+
+private func fnHIDCallback(context: UnsafeMutableRawPointer?, result: IOReturn, sender: UnsafeMutableRawPointer?,
+                           value: IOHIDValue) {
+    guard let context else { return }
+    Unmanaged<FnKeyMonitor>.fromOpaque(context).takeUnretainedValue().handleHID(value)
+}
+
+private let hotkeyLog = Logger(subsystem: "com.soroka.app", category: "hotkey")
 
 private func fnTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
                            refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {

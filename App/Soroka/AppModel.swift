@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import os
 import CoreAI
 import SorokaAudio
 import SorokaCore
@@ -10,6 +11,8 @@ import SorokaPipelines
 import SorokaText
 
 /// App-wide state and the push-to-talk controller.
+private let log = Logger(subsystem: "com.soroka.app", category: "dictation")
+
 @MainActor @Observable
 final class AppModel {
     enum Phase: Equatable {
@@ -21,7 +24,7 @@ final class AppModel {
         case failed(String)
     }
 
-    var phase: Phase = .starting
+    var phase: Phase = .starting { didSet { if phase != oldValue { log.info("phase → \(String(describing: self.phase), privacy: .public)") } } }
     var micStatus = Permissions.Microphone.notDetermined
     var micGranted: Bool { micStatus == .granted }
     var inputMonitoringGranted = false
@@ -234,6 +237,7 @@ final class AppModel {
         guard let pipeline else { return }
         switch event {
         case let .pressed(eventTime, callbackTime):
+            log.info("Fn down (phase \(String(describing: self.phase), privacy: .public))")
             guard phase == .ready else { return }
             var trace = TraceContext()
             trace.mark(.hotkeyDown, at: eventTime)
