@@ -189,9 +189,10 @@ extension GigaAMRNNTEngine {
     }
 
     /// Offline pass over ≤ 30 s with word times (seconds from the first sample): pseudo-alignment for latency benches.
-    public func alignWords(_ samples: [Float]) async throws -> [StreamWord] {
+    /// `offsetSamples` shifts the times (aligning one segment of a longer recording).
+    public func alignWords(_ samples: [Float], offsetSamples: Int = 0) async throws -> [StreamWord] {
         guard let result = try await recognize(Array(samples.prefix(30 * 16_000))) else { return [] }
-        return words(result.tokens, frames: result.frames, offset: 0)
+        return words(result.tokens, frames: result.frames, offset: offsetSamples)
     }
 
     /// Groups pieces into words ("▁" starts a word); times from the emission frames (40 ms) + `offset` samples.

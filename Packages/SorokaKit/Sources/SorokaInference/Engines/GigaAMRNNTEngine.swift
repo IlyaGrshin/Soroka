@@ -151,6 +151,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         let elapsed = start.milliseconds(to: .now())
         PerfRecorder.shared.record("asr.encoder_ms[\(descriptor.variantKey)]", result.encoderMs)
         PerfRecorder.shared.record("asr.decode_ms[\(descriptor.variantKey)]", result.decodeMs)
+        DevProbe.asrCompute(encoderMs: result.encoderMs, decoderMs: result.decodeMs)
         PerfRecorder.shared.record("asr.segment_ms[\(descriptor.variantKey)]", elapsed)
         if elapsed > 0 { PerfRecorder.shared.record("asr.rtfx[\(descriptor.variantKey)]", duration * 1000 / elapsed) }
         let text = result.tokens.filter { $0 > 0 && $0 < pieces.count }.map { pieces[$0] }.joined()

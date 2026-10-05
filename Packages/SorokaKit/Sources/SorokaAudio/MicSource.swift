@@ -70,8 +70,11 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         guard !engine.isRunning else { return }
         ring?.skipToEnd()
         let start = Timestamp.now()
+        DevProbe.mark(.micStartBegin, at: start)
         try engine.start()
-        PerfRecorder.shared.record("mic.engine_start_ms", start.milliseconds(to: .now()))
+        let started = Timestamp.now()
+        DevProbe.mark(.micStartEnd, at: started)
+        PerfRecorder.shared.record("mic.engine_start_ms", start.milliseconds(to: started))
     }
 
     private func stopEngine() {
@@ -202,7 +205,10 @@ public final class MicSource: AudioSource, @unchecked Sendable {
             PerfRecorder.shared.record("mic.first_audio_ms", coldStart.milliseconds(to: .now()))
             // Audio between the request (≈ Fn down) and the first captured sample does not exist: lost speech.
             let host = firstBuffer.value
-            if host != 0 { PerfRecorder.shared.record("mic.cold_lost_ms", coldStart.milliseconds(to: .fromAbsolute(host))) }
+            if host != 0 {
+                PerfRecorder.shared.record("mic.cold_lost_ms", coldStart.milliseconds(to: .fromAbsolute(host)))
+                DevProbe.mark(.firstIOBuffer, at: .fromAbsolute(host))
+            }
         }
     }
 }

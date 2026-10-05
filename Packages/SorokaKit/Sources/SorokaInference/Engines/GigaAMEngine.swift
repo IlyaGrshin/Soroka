@@ -80,6 +80,7 @@ public final class GigaAMEngine: ASREngine, @unchecked Sendable {
             function: bucket?.function)
         let elapsed = start.milliseconds(to: .now())
         PerfRecorder.shared.record("asr.segment_ms[\(descriptor.variantKey)]", elapsed)
+        DevProbe.asrCompute(encoderMs: elapsed, decoderMs: 0)
         if elapsed > 0 { PerfRecorder.shared.record("asr.rtfx[\(descriptor.variantKey)]", duration * 1000 / elapsed) }
 
         let outFrames = shape[shape.count - 2]

@@ -73,6 +73,8 @@ public actor CoreAIRunner {
         self.loadSource = source
         self.loadMilliseconds = start.milliseconds(to: .now())
         PerfRecorder.shared.record(.modelLoad, loadMilliseconds)
+        DevProbe.modelLoaded(url.lastPathComponent, computeUnit: computeUnit.map { String(describing: $0) } ?? "default",
+                             source: source.rawValue + (pendingANE != nil ? "+cpuBridge" : ""), milliseconds: loadMilliseconds)
         if let pendingANE {
             isBridgedOnCPU = true
             Task { await self.handOver(to: pendingANE, since: start) }
@@ -90,6 +92,8 @@ public actor CoreAIRunner {
             outputCache = [:]
             isBridgedOnCPU = false
             PerfRecorder.shared.record("model.ane_ready_ms", start.milliseconds(to: .now()))
+            DevProbe.modelLoaded(url.lastPathComponent, computeUnit: "neuralEngine", source: "aneReady",
+                                 milliseconds: start.milliseconds(to: .now()))
         } catch {
             PerfRecorder.shared.record("model.ane_bridge_failed", 1)
         }

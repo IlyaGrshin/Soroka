@@ -114,6 +114,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         let elapsed = start.milliseconds(to: .now())
         PerfRecorder.shared.record("asr.encoder_ms[\(descriptor.variantKey)]", encoderMs)
         PerfRecorder.shared.record("asr.segment_ms[\(descriptor.variantKey)]", elapsed)
+        DevProbe.asrCompute(encoderMs: encoderMs, decoderMs: elapsed - encoderMs)
         if elapsed > 0 { PerfRecorder.shared.record("asr.rtfx[\(descriptor.variantKey)]", duration * 1000 / elapsed) }
 
         let text = detokenize(tokens).trimmingCharacters(in: .whitespaces)

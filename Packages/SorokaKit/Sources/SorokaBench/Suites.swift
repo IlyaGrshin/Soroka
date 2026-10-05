@@ -31,7 +31,7 @@ enum Output {
 /// Accuracy + throughput: transcribe every manifest item once (after warm-up), dump hypotheses.
 enum ASRSuite {
     static func run(_ args: Arguments) async throws {
-        let manifestURL = URL(filePath: try args.require("manifest"))
+        let manifestURL = try ManifestItem.resolve(args.require("manifest"))
         let items = try ManifestItem.load(manifestURL)
         let engine = try EngineFactory.make(args)
         try await engine.prepare()
@@ -67,7 +67,7 @@ enum ASRSuite {
 /// Simulates: Fn down → audio plays in real time → Fn up right after the last sample → text ready.
 enum DictationPerfSuite {
     static func run(_ args: Arguments) async throws {
-        let manifestURL = URL(filePath: try args.require("manifest"))
+        let manifestURL = try ManifestItem.resolve(args.require("manifest"))
         let items = try ManifestItem.load(manifestURL)
         let engine = try EngineFactory.make(args)
         try await engine.prepare()
@@ -276,7 +276,7 @@ enum RunnerLoadSuite {
 enum StreamSuite {
     static func run(_ args: Arguments) async throws {
         if args.string("engine") == "gigaam-rnnt" { return try await GigaAMStreamSuite.run(args) }
-        let manifestURL = URL(filePath: try args.require("manifest"))
+        let manifestURL = try ManifestItem.resolve(args.require("manifest"))
         let items = try ManifestItem.load(manifestURL)
         let model = URL(filePath: try args.require("model"))
         let engine = try ParakeetEngine(modelURL: model, quantization: EngineFactory.quantization(from: model.lastPathComponent),
@@ -329,7 +329,7 @@ enum StreamSuite {
 ///                           [--vad <silero .aimodel>] [--max-window 9.9] [--min-pause 0.4] --manifest … --out dir
 enum GigaAMStreamSuite {
     static func run(_ args: Arguments) async throws {
-        let manifestURL = URL(filePath: try args.require("manifest"))
+        let manifestURL = try ManifestItem.resolve(args.require("manifest"))
         let items = try ManifestItem.load(manifestURL)
         guard let engine = try EngineFactory.make(args) as? GigaAMRNNTEngine else { throw BenchError.unknownEngine("gigaam-rnnt") }
         try await engine.prepare()
@@ -730,7 +730,7 @@ enum CallVADSuite {
         }
 
         let dir = try Output.directory(args, suite: "call-vad")
-        let manifestURL = URL(filePath: try args.require("manifest"))
+        let manifestURL = try ManifestItem.resolve(args.require("manifest"))
         let items = try ManifestItem.load(manifestURL)
         let group = args.int("group", default: 10), gapSamples = Int(args.double("gap", default: 1.5) * 16_000)
         let gapAmplitude = pow(10, Float(args.double("gap-db", default: -90)) / 20) * Float(3).squareRoot()

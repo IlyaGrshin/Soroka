@@ -61,6 +61,11 @@ public final class TextInserter: Sendable {
         return String(utf16[startIndex..<endIndex])
     }
 
+    /// The focused element, kept to read its text again later (developer data capture: the user's corrections).
+    public func focusedField() -> FocusedField? {
+        focusedElement().map(FocusedField.init)
+    }
+
     @MainActor
     public func insert(_ text: String) async -> InsertionResult {
         let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -129,5 +134,35 @@ public final class TextInserter: Sendable {
     private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+}
+
+/// A text element (AX) whose value can be read again later. Accessibility calls are synchronous IPC to the app.
+public final class FocusedField: @unchecked Sendable {
+    let element: AXUIElement
+
+    init(_ element: AXUIElement) { self.element = element }
+
+    /// Full text of the element, if the app exposes it.
+    public var value: String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value) == .success else { return nil }
+        return value as? String
+    }
+
+    /// Caret / selection in UTF-16 units.
+    public var selectedRange: Range<Int>? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var range = CFRange()
+        guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
+        return range.location..<range.location + range.length
+    }
+
+    /// Process of the element's app.
+    public var pid: pid_t? {
+        var pid: pid_t = 0
+        return AXUIElementGetPid(element, &pid) == .success ? pid : nil
     }
 }
