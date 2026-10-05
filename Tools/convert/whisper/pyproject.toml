@@ -1,0 +1,20 @@
+[project]
+name = "soroka-convert-whisper"
+version = "0.1.0"
+description = "Whisper large-v3-turbo -> Core AI .aimodel (reference baseline) for Soroka"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "coreai-core==1.0.0b3",
+    "coreai-torch==0.4.3",
+    "coreai-opt[coreai]==0.3.0",
+    "torch==2.13.0",
+    "transformers==4.57.3",
+    "huggingface-hub",
+    "numpy",
+    "soundfile",
+    "jiwer",
+]
+
+[tool.uv]
+package = false
+prerelease = "if-necessary"

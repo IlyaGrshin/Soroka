@@ -1,0 +1,32 @@
+import Foundation
+import SorokaAudio
+import SorokaCore
+import SorokaInference
+import SorokaMetrics
+import SorokaPipelines
+
+/// soroka-bench — runs the app's own pipelines on datasets and writes raw results for scoring.
+///
+///   soroka-bench asr --manifest Bench/manifests/x.jsonl --model path/to/model.aimodel [--compute ane|gpu|cpu] --out dir
+///   soroka-bench perf-dictation --manifest … --model … [--repeat 20] [--warmup 3] --out dir
+///   soroka-bench model-load --model … [--repeat 10] --out dir
+let args = Arguments(CommandLine.arguments)
+
+do {
+    switch args.command {
+    case "asr": try await ASRSuite.run(args)
+    case "perf-dictation": try await DictationPerfSuite.run(args)
+    case "model-load": try await ModelLoadSuite.run(args)
+    case "leak": try await LeakSuite.run(args)
+    case "asr-stream": try await StreamSuite.run(args)
+    case "calls": CallsSuite.run(args)
+    case "call-sim": try await CallSimSuite.run(args)
+    case "diarize": try await DiarizeSuite.run(args)
+    case "search": try SearchSuite.run(args)
+    default:
+        print("usage: soroka-bench <asr|perf-dictation|model-load> [options]  (see Bench/README.md)")
+    }
+} catch {
+    FileHandle.standardError.write(Data("error: \(String(reflecting: error))\n".utf8))
+    exit(1)
+}

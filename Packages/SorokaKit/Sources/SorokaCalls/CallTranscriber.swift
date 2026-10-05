@@ -1,0 +1,79 @@
+import Foundation
+import SorokaAudio
+import SorokaCore
+import SorokaInference
+import SorokaMetrics
+import SorokaText
+
+/// Live transcription of one call channel: VAD cuts at pauses (or at `maxSegment`), each segment is recognized
+/// concurrently and emitted in order with call-relative timestamps.
+public actor CallTranscriber {
+    public let speaker: Speaker
+    let engine: any ASREngine
+    let vad: any VoiceActivityDetector
+    let language: Language?
+    public var minPause: Double = 0.5
+    public var maxSegment: Double = 20
+
+    private var samples: [Float] = []
+    private var committed = 0
+    private var vadPosition = 0
+    private var silenceRun = 0
+    private var speech = false
+    private var tasks: [(start: Int, end: Int, task: Task<Transcription, Error>)] = []
+
+    public init(speaker: Speaker, engine: any ASREngine, vad: any VoiceActivityDetector, language: Language?) {
+        self.speaker = speaker
+        self.engine = engine
+        self.vad = vad
+        self.language = language
+    }
+
+    /// Consumes the source until it finishes; returns the channel's segments.
+    public func run(_ chunks: AsyncStream<AudioChunk>) async throws -> [TranscriptSegment] {
+        await vad.reset()
+        for await chunk in chunks { try await append(chunk.samples) }
+        if speech || committed < samples.count { cut(at: samples.count) }
+        var out: [TranscriptSegment] = []
+        for t in tasks {
+            let text = try await t.task.value.text.trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty {
+                out.append(TranscriptSegment(speaker: speaker, start: Double(t.start) / 16_000, end: Double(t.end) / 16_000,
+                                             text: FillerRemover.russian.apply(text)))
+            }
+        }
+        return out
+    }
+
+    private func append(_ chunk: [Float]) async throws {
+        samples += chunk
+        let frame = vad.frameSize
+        while vadPosition + frame <= samples.count {
+            let p = try await vad.speechProbability(Array(samples[vadPosition..<vadPosition + frame]))
+            vadPosition += frame
+            if p >= 0.5 {
+                if !speech { committed = max(committed, vadPosition - frame - 3_200) } // 200 ms pre-roll, skip silence
+                speech = true
+                silenceRun = 0
+            } else {
+                silenceRun += frame
+            }
+            let length = vadPosition - committed
+            if speech, silenceRun >= Int(minPause * 16_000) || length >= Int(maxSegment * 16_000) {
+                cut(at: vadPosition - silenceRun / 2)
+            }
+        }
+    }
+
+    private func cut(at end: Int) {
+        guard end > committed else { return }
+        let start = committed
+        let segment = Array(samples[start..<end])
+        committed = end
+        speech = false
+        silenceRun = 0
+        let engine = engine
+        let language = language
+        tasks.append((start, end, Task(priority: .utility) { try await engine.transcribe(segment, language: language) }))
+    }
+}

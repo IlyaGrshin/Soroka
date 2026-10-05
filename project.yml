@@ -1,0 +1,69 @@
+name: Soroka
+options:
+  bundleIdPrefix: com.soroka
+  deploymentTarget:
+    macOS: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "27.0"
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+    SWIFT_STRICT_CONCURRENCY: complete
+packages:
+  SorokaKit:
+    path: Packages/SorokaKit
+targets:
+  Soroka:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Soroka
+    dependencies:
+      - package: SorokaKit
+        product: SorokaKit
+    info:
+      path: App/Soroka/Info.plist
+      properties:
+        CFBundleDisplayName: Soroka
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+        NSMicrophoneUsageDescription: "Soroka распознаёт вашу речь на этом Mac. Звук никуда не отправляется."
+        NSAudioCaptureUsageDescription: "Soroka расшифровывает звук звонков локально, на этом Mac."
+    entitlements:
+      path: App/Soroka/Soroka.entitlements
+      properties:
+        com.apple.security.device.audio-input: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.soroka.app
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_APP_SANDBOX: NO
+  SorokaTestHost:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/SorokaTestHost
+    dependencies:
+      - package: SorokaKit
+        product: SorokaKit
+    info:
+      path: App/SorokaTestHost/Info.plist
+      properties:
+        CFBundleDisplayName: Soroka Test Host
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.soroka.testhost
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_APP_SANDBOX: NO
+schemes:
+  Soroka:
+    build:
+      targets:
+        Soroka: all
+    run:
+      config: Debug

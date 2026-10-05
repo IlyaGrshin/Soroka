@@ -1,0 +1,31 @@
+{
+  "sample_rate": 16000,
+  "n_fft": 512,
+  "win_length": 400,
+  "hop_length": 160,
+  "n_mels": 128,
+  "window": "hann_symmetric",
+  "window_note": "torch.hann_window(400, periodic=False), zero-padded to n_fft centered (56 zeros each side). Exact values in window.f32 (float32 LE, [400]).",
+  "center": true,
+  "pad_mode": "constant",
+  "power": 2.0,
+  "log_type": "ln",
+  "log_clamp_min": null,
+  "log_offset": 5.960464477539063e-08,
+  "normalize": "per_feature",
+  "normalize_eps": 1e-05,
+  "preemphasis": 0.97,
+  "dither": 0.0,
+  "mel_scale": "slaney (librosa.filters.mel(sr=16000, n_fft=512, n_mels=128, fmin=0, fmax=8000, norm='slaney'))",
+  "mel_filters_file": "mel_filters.f32 (float32 LE, row-major [128, 257])",
+  "input_scale": "float PCM in [-1, 1] (int16 / 32768), mono 16 kHz",
+  "not_expressible_in_schema": [
+    "preemphasis is applied to the raw signal before centering: y[0]=x[0], y[n]=x[n]-0.97*x[n-1]",
+    "center=True pads n_fft/2=256 zeros on both sides of the (pre-emphasized) signal",
+    "log is ln(mel + 2^-24) (additive guard, no clamp)",
+    "only the first N//160 frames are valid (N = number of samples); the STFT produces 1 + N//160 frames, DROP the trailing one(s) before normalization and before the encoder",
+    "per_feature normalization: for each mel bin, mean and UNBIASED std (divide by T-1) over the T valid frames; x = (x - mean) / (std + 1e-5). T must be >= 2",
+    "streaming (unified encoder_stream): the front-end (including normalization statistics) is recomputed on every [left|chunk|right] audio window independently, exactly like NeMo's buffered streaming which runs the preprocessor on the buffer"
+  ],
+  "model_input": "features [1, 128, T] float16, T = N // 160 valid frames, 9 <= T <= 8192"
+}

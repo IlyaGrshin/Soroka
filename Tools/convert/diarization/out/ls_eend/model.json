@@ -1,0 +1,205 @@
+{
+  "model": "LS-EEND (dih3 checkpoint: dih3.ckpt, config spk_onl_conformer_retention_enc_dec_nonautoreg_dihard3_infer.yaml)",
+  "source": "https://github.com/Audio-WestlakeU/FS-EEND (LS-EEND/), checkpoints from the README Google-Drive links; paper arXiv:2410.06670 (IEEE TASLP 2025)",
+  "license": "MIT",
+  "files": {
+    "ls_eend_dih3_step_fp16.aimodel": "fp16 weights+activations, f32 state math",
+    "ls_eend_dih3_step_int8.aimodel": "int8 per-channel weights (linear/conv), fp16 compute"
+  },
+  "function": "main",
+  "frame_rate_hz": 10.0,
+  "step_ms": 100,
+  "max_speakers": 10,
+  "num_slots": 12,
+  "inputs": {
+    "feat": {
+      "shape": [
+        1,
+        345
+      ],
+      "dtype": "float32",
+      "desc": "one spliced log-mel frame (see frontend)"
+    },
+    "enc_kv": {
+      "shape": [
+        4,
+        4,
+        64,
+        64
+      ],
+      "dtype": "float32",
+      "init": "zeros"
+    },
+    "enc_scale": {
+      "shape": [
+        4,
+        4
+      ],
+      "dtype": "float32",
+      "init": "zeros"
+    },
+    "enc_conv": {
+      "shape": [
+        4,
+        256,
+        15
+      ],
+      "dtype": "float32",
+      "init": "zeros"
+    },
+    "cnn_buf": {
+      "shape": [
+        256,
+        18
+      ],
+      "dtype": "float32",
+      "init": "zeros"
+    },
+    "dec_kv": {
+      "shape": [
+        2,
+        12,
+        4,
+        64,
+        64
+      ],
+      "dtype": "float32",
+      "init": "zeros"
+    },
+    "dec_scale": {
+      "shape": [
+        2,
+        4
+      ],
+      "dtype": "float32",
+      "init": "zeros"
+    },
+    "ingest": {
+      "shape": [
+        1
+      ],
+      "dtype": "float32",
+      "desc": "1.0 for real frames, 0.0 during the final flush"
+    },
+    "decode": {
+      "shape": [
+        1
+      ],
+      "dtype": "float32",
+      "desc": "0.0 for the first conv_delay=9 calls (decoder warm-up, state untouched), else 1.0"
+    }
+  },
+  "outputs": {
+    "logits": {
+      "shape": [
+        1,
+        12
+      ],
+      "dtype": "float16",
+      "desc": "cosine(emb, attractor) per slot; slot 0 unused"
+    },
+    "probs": {
+      "shape": [
+        1,
+        11
+      ],
+      "dtype": "float16",
+      "desc": "sigmoid(logits[:, 1:]) = speaker activity"
+    },
+    "new_enc_kv": {
+      "shape": [
+        4,
+        4,
+        64,
+        64
+      ],
+      "dtype": "float32",
+      "desc": "feed back as `enc_kv` on the next call"
+    },
+    "new_enc_scale": {
+      "shape": [
+        4,
+        4
+      ],
+      "dtype": "float32",
+      "desc": "feed back as `enc_scale` on the next call"
+    },
+    "new_enc_conv": {
+      "shape": [
+        4,
+        256,
+        15
+      ],
+      "dtype": "float32",
+      "desc": "feed back as `enc_conv` on the next call"
+    },
+    "new_cnn_buf": {
+      "shape": [
+        256,
+        18
+      ],
+      "dtype": "float32",
+      "desc": "feed back as `cnn_buf` on the next call"
+    },
+    "new_dec_kv": {
+      "shape": [
+        2,
+        12,
+        4,
+        64,
+        64
+      ],
+      "dtype": "float32",
+      "desc": "feed back as `dec_kv` on the next call"
+    },
+    "new_dec_scale": {
+      "shape": [
+        2,
+        4
+      ],
+      "dtype": "float32",
+      "desc": "feed back as `dec_scale` on the next call"
+    }
+  },
+  "state": {
+    "enc_kv/enc_scale": "encoder retention (4 layers x 4 heads, dv=dk=64); scale = number of ingested frames",
+    "enc_conv": "causal depthwise conv cache (kernel 16) per encoder layer",
+    "cnn_buf": "last 18 encoder embeddings for the centered k=19 smoothing conv (conv_delay = 9 frames = 0.9 s)",
+    "dec_kv/dec_scale": "attractor-decoder retention per layer x speaker slot x head",
+    "reset": "zeros; a new recording = fresh zero state",
+    "why_not_coreai_state": "explicit tensors keep the graph stateless/portable and let Swift snapshot/restore"
+  },
+  "driver": [
+    "t = 0..T-1 (real frames): out = step(feat_t, state, ingest=1, decode = 1 if t >= 9 else 0)",
+    "  -> when decode=1 the output belongs to frame t-9 (0.9 s algorithmic latency + 70 ms splice lookahead)",
+    "flush (end of stream): 9 more calls with feat=0, ingest=0, decode=1 -> outputs for frames T-9..T-1",
+    "state <- new_* outputs after EVERY call (the model blends dec state with `decode`)"
+  ],
+  "frontend": {
+    "reference": "FS-EEND LS-EEND/datasets/feature.py extract_fbank(..., 'logmel23_cummn')",
+    "sample_rate": 8000,
+    "resample": "mono float32 [-1,1] resampled to 8 kHz",
+    "stft": {
+      "win_length": 200,
+      "hop_length": 80,
+      "n_fft": 256,
+      "window": "periodic Hann(200) centered in the 256-point frame (librosa: zero-pad 28 each side); frontend_window_200.f32",
+      "center": true,
+      "pad_mode": "constant (zeros), n_fft//2 = 128 samples both ends (librosa>=0.10 default)",
+      "frames": "1 + len//80 (minus 1 if len % 80 == 0: last frame dropped)",
+      "note": "config.yaml says n_fft 1024 but extract_fbank uses next_pow2(200)=256; FluidAudio's metadata also lists 1024 -- the original Python code is authoritative here"
+    },
+    "spectrum": "magnitude |X|, then power |X|^2",
+    "mel": "librosa.filters.mel(sr=8000, n_fft=256, n_mels=23) (Slaney, norm='slaney'); frontend_mel_23x129.f32 float32 [23,129]",
+    "log": "log10(max(mel, 1e-10))",
+    "cmn": "cumulative mean normalization: y_t = x_t - mean(x_0..x_t) (causal, per recording)",
+    "splice": "context 7: concat frames t-7..t+7 (zero frames outside the recording) -> 345 dims, order [frame t-7 mels, ..., frame t+7 mels]",
+    "subsample": "keep spliced frames 0, 10, 20, ... (every 10th 10-ms frame -> 100 ms)"
+  },
+  "postprocessing": {
+    "activity": "probs > 0.5",
+    "median_filter": "11 frames per speaker (scipy medfilt) in make_rttm; README: median+collar 0.25 for CALLHOME, none for AMI/DIHARD",
+    "segments": "frame k -> time k*0.1 s; contiguous active runs -> RTTM",
+    "speakers": "slot index = speaker id (local to the recording); unused slots stay inactive"
+  }
+}

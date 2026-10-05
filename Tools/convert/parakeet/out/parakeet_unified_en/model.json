@@ -1,0 +1,407 @@
+{
+  "name": "parakeet_unified_en",
+  "source": "https://huggingface.co/nvidia/parakeet-unified-en-0.6b",
+  "license": "NVIDIA Open Model License",
+  "assets": {
+    "fp16": "parakeet_unified_en_fp16.aimodel",
+    "int8": "parakeet_unified_en_int8.aimodel",
+    "int4": "parakeet_unified_en_int4.aimodel"
+  },
+  "architecture": {
+    "encoder": "FastConformer (rel-pos MHSA, dw_striding x8 subsampling)",
+    "d_model": 1024,
+    "layers": 24,
+    "heads": 8,
+    "subsampling_factor": 8,
+    "encoder_frame_seconds": 0.08,
+    "transducer": "RNN-T",
+    "vocab_size": 1024,
+    "blank_id": 1024,
+    "durations": null,
+    "pred_layers": 2,
+    "pred_hidden": 640,
+    "joint_hidden": 640
+  },
+  "functions": {
+    "encoder": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            128,
+            "T"
+          ],
+          "T_range": [
+            9,
+            8192
+          ]
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640,
+            "T_enc"
+          ],
+          "note": "already projected by the joint's encoder linear; T_enc = ceil-chain of T: 3x (t-1)//2+1 (= ceil(T/8))"
+        }
+      },
+      "note": "full-context (offline) FastConformer"
+    },
+    "decoder": {
+      "inputs": {
+        "token": {
+          "dtype": "int32",
+          "shape": [
+            1,
+            1
+          ],
+          "note": "previous emitted token; use blank_id=1024 as start-of-sequence"
+        },
+        "h": {
+          "dtype": "float16",
+          "shape": [
+            2,
+            1,
+            640
+          ]
+        },
+        "c": {
+          "dtype": "float16",
+          "shape": [
+            2,
+            1,
+            640
+          ]
+        }
+      },
+      "outputs": {
+        "decoder_out": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640
+          ],
+          "note": "already projected by the joint's prediction linear"
+        },
+        "h_out": {
+          "dtype": "float16",
+          "shape": [
+            2,
+            1,
+            640
+          ]
+        },
+        "c_out": {
+          "dtype": "float16",
+          "shape": [
+            2,
+            1,
+            640
+          ]
+        }
+      },
+      "note": "one LSTM prediction-network step; LSTM state passed explicitly (zeros at start)"
+    },
+    "joint": {
+      "inputs": {
+        "encoder_frame": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640
+          ],
+          "note": "encoded[0, :, t]"
+        },
+        "decoder_out": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640
+          ]
+        }
+      },
+      "outputs": {
+        "token_logits": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            1025
+          ],
+          "note": "vocab + blank (blank_id=1024); unnormalized"
+        }
+      },
+      "note": "relu(encoder_frame + decoder_out) -> linear"
+    },
+    "encoder_stream": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            128,
+            "T"
+          ],
+          "T_range": [
+            9,
+            8192
+          ]
+        },
+        "att_context": {
+          "dtype": "int32",
+          "shape": [
+            3
+          ],
+          "note": "(left, chunk, right) in encoder frames; NeMo chunked_limited_with_rc mask: frame i in chunk c=i//chunk attends to frames [max(c*chunk-left,0), c*chunk+chunk-1+right]"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640,
+            "T_enc"
+          ]
+        }
+      },
+      "note": "buffered streaming encoder (NVIDIA unified model streaming mode)"
+    },
+    "encoder_5s": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            128,
+            500
+          ],
+          "note": "valid frames first, zero-padded to the bucket size"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "number of valid mel frames"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640,
+            63
+          ],
+          "note": "use the first T_enc(length) frames only"
+        }
+      },
+      "note": "static-shape offline bucket (<= 5 s) for the Neural Engine; same math as `encoder` on the unpadded input (pad-masked)"
+    },
+    "encoder_15s": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            128,
+            1500
+          ],
+          "note": "valid frames first, zero-padded to the bucket size"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "number of valid mel frames"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640,
+            188
+          ],
+          "note": "use the first T_enc(length) frames only"
+        }
+      },
+      "note": "static-shape offline bucket (<= 15 s) for the Neural Engine; same math as `encoder` on the unpadded input (pad-masked)"
+    },
+    "encoder_30s": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            128,
+            3000
+          ],
+          "note": "valid frames first, zero-padded to the bucket size"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "number of valid mel frames"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640,
+            375
+          ],
+          "note": "use the first T_enc(length) frames only"
+        }
+      },
+      "note": "static-shape offline bucket (<= 30 s) for the Neural Engine; same math as `encoder` on the unpadded input (pad-masked)"
+    },
+    "encoder_stream_560ms": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            128,
+            616
+          ],
+          "note": "the [left|chunk|right] window's features, zero-padded at the end during ramp-up / final hop"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "valid mel frames"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640,
+            77
+          ]
+        }
+      },
+      "note": "static streaming window, att_context [70, 2, 5] baked in (latency 0.56 s)"
+    },
+    "encoder_stream_160ms": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            128,
+            576
+          ],
+          "note": "the [left|chunk|right] window's features, zero-padded at the end during ramp-up / final hop"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "valid mel frames"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640,
+            72
+          ]
+        }
+      },
+      "note": "static streaming window, att_context [70, 1, 1] baked in (latency 0.16 s)"
+    },
+    "encoder_stream_1120ms": {
+      "inputs": {
+        "features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            128,
+            672
+          ],
+          "note": "the [left|chunk|right] window's features, zero-padded at the end during ramp-up / final hop"
+        },
+        "length": {
+          "dtype": "int32",
+          "shape": [
+            1
+          ],
+          "note": "valid mel frames"
+        }
+      },
+      "outputs": {
+        "encoded": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            640,
+            84
+          ]
+        }
+      },
+      "note": "static streaming window, att_context [70, 7, 7] baked in (latency 1.12 s)"
+    }
+  },
+  "states": "none (LSTM state is explicit decoder input/output; streaming encoder recomputes its left context, so no encoder cache)",
+  "decoding": {
+    "name": "rnnt_greedy",
+    "steps": [
+      "h=c=0; (dec, h, c) = decoder(token=blank_id, h, c); t=0; symbols=0",
+      "while t < T_enc: k = argmax(joint(encoded[:, :, t], dec).token_logits)",
+      "if k == blank or symbols >= max_symbols_per_step: t += 1; symbols = 0",
+      "else: emit k; (dec, h, c) = decoder(k, h, c); symbols += 1"
+    ],
+    "max_symbols_per_step": 10
+  },
+  "streaming": {
+    "algorithm": "NeMo buffered streaming (speech_to_text_streaming_infer_rnnt.py, att_context_size_as_chunk=true)",
+    "encoder_frame_samples": 1280,
+    "contexts": {
+      "560ms": {
+        "left": 70,
+        "chunk": 2,
+        "right": 5,
+        "latency_seconds": 0.56
+      },
+      "160ms": {
+        "left": 70,
+        "chunk": 1,
+        "right": 1,
+        "latency_seconds": 0.16
+      },
+      "1120ms": {
+        "left": 70,
+        "chunk": 7,
+        "right": 7,
+        "latency_seconds": 1.12
+      }
+    },
+    "loop": [
+      "samples per encoder frame F = 1280; chunk/right/left in frames -> samples *F",
+      "buffer = []; first hop appends (chunk+right)*F samples, later hops append chunk*F",
+      "buffer keeps at most (left+chunk+right)*F samples (drop oldest); left_frames = (len(buffer) - (chunk+right)*F) / F (grows 0, chunk, 2*chunk ... left)",
+      "on the final hop (end of audio) all buffered audio after left becomes chunk, right = 0",
+      "features = frontend(buffer) (normalized per window, N//160 frames); encoded = encoder_stream(features, att_context=[left, chunk, right])",
+      "decode frames encoded[:, :, left_frames : left_frames+chunk] (final hop: to the end) with the greedy loop, carrying (decoder_out, h, c) across hops"
+    ],
+    "note": "left_frames must be a multiple of chunk for the mask to align with NeMo (true for the listed contexts: 70 % chunk == 0)"
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "model": "Silero VAD v6 (silero-vad pip 6.2.x, silero_vad.jit, 16 kHz branch)",
+  "source": "https://github.com/snakers4/silero-vad",
+  "license": "MIT",
+  "files": {
+    "fp16": "silero_vad_v6_fp16.aimodel",
+    "fp16_explicit": "silero_vad_v6_fp16_explicit.aimodel",
+    "int8": "silero_vad_v6_int8.aimodel",
+    "int8_explicit": "silero_vad_v6_int8_explicit.aimodel",
+    "fp32": "silero_vad_v6_fp32.aimodel",
+    "fp32_explicit": "silero_vad_v6_fp32_explicit.aimodel"
+  },
+  "recommended_file": "silero_vad_v6_fp32.aimodel",
+  "recommended_compute_unit": "cpuOnly (SpecializationOptions.cpu_only()): ~60-66 us/window vs ~0.7-1.7 ms on default/GPU/ANE; fp32 is bit-exact vs PyTorch, fp16 on CPU max |diff| ~0.06. See RESULTS.md.",
+  "dtypes": "fp32 file: all tensors float32; fp16/int8 files: all tensors float16 (int8 = weight-only, not recommended)",
+  "function": "main",
+  "sample_rate": 16000,
+  "channels": 1,
+  "input_scale": "float PCM in [-1, 1] (int16 / 32768)",
+  "window_samples": 512,
+  "window_ms": 32,
+  "context_samples": 64,
+  "input_samples": 576,
+  "framing": "Non-overlapping 512-sample hops. audio[t] = concat(last 64 samples of audio[t-1], next 512 samples). For t=0 the context is zeros. Reset context and state together (new stream / after long gaps if desired).",
+  "stateful": {
+    "inputs": {
+      "audio": {
+        "shape": [
+          1,
+          576
+        ]
+      }
+    },
+    "outputs": {
+      "prob": {
+        "shape": [
+          1,
+          1
+        ]
+      }
+    },
+    "states": {
+      "state": {
+        "shape": [
+          2,
+          1,
+          128
+        ],
+        "layout": "[0]=LSTM h, [1]=LSTM c; [2, batch=1, hidden=128]",
+        "init": "zeros",
+        "updated": "in place by each call"
+      }
+    }
+  },
+  "explicit": {
+    "inputs": {
+      "audio": {
+        "shape": [
+          1,
+          576
+        ]
+      },
+      "state_in": {
+        "shape": [
+          2,
+          1,
+          128
+        ]
+      }
+    },
+    "outputs": {
+      "prob": {
+        "shape": [
+          1,
+          1
+        ]
+      },
+      "state_out": {
+        "shape": [
+          2,
+          1,
+          128
+        ]
+      }
+    },
+    "state_layout": "[0]=LSTM h, [1]=LSTM c; feed state_out back as next state_in; init zeros"
+  },
+  "thresholds": {
+    "speech_on": 0.5,
+    "speech_off": 0.35,
+    "note": "Upstream get_speech_timestamps defaults: threshold=0.5, neg_threshold=threshold-0.15, min_speech_duration_ms=250, min_silence_duration_ms=100, speech_pad_ms=30; VADIterator default min_silence_duration_ms=100, speech_pad_ms=30.",
+    "min_speech_duration_ms": 250,
+    "min_silence_duration_ms": 100,
+    "speech_pad_ms": 30
+  }
+}

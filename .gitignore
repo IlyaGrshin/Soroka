@@ -1,0 +1,11 @@
+.DS_Store
+*.xcodeproj/
+xcuserdata/
+.build/
+.swiftpm/
+DerivedData/
+Bench/data/
+Bench/results/
+Bench/.venv/
+__pycache__/
+*.aimodel

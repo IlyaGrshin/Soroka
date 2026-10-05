@@ -1,0 +1,709 @@
+{
+ "model": "parakeet_unified_en",
+ "clips": [
+  "tts_en_00",
+  "tts_en_01",
+  "tts_en_02",
+  "tts_en_03",
+  "tts_en_04",
+  "tts_en_05"
+ ],
+ "torch": {
+  "hyps": [
+   "Hi, how are you doing today",
+   "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+   "the build is failing only on the continuous integration server.",
+   "Please send me the report by Friday afternoon.",
+   "We shipped the new version of the Mac OS app this morning.",
+   "I think this approach is too complex for the first milestone."
+  ],
+  "cer": 0.012738853503184714,
+  "wer": 0.05172413793103448,
+  "encoder_s": {
+   "5s": 0.5772067080251873,
+   "15s": 0.8551257499493659
+  },
+  "stream_560ms": {
+   "hyps": [
+    "Hi, how are you doing today",
+    "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+    "Build is failing only on the continuous integration server.",
+    "Please send me the report by Friday afternoon.",
+    "We shipped the new version of the Mac OS app this morning.",
+    "I think this approach is too complex for the first milestone."
+   ],
+   "cer": 0.025477707006369428,
+   "wer": 0.06896551724137931
+  },
+  "stream_160ms": {
+   "hyps": [
+    "Hi, how are you doing today",
+    "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+    "The builder's failing only on the continuous integration server.",
+    "Please send me the report by Friday afternoon.",
+    "We shipped the new version of the Mac OS app this morning.",
+    "I think this approach is too complex for the first."
+   ],
+   "cer": 0.054140127388535034,
+   "wer": 0.10344827586206896
+  },
+  "stream_1120ms": {
+   "hyps": [
+    "Hi, how are you doing today",
+    "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+    "Build is failing only on the continuous integration server.",
+    "Please send me the report by Friday afternoon.",
+    "We shipped the new version of the Mac OS app this morning.",
+    "I think this approach is too complex for the first milestone."
+   ],
+   "cer": 0.025477707006369428,
+   "wer": 0.06896551724137931
+  }
+ },
+ "vs_nemo": [
+  [
+   7.086992263793945e-05,
+   8.045190611483122e-07,
+   true,
+   true,
+   true,
+   true
+  ],
+  [
+   7.772445678710938e-05,
+   1.0449141427670838e-06,
+   true,
+   true,
+   true,
+   true
+  ],
+  [
+   0.0001360177993774414,
+   6.033105250935478e-07,
+   true,
+   true,
+   true,
+   true
+  ],
+  [
+   9.72747802734375e-05,
+   5.653587891174539e-07,
+   true,
+   true,
+   true,
+   true
+  ],
+  [
+   0.0001302957534790039,
+   1.3095491340209264e-06,
+   true,
+   true,
+   true,
+   true
+  ],
+  [
+   4.38690185546875e-05,
+   7.691169230383821e-07,
+   true,
+   true,
+   true,
+   true
+  ]
+ ],
+ "variants": {
+  "fp16": {
+   "size": "1.2G",
+   "units": {
+    "cpu": {
+     "load_s": 51.025752207962796,
+     "timing": {
+      "5s": {
+       "encoder_s": 0.06878366635646671,
+       "encoder_static_s": 0.05719972949009389,
+       "decode_s": 0.033881104085594416,
+       "frames": 63,
+       "tokens": 38
+      },
+      "15s": {
+       "encoder_s": 0.1947797080501914,
+       "encoder_static_s": 0.13713968743104488,
+       "decode_s": 0.09222941647749394,
+       "frames": 188,
+       "tokens": 103
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.0003713745390996337,
+      "joint_s": 0.00016656250227242708
+     },
+     "stream_timing": {
+      "560ms": 0.08507216651923954,
+      "560ms_static": 0.07124581246171147,
+      "160ms": 0.0858957915334031,
+      "160ms_static": 0.06914364593103528,
+      "1120ms": 0.09470464591868222,
+      "1120ms_static": 0.07184102095197886
+     },
+     "enc_maxdiff": 0.03305619955062866,
+     "enc_meandiff": 0.002548116957768798,
+     "enc_rel": 0.00789898917504729,
+     "dec_maxdiff": 0.046204566955566406,
+     "h_maxdiff": 0.028073564171791077,
+     "joint_maxdiff": 0.3794288635253906,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Hi, how are you doing today",
+      "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+      "the build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.012738853503184714,
+     "wer": 0.05172413793103448,
+     "identical": 6,
+     "cer_vs_torch": 0.0,
+     "static_enc_maxdiff": 0.07724565267562866,
+     "static_identical": 6,
+     "static_cer": 0.012738853503184714,
+     "static_wer": 0.05172413793103448,
+     "stream_560ms": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.025477707006369428,
+      "wer": 0.06896551724137931,
+      "identical": 6
+     },
+     "stream_560ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the macOS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.022292993630573247,
+      "wer": 0.034482758620689655,
+      "identical": 5
+     },
+     "stream_160ms": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "The builder's failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first."
+      ],
+      "cer": 0.054140127388535034,
+      "wer": 0.10344827586206896,
+      "identical": 6
+     },
+     "stream_160ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "The builder's failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first."
+      ],
+      "cer": 0.054140127388535034,
+      "wer": 0.10344827586206896,
+      "identical": 6
+     },
+     "stream_1120ms": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.025477707006369428,
+      "wer": 0.06896551724137931,
+      "identical": 6
+     },
+     "stream_1120ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.025477707006369428,
+      "wer": 0.06896551724137931,
+      "identical": 6
+     }
+    },
+    "ane": {
+     "error": "worker died (exit 1, signal crash?) after 164s\nLLVM ERROR: IO failure on output stream: No space left on device"
+    }
+   }
+  },
+  "int8": {
+   "size": "607M",
+   "units": {
+    "cpu": {
+     "load_s": 94.67847533314489,
+     "timing": {
+      "5s": {
+       "encoder_s": 0.0787798329256475,
+       "encoder_static_s": 0.04668208351358771,
+       "decode_s": 0.033003624877892435,
+       "frames": 63,
+       "tokens": 38
+      },
+      "15s": {
+       "encoder_s": 0.20728929201141,
+       "encoder_static_s": 0.11971285450272262,
+       "decode_s": 0.13295935408677906,
+       "frames": 188,
+       "tokens": 103
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.000568103976547718,
+      "joint_s": 0.00022318761330097914
+     },
+     "stream_timing": {
+      "560ms": 0.13056256307754666,
+      "560ms_static": 0.06048366648610681,
+      "160ms": 0.10851585399359465,
+      "160ms_static": 0.08228477055672556,
+      "1120ms": 0.1215047079604119,
+      "1120ms_static": 0.111634417087771
+     },
+     "enc_maxdiff": 0.14249563217163086,
+     "enc_meandiff": 0.004407575819641352,
+     "enc_rel": 0.029738767366978388,
+     "dec_maxdiff": 0.0801687240600586,
+     "h_maxdiff": 0.05474900081753731,
+     "joint_maxdiff": 0.38878631591796875,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Hi, how are you doing today",
+      "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+      "the build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.012738853503184714,
+     "wer": 0.05172413793103448,
+     "identical": 6,
+     "cer_vs_torch": 0.0,
+     "static_enc_maxdiff": 0.08780813217163086,
+     "static_identical": 6,
+     "static_cer": 0.012738853503184714,
+     "static_wer": 0.05172413793103448,
+     "stream_560ms": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.025477707006369428,
+      "wer": 0.06896551724137931,
+      "identical": 6
+     },
+     "stream_560ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.025477707006369428,
+      "wer": 0.06896551724137931,
+      "identical": 6
+     },
+     "stream_160ms": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "The builder's failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first."
+      ],
+      "cer": 0.054140127388535034,
+      "wer": 0.10344827586206896,
+      "identical": 6
+     },
+     "stream_160ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "The builder's failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first."
+      ],
+      "cer": 0.054140127388535034,
+      "wer": 0.10344827586206896,
+      "identical": 6
+     },
+     "stream_1120ms": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.025477707006369428,
+      "wer": 0.06896551724137931,
+      "identical": 6
+     },
+     "stream_1120ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.025477707006369428,
+      "wer": 0.06896551724137931,
+      "identical": 6
+     }
+    },
+    "ane": {
+     "load_s": 79.76546258293092,
+     "timing": {
+      "5s": {
+       "encoder_s": NaN,
+       "encoder_static_s": 0.07022004202008247,
+       "decode_s": 0.09136989607941359,
+       "frames": 63,
+       "tokens": 38
+      },
+      "15s": {
+       "encoder_s": NaN,
+       "encoder_static_s": 0.1984863334801048,
+       "decode_s": 0.22876185399945825,
+       "frames": 188,
+       "tokens": 103
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.0008271244587376714,
+      "joint_s": 0.0003124999348074198
+     },
+     "stream_timing": {
+      "560ms_static": 0.09211154142394662,
+      "160ms_static": 0.10045785387046635,
+      "1120ms_static": 0.1058311874512583
+     },
+     "enc_maxdiff": 0.14249563217163086,
+     "enc_meandiff": 0.004407575819641352,
+     "enc_rel": 0.029738767366978388,
+     "dec_maxdiff": 0.0801687240600586,
+     "h_maxdiff": 0.05474900081753731,
+     "joint_maxdiff": 0.38878631591796875,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Hi, how are you doing today",
+      "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+      "the build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.012738853503184714,
+     "wer": 0.05172413793103448,
+     "identical": 6,
+     "cer_vs_torch": 0.0,
+     "static_enc_maxdiff": 0.09171438217163086,
+     "static_identical": 6,
+     "static_cer": 0.012738853503184714,
+     "static_wer": 0.05172413793103448,
+     "stream_560ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.025477707006369428,
+      "wer": 0.06896551724137931,
+      "identical": 6
+     },
+     "stream_160ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "The builder's failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first."
+      ],
+      "cer": 0.054140127388535034,
+      "wer": 0.10344827586206896,
+      "identical": 6
+     },
+     "stream_1120ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.025477707006369428,
+      "wer": 0.06896551724137931,
+      "identical": 6
+     }
+    }
+   }
+  },
+  "int4": {
+   "size": "353M",
+   "units": {
+    "cpu": {
+     "load_s": 66.43009779090062,
+     "timing": {
+      "5s": {
+       "encoder_s": 0.08734304190147668,
+       "encoder_static_s": 0.07928689557593316,
+       "decode_s": 0.03660533367656171,
+       "frames": 63,
+       "tokens": 38
+      },
+      "15s": {
+       "encoder_s": 0.22587754193227738,
+       "encoder_static_s": 0.18477741652168334,
+       "decode_s": 0.12553424993529916,
+       "frames": 188,
+       "tokens": 103
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.0004939374048262835,
+      "joint_s": 0.0001987289870157838
+     },
+     "stream_timing": {
+      "560ms": 0.12641760404221714,
+      "560ms_static": 0.09657252056058496,
+      "160ms": 0.11842572945170105,
+      "160ms_static": 0.09171429148409516,
+      "1120ms": 0.11763897945638746,
+      "1120ms_static": 0.09742387500591576
+     },
+     "enc_maxdiff": 0.8477387428283691,
+     "enc_meandiff": 0.03241020813584328,
+     "enc_rel": 0.17692265283319142,
+     "dec_maxdiff": 0.0801687240600586,
+     "h_maxdiff": 0.05474900081753731,
+     "joint_maxdiff": 0.38878631591796875,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Hi, how are you doing today",
+      "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+      "the build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.012738853503184714,
+     "wer": 0.05172413793103448,
+     "identical": 6,
+     "cer_vs_torch": 0.0,
+     "static_enc_maxdiff": 0.8516449928283691,
+     "static_identical": 6,
+     "static_cer": 0.012738853503184714,
+     "static_wer": 0.05172413793103448,
+     "stream_560ms": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the macOS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.022292993630573247,
+      "wer": 0.034482758620689655,
+      "identical": 5
+     },
+     "stream_560ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the macOS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.022292993630573247,
+      "wer": 0.034482758620689655,
+      "identical": 5
+     },
+     "stream_160ms": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "The build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the firstone."
+      ],
+      "cer": 0.03503184713375796,
+      "wer": 0.08620689655172414,
+      "identical": 4
+     },
+     "stream_160ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "The build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the firstone."
+      ],
+      "cer": 0.03503184713375796,
+      "wer": 0.08620689655172414,
+      "identical": 4
+     },
+     "stream_1120ms": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the macOS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.022292993630573247,
+      "wer": 0.034482758620689655,
+      "identical": 5
+     },
+     "stream_1120ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the macOS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.022292993630573247,
+      "wer": 0.034482758620689655,
+      "identical": 5
+     }
+    },
+    "ane": {
+     "load_s": 13.68727987492457,
+     "timing": {
+      "5s": {
+       "encoder_s": NaN,
+       "encoder_static_s": 0.12676239607390016,
+       "decode_s": 0.06547210400458425,
+       "frames": 63,
+       "tokens": 38
+      },
+      "15s": {
+       "encoder_s": NaN,
+       "encoder_static_s": 0.3456220000516623,
+       "decode_s": 0.14956985402386636,
+       "frames": 188,
+       "tokens": 103
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.0007177084917202592,
+      "joint_s": 0.00036481302231550217
+     },
+     "stream_timing": {
+      "560ms_static": 0.1670877296710387,
+      "160ms_static": 0.14388389594387263,
+      "1120ms_static": 0.16785908304154873
+     },
+     "enc_maxdiff": 0.8477387428283691,
+     "enc_meandiff": 0.03241020813584328,
+     "enc_rel": 0.17692265283319142,
+     "dec_maxdiff": 0.0801687240600586,
+     "h_maxdiff": 0.05474900081753731,
+     "joint_maxdiff": 0.38878631591796875,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Hi, how are you doing today",
+      "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+      "the build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.012738853503184714,
+     "wer": 0.05172413793103448,
+     "identical": 6,
+     "cer_vs_torch": 0.0,
+     "static_enc_maxdiff": 0.8399262428283691,
+     "static_identical": 6,
+     "static_cer": 0.012738853503184714,
+     "static_wer": 0.05172413793103448,
+     "stream_560ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the macOS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.022292993630573247,
+      "wer": 0.034482758620689655,
+      "identical": 5
+     },
+     "stream_160ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "The build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the Mac OS app this morning.",
+       "I think this approach is too complex for the firstone."
+      ],
+      "cer": 0.03503184713375796,
+      "wer": 0.08620689655172414,
+      "identical": 4
+     },
+     "stream_1120ms_static": {
+      "hyps": [
+       "Hi, how are you doing today",
+       "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+       "Build is failing only on the continuous integration server.",
+       "Please send me the report by Friday afternoon.",
+       "We shipped the new version of the macOS app this morning.",
+       "I think this approach is too complex for the first milestone."
+      ],
+      "cer": 0.022292993630573247,
+      "wer": 0.034482758620689655,
+      "identical": 5
+     }
+    }
+   }
+  }
+ }
+}

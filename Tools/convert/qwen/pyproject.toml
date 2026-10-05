@@ -1,0 +1,22 @@
+[project]
+name = "soroka-convert-qwen"
+version = "0.1.0"
+description = "Qwen3.5-0.8B (vocab-trimmed RU+EN) -> Core AI .aimodel for Soroka (dictation cleanup, summaries)"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "coreai-core==1.0.0b3",
+    "coreai-torch==0.4.3",
+    "coreai-opt[coreai]==0.3.0",
+    "torch==2.13.0",
+    "transformers==5.9.0",
+    "tokenizers",
+    "huggingface-hub",
+    "safetensors",
+    "pyarrow",
+    "numpy",
+    "jinja2",
+]
+
+[tool.uv]
+package = false
+prerelease = "if-necessary"

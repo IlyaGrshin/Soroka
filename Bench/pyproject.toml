@@ -1,0 +1,8 @@
+[project]
+name = "soroka-bench-scripts"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["jiwer>=3.1", "num2words>=0.5.14"]
+
+[tool.uv]
+package = false

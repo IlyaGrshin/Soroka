@@ -1,0 +1,416 @@
+{
+ "model": "parakeet_ultra",
+ "clips": [
+  "tts_ru_00",
+  "tts_ru_01",
+  "tts_ru_02",
+  "tts_ru_03",
+  "tts_ru_04",
+  "tts_ru_05",
+  "tts_ru_06",
+  "tts_ru_07",
+  "tts_ru_08",
+  "tts_ru_09",
+  "tts_ru_10",
+  "tts_ru_11",
+  "tts_en_00",
+  "tts_en_01",
+  "tts_en_02",
+  "tts_en_03",
+  "tts_en_04",
+  "tts_en_05"
+ ],
+ "torch": {
+  "hyps": [
+   "Привет, как у тебя дела?",
+   "Давай созвонимся завтра в 10 утра и обсудим план релиза.",
+   "Мне нужно отправить отчет до пятницы, но данных пока не хватает.",
+   "Купи, пожалуйста, молоко, хлеб и два килограмма яблок.",
+   "Встреча переносится на вторник, 15 октября.",
+   "Сегодня мы выпустили новую версию приложения для macOS.",
+   "Почему тесты падают только на сервере сборки?",
+   "Я думаю, что это решение слишком сложное для первой версии.",
+   "Пожалуйста, проверь ссылку и напиши мне, если что-то не работает.",
+   "Итого, три задачи готовы, две в работе, одна заблокирована.",
+   "Добавь в план пункт про метрики задержки энергопотребления.",
+   "Мы обсуждали бюджет, сроки и риски проекта почти два часа, и в итоге решили сократить объем первой версии.",
+   "Hi, how are you doing today?",
+   "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+   "The build is failing only on the continuous integration server.",
+   "Please send me the report by Friday afternoon.",
+   "We shipped the new version of the Mac OS app this morning.",
+   "I think this approach is too complex for the first milestone."
+  ],
+  "cer": 0.023185483870967742,
+  "wer": 0.03529411764705882,
+  "encoder_s": {
+   "5s": 1.05007587489672,
+   "15s": 2.61349687515758
+  }
+ },
+ "variants": {
+  "fp16": {
+   "size": "1.2G",
+   "units": {
+    "cpu": {
+     "load_s": 22.540872749872506,
+     "timing": {
+      "5s": {
+       "encoder_s": 0.15647685446310788,
+       "encoder_static_s": 0.1665800834307447,
+       "decode_s": 0.08102437504567206,
+       "frames": 63,
+       "tokens": 30
+      },
+      "15s": {
+       "encoder_s": 0.5729206874966621,
+       "encoder_static_s": 0.4494247919647023,
+       "decode_s": 0.25239056267309934,
+       "frames": 188,
+       "tokens": 91
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.0013874374562874436,
+      "joint_s": 0.0009155001025646925
+     },
+     "stream_timing": null,
+     "enc_maxdiff": 0.7105202674865723,
+     "enc_rel": 0.18852002878782617,
+     "dec_maxdiff": 0.03701925277709961,
+     "h_maxdiff": 0.030980736017227173,
+     "joint_maxdiff": 0.193756103515625,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Привет, как у тебя дела?",
+      "Давай созвонимся завтра в 10 утра и обсудим план релиза.",
+      "Мне нужно отправить отчет до пятницы, но данных пока не хватает.",
+      "Купи, пожалуйста, молоко, хлеб и два килограмма яблок.",
+      "Встреча переносится на вторник, 15 октября.",
+      "Сегодня мы выпустили новую версию приложения для macOS.",
+      "Почему тесты падают только на сервере сборки?",
+      "Я думаю, что это решение слишком сложное для первой версии.",
+      "Пожалуйста, проверь ссылку и напиши мне, если что-то не работает.",
+      "Итого, три задачи готовы, две в работе, одна заблокирована.",
+      "Добавь в план пункт про метрики задержки энергопотребления.",
+      "Мы обсуждали бюджет, сроки и риски проекта почти два часа, и в итоге решили сократить объем первой версии.",
+      "Hi, how are you doing today?",
+      "Let's schedule a call tomorrow attend to discuss the release plan.",
+      "The build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.02217741935483871,
+     "wer": 0.041176470588235294,
+     "identical": 17,
+     "cer_vs_torch": 0.0040941658137154556,
+     "static_enc_maxdiff": 0.5630593299865723,
+     "static_identical": 17,
+     "static_cer": 0.02217741935483871,
+     "static_wer": 0.041176470588235294
+    },
+    "ane": {
+     "load_s": 89.55665287491865,
+     "timing": {
+      "5s": {
+       "encoder_s": NaN,
+       "encoder_static_s": 0.06704287498723716,
+       "decode_s": 0.05790772894397378,
+       "frames": 63,
+       "tokens": 30
+      },
+      "15s": {
+       "encoder_s": NaN,
+       "encoder_static_s": 0.16706131247337908,
+       "decode_s": 0.16737885400652885,
+       "frames": 188,
+       "tokens": 91
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.0008529580663889647,
+      "joint_s": 0.0005872714100405574
+     },
+     "stream_timing": null,
+     "enc_maxdiff": 0.7105202674865723,
+     "enc_rel": 0.18852002878782617,
+     "dec_maxdiff": 0.03701925277709961,
+     "h_maxdiff": 0.030980736017227173,
+     "joint_maxdiff": 0.193756103515625,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Привет, как у тебя дела?",
+      "Давай созвонимся завтра в 10 утра и обсудим план релиза.",
+      "Мне нужно отправить отчет до пятницы, но данных пока не хватает.",
+      "Купи, пожалуйста, молоко, хлеб и два килограмма яблок.",
+      "Встреча переносится на вторник, 15 октября.",
+      "Сегодня мы выпустили новую версию приложения для macOS.",
+      "Почему тесты падают только на сервере сборки?",
+      "Я думаю, что это решение слишком сложное для первой версии.",
+      "Пожалуйста, проверь ссылку и напиши мне, если что-то не работает.",
+      "Итого, три задачи готовы, две в работе, одна заблокирована.",
+      "Добавь в план пункт про метрики задержки энергопотребления.",
+      "Мы обсуждали бюджет, сроки и риски проекта почти два часа, и в итоге решили сократить объем первой версии.",
+      "Hi, how are you doing today?",
+      "Let's schedule a call tomorrow attend to discuss the release plan.",
+      "The build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.02217741935483871,
+     "wer": 0.041176470588235294,
+     "identical": 17,
+     "cer_vs_torch": 0.0040941658137154556,
+     "static_enc_maxdiff": 0.21911370754241943,
+     "static_identical": 18,
+     "static_cer": 0.023185483870967742,
+     "static_wer": 0.03529411764705882
+    }
+   }
+  },
+  "int8": {
+   "size": "613M",
+   "units": {
+    "cpu": {
+     "load_s": 20.486632084008306,
+     "timing": {
+      "5s": {
+       "encoder_s": 0.13024077052250504,
+       "encoder_static_s": 0.09495520801283419,
+       "decode_s": 0.07301616691984236,
+       "frames": 63,
+       "tokens": 30
+      },
+      "15s": {
+       "encoder_s": 0.45426179142668843,
+       "encoder_static_s": 0.4924616455100477,
+       "decode_s": 0.21334364614449441,
+       "frames": 188,
+       "tokens": 91
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.001175562385469675,
+      "joint_s": 0.0006459373980760574
+     },
+     "stream_timing": null,
+     "enc_maxdiff": 2.617053747177124,
+     "enc_rel": 0.7122975080110375,
+     "dec_maxdiff": 0.09346431493759155,
+     "h_maxdiff": 0.07011699676513672,
+     "joint_maxdiff": 0.5924797058105469,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Привет, как у тебя дела?",
+      "Давай созвонимся завтра в 10 утра и обсудим план релиза.",
+      "Мне нужно отправить отчет до пятницы, но данных пока не хватает.",
+      "Купи, пожалуйста, молоко, хлеб и два килограмма яблок.",
+      "Встреча переносится на вторник, 15 октября.",
+      "Сегодня мы выпустили новую версию приложения для macOS.",
+      "Почему тесты падают только на сервере сборки?",
+      "Я думаю, что это решение слишком сложное для первой версии.",
+      "Пожалуйста, проверь ссылку и напиши мне, если что-то не работает.",
+      "Итого, три задачи готовы, две в работе, одна заблокирована.",
+      "Добавь в план пункт про метрики задержки энергопотребления.",
+      "Мы обсуждали бюджет, сроки и риски проекта почти два часа, и в итоге решили сократить объем первой версии.",
+      "Hi, how are you doing today?",
+      "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+      "The build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.023185483870967742,
+     "wer": 0.03529411764705882,
+     "identical": 18,
+     "cer_vs_torch": 0.0,
+     "static_enc_maxdiff": 2.687366247177124,
+     "static_identical": 17,
+     "static_cer": 0.02217741935483871,
+     "static_wer": 0.041176470588235294
+    },
+    "ane": {
+     "load_s": 37.095726541941985,
+     "timing": {
+      "5s": {
+       "encoder_s": NaN,
+       "encoder_static_s": 0.07819877099245787,
+       "decode_s": 0.0729511670069769,
+       "frames": 63,
+       "tokens": 30
+      },
+      "15s": {
+       "encoder_s": NaN,
+       "encoder_static_s": 0.1988177914172411,
+       "decode_s": 0.24121358303818852,
+       "frames": 188,
+       "tokens": 91
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.001462104031816125,
+      "joint_s": 0.000794812454842031
+     },
+     "stream_timing": null,
+     "enc_maxdiff": 2.617053747177124,
+     "enc_rel": 0.7122975080110375,
+     "dec_maxdiff": 0.09346431493759155,
+     "h_maxdiff": 0.07011699676513672,
+     "joint_maxdiff": 0.5924797058105469,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Привет, как у тебя дела?",
+      "Давай созвонимся завтра в 10 утра и обсудим план релиза.",
+      "Мне нужно отправить отчет до пятницы, но данных пока не хватает.",
+      "Купи, пожалуйста, молоко, хлеб и два килограмма яблок.",
+      "Встреча переносится на вторник, 15 октября.",
+      "Сегодня мы выпустили новую версию приложения для macOS.",
+      "Почему тесты падают только на сервере сборки?",
+      "Я думаю, что это решение слишком сложное для первой версии.",
+      "Пожалуйста, проверь ссылку и напиши мне, если что-то не работает.",
+      "Итого, три задачи готовы, две в работе, одна заблокирована.",
+      "Добавь в план пункт про метрики задержки энергопотребления.",
+      "Мы обсуждали бюджет, сроки и риски проекта почти два часа, и в итоге решили сократить объем первой версии.",
+      "Hi, how are you doing today?",
+      "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+      "The build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.023185483870967742,
+     "wer": 0.03529411764705882,
+     "identical": 18,
+     "cer_vs_torch": 0.0,
+     "static_enc_maxdiff": 2.591663122177124,
+     "static_identical": 18,
+     "static_cer": 0.023185483870967742,
+     "static_wer": 0.03529411764705882
+    }
+   }
+  },
+  "int4": {
+   "size": "358M",
+   "units": {
+    "cpu": {
+     "load_s": 38.616767375031486,
+     "timing": {
+      "5s": {
+       "encoder_s": 0.10355614544823766,
+       "encoder_static_s": 0.08096050005406141,
+       "decode_s": 0.04525674961041659,
+       "frames": 63,
+       "tokens": 30
+      },
+      "15s": {
+       "encoder_s": 0.2585992709500715,
+       "encoder_static_s": 0.18859377107582986,
+       "decode_s": 0.11952579137869179,
+       "frames": 188,
+       "tokens": 92
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.0005097499815747142,
+      "joint_s": 0.00039329135324805975
+     },
+     "stream_timing": null,
+     "enc_maxdiff": 2.656116247177124,
+     "enc_rel": 0.7229293574473334,
+     "dec_maxdiff": 0.09346431493759155,
+     "h_maxdiff": 0.07011699676513672,
+     "joint_maxdiff": 0.5924797058105469,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Привет, Как у тебя дела?",
+      "Давай созвонимся завтра в десять утра и обсудим план релиза.",
+      "Мне нужно отправить отчет до пятницы, но данных пока не хватает.",
+      "Купи, пожалуйста, молоко, хлеб и два килограмма яблок.",
+      "Встреча переносится на вторник, 15 октября.",
+      "Сегодня мы выпустили новую версию приложения для macOS.",
+      "Почему тесты падают только на сервере сборки?",
+      "Я думаю, что это решение слишком сложное для первой версии.",
+      "Пожалуйста, проверь ссылку и напиши мне, если что-то не работает.",
+      "Итого, три задачи готовы, две в работе, одна заблокирована.",
+      "Добавь в план пункт про метрики задержки энергопотребления.",
+      "Мы обсуждали бюджет, сроки, риски проекта почти два часа и в итоге решили сократить объем первой версии.",
+      "Hi, how are you doing today?",
+      "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+      "The build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.019153225806451613,
+     "wer": 0.03529411764705882,
+     "identical": 15,
+     "cer_vs_torch": 0.008188331627430911,
+     "static_enc_maxdiff": 2.355334997177124,
+     "static_identical": 15,
+     "static_cer": 0.019153225806451613,
+     "static_wer": 0.03529411764705882
+    },
+    "ane": {
+     "load_s": 7.216334457974881,
+     "timing": {
+      "5s": {
+       "encoder_s": NaN,
+       "encoder_static_s": 0.12155593745410442,
+       "decode_s": 0.044902541441842914,
+       "frames": 63,
+       "tokens": 30
+      },
+      "15s": {
+       "encoder_s": NaN,
+       "encoder_static_s": 0.32719327055383474,
+       "decode_s": 0.1373427715152502,
+       "frames": 188,
+       "tokens": 92
+      }
+     },
+     "step_timing": {
+      "decoder_s": 0.0004520415095612407,
+      "joint_s": 0.0003446249756962061
+     },
+     "stream_timing": null,
+     "enc_maxdiff": 2.656116247177124,
+     "enc_rel": 0.7229293574473334,
+     "dec_maxdiff": 0.09346431493759155,
+     "h_maxdiff": 0.07011699676513672,
+     "joint_maxdiff": 0.5924797058105469,
+     "joint_argmax": 1.0,
+     "hyps": [
+      "Привет, Как у тебя дела?",
+      "Давай созвонимся завтра в десять утра и обсудим план релиза.",
+      "Мне нужно отправить отчет до пятницы, но данных пока не хватает.",
+      "Купи, пожалуйста, молоко, хлеб и два килограмма яблок.",
+      "Встреча переносится на вторник, 15 октября.",
+      "Сегодня мы выпустили новую версию приложения для macOS.",
+      "Почему тесты падают только на сервере сборки?",
+      "Я думаю, что это решение слишком сложное для первой версии.",
+      "Пожалуйста, проверь ссылку и напиши мне, если что-то не работает.",
+      "Итого, три задачи готовы, две в работе, одна заблокирована.",
+      "Добавь в план пункт про метрики задержки энергопотребления.",
+      "Мы обсуждали бюджет, сроки, риски проекта почти два часа и в итоге решили сократить объем первой версии.",
+      "Hi, how are you doing today?",
+      "Let's schedule a call tomorrow at 10 to discuss the release plan.",
+      "The build is failing only on the continuous integration server.",
+      "Please send me the report by Friday afternoon.",
+      "We shipped the new version of the Mac OS app this morning.",
+      "I think this approach is too complex for the first milestone."
+     ],
+     "cer": 0.019153225806451613,
+     "wer": 0.03529411764705882,
+     "identical": 15,
+     "cer_vs_torch": 0.008188331627430911,
+     "static_enc_maxdiff": 2.777209997177124,
+     "static_identical": 15,
+     "static_cer": 0.019153225806451613,
+     "static_wer": 0.03529411764705882
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,121 @@
+import AppKit
+import ApplicationServices
+import Synchronization
+import SorokaCore
+
+/// How text reached the focused field.
+public enum InsertionMethod: String, Sendable, Codable {
+    case accessibility
+    case pasteboard
+}
+
+public struct InsertionResult: Sendable {
+    public var method: InsertionMethod
+    public var bundleID: String?
+    public var completedAt: Timestamp
+}
+
+/// Inserts text at the cursor of the frontmost app.
+/// Accessibility (`kAXSelectedTextAttribute`) is preferred: it is faster and leaves the clipboard alone.
+/// Apps where AX insertion silently fails (Electron, some web views) are detected by read-back verification
+/// and remembered, so subsequent insertions go straight to Pasteboard + ⌘V.
+public final class TextInserter: Sendable {
+    private let pasteboardApps = Mutex<Set<String>>([])
+    public let clipboardRestoreDelay: Duration
+
+    public init(clipboardRestoreDelay: Duration = .milliseconds(250)) {
+        self.clipboardRestoreDelay = clipboardRestoreDelay
+    }
+
+    public static var hasAccessibilityPermission: Bool { AXIsProcessTrusted() }
+
+    public static func requestAccessibilityPermission() {
+        let key = "AXTrustedCheckOptionPrompt"
+        AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
+    }
+
+    /// Text immediately left of the cursor in the focused element (for spacing/capitalization), if readable.
+    public func precedingText(maxLength: Int = 64) -> String? {
+        guard let element = focusedElement(),
+              let value = attribute(element, kAXValueAttribute) as? String,
+              let rangeValue = attribute(element, kAXSelectedTextRangeAttribute) else { return nil }
+        var range = CFRange()
+        guard AXValueGetValue(rangeValue as! AXValue, .cfRange, &range) else { return nil }
+        let utf16 = value.utf16
+        let end = min(range.location, utf16.count)
+        let start = max(0, end - maxLength)
+        let startIndex = utf16.index(utf16.startIndex, offsetBy: start)
+        let endIndex = utf16.index(utf16.startIndex, offsetBy: end)
+        return String(utf16[startIndex..<endIndex])
+    }
+
+    @MainActor
+    public func insert(_ text: String) async -> InsertionResult {
+        let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let forcePasteboard = bundleID.map { id in pasteboardApps.withLock { $0.contains(id) } } ?? false
+        if !forcePasteboard, insertViaAccessibility(text) {
+            return InsertionResult(method: .accessibility, bundleID: bundleID, completedAt: .now())
+        }
+        if let bundleID, !forcePasteboard { pasteboardApps.withLock { _ = $0.insert(bundleID) } }
+        await insertViaPasteboard(text)
+        return InsertionResult(method: .pasteboard, bundleID: bundleID, completedAt: .now())
+    }
+
+    /// Sets the selected text and verifies it landed by reading the value back.
+    func insertViaAccessibility(_ text: String) -> Bool {
+        guard let element = focusedElement() else { return false }
+        var settable: DarwinBoolean = false
+        guard AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable) == .success,
+              settable.boolValue else { return false }
+        let before = (attribute(element, kAXValueAttribute) as? String)?.utf16.count
+        guard AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success else {
+            return false
+        }
+        guard let before, let after = (attribute(element, kAXValueAttribute) as? String)?.utf16.count else {
+            return false
+        }
+        return after != before || text.isEmpty
+    }
+
+    @MainActor
+    func insertViaPasteboard(_ text: String) async {
+        let pasteboard = NSPasteboard.general
+        let saved = pasteboard.pasteboardItems?.map { item in
+            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+        } ?? []
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        let changeCount = pasteboard.changeCount
+
+        let source = CGEventSource(stateID: .combinedSessionState)
+        let vKey: CGKeyCode = 9
+        let down = CGEvent(keyboardEventSource: source, virtualKey: vKey, keyDown: true)
+        let up = CGEvent(keyboardEventSource: source, virtualKey: vKey, keyDown: false)
+        down?.flags = .maskCommand
+        up?.flags = .maskCommand
+        down?.post(tap: .cgAnnotatedSessionEventTap)
+        up?.post(tap: .cgAnnotatedSessionEventTap)
+
+        try? await Task.sleep(for: clipboardRestoreDelay)
+        // Restore only if nobody else touched the clipboard meanwhile.
+        guard pasteboard.changeCount == changeCount else { return }
+        pasteboard.clearContents()
+        let items = saved.map { pairs in
+            let item = NSPasteboardItem()
+            for (type, data) in pairs { item.setData(data, forType: type) }
+            return item
+        }
+        if !items.isEmpty { pasteboard.writeObjects(items) }
+    }
+
+    private func focusedElement() -> AXUIElement? {
+        let system = AXUIElementCreateSystemWide()
+        guard let value = attribute(system, kAXFocusedUIElementAttribute) else { return nil }
+        return (value as! AXUIElement)
+    }
+
+    private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+}

@@ -1,0 +1,6 @@
+[
+  {"task": "dictation", "language": "ru", "latency": "interactive", "manifest": "fleurs_ru_test.jsonl"},
+  {"task": "callTranscription", "language": "ru", "latency": "batch", "manifest": "golos_farfield_test.jsonl"},
+  {"task": "dictation", "language": "en", "latency": "interactive", "manifest": "fleurs_en_test.jsonl"},
+  {"task": "callTranscription", "language": "en", "latency": "batch", "manifest": "librispeech_other_test_500.jsonl"}
+]

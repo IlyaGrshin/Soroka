@@ -1,0 +1,50 @@
+{
+ "uri": "tts_2spk",
+ "duration": 31.935,
+ "speakers": [
+  "daniel",
+  "milena"
+ ],
+ "script": [
+  {
+   "speaker": "milena",
+   "text": "Привет! Ты уже посмотрел мой отчёт по продажам?",
+   "offset": 0.5
+  },
+  {
+   "speaker": "daniel",
+   "text": "Hi Milena. Yes, I read it this morning. The numbers look good.",
+   "offset": 0.5
+  },
+  {
+   "speaker": "milena",
+   "text": "Спасибо. Меня немного беспокоит третий квартал, там спад.",
+   "offset": 0.6
+  },
+  {
+   "speaker": "daniel",
+   "text": "That's expected, it is the summer season. We saw the same last year.",
+   "offset": 0.4
+  },
+  {
+   "speaker": "milena",
+   "text": "Хорошо, тогда я добавлю сравнение с прошлым годом.",
+   "offset": 0.5
+  },
+  {
+   "speaker": "daniel",
+   "text": "Good idea. Also add a chart by region, please.",
+   "offset": -0.4
+  },
+  {
+   "speaker": "milena",
+   "text": "Договорились. Пришлю новую версию завтра.",
+   "offset": 0.5
+  },
+  {
+   "speaker": "daniel",
+   "text": "Perfect. Talk to you tomorrow.",
+   "offset": 0.4
+  }
+ ]
+}

@@ -1,0 +1,51 @@
+{
+  "source": "https://huggingface.co/pyannote/speaker-diarization-community-1 (files fetched from the byte-identical ungated mirror https://huggingface.co/pyannote-community/speaker-diarization-community-1) (plda/xvec_transform.npz, plda/plda.npz; PLDA by BUT Speech@FIT)",
+  "license": "CC-BY-4.0 (pyannote speaker-diarization-community-1 weights)",
+  "files": {
+    "plda.npz": "all arrays below, float64",
+    "plda_<name>.f64": "same arrays as raw little-endian float64, row-major"
+  },
+  "arrays": {
+    "mean1": {
+      "shape": [
+        256
+      ],
+      "desc": "x-vector mean (256)"
+    },
+    "lda": {
+      "shape": [
+        256,
+        128
+      ],
+      "desc": "LDA matrix [256, 128]"
+    },
+    "mean2": {
+      "shape": [
+        128
+      ],
+      "desc": "post-LDA mean (128)"
+    },
+    "mu": {
+      "shape": [
+        128
+      ],
+      "desc": "PLDA mean (128), file plda_mu.f64"
+    },
+    "tr": {
+      "shape": [
+        128,
+        128
+      ],
+      "desc": "PLDA transform rows (already eigen-resolved and sorted by decreasing between-class variance), file plda_tr.f64"
+    },
+    "psi": {
+      "shape": [
+        128
+      ],
+      "desc": "PLDA between-class variances Phi (decreasing), file plda_psi.f64"
+    }
+  },
+  "xvec_transform": "x1 = sqrt(256) * l2norm(x - mean1)  ->  x2 = x1 @ lda  ->  x3 = sqrt(128) * l2norm(x2 - mean2)   (l2norm along feature axis)",
+  "plda_transform": "fea = (x3 - mu) @ tr.T   -> [N, 128];  Phi = psi",
+  "note": "pyannote computes tr/psi with scipy.linalg.eigh(B, W) at load time; these files store the result so it is reproducible bit-for-bit."
+}

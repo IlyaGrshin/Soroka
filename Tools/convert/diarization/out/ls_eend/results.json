@@ -1,0 +1,356 @@
+{
+ "tts_2spk": {
+  "torch_dih3": {
+   "der": {
+    "DER": 0.03964757709251153,
+    "miss": 0.029735682819383494,
+    "fa": 0.009911894273128033,
+    "conf": 0.0,
+    "n_ref": 2,
+    "n_hyp": 2
+   },
+   "der_collar025": {
+    "DER": 0.013338722716248978,
+    "miss": 0.013338722716248978,
+    "fa": 0.0,
+    "conf": 0.0,
+    "n_ref": 2,
+    "n_hyp": 2
+   },
+   "run": {
+    "name": "tts_2spk",
+    "tag": "torch_dih3",
+    "frames": 320,
+    "load_s": 0.0,
+    "frontend_s": 0.013989832950755954,
+    "step_ms": {
+     "median": 21.15916705224663,
+     "p95": 26.283674722071733,
+     "max": 33.68641692213714
+    },
+    "rtfx": 4.9597984956540895,
+    "rttm": "out/ls_eend/rttm/tts_2spk.torch_dih3.rttm"
+   }
+  },
+  "coreai_ls_eend_dih3_step_fp16_cpu": {
+   "der": {
+    "DER": 0.03964757709251153,
+    "miss": 0.029735682819383494,
+    "fa": 0.009911894273128033,
+    "conf": 0.0,
+    "n_ref": 2,
+    "n_hyp": 2
+   },
+   "der_collar025": {
+    "DER": 0.013338722716248978,
+    "miss": 0.013338722716248978,
+    "fa": 0.0,
+    "conf": 0.0,
+    "n_ref": 2,
+    "n_hyp": 2
+   },
+   "run": {
+    "name": "tts_2spk",
+    "tag": "coreai_ls_eend_dih3_step_fp16_cpu",
+    "frames": 320,
+    "load_s": 0.36321187508292496,
+    "frontend_s": 0.012516791000962257,
+    "step_ms": {
+     "median": 7.601583492942154,
+     "p95": 8.852856256999074,
+     "max": 14.66066692955792
+    },
+    "rtfx": 12.569754265456254,
+    "rttm": "out/ls_eend/rttm/tts_2spk.coreai_ls_eend_dih3_step_fp16_cpu.rttm"
+   },
+   "probs_max_abs_diff_vs_torch": 0.006093323230743408,
+   "activity_agreement_vs_torch": 1.0,
+   "der_vs_torch": {
+    "DER": 0.0,
+    "miss": 0.0,
+    "fa": 0.0,
+    "conf": 0.0,
+    "n_ref": 2,
+    "n_hyp": 2
+   }
+  },
+  "coreai_ls_eend_dih3_step_int8_cpu": {
+   "der": {
+    "DER": 0.03964757709251153,
+    "miss": 0.029735682819383494,
+    "fa": 0.009911894273128033,
+    "conf": 0.0,
+    "n_ref": 2,
+    "n_hyp": 2
+   },
+   "der_collar025": {
+    "DER": 0.013338722716248978,
+    "miss": 0.013338722716248978,
+    "fa": 0.0,
+    "conf": 0.0,
+    "n_ref": 2,
+    "n_hyp": 2
+   },
+   "run": {
+    "name": "tts_2spk",
+    "tag": "coreai_ls_eend_dih3_step_int8_cpu",
+    "frames": 320,
+    "load_s": 0.32951000006869435,
+    "frontend_s": 0.008190624881535769,
+    "step_ms": {
+     "median": 7.484124973416328,
+     "p95": 9.716153994668275,
+     "max": 12.196999974548817
+    },
+    "rtfx": 12.998765628671798,
+    "rttm": "out/ls_eend/rttm/tts_2spk.coreai_ls_eend_dih3_step_int8_cpu.rttm"
+   },
+   "probs_max_abs_diff_vs_torch": 0.05931597948074341,
+   "activity_agreement_vs_torch": 1.0,
+   "der_vs_torch": {
+    "DER": 0.0,
+    "miss": 0.0,
+    "fa": 0.0,
+    "conf": 0.0,
+    "n_ref": 2,
+    "n_hyp": 2
+   }
+  }
+ },
+ "tts_4spk": {
+  "torch_dih3": {
+   "der": {
+    "DER": 0.46920404295641227,
+    "miss": 0.016898294377763745,
+    "fa": 0.040271636133923226,
+    "conf": 0.4120341124447253,
+    "n_ref": 4,
+    "n_hyp": 2
+   },
+   "der_collar025": {
+    "DER": 0.43690601900739207,
+    "miss": 0.005807814149947297,
+    "fa": 0.013199577613516368,
+    "conf": 0.4178986272439284,
+    "n_ref": 4,
+    "n_hyp": 2
+   },
+   "run": {
+    "name": "tts_4spk",
+    "tag": "torch_dih3",
+    "frames": 723,
+    "load_s": 0.0,
+    "frontend_s": 0.02536720782518387,
+    "step_ms": {
+     "median": 22.745708003640175,
+     "p95": 29.80018756352365,
+     "max": 48.65183308720589
+    },
+    "rtfx": 4.181340233944577,
+    "rttm": "out/ls_eend/rttm/tts_4spk.torch_dih3.rttm"
+   }
+  },
+  "coreai_ls_eend_dih3_step_fp16_cpu": {
+   "der": {
+    "DER": 0.46920404295641227,
+    "miss": 0.016898294377763745,
+    "fa": 0.040271636133923226,
+    "conf": 0.4120341124447253,
+    "n_ref": 4,
+    "n_hyp": 2
+   },
+   "der_collar025": {
+    "DER": 0.43690601900739207,
+    "miss": 0.005807814149947297,
+    "fa": 0.013199577613516368,
+    "conf": 0.4178986272439284,
+    "n_ref": 4,
+    "n_hyp": 2
+   },
+   "run": {
+    "name": "tts_4spk",
+    "tag": "coreai_ls_eend_dih3_step_fp16_cpu",
+    "frames": 723,
+    "load_s": 0.013072666944935918,
+    "frontend_s": 0.026122499955818057,
+    "step_ms": {
+     "median": 6.88274996355176,
+     "p95": 8.38441657833755,
+     "max": 12.055082945153117
+    },
+    "rtfx": 14.708824380886549,
+    "rttm": "out/ls_eend/rttm/tts_4spk.coreai_ls_eend_dih3_step_fp16_cpu.rttm"
+   },
+   "probs_max_abs_diff_vs_torch": 0.0066411495208740234,
+   "activity_agreement_vs_torch": 0.9998742612850496,
+   "der_vs_torch": {
+    "DER": 0.0,
+    "miss": 0.0,
+    "fa": 0.0,
+    "conf": 0.0,
+    "n_ref": 2,
+    "n_hyp": 2
+   }
+  },
+  "coreai_ls_eend_dih3_step_int8_cpu": {
+   "der": {
+    "DER": 0.46920404295641227,
+    "miss": 0.016898294377763745,
+    "fa": 0.040271636133923226,
+    "conf": 0.4120341124447253,
+    "n_ref": 4,
+    "n_hyp": 2
+   },
+   "der_collar025": {
+    "DER": 0.43690601900739207,
+    "miss": 0.005807814149947297,
+    "fa": 0.013199577613516368,
+    "conf": 0.4178986272439284,
+    "n_ref": 4,
+    "n_hyp": 2
+   },
+   "run": {
+    "name": "tts_4spk",
+    "tag": "coreai_ls_eend_dih3_step_int8_cpu",
+    "frames": 723,
+    "load_s": 0.00818312494084239,
+    "frontend_s": 0.019120875047519803,
+    "step_ms": {
+     "median": 5.134499864652753,
+     "p95": 5.707791540771723,
+     "max": 7.207917049527168
+    },
+    "rtfx": 18.63437925949383,
+    "rttm": "out/ls_eend/rttm/tts_4spk.coreai_ls_eend_dih3_step_int8_cpu.rttm"
+   },
+   "probs_max_abs_diff_vs_torch": 0.029711425304412842,
+   "activity_agreement_vs_torch": 0.9997485225700994,
+   "der_vs_torch": {
+    "DER": 0.0,
+    "miss": 0.0,
+    "fa": 0.0,
+    "conf": 0.0,
+    "n_ref": 2,
+    "n_hyp": 2
+   }
+  }
+ },
+ "ami_es2004a": {
+  "torch_dih3": {
+   "der": {
+    "DER": 0.3694270274953156,
+    "miss": 0.2805951723465771,
+    "fa": 0.020120637189608548,
+    "conf": 0.0687112179591299,
+    "n_ref": 4,
+    "n_hyp": 3
+   },
+   "der_collar025": {
+    "DER": 0.33018162599739537,
+    "miss": 0.24292638281965,
+    "fa": 0.015822988772445482,
+    "conf": 0.07143225440529986,
+    "n_ref": 4,
+    "n_hyp": 3
+   },
+   "run": {
+    "name": "ami_es2004a",
+    "tag": "torch_dih3",
+    "frames": 10494,
+    "load_s": 0.0,
+    "frontend_s": 0.47958670812658966,
+    "step_ms": {
+     "median": 16.555958543904126,
+     "p95": 42.863350338302546,
+     "max": 678.1889589037746
+    },
+    "rtfx": 4.685617229604992,
+    "rttm": "out/ls_eend/rttm/ami_es2004a.torch_dih3.rttm"
+   }
+  },
+  "coreai_ls_eend_dih3_step_fp16_cpu": {
+   "der": {
+    "DER": 0.36990351190669496,
+    "miss": 0.28053019719957084,
+    "fa": 0.020055662042602215,
+    "conf": 0.06931765266452188,
+    "n_ref": 4,
+    "n_hyp": 3
+   },
+   "der_collar025": {
+    "DER": 0.3305876741817799,
+    "miss": 0.24293927323820183,
+    "fa": 0.015822988772445475,
+    "conf": 0.07182541217113256,
+    "n_ref": 4,
+    "n_hyp": 3
+   },
+   "run": {
+    "name": "ami_es2004a",
+    "tag": "coreai_ls_eend_dih3_step_fp16_cpu",
+    "frames": 10494,
+    "load_s": 0.010329833021387458,
+    "frontend_s": 0.3315248331055045,
+    "step_ms": {
+     "median": 4.802625044248998,
+     "p95": 6.779283552896231,
+     "max": 32.95741695910692
+    },
+    "rtfx": 19.654371806760633,
+    "rttm": "out/ls_eend/rttm/ami_es2004a.coreai_ls_eend_dih3_step_fp16_cpu.rttm"
+   },
+   "probs_max_abs_diff_vs_torch": 0.05708354711532593,
+   "activity_agreement_vs_torch": 0.9998007519448343,
+   "der_vs_torch": {
+    "DER": 0.00205008053887828,
+    "miss": 0.00102504026943914,
+    "fa": 0.00102504026943914,
+    "conf": 0.0,
+    "n_ref": 3,
+    "n_hyp": 3
+   }
+  },
+  "coreai_ls_eend_dih3_step_int8_cpu": {
+   "der": {
+    "DER": 0.36819249970219636,
+    "miss": 0.28391973403506415,
+    "fa": 0.02073790108616795,
+    "conf": 0.06353486458096429,
+    "n_ref": 4,
+    "n_hyp": 3
+   },
+   "der_collar025": {
+    "DER": 0.32886680330510265,
+    "miss": 0.24777962540443638,
+    "fa": 0.0160485710971036,
+    "conf": 0.06503860680356269,
+    "n_ref": 4,
+    "n_hyp": 3
+   },
+   "run": {
+    "name": "ami_es2004a",
+    "tag": "coreai_ls_eend_dih3_step_int8_cpu",
+    "frames": 10494,
+    "load_s": 0.01699179201386869,
+    "frontend_s": 0.23589420807547867,
+    "step_ms": {
+     "median": 5.1847080467268825,
+     "p95": 10.555070999544103,
+     "max": 8184.807833982632
+    },
+    "rtfx": 11.905582930294967,
+    "rttm": "out/ls_eend/rttm/ami_es2004a.coreai_ls_eend_dih3_step_int8_cpu.rttm"
+   },
+   "probs_max_abs_diff_vs_torch": 0.32878291606903076,
+   "activity_agreement_vs_torch": 0.998466656271116,
+   "der_vs_torch": {
+    "DER": 0.02416166349392216,
+    "miss": 0.01361839215111938,
+    "fa": 0.009957534045980269,
+    "conf": 0.0005857372968225088,
+    "n_ref": 3,
+    "n_hyp": 3
+   }
+  }
+ }
+}

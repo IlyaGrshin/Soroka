@@ -1,0 +1,41 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "SorokaKit",
+    platforms: [.macOS("27.0")],
+    products: [
+        .library(name: "SorokaKit", targets: [
+            "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
+            "SorokaRouter", "SorokaText", "SorokaInput", "SorokaPipelines", "SorokaCalls",
+        ]),
+        .executable(name: "soroka-bench", targets: ["SorokaBench"]),
+    ],
+    targets: [
+        .target(name: "SorokaCore"),
+        .target(name: "SorokaMetrics", dependencies: ["SorokaCore"]),
+        .target(name: "SorokaAudio", dependencies: ["SorokaCore", "SorokaMetrics"]),
+        .target(name: "SorokaInference", dependencies: ["SorokaCore", "SorokaMetrics", "SorokaAudio"],
+                // New (non-deprecated) Accelerate BLAS/LAPACK headers.
+                cSettings: [.define("ACCELERATE_NEW_LAPACK")],
+                swiftSettings: [.unsafeFlags(["-Xcc", "-DACCELERATE_NEW_LAPACK"])]),
+        .target(name: "SorokaRouter", dependencies: ["SorokaCore"]),
+        .target(name: "SorokaText", dependencies: ["SorokaCore"]),
+        .target(name: "SorokaInput", dependencies: ["SorokaCore", "SorokaMetrics"]),
+        .target(name: "SorokaPipelines", dependencies: [
+            "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
+            "SorokaRouter", "SorokaText", "SorokaInput",
+        ]),
+        .target(name: "SorokaCalls", dependencies: ["SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference", "SorokaText"]),
+        .executableTarget(name: "SorokaBench", dependencies: [
+            "SorokaCalls",
+            "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
+            "SorokaRouter", "SorokaText", "SorokaPipelines",
+        ]),
+        .testTarget(name: "SorokaKitTests", dependencies: [
+            "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
+            "SorokaRouter", "SorokaText", "SorokaPipelines", "SorokaCalls",
+        ]),
+    ],
+    swiftLanguageModes: [.v6]
+)

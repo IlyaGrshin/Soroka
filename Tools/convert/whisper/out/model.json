@@ -1,0 +1,183 @@
+{
+  "architecture": "whisper-large-v3-turbo",
+  "sources": {
+    "turbo": "openai/whisper-large-v3-turbo",
+    "turbo_ru": "dvislobokov/whisper-large-v3-turbo-russian"
+  },
+  "files": {
+    "pattern": "<stem>_<variant>_<function>.aimodel, each with ONE function named `main` (function keys below = file suffix)",
+    "stems": {
+      "whisper_large_v3_turbo": [
+        "fp16",
+        "int4"
+      ],
+      "whisper_large_v3_turbo_ru": [
+        "int4"
+      ]
+    }
+  },
+  "entrypoint": "main",
+  "dims": {
+    "n_mels": 128,
+    "n_frames": 3000,
+    "encoder_frames": 1500,
+    "d_model": 1280,
+    "encoder_layers": 32,
+    "decoder_layers": 4,
+    "heads": 20,
+    "head_dim": 64,
+    "vocab_size": 51866,
+    "max_target_positions": 448
+  },
+  "functions": {
+    "encoder": {
+      "inputs": {
+        "input_features": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            128,
+            3000
+          ]
+        }
+      },
+      "outputs": {
+        "encoder_hidden_states": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            1500,
+            1280
+          ]
+        }
+      }
+    },
+    "cross_kv": {
+      "inputs": {
+        "encoder_hidden_states": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            1500,
+            1280
+          ]
+        }
+      },
+      "outputs": {
+        "cross_k": {
+          "dtype": "float16",
+          "shape": [
+            4,
+            20,
+            1500,
+            64
+          ]
+        },
+        "cross_v": {
+          "dtype": "float16",
+          "shape": [
+            4,
+            20,
+            1500,
+            64
+          ]
+        }
+      },
+      "note": "run once per utterance; feed outputs unchanged to every decoder call"
+    },
+    "decoder": {
+      "inputs": {
+        "input_ids": {
+          "dtype": "int32",
+          "shape": [
+            1,
+            1
+          ]
+        },
+        "position_ids": {
+          "dtype": "int32",
+          "shape": [
+            1,
+            1
+          ],
+          "note": "absolute position of the token: 0,1,2,3 for the 4-token prompt (4 calls), then 4, 5, ..."
+        },
+        "cross_k": {
+          "dtype": "float16",
+          "shape": [
+            4,
+            20,
+            1500,
+            64
+          ]
+        },
+        "cross_v": {
+          "dtype": "float16",
+          "shape": [
+            4,
+            20,
+            1500,
+            64
+          ]
+        },
+        "k_cache": {
+          "dtype": "float16",
+          "shape": [
+            4,
+            20,
+            448,
+            64
+          ]
+        },
+        "v_cache": {
+          "dtype": "float16",
+          "shape": [
+            4,
+            20,
+            448,
+            64
+          ]
+        }
+      },
+      "cache_semantics": "explicit KV cache (NOT Core AI state; the stateful build was wrong on the CPU backend). Caller owns k_cache/v_cache (zeros per utterance), passes them as inputs; the model uses its own new K/V for slot p = position_ids[0,0] and attends to slots <= p. After each call copy new_k/new_v [L,H,1,Dh] into k_cache/v_cache[:, :, p, :]. Stale slots beyond the current position are masked, so no reset is needed between utterances as long as positions restart at 0.",
+      "outputs": {
+        "logits": {
+          "dtype": "float16",
+          "shape": [
+            1,
+            1,
+            51866
+          ]
+        },
+        "new_k": {
+          "dtype": "float16",
+          "shape": [
+            4,
+            20,
+            1,
+            64
+          ]
+        },
+        "new_v": {
+          "dtype": "float16",
+          "shape": [
+            4,
+            20,
+            1,
+            64
+          ]
+        }
+      }
+    }
+  },
+  "greedy_decoding": [
+    "features = frontend(audio)  # see frontend.json",
+    "h = encoder(features); ck, cv = cross_kv(h)",
+    "prompt = special_tokens.prompt_<lang> = [sot, <|lang|>, transcribe, notimestamps]",
+    "for p, tok in enumerate(prompt): logits = decoder([[tok]], [[p]], ck, cv)",
+    "next = argmax(logits[0, 0])",
+    "loop: decoder([next], [pos], ck, cv) until next == eot or pos == 448",
+    "text = tokenizer.decode(tokens without specials)",
+    "optional (HF generate parity): at first step mask begin_suppress_tokens; always mask suppress_tokens"
+  ]
+}

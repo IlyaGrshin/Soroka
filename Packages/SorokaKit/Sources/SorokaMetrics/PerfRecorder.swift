@@ -1,0 +1,61 @@
+import Foundation
+import os
+import Synchronization
+import SorokaCore
+
+/// Process-wide aggregator of latency metrics. Thread-safe; recording takes a short lock
+/// and never allocates once a metric has been seen.
+public final class PerfRecorder: Sendable {
+    public static let shared = PerfRecorder()
+
+    private let state = Mutex<[String: LatencyHistogram]>([:])
+
+    public init() {}
+
+    public func record(_ metric: Metric, _ value: Double) {
+        record(metric.rawValue, value)
+    }
+
+    /// Records under an arbitrary key, e.g. `"asr.segment_ms[gigaam_v3_e2e_ctc_int8]"`.
+    public func record(_ key: String, _ value: Double) {
+        state.withLock { $0[key, default: LatencyHistogram()].record(value) }
+    }
+
+    public func record(_ trace: TraceContext) {
+        for (metric, ms) in trace.intervals { record(metric, ms) }
+    }
+
+    public func snapshot() -> [String: LatencyHistogram.Summary] {
+        state.withLock { $0.mapValues(\.summary) }
+    }
+
+    public func histograms() -> [String: LatencyHistogram] {
+        state.withLock { $0 }
+    }
+
+    public func reset() {
+        state.withLock { $0.removeAll(keepingCapacity: true) }
+    }
+}
+
+/// Signpost intervals with stable names, visible in Instruments next to the Core AI instrument.
+public enum Signposts {
+    public static let dictation = OSSignposter(subsystem: "com.soroka.app", category: "Dictation")
+    public static let live = OSSignposter(subsystem: "com.soroka.app", category: "Live")
+    public static let model = OSSignposter(subsystem: "com.soroka.app", category: "Model")
+
+    /// Runs `body` inside a signpost interval and records its duration under `key`.
+    @discardableResult
+    public static func measure<T>(
+        _ signposter: OSSignposter, _ name: StaticString, key: String? = nil,
+        _ body: () async throws -> T
+    ) async rethrows -> T {
+        let state = signposter.beginInterval(name)
+        let start = Timestamp.now()
+        defer {
+            signposter.endInterval(name, state)
+            if let key { PerfRecorder.shared.record(key, start.milliseconds(to: .now())) }
+        }
+        return try await body()
+    }
+}

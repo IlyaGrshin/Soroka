@@ -1,0 +1,45 @@
+# Bench
+
+`soroka-bench` (Swift, `Packages/SorokaKit`) runs the app's own pipelines; Python scripts score and gate.
+
+```sh
+# data
+uv run scripts/make_tts_set.py                       # TTS smoke set → data/tts, manifests/tts_smoke_{ru,en}.jsonl
+# accuracy + throughput
+soroka-bench asr --engine gigaam --model <x.aimodel> --compute cpu|ane|gpu --manifest manifests/<m>.jsonl
+soroka-bench asr --engine apple --lang en --manifest manifests/tts_smoke_en.jsonl
+uv run scripts/score.py results/<run>                # WER/CER (numbers spelled out), punct F1, RTFx
+# real-speech test sets (FLEURS ru/en, Golos crowd/farfield, LibriSpeech clean/other)
+uv run --with pyarrow scripts/fetch_datasets.py [--only <set> …]
+# duels (full matrix) and summary with the "plain" subset (no digits/Latin in any hypothesis)
+zsh scripts/run_duel_ru.sh; zsh scripts/run_duel_wave2.sh
+uv run scripts/summarize_duel.py results/duel_ru --out results/summary_ru.md
+# engines: --engine gigaam|parakeet|whisper|apple  (--model <asset>, --compute ane|cpu|gpu, --lang for apple)
+# latency
+soroka-bench perf-dictation --engine … --manifest … [--no-incremental] [--no-speculative] [--release-delay 250]
+                            [--vad energy|<silero explicit .aimodel>] [--speed 50] --warmup 1 --repeat 10
+uv run scripts/perf_gate.py results/<run>/perf.json  # budgets + regression vs baselines/<suite>.json
+# runtime health
+soroka-bench leak --model <explicit-state.aimodel> --compute ane --calls 3000
+# gates
+uv run scripts/check_budget.py --app <Soroka.app>    # app ≤ 40 MB, release packs ≤ 1.5 GB, debug ≤ 20 GB
+uv run scripts/make_routing.py --cells cells.json --out <routing.json> results/*/
+```
+
+## Core AI findings (macOS 27.0, build 26A428)
+
+| Issue | Evidence | Mitigation in code |
+|---|---|---|
+| Runtime-allocated outputs leak IOSurface memory on ANE/GPU (~18 KB/call); process aborts after ~10–16k calls | `leak` suite: 18.47 KB/call (ANE) vs 0.01 (CPU); Silero VAD agent crashes | `CoreAIRunner` reuses preallocated outputs via `outputViews` → 1.3 KB/call residual on ANE |
+| Wrong input dtype/shape → Swift assertion inside CoreAIRuntime kills the process (no thrown error) | 3 Python crashes during conversion | `CoreAIRunner.makeInput` validates rank/dims/dtype against the function descriptor and casts to f16 |
+| ANE is used only for static shapes; dynamic assets fall back and re-specialize per new length (~0.5–1 s) | GigaAM dynamic on "ANE": cold P50 573 ms; static buckets `main_s5…s30`: P50 16 / P95 32 ms | Static-bucket asset on ANE (audio zero-padded to bucket); dynamic assets on CPU with 0.5 s length grid |
+| Compressed weights (int4/pal4) are slower than fp16 at run time | idle machine: int4 58/165 ms vs fp16 28/70 ms (5/15 s clips) | Size ↔ speed trade-off decided by the Pareto rule in `make_routing.py` |
+| Core AI GPU path crashed inside MPSGraph in Python converter processes (mostly Whisper decoder, under heavy machine load) | 8 Python aborts; **not** reproduced in Swift: GigaAM on GPU ran 36+ calls fine (P50 73 ms) | **Temporary** for converter scripts only. GPU stays a first-class target (LLM, pyannote); bench runs GPU in a crash-isolated subprocess and records crashes per model. Open: minimal Swift repro → Apple Feedback |
+| Tiny stateful models are slower off-CPU | Silero VAD: CPU 66 µs vs ANE 661 µs per window | VAD on `cpuOnly` |
+| "Preferred Neural Engine" is not GPU-free: ops/shapes the ANE can't run fall back to the GPU (MPSGraph) path, which crashes the process | 3 more aborts at 02:52 (Whisper decoder, ANE requested, crash in MPSGraph) | Compute unit is chosen per model by the bench (CPU / ANE / GPU), each candidate run crash-isolated; a model ships on a unit only after a clean long run there |
+| **CPU backend computes a batched matmul with inner dim 1 incorrectly** (`[448,1] @ [20,1,64]` → garbage) | Whisper decoder looped on repeated words | Avoid K=1 matmuls in exported graphs (Whisper: cache slot write via `where(mask, row, cache)`); parity tests must cover every compute unit we ship on |
+| One `.aimodel` with several large functions crashed at load; ANE compiler rejects some HF patterns (`anec.scaled_elementwise` shape error) then "ANE Program load failed — no memory" → SIGSEGV | Whisper combined asset, default options | One function per asset for big models; re-implement offending modules |
+| `~/Library/Caches/coreai-cache` grows without bound during development: every (asset × variant × compute unit × options) specialization is persisted; reached 79 GB in a few hours of conversions (multi-GB assets, many sweeps) and filled the disk | `du` on the cache: 64 GB Python runtime entries + 15 GB compiler entries; app/bench entries only 2.6 MB | Runner uses the default cache policy (purge on storage pressure / asset change), not `.persistent`; sweeps specialize once per unit; track specialization-cache size as a bench metric |
+| **`x * rsqrt(sum(x*x) + eps)` miscomputed ≈ √D× too large** (apparently fused as RMS norm with mean instead of sum) | Qwen3.5 GDN q/k L2-norm (D=128): rec state 11.2× off → NaN after 3 steps | Write it as `x / sqrt(sum(x*x) + eps)`; repro `Tools/convert/qwen/tests/debug_layers.py` |
+| Multi-entrypoint assets segfault at load on the CPU backend (libBNNS) | Qwen 4-entrypoint asset: 4 crashes, also with a single entrypoint loaded; single-entrypoint assets of the same model load fine (also seen with Whisper) | One function per asset until isolated |
+| A stale cache entry (artifacts purged) loads as a "hit" but its functions fail with `nilError`; `deleteEntry` fails with "assets still in use" while the cached model is referenced | GigaAM ANE asset after a manual cache purge | `CoreAIRunner.loadFunctions` releases the cached model, purges the entry and re-specializes (`model.cache_recovered` metric) |

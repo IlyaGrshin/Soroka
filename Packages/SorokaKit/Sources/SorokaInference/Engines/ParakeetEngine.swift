@@ -1,0 +1,337 @@
+import CoreAI
+import Foundation
+import SorokaAudio
+import SorokaCore
+import SorokaMetrics
+
+/// NVIDIA FastConformer transducers exported by `Tools/convert/parakeet`:
+/// Parakeet Ultra (TDT, 25 languages incl. ru/en) and Parakeet Unified EN (RNN-T).
+/// Encoder: static-shape buckets (`encoder_5s/15s/30s`) on `encoderUnit` (ANE by default), else dynamic `encoder`.
+/// Prediction network + joint run step by step on a separate `cpuOnly` runner (tiny calls, no IOSurface leak).
+public final class ParakeetEngine: ASREngine, @unchecked Sendable {
+    public let descriptor: EngineDescriptor
+    public let modelURL: URL
+    public let encoderUnit: ComputeUnitKind?
+
+    let frontend: LogMelFrontend
+    private let pieces: [String]
+    private let skipIDs: Set<Int>
+    private let blankID: Int
+    private let durations: [Int]
+    private let maxSymbolsPerStep = 10
+    let hidden = 640
+    private let layers = 2
+    private var encoder: CoreAIRunner?
+    private var stepper: CoreAIRunner?
+
+    public init(modelURL: URL, quantization: String, encoderUnit: ComputeUnitKind? = .neuralEngine) throws {
+        let directory = modelURL.deletingLastPathComponent()
+        self.modelURL = modelURL
+        self.encoderUnit = encoderUnit
+        let config = FrontendConfig(sampleRate: 16_000, nFFT: 512, winLength: 400, hopLength: 160, nMels: 128,
+                                    window: "hann_symmetric", center: true, padMode: "constant", power: 2,
+                                    logType: "ln", logClampMin: 0, logOffset: 5.960464477539063e-08,
+                                    normalize: "per_feature", preemphasis: 0.97, validFramesOnly: true)
+        frontend = try LogMelFrontend(config: config,
+                                      filters: LogMelFrontend.readFloats(directory.appending(path: "mel_filters.f32")),
+                                      window: LogMelFrontend.readFloats(directory.appending(path: "window.f32")))
+        let vocab = try JSONSerialization.jsonObject(with: Data(contentsOf: directory.appending(path: "vocab.json"))) as? [String: Any]
+        pieces = vocab?["pieces"] as? [String] ?? []
+        blankID = vocab?["blank_id"] as? Int ?? pieces.count
+        skipIDs = Set(vocab?["special_ids"] as? [Int] ?? [])
+        durations = vocab?["durations"] as? [Int] ?? []
+        let id = directory.lastPathComponent
+        descriptor = EngineDescriptor(id: id, languages: id.contains("_en") ? [.en] : [.ru, .en], backend: .coreAI,
+                                      quantization: quantization, sizeBytes: GigaAMEngine.directorySize(modelURL),
+                                      streaming: false)
+    }
+
+    static let buckets: [(seconds: Int, frames: Int, function: String)] = [
+        (5, 500, "encoder_5s"), (15, 1500, "encoder_15s"), (30, 3000, "encoder_30s"),
+    ]
+
+    public func prepare() async throws {
+        if encoder == nil {
+            let staticNames = Set(Self.buckets.map(\.function))
+            encoder = try await CoreAIRunner(url: modelURL, computeUnit: encoderUnit,
+                                             only: encoderUnit == .neuralEngine ? staticNames : ["encoder"] )
+        }
+        if stepper == nil {
+            stepper = try await CoreAIRunner(url: modelURL, computeUnit: .cpu, only: ["decoder", "joint"])
+        }
+        let start = Timestamp.now()
+        _ = try await transcribe([Float](repeating: 0, count: 16_000), language: nil)
+        PerfRecorder.shared.record(.modelWarmup, start.milliseconds(to: .now()))
+    }
+
+    public func transcribe(_ samples: [Float], language: Language?) async throws -> Transcription {
+        guard let encoder, let stepper else { throw SorokaError.invalidModel("ParakeetEngine.prepare() not called") }
+        let duration = AudioFormat.duration(ofSamples: samples.count)
+        if samples.count > 30 * 16_000 {
+            var parts: [Transcription] = []
+            var start = 0
+            while start < samples.count {
+                let end = min(start + 30 * 16_000, samples.count)
+                parts.append(try await transcribe(Array(samples[start..<end]), language: language))
+                start = end
+            }
+            return Transcription(text: parts.map(\.text).filter { !$0.isEmpty }.joined(separator: " "),
+                                 language: parts.first?.language, audioDuration: duration)
+        }
+        let (features, frames) = frontend.features(samples)
+        guard frames >= 9 else { return .empty(duration: duration) }
+
+        let start = Timestamp.now()
+        let encoded: [Float]
+        let encodedFrames: Int
+        let validEncoded = Self.encodedLength(frames)
+        if encoderUnit == .neuralEngine, let bucket = Self.buckets.first(where: { frames <= $0.frames }) {
+            // Valid frames first, zero-padded to the bucket; the model masks the padding using `length`.
+            var padded = [Float](repeating: 0, count: 128 * bucket.frames)
+            for m in 0..<128 {
+                padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames,
+                                       with: features[m * frames..<(m + 1) * frames])
+            }
+            let out = try await encoder.run(inputs: ["features": (padded, [1, 128, bucket.frames]),
+                                                     "length": ([Float(frames)], [1])],
+                                            output: "encoded", function: bucket.function)
+            encoded = out.values
+            encodedFrames = out.shape[2]
+        } else {
+            let out = try await encoder.run(inputs: ["features": (features, [1, 128, frames])], output: "encoded",
+                                            function: "encoder")
+            encoded = out.values
+            encodedFrames = out.shape[2]
+        }
+        let encoderMs = start.milliseconds(to: .now())
+
+        let decodeStart = Timestamp.now()
+        let frameCount = min(validEncoded, encodedFrames)
+        var state = try await initialState(stepper)
+        let tokens = try await decode(Self.rows(encoded, stride: encodedFrames, range: 0..<frameCount, hidden: hidden),
+                                      frames: frameCount, state: &state, stepper: stepper)
+        PerfRecorder.shared.record("asr.decode_loop_ms[\(descriptor.variantKey)]", decodeStart.milliseconds(to: .now()))
+        let elapsed = start.milliseconds(to: .now())
+        PerfRecorder.shared.record("asr.encoder_ms[\(descriptor.variantKey)]", encoderMs)
+        PerfRecorder.shared.record("asr.segment_ms[\(descriptor.variantKey)]", elapsed)
+        if elapsed > 0 { PerfRecorder.shared.record("asr.rtfx[\(descriptor.variantKey)]", duration * 1000 / elapsed) }
+
+        let text = detokenize(tokens).trimmingCharacters(in: .whitespaces)
+        return Transcription(text: text, language: language, audioDuration: duration)
+    }
+
+    /// T_enc = 3× ((t − 1) / 2 + 1), i.e. ceil(T / 8).
+    static func encodedLength(_ frames: Int) -> Int {
+        var t = frames
+        for _ in 0..<3 { t = (t - 1) / 2 + 1 }
+        return t
+    }
+
+    /// Prediction-network state carried across calls (and across streaming hops).
+    struct DecoderState {
+        var decoderOut: NDArray
+        var h: NDArray
+        var c: NDArray
+    }
+
+    private func initialState(_ stepper: CoreAIRunner) async throws -> DecoderState {
+        let zeros = NDArray(scalars: [Float16](repeating: 0, count: layers * hidden), shape: [layers, 1, hidden])
+        return try await predict(blankID, DecoderState(decoderOut: zeros, h: zeros, c: zeros), stepper)
+    }
+
+    private func predict(_ token: Int, _ state: DecoderState, _ stepper: CoreAIRunner) async throws -> DecoderState {
+        let out = try await stepper.call("decoder", [
+            "token": NDArray(scalars: [Int32(token)], shape: [1, 1]), "h": state.h, "c": state.c,
+        ], outputs: ["decoder_out", "h_out", "c_out"])
+        return DecoderState(decoderOut: out[0], h: out[1], c: out[2])
+    }
+
+    /// Encoder output [1, 640, stride] → contiguous float16 rows for frames `range`.
+    static func rows(_ encoded: [Float], stride: Int, range: Range<Int>, hidden: Int) -> [Float16] {
+        var rows = [Float16](repeating: 0, count: range.count * hidden)
+        for d in 0..<hidden {
+            for (i, t) in range.enumerated() { rows[i * hidden + d] = Float16(encoded[d * stride + t]) }
+        }
+        return rows
+    }
+
+    /// Greedy TDT (durations present) or RNN-T decoding over `frames` rows, per `model.json` → `decoding`.
+    /// Hot loop: decoder outputs are passed back as the next inputs without conversion; argmax runs on float16.
+    private func decode(_ rows: [Float16], frames: Int, state: inout DecoderState, stepper: CoreAIRunner) async throws -> [Int] {
+        let wanted = durations.isEmpty ? ["token_logits"] : ["token_logits", "duration_logits"]
+        var tokens: [Int] = []
+        var t = 0
+        var symbols = 0
+        while t < frames {
+            let frame = NDArray(scalars: rows[t * hidden..<(t + 1) * hidden], shape: [1, hidden])
+            let out = try await stepper.call("joint", ["encoder_frame": frame, "decoder_out": state.decoderOut], outputs: wanted)
+            let k = Self.argmax(out[0])
+            var advance = durations.isEmpty ? 0 : durations[Self.argmax(out[1])]
+            if k != blankID {
+                tokens.append(k)
+                state = try await predict(k, state, stepper)
+                symbols += 1
+            }
+            if durations.isEmpty {
+                advance = (k == blankID || symbols >= maxSymbolsPerStep) ? 1 : 0
+            } else {
+                if k == blankID && advance == 0 { advance = 1 }
+                if symbols >= maxSymbolsPerStep && advance == 0 { advance = 1 }
+            }
+            if advance > 0 {
+                symbols = 0
+                t += advance
+            }
+        }
+        return tokens
+    }
+
+    func detokenize(_ tokens: [Int]) -> String {
+        tokens.filter { $0 < pieces.count && !skipIDs.contains($0) }
+            .map { pieces[$0] }.joined().replacingOccurrences(of: "▁", with: " ")
+    }
+
+    static func argmax(_ array: NDArray) -> Int {
+        let count = array.shape.reduce(1, *)
+        func scan<T: BinaryFloatingPoint>(_ p: UnsafePointer<T>) -> Int {
+            var best = 0
+            var bestValue = p[0]
+            for i in 1..<count where p[i] > bestValue {
+                bestValue = p[i]
+                best = i
+            }
+            return best
+        }
+        switch array.scalarType {
+        case .float16: return array.view(as: Float16.self).withUnsafePointer { p, _, _ in scan(p) }
+        case .float32: return array.view(as: Float.self).withUnsafePointer { p, _, _ in scan(p) }
+        default: preconditionFailure("argmax: unsupported \(array.scalarType)")
+        }
+    }
+
+    static func argmax(_ values: [Float]) -> Int {
+        var best = 0
+        for i in values.indices where values[i] > values[best] { best = i }
+        return best
+    }
+
+    // MARK: - Streaming (Parakeet Unified: NeMo buffered streaming with a static window)
+
+    /// Streaming contexts exported as static functions: (left, chunk, right) in 80 ms encoder frames.
+    public enum StreamingLatency: String, Sendable {
+        case ms160 = "160ms", ms560 = "560ms", ms1120 = "1120ms"
+        var context: (left: Int, chunk: Int, right: Int) {
+            switch self {
+            case .ms160: (70, 1, 1)
+            case .ms560: (70, 2, 5)
+            case .ms1120: (70, 7, 7)
+            }
+        }
+        var function: String { "encoder_stream_\(rawValue)" }
+    }
+
+    /// Loads the static streaming encoder for `latency` (on `encoderUnit`) in addition to the offline functions.
+    public func prepareStreaming(_ latency: StreamingLatency) async throws {
+        if stepper == nil { stepper = try await CoreAIRunner(url: modelURL, computeUnit: .cpu, only: ["decoder", "joint"]) }
+        if streamRunners[latency] == nil {
+            streamRunners[latency] = try await CoreAIRunner(url: modelURL, computeUnit: encoderUnit, only: [latency.function])
+        }
+    }
+
+    private var streamRunners: [StreamingLatency: CoreAIRunner] = [:]
+
+    public func makeStream(_ latency: StreamingLatency) async throws -> Stream {
+        guard let encoder = streamRunners[latency], let stepper else {
+            throw SorokaError.invalidModel("prepareStreaming(\(latency.rawValue)) not called")
+        }
+        return Stream(engine: self, latency: latency, encoder: encoder, stepper: stepper,
+                      state: try await initialState(stepper))
+    }
+
+    /// One live stream: feed 16 kHz audio, get newly finalized text per hop. Every hop re-encodes the
+    /// [left | chunk | right] window (no encoder cache) and decodes only the chunk frames, carrying decoder state.
+    public final class Stream: @unchecked Sendable {
+        static let frameSamples = 1280
+        let engine: ParakeetEngine
+        let latency: StreamingLatency
+        let encoder: CoreAIRunner
+        let stepper: CoreAIRunner
+        var state: DecoderState
+        private var buffer: [Float] = []
+        private var pending: [Float] = []
+        private var started = false
+        /// Absolute sample index of buffer[0], and of the first audio not yet decoded.
+        private var bufferStart = 0
+        private var decodedUntil = 0
+        public private(set) var text = ""
+
+        init(engine: ParakeetEngine, latency: StreamingLatency, encoder: CoreAIRunner, stepper: CoreAIRunner, state: DecoderState) {
+            self.engine = engine
+            self.latency = latency
+            self.encoder = encoder
+            self.stepper = stepper
+            self.state = state
+        }
+
+        /// Appends audio; runs as many hops as the buffered audio allows. Returns text finalized by these hops.
+        public func feed(_ samples: [Float]) async throws -> String {
+            pending += samples
+            let (_, chunk, right) = latency.context
+            let F = Self.frameSamples
+            var out = ""
+            while true {
+                let need = started ? chunk * F : (chunk + right) * F
+                guard pending.count >= need else { break }
+                buffer += pending.prefix(need)
+                pending.removeFirst(need)
+                started = true
+                out += try await hop(final: false)
+            }
+            return out
+        }
+
+        /// Flushes the remaining audio (the last hop decodes everything after the left context).
+        public func finish() async throws -> String {
+            buffer += pending
+            pending = []
+            guard !buffer.isEmpty else { return "" }
+            return try await hop(final: true)
+        }
+
+        private func hop(final: Bool) async throws -> String {
+            let (left, chunk, right) = latency.context
+            let F = Self.frameSamples
+            let maxSamples = (left + chunk + right) * F
+            if buffer.count > maxSamples {
+                let drop = buffer.count - maxSamples
+                buffer.removeFirst(drop)
+                bufferStart += drop
+            }
+            // Frames before `decodedUntil` are left context; decode from there (a chunk, or everything on the final hop).
+            let leftFrames = max(0, (decodedUntil - bufferStart) / F)
+            let start = Timestamp.now()
+            let (features, frames) = engine.frontend.features(buffer)
+            guard frames >= 9 else { return "" }
+            let windowFrames = (left + chunk + right) * F / 160
+            var padded = [Float](repeating: 0, count: 128 * windowFrames)
+            let valid = min(frames, windowFrames)
+            for m in 0..<128 {
+                padded.replaceSubrange(m * windowFrames..<m * windowFrames + valid, with: features[m * frames..<m * frames + valid])
+            }
+            let encoded = try await encoder.run(inputs: ["features": (padded, [1, 128, windowFrames]), "length": ([Float(valid)], [1])],
+                                                output: "encoded", function: latency.function)
+            let encodedFrames = encoded.shape[2]
+            let usable = min(ParakeetEngine.encodedLength(valid), encodedFrames)
+            let from = min(leftFrames, usable)
+            let to = final ? usable : min(from + chunk, usable)
+            guard to > from else { return "" }
+            decodedUntil = bufferStart + to * F
+            let rows = ParakeetEngine.rows(encoded.values, stride: encodedFrames, range: from..<to, hidden: engine.hidden)
+            let tokens = try await engine.decode(rows, frames: to - from, state: &state, stepper: stepper)
+            PerfRecorder.shared.record("live.hop_ms[\(engine.descriptor.variantKey)@\(latency.rawValue)]", start.milliseconds(to: .now()))
+            let piece = engine.detokenize(tokens)
+            text += piece
+            return piece
+        }
+    }
+}

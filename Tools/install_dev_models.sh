@@ -1,0 +1,17 @@
+#!/bin/zsh
+# Development: expose converted models to the app by symlinking Tools/convert/*/out into
+# ~/Library/Application Support/Soroka/models/<name> (no copies; nothing is deleted).
+set -eu
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DEST="$HOME/Library/Application Support/Soroka/models"
+mkdir -p "$DEST"
+link() { # name source
+  if [[ -e "$DEST/$1" && ! -L "$DEST/$1" ]]; then echo "skip $1: exists and is not a symlink"; return; fi
+  ln -sfn "$2" "$DEST/$1" && echo "$1 → $2"
+}
+link gigaam_v3_e2e_ctc   "$ROOT/Tools/convert/gigaam/out"
+link parakeet_ultra      "$ROOT/Tools/convert/parakeet/out/parakeet_ultra"
+link parakeet_unified_en "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en"
+link silero_vad          "$ROOT/Tools/convert/silero_vad/out"
+link pyannote            "$ROOT/Tools/convert/diarization/out/pyannote"
+link ls_eend            "$ROOT/Tools/convert/diarization/out/ls_eend"

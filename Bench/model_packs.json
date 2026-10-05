@@ -1,0 +1,12 @@
+{
+  "packs": [
+    {"name": "speech-ru", "release": true,
+     "files": ["~/Library/Application Support/Soroka/models/gigaam_v3_e2e_ctc"]},
+    {"name": "calls", "release": true,
+     "files": ["~/Library/Application Support/Soroka/models/pyannote_community_1",
+               "~/Library/Application Support/Soroka/models/ls_eend",
+               "~/Library/Application Support/Soroka/models/qwen3_5_0_8b_int4"]},
+    {"name": "en-pro", "release": false,
+     "files": ["~/Library/Application Support/Soroka/models/parakeet_unified_en"]}
+  ]
+}
