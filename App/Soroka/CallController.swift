@@ -1,3 +1,4 @@
+import os
 import AppKit
 import Observation
 import SorokaAudio
@@ -9,6 +10,8 @@ import SorokaMetrics
 /// Records a call: mic = "Я", call app audio = "Собеседники" (process tap). Live: per-role transcription +
 /// RU/EN captions (`captionsLanguage`); after stop: diarization of the app channel → per-turn recognition →
 /// stored text-only transcript.
+private let callLog = Logger(subsystem: "com.soroka.app", category: "calls")
+
 @MainActor @Observable
 final class CallController {
     enum Phase: Equatable {
@@ -231,10 +234,28 @@ final class CallController {
         do {
             guard let live = try await makeCaptions() else { throw SorokaError.modelNotFound("модель субтитров") }
             let name = NSRunningApplication(processIdentifier: app.pid)?.localizedName ?? app.bundleID
-            let tap = CallDetector.isBrowser(app.bundleID)
+            // Diagnostic: all system audio except Soroka (the bundle-ID tap on Safari delivered no IO callbacks).
+            let tap = UserDefaults.standard.bool(forKey: "captionsBundleTap") && CallDetector.isBrowser(app.bundleID)
                 ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: app.bundleID))
-                : ProcessTapCapture(processIDs: [app.pid])
-            let streams = AudioTee.split(try await tap.startCapture(), into: 2)
+                : CallDetector.isBrowser(app.bundleID) ? ProcessTapCapture(processIDs: []) : ProcessTapCapture(processIDs: [app.pid])
+            callLog.info("captions: tapping \(app.bundleID, privacy: .public) → \(tap.bundleIDs.joined(separator: ","), privacy: .public) pids \(tap.processIDs, privacy: .public)")
+            let streams = AudioTee.split(try await tap.startCapture(), into: 3)
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                callLog.info("captions: IO callbacks after 2 s: \(tap.ioCallbacks.count)")
+            }
+            // Input level, every ~2 s: silence here means the tap gets no audio (e.g. system audio access missing).
+            Task {
+                var sum: Float = 0, count = 0
+                for await chunk in streams[2] {
+                    for x in chunk.samples { sum += x * x }
+                    count += chunk.samples.count
+                    if count >= 32_000 {
+                        callLog.info("captions: input level \(10 * log10(max(sum / Float(count), 1e-12)), format: .fixed(precision: 1)) dBFS")
+                        sum = 0; count = 0
+                    }
+                }
+            }
             let panel = captions
             panel.show()
             captionTask = Task {

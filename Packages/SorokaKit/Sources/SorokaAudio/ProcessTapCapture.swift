@@ -2,6 +2,7 @@
 import AudioToolbox
 import CoreAudio
 import Foundation
+import os
 import Synchronization
 import SorokaCore
 
@@ -22,6 +23,8 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
     private var ring: AudioRingBuffer?
     private var resampler: StreamingResampler?
     private var channels = 2
+    /// IO callbacks so far (diagnostics: zero means the aggregate device never ran).
+    public let ioCallbacks = CallbackCounter()
     private let capture = Mutex<(continuation: AsyncStream<AudioChunk>.Continuation, task: Task<Void, Never>, delivered: Int)?>(nil)
 
     public init(processIDs: [pid_t], bundleIDs: [String] = []) {
@@ -97,12 +100,15 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
                                                  mElement: kAudioObjectPropertyElementMain)
         try check(AudioObjectGetPropertyData(tapID, &address, 0, nil, &size, &format), "read tap format")
         channels = max(Int(format.mChannelsPerFrame), 1)
+        tapLog.info("tap format \(format.mSampleRate) Hz × \(format.mChannelsPerFrame) ch, output \(outputUID, privacy: .public)")
         let ring = AudioRingBuffer(capacity: Int(format.mSampleRate) * 30 * channels)
         self.ring = ring
         self.resampler = try StreamingResampler(inputRate: format.mSampleRate)
 
         var proc: AudioDeviceIOProcID?
+        let callbacks = ioCallbacks
         try check(AudioDeviceCreateIOProcIDWithBlock(&proc, device, nil) { _, inputData, _, _, _ in
+            callbacks.value.add(1, ordering: .relaxed)
             // Real-time thread: copy interleaved float frames into the ring.
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inputData))
             for buffer in buffers {
@@ -150,6 +156,7 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
     }
 
     private func check(_ status: OSStatus, _ what: String) throws {
+        if status != noErr { tapLog.error("\(what, privacy: .public): OSStatus \(status)") }
         guard status == noErr else { throw SorokaError.audio("\(what): OSStatus \(status)") }
     }
 
@@ -281,4 +288,12 @@ public enum CallDetector {
         guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr, let value else { return nil }
         return value.takeRetainedValue() as String
     }
+}
+
+private let tapLog = Logger(subsystem: "com.soroka.app", category: "tap")
+
+/// Real-time-safe counter shared with an IO proc.
+public final class CallbackCounter: Sendable {
+    public let value = Atomic<Int>(0)
+    public var count: Int { value.load(ordering: .relaxed) }
 }

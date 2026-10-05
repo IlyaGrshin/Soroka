@@ -173,15 +173,27 @@ struct CaptionsView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                // Newest at the bottom; older lines scroll off the top as the panel fills.
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(model.lines.isEmpty ? [CaptionsModel.Line(id: -1, speaker: nil, text: "")] : model.lines) { line in
-                        CaptionLine(speaker: line.speaker, text: line.text,
-                                    volatile: line.id == (model.lines.last?.id ?? -1) ? model.volatile : "")
+                // Newest at the bottom: the scroll view stays pinned to the end as text grows (also when the panel
+                // is resized), older text slides up and fades out under the top edge.
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(model.lines.isEmpty ? [CaptionsModel.Line(id: -1, speaker: nil, text: "")] : model.lines) { line in
+                            CaptionLine(speaker: line.speaker, text: line.text,
+                                        volatile: line.id == (model.lines.last?.id ?? -1) ? model.volatile : "")
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .animation(.smooth(duration: 0.3), value: model.lines.last?.text)
+                    .animation(.smooth(duration: 0.3), value: model.volatile)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                .clipped()
+                .defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                .scrollIndicators(.hidden)
+                .scrollDisabled(model.clickThrough)
+                .mask {
+                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.22)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
             }
         }
         .font(model.textSize.font)
