@@ -47,7 +47,10 @@ targets:
         # App/Soroka/AppIcon.icon (Icon Composer, Liquid Glass layers).
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_IDENTITY: "-"
+        # A real identity, not ad-hoc ("-"): TCC (Input Monitoring, Accessibility, audio capture) keys grants to the
+        # signature; ad-hoc signatures change on every build, so granted permissions silently stop applying.
+        CODE_SIGN_IDENTITY: "Apple Development"
+        DEVELOPMENT_TEAM: S4E25ZD72L
         ENABLE_APP_SANDBOX: NO
   SorokaTestHost:
     type: application

@@ -204,13 +204,20 @@ final class AppModel {
         }
     }
 
+    /// Shows the system prompt the first time; once macOS has recorded a decision it shows nothing,
+    /// so the right System Settings pane is opened instead.
     func requestInputMonitoring() {
-        FnKeyMonitor.requestPermission()
+        let firstTime = !UserDefaults.standard.bool(forKey: "inputMonitoringRequested")
+        UserDefaults.standard.set(true, forKey: "inputMonitoringRequested")
+        if !FnKeyMonitor.requestPermission(), !firstTime { SystemSettingsPane.inputMonitoring.open() }
         refreshPermissions()
     }
 
     func requestAccessibility() {
+        let firstTime = !UserDefaults.standard.bool(forKey: "accessibilityRequested")
+        UserDefaults.standard.set(true, forKey: "accessibilityRequested")
         TextInserter.requestAccessibilityPermission()
+        if !firstTime, !TextInserter.hasAccessibilityPermission { SystemSettingsPane.accessibility.open() }
         refreshPermissions()
     }
 

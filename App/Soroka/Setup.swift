@@ -19,6 +19,10 @@ enum SettingsKey {
     static let autoStartCallRecording = "autoStartCallRecording"
     /// Set once the user asked for system audio access (macOS reports no status for it).
     static let systemAudioRequested = "systemAudioRequested"
+    /// The user confirmed they granted system audio recording (macOS reports no status for it).
+    static let systemAudioConfirmed = "systemAudioConfirmed"
+    /// The user confirmed "Press 🌐 key to → Do Nothing" when the preference can't be read.
+    static let fnKeyConfirmed = "fnKeyConfirmed"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -169,12 +173,21 @@ enum Permissions {
     static var inputMonitoring: Bool { FnKeyMonitor.hasPermission }
     static var accessibility: Bool { TextInserter.hasAccessibilityPermission }
 
-    /// System Settings → Keyboard → "Press 🌐 key to": 0 = Do Nothing (`com.apple.HIToolbox AppleFnUsageType`).
-    /// Unset means the system default (not "Do Nothing"), which would open the emoji picker or switch input source.
-    static var fnKeyDoesNothing: Bool {
+    /// System Settings → Keyboard → "Press 🌐 key to" (`com.apple.HIToolbox AppleFnUsageType`, 0 = Do Nothing).
+    /// `nil` when the key is absent: on macOS 27 choosing "Do Nothing" removes it, so absence can't be told apart
+    /// from an untouched default — the user confirms it instead (`SettingsKey.fnKeyConfirmed`).
+    static var fnKeyUsage: Int? {
         CFPreferencesAppSynchronize("com.apple.HIToolbox" as CFString)
         let value = CFPreferencesCopyAppValue("AppleFnUsageType" as CFString, "com.apple.HIToolbox" as CFString)
-        return (value as? NSNumber)?.intValue == 0
+        return (value as? NSNumber)?.intValue
+    }
+
+    static var fnKeyDoesNothing: Bool {
+        switch fnKeyUsage {
+        case 0?: true
+        case nil: UserDefaults.standard.bool(forKey: SettingsKey.fnKeyConfirmed)
+        default: false // explicitly set to emoji / input source / dictation
+        }
     }
 }
 

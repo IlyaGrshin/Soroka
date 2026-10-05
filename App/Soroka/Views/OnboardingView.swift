@@ -41,6 +41,8 @@ struct OnboardingView: View {
     @State private var step: OnboardingStep?
     @AppStorage(SettingsKey.onboardingCompleted) private var completed = false
     @AppStorage(SettingsKey.systemAudioRequested) private var systemAudioRequested = false
+    @AppStorage(SettingsKey.systemAudioConfirmed) private var systemAudioConfirmed = false
+    @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
 
     /// Starts on the first unfinished required step when re-opened after setup went missing.
     init(initialStep: OnboardingStep? = nil) {
@@ -84,7 +86,12 @@ struct OnboardingView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-        .onAppear { NSApp.activate() }
+        // A menu-bar app has no Dock icon; show one while setup is open so the window is easy to find.
+        .onAppear {
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate()
+        }
+        .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
 
     private var firstUnfinishedStep: OnboardingStep {
@@ -97,7 +104,7 @@ struct OnboardingView: View {
         case .microphone: model.micGranted ? .done : .missing
         case .inputMonitoring: model.inputMonitoringGranted ? .done : .missing
         case .accessibility: model.accessibilityGranted ? .done : .missing
-        case .systemAudio: .optional
+        case .systemAudio: systemAudioConfirmed ? .done : .optional
         case .fnKey: model.fnKeyDoesNothing ? .done : .missing
         case .models: model.hasDictationModel ? .done : .missing
         }
@@ -208,11 +215,14 @@ struct OnboardingView: View {
             Form {
                 Section {
                     LabeledContent("Запись системного звука") {
-                        SetupStatusLabel(state: systemAudioRequested ? .unknown : .optional,
-                                         text: systemAudioRequested ? "Запрошено" : "Не запрашивалось")
+                        SetupStatusLabel(state: systemAudioConfirmed ? .done : systemAudioRequested ? .unknown : .optional,
+                                         text: systemAudioConfirmed ? "Разрешено" : systemAudioRequested ? "Запрошено" : "Не запрашивалось")
                     }
-                    Button("Запросить доступ") { Task { await model.requestSystemAudio() } }
-                    Button("Открыть Системные настройки") { SystemSettingsPane.systemAudio.open() }
+                    if !systemAudioConfirmed {
+                        Button("Запросить доступ") { Task { await model.requestSystemAudio() } }
+                        Button("Открыть Системные настройки") { SystemSettingsPane.systemAudio.open() }
+                        Button("Я разрешил доступ") { systemAudioConfirmed = true }
+                    }
                 } footer: {
                     Text("macOS не сообщает приложениям, выдан ли этот доступ. Проверить можно в Системных настройках → Конфиденциальность и безопасность → Запись экрана и системного звука → «Только запись системного звука». Если не дать доступ сейчас, macOS спросит при первой записи звонка.")
                 }
@@ -229,6 +239,10 @@ struct OnboardingView: View {
                                          text: model.fnKeyDoesNothing ? "Ничего не делать" : "Нужно «Ничего не делать»")
                     }
                     Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
+                    // macOS 27 drops the preference key for "Do Nothing", so it can't always be read back.
+                    if !model.fnKeyDoesNothing, Permissions.fnKeyUsage == nil {
+                        Button("Я выбрал «Ничего не делать»") { fnKeyConfirmed = true; model.refreshSetup() }
+                    }
                 } footer: {
                     Text("Системные настройки → Клавиатура → «Нажатие клавиши 🌐» → «Ничего не делать».")
                 }
