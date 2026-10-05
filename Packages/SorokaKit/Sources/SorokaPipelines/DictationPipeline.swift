@@ -19,6 +19,14 @@ public struct DictationOptions: Sendable {
     public var speculativePause: Double = 0.15
     /// While speech continues without pauses, refresh the partial hypothesis this often (seconds of audio).
     public var partialInterval: Double = 1.0
+    /// Semantic end of utterance (needs a `TurnDetector` passed to the pipeline): once `turnCheckPause` of silence
+    /// follows speech, the detector looks at the last ≤ 8 s of the current segment. P(complete) ≥ `turnThreshold`
+    /// commits the segment right away (reusing the speculative result); otherwise the cut waits for
+    /// `incompletePause` (≥ `minPause`) instead of `minPause`. Off: segments are cut only by `minPause`.
+    public var turnDetection = false
+    public var turnCheckPause: Double = 0.2
+    public var turnThreshold: Float = 0.7
+    public var incompletePause: Double = 0.35
 
     public init() {}
 }
@@ -30,6 +38,14 @@ public struct DictationSegment: Sendable {
     public var text: String
     /// When the segment was cut (pause detected / key released) — start of its "cut → inserted" latency.
     public var cutAt: Timestamp
+    /// When the last speech frame of the segment was processed (≈ end of speech) — start of "speech end → text".
+    public var speechEndedAt: Timestamp
+    /// Audio of the segment, in samples since `begin`.
+    public var range: Range<Int>
+    /// Cut by the key release (the tail), not by a pause.
+    public var atRelease: Bool
+    /// Committed early by the turn detector.
+    public var turnCommit: Bool
 }
 
 /// Live dictation output while the key is held.
@@ -58,6 +74,7 @@ public actor DictationPipeline {
     public let source: any AudioSource
     public var options: DictationOptions
     private let vad: any VoiceActivityDetector
+    private let turnDetector: (any TurnDetector)?
 
     private var samples: [Float] = []
     /// Samples already handed to the recognizer.
@@ -69,7 +86,13 @@ public actor DictationPipeline {
     /// Speculative recognition of samples[committed..<end], valid while no new speech arrives after `end`.
     private var speculation: (start: Int, end: Int, task: Task<Transcription, Error>)?
     private var speechAfterSpeculation = false
-    private var cutTimes: [Timestamp] = []
+    private var cutInfo: [(cutAt: Timestamp, speechEndedAt: Timestamp, range: Range<Int>, atRelease: Bool, turn: Bool)] = []
+    /// Processing time of the most recent speech frame.
+    private var lastSpeechAt = Timestamp.now()
+    /// The turn detector already ran in the current pause; `turnIncomplete` = it said "not finished".
+    private var turnChecked = false
+    private var turnIncomplete = false
+    private var releasing = false
     /// Next sample index the VAD has not seen (frames are processed exactly once, in order).
     private var vadPosition = 0
     private var finished: [Int: Transcription] = [:]
@@ -82,10 +105,11 @@ public actor DictationPipeline {
     private var trace = TraceContext()
 
     public init(engine: any ASREngine, source: any AudioSource, vad: any VoiceActivityDetector = EnergyVAD(),
-                options: DictationOptions = DictationOptions()) {
+                turnDetector: (any TurnDetector)? = nil, options: DictationOptions = DictationOptions()) {
         self.engine = engine
         self.source = source
         self.vad = vad
+        self.turnDetector = turnDetector
         self.options = options
     }
 
@@ -106,7 +130,11 @@ public actor DictationPipeline {
         pending.removeAll()
         speculation = nil
         speechAfterSpeculation = false
-        cutTimes.removeAll()
+        cutInfo.removeAll()
+        lastSpeechAt = .now()
+        turnChecked = false
+        turnIncomplete = false
+        releasing = false
         vadPosition = 0
         finished.removeAll()
         nextToEmit = 0
@@ -133,6 +161,7 @@ public actor DictationPipeline {
         await source.stopCapture()
         await captureTask?.value
         trace.mark(.lastAudioBuffer)
+        releasing = true
 
         var speculativeHit = false
         if let spec = speculation, spec.start == committed, !speechAfterSpeculation {
@@ -186,17 +215,20 @@ public actor DictationPipeline {
         while let t = finished[nextToEmit] {
             let text = postProcess(t.text)
             if !text.isEmpty {
-                segmentContinuation?.yield(.segment(DictationSegment(index: nextToEmit, text: text, cutAt: cutTimes[nextToEmit])))
+                let info = cutInfo[nextToEmit]
+                segmentContinuation?.yield(.segment(DictationSegment(index: nextToEmit, text: text, cutAt: info.cutAt,
+                                                                     speechEndedAt: info.speechEndedAt, range: info.range,
+                                                                     atRelease: info.atRelease, turnCommit: info.turn)))
             }
             nextToEmit += 1
         }
     }
 
     /// Appends a recognition to the ordered segment list and watches it for in-order delivery.
-    private func enqueue(_ task: Task<Transcription, Error>) {
+    private func enqueue(_ task: Task<Transcription, Error>, range: Range<Int>, turn: Bool) {
         let index = pending.count
         pending.append(task)
-        cutTimes.append(.now())
+        cutInfo.append((.now(), lastSpeechAt, range, releasing, turn))
         Task { [weak self] in
             let result = try? await task.value
             await self?.segmentDone(index, result)
@@ -215,11 +247,17 @@ public actor DictationPipeline {
         let minPause = Int(options.minPause * 16_000)
         let minSegment = Int(options.minSegment * 16_000)
         let speculativePause = Int(options.speculativePause * 16_000)
+        let useTurn = options.turnDetection && turnDetector != nil
+        let turnCheckPause = Int(options.turnCheckPause * 16_000)
+        let incompletePause = Int(options.incompletePause * 16_000)
         while position + frame <= samples.count {
             let p = try await vad.speechProbability(Array(samples[position..<position + frame]))
             if p >= 0.5 {
                 silenceRun = 0
                 speechSinceCommit = true
+                lastSpeechAt = .now()
+                turnChecked = false
+                turnIncomplete = false
                 if speculation != nil { speechAfterSpeculation = true }
                 // Long continuous speech: refresh the partial hypothesis (not adoptable while speech continues).
                 if options.speculativeTail, position + frame - max(lastPartialAt, committed) >= Int(options.partialInterval * 16_000) {
@@ -229,12 +267,25 @@ public actor DictationPipeline {
                 silenceRun += frame
                 // Cut in the middle of the pause once it is long enough and the segment is worth sending.
                 let cut = position + frame - silenceRun / 2
-                if speechSinceCommit, silenceRun >= minPause, cut - committed >= minSegment {
+                var turnCommit = false
+                if useTurn, let turnDetector, speechSinceCommit, !turnChecked, silenceRun >= turnCheckPause,
+                   cut - committed >= minSegment {
+                    turnChecked = true
+                    let start = Timestamp.now()
+                    let window = Array(samples[max(committed, position + frame - SmartTurnDetector.windowSamples)..<(position + frame)])
+                    let probability = (try? await turnDetector.completionProbability(window)) ?? 0
+                    PerfRecorder.shared.record("dictation.turn_ms", start.milliseconds(to: .now()))
+                    turnCommit = probability >= options.turnThreshold
+                    turnIncomplete = !turnCommit
+                    PerfRecorder.shared.record("dictation.turn_commit", turnCommit ? 1 : 0)
+                }
+                let pause = useTurn && turnIncomplete ? max(minPause, incompletePause) : minPause
+                if speechSinceCommit, turnCommit || silenceRun >= pause, cut - committed >= minSegment {
                     if let spec = speculation, spec.start == committed, !speechAfterSpeculation, spec.end <= position + frame {
                         // The speculative pass already covers this segment (only silence followed): adopt it.
-                        adoptSpeculation()
+                        adoptSpeculation(turn: turnCommit)
                     } else {
-                        commit(upTo: cut)
+                        commit(upTo: cut, turn: turnCommit)
                     }
                 } else if options.speculativeTail, speechSinceCommit, silenceRun >= speculativePause,
                           speculation == nil || speechAfterSpeculation || speculation!.start != committed {
@@ -246,8 +297,9 @@ public actor DictationPipeline {
         }
     }
 
-    private func commit(upTo end: Int) {
+    private func commit(upTo end: Int, turn: Bool = false) {
         let segment = Array(samples[committed..<end])
+        let range = committed..<end
         committed = end
         speechSinceCommit = false
         // A commit moves the tail start: any speculation over the old tail is obsolete.
@@ -255,14 +307,14 @@ public actor DictationPipeline {
         speculation = nil
         speculationGeneration += 1
         segmentContinuation?.yield(.partial(""))
-        enqueue(recognize(segment))
+        enqueue(recognize(segment), range: range, turn: turn)
     }
 
     /// Turns the current speculation into a committed segment: the audio after `spec.end` was silence.
-    private func adoptSpeculation() {
+    private func adoptSpeculation(turn: Bool = false) {
         guard let spec = speculation else { return }
         segmentContinuation?.yield(.partial(""))
-        enqueue(spec.task)
+        enqueue(spec.task, range: spec.start..<spec.end, turn: turn)
         committed = spec.end
         speechSinceCommit = false
         speculation = nil

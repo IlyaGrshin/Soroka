@@ -22,6 +22,10 @@ uv run --with jiwer --with num2words scripts/score_bias.py results/<run> …   #
 # latency
 soroka-bench perf-dictation --engine … --manifest … [--no-incremental] [--no-speculative] [--release-delay 250]
                             [--vad energy|<silero explicit .aimodel>] [--speed 50] --warmup 1 --repeat 10
+                            [--smart-turn <smart_turn_v3_2_fp16.aimodel> --turn-threshold 0.7 --turn-pause 0.2
+                             --incomplete-pause 0.7 --turn-compute ane] [--min-pause 0.35]
+                            # → dictation.speech_end_to_segment_ms, dictation.turn_ms, segments.jsonl
+                            #   (score with Tools/convert/smart_turn/analyze.py; sets: manifests/turn_*_ru.jsonl)
 uv run scripts/perf_gate.py results/<run>/perf.json  # budgets + regression vs baselines/<suite>.json
 # runtime health
 soroka-bench leak --model <explicit-state.aimodel> --compute ane --calls 3000

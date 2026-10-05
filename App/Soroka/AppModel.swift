@@ -75,7 +75,12 @@ final class AppModel {
             try mic.warmUp()
             let vad: any VoiceActivityDetector
             if let silero = ModelLocator.sileroVAD() { vad = try await SileroVAD(modelURL: silero) } else { vad = EnergyVAD() }
-            pipeline = DictationPipeline(engine: engine, source: mic, vad: vad)
+            // Experimental semantic end of utterance: `defaults write com.soroka.app turnDetection -bool YES`.
+            var turnDetector: (any TurnDetector)?
+            if UserDefaults.standard.bool(forKey: "turnDetection"), let url = ModelLocator.smartTurn() {
+                turnDetector = try await SmartTurnDetector(modelURL: url)
+            }
+            pipeline = DictationPipeline(engine: engine, source: mic, vad: vad, turnDetector: turnDetector)
             try hotkey.start()
             listenForHotkey()
             phase = .ready
@@ -134,6 +139,10 @@ final class AppModel {
             pressTrace = trace
             var options = DictationOptions()
             options.removeFillers = removeFillers
+            options.turnDetection = UserDefaults.standard.bool(forKey: "turnDetection")
+            if UserDefaults.standard.object(forKey: "turnThreshold") != nil {
+                options.turnThreshold = UserDefaults.standard.float(forKey: "turnThreshold")
+            }
             await pipeline.setOptions(options)
             do {
                 let events = try await pipeline.begin(trace: trace)

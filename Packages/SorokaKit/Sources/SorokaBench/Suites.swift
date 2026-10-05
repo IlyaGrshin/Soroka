@@ -78,7 +78,16 @@ enum DictationPerfSuite {
             if let path = args.string("vad"), path != "energy" { return try await SileroVAD(modelURL: URL(filePath: path)) }
             return EnergyVAD()
         }()
+        // --smart-turn <smart_turn_v3_2_fp16.aimodel> [--turn-compute ane|cpu] [--turn-threshold 0.7]
+        // [--turn-pause 0.2] [--incomplete-pause 0.35]: semantic end-of-utterance commits (off by default).
+        let turnDetector: (any TurnDetector)? = try await {
+            guard let path = args.string("smart-turn") else { return nil }
+            return try await SmartTurnDetector(modelURL: URL(filePath: path),
+                                               computeUnit: EngineFactory.computeUnit(args.string("turn-compute")) ?? .neuralEngine)
+        }()
         PerfRecorder.shared.reset()
+        let dir = try Output.directory(args, suite: "perf-dictation")
+        var dump: [String] = []
 
         for round in 0..<(warmup + repeats) {
             if round == warmup { PerfRecorder.shared.reset() }
@@ -90,18 +99,33 @@ enum DictationPerfSuite {
                 options.language = item.lang
                 options.incremental = incremental
                 options.speculativeTail = !args.flag("no-speculative")
-                let pipeline = DictationPipeline(engine: engine, source: source, vad: vad, options: options)
+                options.minPause = args.double("min-pause", default: options.minPause)
+                options.turnDetection = turnDetector != nil
+                options.turnThreshold = Float(args.double("turn-threshold", default: Double(options.turnThreshold)))
+                options.turnCheckPause = args.double("turn-pause", default: options.turnCheckPause)
+                options.incompletePause = args.double("incomplete-pause", default: options.minPause)
+                let pipeline = DictationPipeline(engine: engine, source: source, vad: vad, turnDetector: turnDetector,
+                                                 options: options)
                 var trace = TraceContext(labels: ["item": item.id])
                 trace.mark(.hotkeyDown)
                 trace.mark(.hotkeyCallback)
                 let events = try await pipeline.begin(trace: trace)
                 // Streaming insertion KPI: segment cut (pause detected) → final text ready to insert.
-                let consumer = Task {
+                let consumer = Task { () -> [DictationSegment] in
+                    var segments: [DictationSegment] = []
                     for await event in events {
                         if case .segment(let segment) = event {
-                            PerfRecorder.shared.record("dictation.segment_ready_ms", segment.cutAt.milliseconds(to: .now()))
+                            let now = Timestamp.now()
+                            PerfRecorder.shared.record("dictation.segment_ready_ms", segment.cutAt.milliseconds(to: now))
+                            // Commit latency while the key is held: end of speech → final segment text ready.
+                            if !segment.atRelease {
+                                PerfRecorder.shared.record("dictation.speech_end_to_segment_ms",
+                                                           segment.speechEndedAt.milliseconds(to: now))
+                            }
+                            segments.append(segment)
                         }
                     }
+                    return segments
                 }
                 // Wait until the file has been fully replayed, then "release" the key.
                 // Users release the key some time after they stop talking: --release-delay (ms, default 0)
@@ -112,19 +136,33 @@ enum DictationPerfSuite {
                 var release = TraceContext()
                 release.mark(.hotkeyUp)
                 let result = try await pipeline.end(trace: release)
-                await consumer.value
+                let segments = await consumer.value
+                PerfRecorder.shared.record("dictation.segments_per_item", Double(result.segments))
+                if round == warmup + repeats - 1 {
+                    let record: [String: Any] = [
+                        "id": item.id, "text": result.text, "raw_text": result.rawText, "ref": item.refText,
+                        "ref_punct": item.refPunctText ?? "", "samples": audio.count,
+                        "segments": segments.map { ["index": $0.index, "text": $0.text, "start": $0.range.lowerBound,
+                                                    "end": $0.range.upperBound, "at_release": $0.atRelease,
+                                                    "turn": $0.turnCommit] },
+                    ]
+                    let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys, .withoutEscapingSlashes])
+                    dump.append(String(decoding: data, as: UTF8.self))
+                }
                 var finished = result.trace
                 finished.mark(.inserted)
                 PerfRecorder.shared.record(finished)
                 if round == warmup + repeats - 1, args.flag("verbose") { print("[\(item.id)] \(result.text)") }
             }
         }
-        let dir = try Output.directory(args, suite: "perf-dictation")
+        try dump.joined(separator: "\n").write(to: dir.appending(path: "segments.jsonl"), atomically: true, encoding: .utf8)
         let report = PerfReport(suite: "perf-dictation", environment: Output.environment(args),
                                 labels: ["engine": engine.descriptor.variantKey, "incremental": String(incremental),
                                          "speculative": String(!args.flag("no-speculative")),
                                          "vad": args.string("vad", default: "energy"),
                                          "release_delay_ms": args.string("release-delay", default: "0"),
+                                         "smart_turn": args.string("smart-turn") == nil ? "off" :
+                                             "t=\(args.string("turn-threshold", default: "0.7")) check=\(args.string("turn-pause", default: "0.2")) incomplete=\(args.string("incomplete-pause", default: "min"))",
                                          "manifest": manifestURL.lastPathComponent],
                                 metrics: PerfRecorder.shared.snapshot())
         try report.write(to: dir.appending(path: "perf.json"))

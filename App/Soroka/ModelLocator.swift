@@ -47,6 +47,16 @@ enum ModelLocator {
         return nil
     }
 
+    /// Smart Turn v3.2 end-of-utterance detector (fp16, ANE) with its `mel_filters.f32`, if installed.
+    static func smartTurn() -> URL? {
+        for dir in [modelsDirectory.appending(path: "smart_turn"), modelsDirectory] {
+            let url = dir.appending(path: "smart_turn_v3_2_fp16.aimodel")
+            if FileManager.default.fileExists(atPath: url.path),
+               FileManager.default.fileExists(atPath: dir.appending(path: "mel_filters.f32").path) { return url }
+        }
+        return nil
+    }
+
     /// Parakeet Unified EN (live captions).
     static func parakeetUnified() -> URL? {
         for dir in [modelsDirectory.appending(path: "parakeet_unified_en"), modelsDirectory] {
