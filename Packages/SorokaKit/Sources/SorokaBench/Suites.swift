@@ -1,3 +1,4 @@
+import CoreAI
 import Foundation
 import SorokaAudio
 import SorokaCore
@@ -184,6 +185,47 @@ enum ModelLoadSuite {
                                 metrics: PerfRecorder.shared.snapshot())
         try report.write(to: dir.appending(path: "perf.json"))
         Output.printSummary(report.metrics)
+    }
+}
+
+/// One `CoreAIRunner` load as the app does it: where the model came from (AOT `.aimodelc`, cache, JIT) and how long.
+/// `--prewarm 1` starts `CoreAIRunner.prewarm` first and then creates the runner (it must wait, not specialize twice).
+enum RunnerLoadSuite {
+    static func run(_ args: Arguments) async throws {
+        let url = URL(filePath: try args.require("model"))
+        let unit = EngineFactory.computeUnit(args.string("compute"))
+        let only = args.string("only").map { Set($0.split(separator: ",").map(String.init)) }
+        print("device architecture:", AIModel.deviceArchitectureName, "· process:", ProcessInfo.processInfo.processName)
+        print("aimodelc:", AOTModel.compiledURL(for: url, options: unit.map { SpecializationOptions(preferredComputeUnitKind: $0) } ?? .default)?.lastPathComponent ?? "none")
+        let start = Timestamp.now()
+        var prewarm: Task<Void, Never>?
+        if args.int("prewarm", default: 0) == 1 {
+            prewarm = CoreAIRunner.prewarm([ModelPrewarmRequest(url: url, computeUnit: unit, only: only)])
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let bridge = args.string("cpu-bridge").flatMap(Int.init).map { Duration.milliseconds($0) }
+        let runner = try await CoreAIRunner(url: url, computeUnit: unit, only: only, cpuBridgeAfter: bridge)
+        print(String(format: "runner: %@ in %.1f ms (since start %.1f ms), functions %@, on CPU bridge: %@",
+                     runner.loadSource.rawValue, runner.loadMilliseconds, start.milliseconds(to: .now()),
+                     runner.functionNames.joined(separator: ","), await runner.isBridgedOnCPU ? "yes" : "no"))
+        let shapes = runner.inputNames.compactMap { name in runner.inputShape(name).map { (name, $0) } }
+        if shapes.count == runner.inputNames.count, shapes.allSatisfy({ $0.1.allSatisfy { $0 > 0 } }) {
+            // Same input through the bridge and (after the handover) the ANE. Scalar inputs (lengths) get the
+            // last dimension of the first tensor input.
+            let full = shapes.first { $0.1.reduce(1, *) > 1 }?.1.last ?? 1
+            var input: [String: (values: [Float], shape: [Int])] = [:]
+            for (name, shape) in shapes {
+                let n = shape.reduce(1, *)
+                input[name] = (n == 1 ? [Float(full)] : (0..<n).map { Float(sin(Double($0) * 0.01)) }, shape)
+            }
+            let first = try await runner.run(inputs: input, output: runner.outputNames[0])
+            while await runner.isBridgedOnCPU { try await Task.sleep(for: .milliseconds(100)) }
+            print(String(format: "on ANE after %.1f ms", start.milliseconds(to: .now())))
+            let second = try await runner.run(inputs: input, output: runner.outputNames[0])
+            let diff = zip(first.values, second.values).map { abs($0 - $1) }.max() ?? 0
+            print("max |output before − after handover| =", diff, "of max", second.values.map(abs).max() ?? 0)
+        }
+        await prewarm?.value
     }
 }
 

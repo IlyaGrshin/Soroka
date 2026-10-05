@@ -51,6 +51,10 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     public var jointBlock = 1
     /// Top-2 logit margin below which the Swift joint defers to the Core AI joint (fp16 numerics differ ~1e-2).
     public var tieMargin: Float = 0.25
+    /// ANE encoder not ready after this long (first launch: the ANE compiler needs ~1 min even with the AOT
+    /// `.aimodelc`) → transcribe on a CPU specialization meanwhile (4.2 s cold, 27 ms per 5 s) and switch to the ANE
+    /// when it is ready. nil = always wait for the ANE (benchmarks).
+    public var cpuBridgeAfter: Duration? = .seconds(2)
     /// Swapped by `setBiasPhrases` from any thread; each decode takes one snapshot (tree states are per-tree indices).
     private let biasStorage = Mutex<PhraseBoostingTree?>(nil)
 
@@ -119,7 +123,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     public func prepare() async throws {
         if encoder == nil {
             encoder = try await CoreAIRunner(url: encoderURL, computeUnit: encoderUnit,
-                                             only: Set(Self.buckets.map(\.function)))
+                                             only: Set(Self.buckets.map(\.function)), cpuBridgeAfter: cpuBridgeAfter)
         }
         if stepper == nil { stepper = try await CoreAIRunner(url: stepURL, computeUnit: .cpu, only: ["decoder", "joint"]) }
         let start = Timestamp.now()

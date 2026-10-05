@@ -9,4 +9,5 @@ Bench/results/
 Bench/.venv/
 __pycache__/
 *.aimodel
+*.aimodelc
 .claude/

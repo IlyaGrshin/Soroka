@@ -10,6 +10,8 @@ import SorokaPipelines
 ///   soroka-bench asr --manifest Bench/manifests/x.jsonl --model path/to/model.aimodel [--compute ane|gpu|cpu] --out dir
 ///   soroka-bench perf-dictation --manifest … --model … [--repeat 20] [--warmup 3] --out dir
 ///   soroka-bench model-load --model … [--repeat 10] --out dir
+///   soroka-bench runner-load --model x.aimodel --compute ane|cpu [--only f1,f2] [--prewarm 1]
+///       one CoreAIRunner load: source (aot/aotCache/cache/jit) + ms; run under a fresh binary name for a cold cache
 let args = Arguments(CommandLine.arguments)
 
 do {
@@ -17,6 +19,7 @@ do {
     case "asr": try await ASRSuite.run(args)
     case "perf-dictation": try await DictationPerfSuite.run(args)
     case "model-load": try await ModelLoadSuite.run(args)
+    case "runner-load": try await RunnerLoadSuite.run(args)
     case "leak": try await LeakSuite.run(args)
     case "asr-stream": try await StreamSuite.run(args)
     case "calls": CallsSuite.run(args)

@@ -1,10 +1,13 @@
 import CoreAI
 import Foundation
 import SorokaCore
+import Synchronization
 import SorokaMetrics
 
 /// Owns one specialized Core AI function and runs it on Float32 tensors.
 /// Specialization is cached by `AIModelCache`; loading from the cache is what sits on the critical path.
+/// Neural-Engine runners prefer an ahead-of-time compiled `<name>.<arch>.aimodelc` next to the asset (`AOTModel`):
+/// the first launch then takes ~1 s instead of minutes of on-device specialization.
 ///
 /// Outputs are written into preallocated `NDArray`s reused per input shape: on ANE/GPU, letting the runtime
 /// allocate outputs leaks ~18 KB of IOSurface per call (macOS 27.0) and aborts the process after ~10k calls.
@@ -12,22 +15,52 @@ import SorokaMetrics
 public actor CoreAIRunner {
     public let url: URL
     public let functionName: String
-    private let function: InferenceFunction
+    /// Primary function (replaced once when a CPU bridge hands over to the Neural Engine).
+    private var function: InferenceFunction
     /// All functions of the asset (multi-function assets, e.g. static-shape buckets `main_s5` … `main_s30`).
-    private let functions: [String: InferenceFunction]
-    public let loadMilliseconds: Double
+    private var functions: [String: InferenceFunction]
+    /// Descriptor of the primary function and the loaded function names (identical on every compute unit).
+    private nonisolated let primaryDescriptor: InferenceFunctionDescriptor
+    public nonisolated let functionNames: [String]
+    public nonisolated let loadMilliseconds: Double
+    /// AOT `.aimodelc` / JIT cache hit / on-device specialization (of the first model served).
+    public nonisolated let loadSource: ModelLoadSource
+    /// True while a Neural-Engine runner is serving from its CPU bridge (see `init(…cpuBridgeAfter:)`).
+    public private(set) var isBridgedOnCPU = false
     /// Output buffers keyed by input-shape signature. A set is checked out for the duration of a call,
     /// so re-entrant calls on the actor never share buffers.
     private var outputCache: [String: [String: NDArray]] = [:]
 
-    /// - Parameter only: load just these functions (each specialization option set compiles what it loads).
+    /// - Parameters:
+    ///   - only: load just these functions (each specialization option set compiles what it loads).
+    ///   - cpuBridgeAfter: Neural-Engine runners only. If the ANE model is not ready within this time (first launch:
+    ///     the ANE compiler service needs ~1 min for GigaAM even from an `.aimodelc`), serve from a CPU specialization
+    ///     of the same asset (GigaAM rnnt pal6: 4.2 s cold, 6 ms cached) and switch to the ANE when it is ready.
+    ///     CPU outputs differ from ANE ones at fp16 noise level (GigaAM encoder: max |Δ| 0.19 on values up to 9).
     public init(url: URL, functionName: String = "main", computeUnit: ComputeUnitKind? = nil,
-                expectFrequentReshapes: Bool = false, only: Set<String>? = nil) async throws {
+                expectFrequentReshapes: Bool = false, only: Set<String>? = nil,
+                cpuBridgeAfter: Duration? = nil) async throws {
         guard FileManager.default.fileExists(atPath: url.path) else { throw SorokaError.modelNotFound(url.path) }
         var options = computeUnit.map { SpecializationOptions(preferredComputeUnitKind: $0) } ?? .default
         options.expectFrequentReshapes = expectFrequentReshapes
         let start = Timestamp.now()
-        let functions = try await Self.loadFunctions(url: url, options: options, only: only)
+        var pendingANE: Task<(functions: [String: InferenceFunction], source: ModelLoadSource), any Error>?
+        let functions: [String: InferenceFunction]
+        let source: ModelLoadSource
+        if let bridge = cpuBridgeAfter, computeUnit == .neuralEngine {
+            let ane = Task { [options] in try await Self.loadFunctions(url: url, options: options, only: only) }
+            if let ready = try await Self.result(of: ane, within: bridge) {
+                (functions, source) = ready
+            } else {
+                var cpu = SpecializationOptions(preferredComputeUnitKind: .cpu)
+                cpu.expectFrequentReshapes = expectFrequentReshapes
+                (functions, source) = try await Self.loadFunctions(url: url, options: cpu, only: only)
+                pendingANE = ane
+                PerfRecorder.shared.record("model.cpu_bridge", 1)
+            }
+        } else {
+            (functions, source) = try await Self.loadFunctions(url: url, options: options, only: only)
+        }
         guard let function = functions[functionName] ?? functions.sorted(by: { $0.key < $1.key }).first?.value else {
             throw SorokaError.invalidModel("\(url.lastPathComponent) has no loadable functions")
         }
@@ -35,8 +68,53 @@ public actor CoreAIRunner {
         self.functionName = function.descriptor.name
         self.function = function
         self.functions = functions
+        self.primaryDescriptor = function.descriptor
+        self.functionNames = functions.keys.sorted()
+        self.loadSource = source
         self.loadMilliseconds = start.milliseconds(to: .now())
         PerfRecorder.shared.record(.modelLoad, loadMilliseconds)
+        if let pendingANE {
+            isBridgedOnCPU = true
+            Task { await self.handOver(to: pendingANE, since: start) }
+        }
+    }
+
+    /// Waits for the background ANE load and switches to it (stays on CPU if it fails).
+    private func handOver(to task: Task<(functions: [String: InferenceFunction], source: ModelLoadSource), any Error>,
+                          since start: Timestamp) async {
+        do {
+            let (ane, _) = try await task.value
+            guard let primary = ane[functionName] else { return }
+            functions = ane
+            function = primary
+            outputCache = [:]
+            isBridgedOnCPU = false
+            PerfRecorder.shared.record("model.ane_ready_ms", start.milliseconds(to: .now()))
+        } catch {
+            PerfRecorder.shared.record("model.ane_bridge_failed", 1)
+        }
+    }
+
+    /// `task`'s value if it finishes within `timeout`, else nil (the task keeps running).
+    static func result<T: Sendable>(of task: Task<T, any Error>, within timeout: Duration) async throws -> T? {
+        let state = Mutex<CheckedContinuation<T?, any Error>?>(nil)
+        return try await withCheckedThrowingContinuation { continuation in
+            state.withLock { $0 = continuation }
+            Task {
+                let result = await task.result
+                state.withLock { pending in
+                    pending?.resume(with: result.map { Optional($0) })
+                    pending = nil
+                }
+            }
+            Task {
+                try? await Task.sleep(for: timeout)
+                state.withLock { pending in
+                    pending?.resume(returning: nil)
+                    pending = nil
+                }
+            }
+        }
     }
 
     /// Specialization writes 2–5 GB into `$TMPDIR/TemporaryItems/NSIRD_<process>_*`; a crashed or killed process
@@ -54,11 +132,39 @@ public actor CoreAIRunner {
         }
     }()
 
-    /// Loads functions from the specialization cache, or specializes the asset.
-    /// A stale/corrupted cache entry (e.g. partially purged) fails to load: it is dropped and the asset re-specialized.
+    /// Loads functions for `url` + `options`: from the AOT `.aimodelc` next to the asset when it fits this device
+    /// (see `AOTModel`), else from the JIT specialization cache, else specializes on device. Any failure of the
+    /// AOT path falls back to JIT. Concurrent loads of the same asset/options are serialized (`SpecializationGate`).
     static func loadFunctions(url: URL, options: SpecializationOptions,
-                              only: Set<String>?) async throws -> [String: InferenceFunction] {
+                              only: Set<String>?) async throws -> (functions: [String: InferenceFunction], source: ModelLoadSource) {
         _ = sweepStaleSpecializationTemps
+        let debug = ProcessInfo.processInfo.environment["SOROKA_DEBUG"] != nil
+        return try await SpecializationGate.shared.serialized(.init(path: url.path, options: options)) {
+            if let compiled = AOTModel.compiledURL(for: url, options: options),
+               let hash = AOTModel.sourceHash(ofCompiled: compiled) {
+                let guardFile = AOTModel.CrashGuard(directory: AOTModel.CrashGuard.defaultDirectory)
+                guardFile.begin(compiled, hash: hash)
+                defer { guardFile.end(compiled, hash: hash) }
+                do {
+                    let (functions, cached) = try await specializeOrLoad(url: compiled, options: options, only: only)
+                    PerfRecorder.shared.record("model.aot", 1)
+                    return (functions, cached ? .aotCache : .aot)
+                } catch {
+                    // E.g. incompatibleCompiledAssetArchitecture, an OS that cannot run it, a damaged bundle.
+                    if debug { print("AOT load failed, falling back to JIT:", String(reflecting: error)) }
+                    PerfRecorder.shared.record("model.aot_fallback", 1)
+                }
+            }
+            let (functions, cached) = try await specializeOrLoad(url: url, options: options, only: only)
+            return (functions, cached ? .cache : .jit)
+        }
+    }
+
+    /// Loads `url` (`.aimodel` or `.aimodelc`) from the specialization cache, or specializes it.
+    /// A stale/corrupted cache entry (e.g. partially purged) fails to load: it is dropped and the asset re-specialized.
+    /// Returns whether the functions came from an existing cache entry.
+    static func specializeOrLoad(url: URL, options: SpecializationOptions,
+                                 only: Set<String>?) async throws -> ([String: InferenceFunction], Bool) {
         let persistent = ProcessInfo.processInfo.environment["SOROKA_CACHE_POLICY"] == "persistent"
         func loadAll(_ model: AIModel) throws -> [String: InferenceFunction] {
             var functions: [String: InferenceFunction] = [:]
@@ -76,7 +182,7 @@ public actor CoreAIRunner {
         do {
             if let cached = try AIModelCache.default.model(for: url, options: options) {
                 do {
-                    return try loadAll(cached)
+                    return (try loadAll(cached), true)
                 } catch {
                     if debug { print("cached load failed:", String(reflecting: error)) }
                     cachedLoadFailed = true
@@ -102,19 +208,48 @@ public actor CoreAIRunner {
             if debug { print("specialize failed:", String(reflecting: error)) }
             throw error
         }
-        if debug { print("specialized; functions:", model.functionNames) }
-        return try loadAll(model)
+        if debug { print("specialized \(url.lastPathComponent); functions:", model.functionNames) }
+        return (try loadAll(model), false)
     }
 
-    public nonisolated var functionNames: [String] { functions.keys.sorted() }
+    /// Specializes (or imports the AOT `.aimodelc` of) each model in the background, one at a time, so that later
+    /// `CoreAIRunner(url:…)` calls with the same compute unit are cache hits. Call at app start for models that are
+    /// not needed immediately (e.g. the other caption language, diarization). A runner created while its model is
+    /// still being prewarmed waits for that work instead of specializing the asset a second time.
+    /// Missing files are skipped; errors are only counted (`model.prewarm_failed`).
+    @discardableResult
+    public static func prewarm(_ requests: [ModelPrewarmRequest],
+                               priority: TaskPriority = .utility) -> Task<Void, Never> {
+        Task.detached(priority: priority) {
+            for request in requests where FileManager.default.fileExists(atPath: request.url.path) {
+                let start = Timestamp.now()
+                do {
+                    let (_, source) = try await loadFunctions(url: request.url, options: request.options, only: request.only)
+                    PerfRecorder.shared.record("model.prewarm_ms", start.milliseconds(to: .now()))
+                    if ProcessInfo.processInfo.environment["SOROKA_DEBUG"] != nil {
+                        print("prewarmed \(request.url.lastPathComponent) (\(source.rawValue)) in \(Int(start.milliseconds(to: .now()))) ms")
+                    }
+                } catch {
+                    PerfRecorder.shared.record("model.prewarm_failed", 1)
+                }
+            }
+        }
+    }
+
+    /// Prewarms several assets with the same compute unit (all functions).
+    @discardableResult
+    public static func prewarm(urls: [URL], computeUnit: ComputeUnitKind?,
+                               priority: TaskPriority = .utility) -> Task<Void, Never> {
+        prewarm(urls.map { ModelPrewarmRequest(url: $0, computeUnit: computeUnit) }, priority: priority)
+    }
 
     /// Declared shape of an input of the primary function (dynamic dims are ≤ 0).
     public nonisolated func inputShape(_ name: String) -> [Int]? {
-        guard case .ndArray(let d)? = function.descriptor.inputDescriptor(of: name) else { return nil }
+        guard case .ndArray(let d)? = primaryDescriptor.inputDescriptor(of: name) else { return nil }
         return d.shape
     }
-    public nonisolated var inputNames: [String] { function.descriptor.inputNames }
-    public nonisolated var outputNames: [String] { function.descriptor.outputNames }
+    public nonisolated var inputNames: [String] { primaryDescriptor.inputNames }
+    public nonisolated var outputNames: [String] { primaryDescriptor.outputNames }
 
     /// Runs the function with Float32 inputs and returns the requested output as Float32 + shape.
     public func run(inputs: [String: (values: [Float], shape: [Int])], output: String,

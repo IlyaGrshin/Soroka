@@ -19,3 +19,4 @@ link gigaam_v3_e2e_rnnt  "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_pal6"   # 6-bi
 link gigaam_v3_e2e_rnnt_fused "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_fused"   # Swift RNN-T decoder weights + piece scores
 link smart_turn          "$ROOT/Tools/convert/smart_turn/out"
 link nemotron_diar        "$ROOT/Tools/convert/nemotron_diar/out/coreai"   # Nemotron 3 Diarization (live speaker labels)
+# AOT: zsh Tools/aot_compile.sh puts <name>.<arch>.aimodelc next to the ANE assets (first load 121 s → ~1 s)
