@@ -34,11 +34,69 @@ public final class PyannoteDiarizer: @unchecked Sendable {
     }
 
     /// - Parameter directory: `Tools/convert/diarization/out/pyannote` (or its installed copy).
+    /// - Parameter computeUnit: `.cpu` (default, verified); the static-shape fp16 assets may also be tried on the ANE
+    ///   (outputs are then preallocated via `CoreAIRunner.run`).
     public init(directory: URL, segmentationFile: String = "pyannote_segmentation_fp16.aimodel",
-                embeddingFile: String = "pyannote_embedding_fp16.aimodel") async throws {
+                embeddingFile: String = "pyannote_embedding_fp16.aimodel", computeUnit: ComputeUnitKind = .cpu) async throws {
         spec = try Self.loadSpec(directory)
-        segmentation = try await CoreAIRunner(url: directory.appending(path: segmentationFile), computeUnit: .cpu)
-        embedding = try await CoreAIRunner(url: directory.appending(path: embeddingFile), computeUnit: .cpu)
+        segmentation = try await CoreAIRunner(url: directory.appending(path: segmentationFile), computeUnit: computeUnit)
+        embedding = try await CoreAIRunner(url: directory.appending(path: embeddingFile), computeUnit: computeUnit)
+        onCPU = computeUnit == .cpu
+    }
+
+    let onCPU: Bool
+
+    // MARK: - One 10 s window (live labelling)
+
+    /// Samples per analysis window (10 s at 16 kHz) and output frames per window (589 local frames).
+    public static var windowSamples: Int { window }
+    public static var windowFrames: Int { frames }
+    public static var maxLocalSpeakers: Int { localSpeakers }
+    /// Center of local frame `f`, seconds from the window start.
+    public func frameCenter(_ f: Int) -> Double { spec.frameStart + Double(f) * spec.frameStep + spec.frameDuration / 2 }
+
+    /// Segmentation of one 10 s window → binary activity [589][3] of up to 3 local speakers (powerset argmax).
+    public func segmentWindow(_ chunk: [Float]) async throws -> [[Float]] {
+        precondition(chunk.count == Self.window)
+        let logp: [Float]
+        if onCPU {
+            let out = try await segmentation.call("main", ["audio": NDArray.copying(chunk, shape: [1, 1, Self.window], scalarType: .float32)],
+                                                  outputs: ["log_probs"])[0]
+            logp = CoreAIRunner.floats(from: out)
+        } else {
+            logp = try await segmentation.run(inputs: ["audio": (chunk, [1, 1, Self.window])], output: "log_probs").values
+        }
+        return (0..<Self.frames).map { f in
+            var best = 0
+            for k in 1..<Self.classes where logp[f * Self.classes + k] > logp[f * Self.classes + best] { best = k }
+            var row = [Float](repeating: 0, count: Self.localSpeakers)
+            for member in spec.powerset[best] { row[member] = 1 }
+            return row
+        }
+    }
+
+    /// WeSpeaker embeddings (256-d, not normalized) of the window under up to 3 frame masks [k][589]; nil for an
+    /// empty mask or a NaN result.
+    public func embedWindow(_ chunk: [Float], masks: [[Float]]) async throws -> [[Float]?] {
+        precondition(chunk.count == Self.window && masks.count <= Self.localSpeakers)
+        var flat = [Float](repeating: 0, count: Self.localSpeakers * Self.frames)
+        for (k, m) in masks.enumerated() { flat.replaceSubrange(k * Self.frames..<(k + 1) * Self.frames, with: m) }
+        let fbank = kaldiFbank(chunk)
+        let e: [Float]
+        if onCPU {
+            let out = try await embedding.call("main", ["fbank": NDArray.copying(fbank, shape: [1, 998, 80], scalarType: .float32),
+                                                        "masks": NDArray.copying(flat, shape: [1, Self.localSpeakers, Self.frames], scalarType: .float32)],
+                                               outputs: ["embeddings"])[0]
+            e = CoreAIRunner.floats(from: out)
+        } else {
+            e = try await embedding.run(inputs: ["fbank": (fbank, [1, 998, 80]), "masks": (flat, [1, Self.localSpeakers, Self.frames])],
+                                        output: "embeddings").values
+        }
+        return masks.indices.map { k in
+            guard masks[k].contains(where: { $0 > 0 }) else { return nil }
+            let v = Array(e[k * 256..<(k + 1) * 256])
+            return v.contains(where: { $0.isNaN }) ? nil : v
+        }
     }
 
     // MARK: - Pipeline

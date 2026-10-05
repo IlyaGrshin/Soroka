@@ -1,0 +1,6 @@
+{"id": "ru_mf_1", "audio": "../data/diar/ru/ru_mf_1.wav", "rttm": "../data/diar/ru/ru_mf_1.rttm", "speakers": ["4372", "2671"], "f0": [111, 197]}
+{"id": "ru_mf_2", "audio": "../data/diar/ru/ru_mf_2.wav", "rttm": "../data/diar/ru/ru_mf_2.rttm", "speakers": ["2826", "4091"], "f0": [124, 198]}
+{"id": "ru_mf_3", "audio": "../data/diar/ru/ru_mf_3.wav", "rttm": "../data/diar/ru/ru_mf_3.rttm", "speakers": ["4471", "3056"], "f0": [139, 259]}
+{"id": "ru_mm", "audio": "../data/diar/ru/ru_mm.wav", "rttm": "../data/diar/ru/ru_mm.rttm", "speakers": ["2826", "4372"], "f0": [124, 111]}
+{"id": "ru_ff", "audio": "../data/diar/ru/ru_ff.wav", "rttm": "../data/diar/ru/ru_ff.rttm", "speakers": ["2671", "4091"], "f0": [197, 198]}
+{"id": "ru_3spk", "audio": "../data/diar/ru/ru_3spk.wav", "rttm": "../data/diar/ru/ru_3spk.rttm", "speakers": ["4372", "2826", "2671"], "f0": [111, 124, 197]}

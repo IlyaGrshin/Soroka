@@ -73,6 +73,8 @@ final class CallController {
     private var engine: (any ASREngine)?
     /// RU captions engine, kept loaded between calls.
     private var captionEngine: GigaAMRNNTEngine?
+    /// pyannote models for live speaker labels, kept loaded between calls.
+    private var labellerModel: PyannoteDiarizer?
 
     init() {
         reload()
@@ -159,6 +161,35 @@ final class CallController {
         return LiveCaptions(engine: engine)
     }
 
+    /// Live speaker labeller by the `liveDiarizer` user default: "embedding" (default; pyannote segmentation +
+    /// WeSpeaker embeddings clustered online — separates similar voices on one channel) or "lseend" (LS-EEND,
+    /// smoothed: cheaper, but merges hosts recorded together). Falls back to the other one if models are missing.
+    private func makeSpeakerLabeller() async -> (any LiveSpeakerLabeller)? {
+        let preferLSEEND = UserDefaults.standard.string(forKey: SettingsKey.liveDiarizer) == "lseend"
+        do {
+            if !preferLSEEND || ModelLocator.lsEEND() == nil, let dir = ModelLocator.pyannoteDirectory() {
+                if labellerModel == nil { labellerModel = try await PyannoteDiarizer(directory: dir) }
+                if let model = labellerModel { return EmbeddingLabeller(model: model) }
+            }
+            if let ls = ModelLocator.lsEEND() {
+                return try LSEENDLabeller(diarizer: try await LSEENDDiarizer(directory: ls.directory, file: ls.file))
+            }
+        } catch {
+            callLog.error("live speaker labels unavailable: \(String(describing: error), privacy: .public)")
+        }
+        return nil
+    }
+
+    /// Feeds `chunks` to the labeller off the main actor; confirmed labels go to the captions panel.
+    private func labelSpeakers(_ labeller: any LiveSpeakerLabeller, _ chunks: AsyncStream<AudioChunk>) -> Task<Void, Never> {
+        let panel = captions
+        return Task.detached(priority: .userInitiated) {
+            await LiveSpeakerLabelling.run(labeller, chunks) { labels in
+                await MainActor.run { panel.addSpeakerLabels(labels) }
+            }
+        }
+    }
+
     private func makeVAD() async throws -> any VoiceActivityDetector {
         if let url = ModelLocator.sileroVAD() { return try await SileroVAD(modelURL: url) }
         return EnergyVAD()
@@ -192,26 +223,15 @@ final class CallController {
                 panel.show()
                 captionTask = Task {
                     try? await live.run(tapStreams[2]) { update in
-                        await MainActor.run { panel.update(committed: update.committed, volatile: update.volatile) }
+                        await MainActor.run { panel.update(update) }
                     }
                 }
             } else {
                 Task { for await _ in tapStreams[2] {} } // drain
             }
-            // Live speaker changes for captions (LS-EEND, 100 ms steps); the post-call pass re-labels precisely.
-            if captionsEnabled, let ls = ModelLocator.lsEEND() {
-                let diarizer = try await LSEENDDiarizer(directory: ls.directory, file: ls.file)
-                let stream = try diarizer.makeStream()
-                let panel = captions
-                diarizationTask = Task {
-                    for await chunk in tapStreams[3] {
-                        guard let frames = try? await stream.feed(chunk.samples), let last = frames.last else { continue }
-                        let active = last.indices.filter { last[$0] > 0.5 }
-                        if let speaker = active.max(by: { last[$0] < last[$1] }) {
-                            await MainActor.run { panel.setSpeaker(speaker) }
-                        }
-                    }
-                }
+            // Live speaker labels for captions; the post-call pass re-labels precisely.
+            if captionsEnabled, let labeller = await makeSpeakerLabeller() {
+                diarizationTask = labelSpeakers(labeller, tapStreams[3])
             } else {
                 Task { for await _ in tapStreams[3] {} }
             }
@@ -260,20 +280,11 @@ final class CallController {
             panel.show()
             captionTask = Task {
                 try? await live.run(streams[0]) { update in
-                    await MainActor.run { panel.update(committed: update.committed, volatile: update.volatile) }
+                    await MainActor.run { panel.update(update) }
                 }
             }
-            if let ls = ModelLocator.lsEEND() {
-                let stream = try await LSEENDDiarizer(directory: ls.directory, file: ls.file).makeStream()
-                diarizationTask = Task {
-                    for await chunk in streams[1] {
-                        guard let frames = try? await stream.feed(chunk.samples), let last = frames.last else { continue }
-                        let active = last.indices.filter { last[$0] > 0.5 }
-                        if let speaker = active.max(by: { last[$0] < last[$1] }) {
-                            await MainActor.run { panel.setSpeaker(speaker) }
-                        }
-                    }
-                }
+            if let labeller = await makeSpeakerLabeller() {
+                diarizationTask = labelSpeakers(labeller, streams[1])
             } else {
                 Task { for await _ in streams[1] {} }
             }
@@ -289,6 +300,7 @@ final class CallController {
         await tap?.stopCapture()
         await captionTask?.value
         await diarizationTask?.value
+        captions.flush()
         captions.hide()
         tap = nil
         captionTask = nil

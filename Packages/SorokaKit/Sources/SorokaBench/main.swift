@@ -22,6 +22,7 @@ do {
     case "calls": CallsSuite.run(args)
     case "call-sim": try await CallSimSuite.run(args)
     case "diarize": try await DiarizeSuite.run(args)
+    case "live-diarize": try await LiveDiarizeSuite.run(args)
     case "search": try SearchSuite.run(args)
     case "calls-list": try CallsListSuite.run(args)
     case "call-vad": try await CallVADSuite.run(args)
