@@ -4,9 +4,9 @@ struct MenuBarView: View {
     @Environment(AppModel.self) private var model
     @Environment(CallController.self) private var calls
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        @Bindable var model = model
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Soroka").font(.headline)
@@ -14,7 +14,7 @@ struct MenuBarView: View {
                 StatusBadge(phase: model.phase)
             }
             if model.phase == .needsSetup {
-                PermissionsView()
+                SetupSummary()
             } else {
                 Text("Удерживайте Fn и говорите").foregroundStyle(.secondary)
                 if !model.lastText.isEmpty {
@@ -26,19 +26,50 @@ struct MenuBarView: View {
                             .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
-                Toggle("Убирать «эээ» и паразиты", isOn: $model.removeFillers)
             }
             Divider()
             CallSection()
             Divider()
             HStack {
-                Button("Открыть Soroka") { openWindow(id: "main") }
+                Button("Открыть Soroka") { openWindow(id: "main"); NSApp.activate() }
+                Button("Настройки…") { openSettings(); NSApp.activate() }
+                    .keyboardShortcut(",")
                 Spacer()
-                Button("Выйти") { NSApplication.shared.terminate(nil) }
+                Button("Выйти", systemImage: "power") { NSApplication.shared.terminate(nil) }
+                    .labelStyle(.iconOnly)
+                    .help("Выйти из Soroka")
             }
         }
         .padding(14)
         .frame(width: 320)
+    }
+}
+
+/// Compact list of what is missing, with a button back into onboarding.
+struct SetupSummary: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(missing, id: \.self) { item in
+                SetupStatusLabel(state: .missing, text: item)
+            }
+            Button("Продолжить настройку…") {
+                openWindow(id: "onboarding")
+                NSApp.activate()
+            }
+        }
+        .onAppear { model.refreshPermissions() }
+    }
+
+    private var missing: [String] {
+        var items: [String] = []
+        if !model.micGranted { items.append("Микрофон") }
+        if !model.inputMonitoringGranted { items.append("Мониторинг ввода (Fn)") }
+        if !model.accessibilityGranted { items.append("Универсальный доступ") }
+        if !model.hasDictationModel { items.append("Модели не установлены") }
+        return items
     }
 }
 
@@ -56,7 +87,7 @@ struct StatusBadge: View {
     private var label: String {
         switch phase {
         case .starting: "Запуск"
-        case .needsSetup: "Нужны разрешения"
+        case .needsSetup: "Нужна настройка"
         case .ready: "Готово"
         case .listening: "Слушаю"
         case .processing: "Распознаю"
@@ -102,8 +133,14 @@ struct CallSection: View {
             case .processing:
                 HStack { ProgressView().controlSize(.small); Text("Обработка звонка…") }
             }
-            Toggle("Субтитры (EN)", isOn: $calls.captionsEnabled)
+            Toggle("Субтитры", isOn: CaptionsSetting.binding(calls))
             Toggle("Записывать звонки автоматически", isOn: $calls.autoStart)
         }
     }
+}
+
+#Preview {
+    MenuBarView()
+        .environment(AppModel(autoStart: false))
+        .environment(CallController())
 }

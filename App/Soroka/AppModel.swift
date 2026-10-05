@@ -22,13 +22,22 @@ final class AppModel {
     }
 
     var phase: Phase = .starting
-    var micGranted = false
+    var micStatus = Permissions.Microphone.notDetermined
+    var micGranted: Bool { micStatus == .granted }
     var inputMonitoringGranted = false
     var accessibilityGranted = false
+    var fnKeyDoesNothing = false
+    var hasDictationModel = false
     var modelDescription = "—"
     var lastText = ""
     var lastLatencyMs: Double?
-    var removeFillers = true
+    var removeFillers = UserDefaults.standard.bool(forKey: SettingsKey.removeFillers) {
+        didSet { UserDefaults.standard.set(removeFillers, forKey: SettingsKey.removeFillers) }
+    }
+    /// Onboarding "try it" step: while set and Soroka is the active app, dictated text goes to `tryItText`
+    /// instead of being inserted through Accessibility (AX calls into our own process from the main thread would block).
+    var tryItActive = false
+    var tryItText = ""
     var metrics: [String: LatencyHistogram.Summary] = [:]
     let vocabulary = Vocabulary()
 
@@ -45,6 +54,9 @@ final class AppModel {
     private var pressTrace: TraceContext?
     /// Inserts finalized segments into the focused field while the key is held.
     private var insertionTask: Task<Timestamp?, Never>?
+    /// An engine restart requested while dictating; performed when the key is released.
+    private var restartPending = false
+    private var starting = false
 
     var menuBarSymbol: String {
         switch phase {
@@ -55,22 +67,48 @@ final class AppModel {
         }
     }
 
-    init() {
+    /// Required setup (permissions, a recognizer) is incomplete: dictation cannot start.
+    var setupMissing: Bool { !micGranted || !inputMonitoringGranted || !accessibilityGranted || !hasDictationModel }
+
+    /// `autoStart: false` for previews (no permission checks, no models).
+    init(autoStart: Bool = true) {
+        SettingsKey.registerDefaults()
+        removeFillers = UserDefaults.standard.bool(forKey: SettingsKey.removeFillers)
+        guard autoStart else { return }
         Task { await start() }
     }
 
+    /// Re-reads permission state without prompting (cheap; polled by onboarding).
     func refreshPermissions() {
-        inputMonitoringGranted = FnKeyMonitor.hasPermission
-        accessibilityGranted = TextInserter.hasAccessibilityPermission
+        micStatus = Permissions.microphone
+        inputMonitoringGranted = Permissions.inputMonitoring
+        accessibilityGranted = Permissions.accessibility
+        fnKeyDoesNothing = Permissions.fnKeyDoesNothing
+        hasDictationModel = ModelPack.hasDictationModel
     }
 
-    func start() async {
-        micGranted = await MicSource.requestPermission()
+    /// Polled while setup UI is visible: starts dictation as soon as the last requirement is granted.
+    func refreshSetup() {
         refreshPermissions()
-        guard micGranted, inputMonitoringGranted, accessibilityGranted else {
+        if phase == .needsSetup, !setupMissing { Task { await start() } }
+    }
+
+    /// Loads the engine and starts listening for Fn. Never prompts: permissions are requested from onboarding.
+    func start() async {
+        guard !starting else { return }
+        starting = true
+        await load()
+        starting = false
+        if restartPending { await restartEngine() }
+    }
+
+    private func load() async {
+        refreshPermissions()
+        guard !setupMissing else {
             phase = .needsSetup
             return
         }
+        phase = .starting
         do {
             let engine = try makeEngine()
             try await engine.prepare()
@@ -81,24 +119,43 @@ final class AppModel {
             try mic.warmUp()
             let vad: any VoiceActivityDetector
             if let silero = ModelLocator.sileroVAD() { vad = try await SileroVAD(modelURL: silero) } else { vad = EnergyVAD() }
-            // Experimental semantic end of utterance: `defaults write com.soroka.app turnDetection -bool YES`.
+            // Semantic end of utterance (Settings → Диктовка → Smart Turn); loading it needs a restart.
             var turnDetector: (any TurnDetector)?
-            if UserDefaults.standard.bool(forKey: "turnDetection"), let url = ModelLocator.smartTurn() {
+            if UserDefaults.standard.bool(forKey: SettingsKey.turnDetection), let url = ModelLocator.smartTurn() {
                 turnDetector = try await SmartTurnDetector(modelURL: url)
             }
             pipeline = DictationPipeline(engine: engine, source: mic, vad: vad, turnDetector: turnDetector)
-            try hotkey.start()
-            listenForHotkey()
+            // The hotkey listener survives engine restarts (its event stream has a single consumer).
+            if hotkeyTask == nil {
+                try hotkey.start()
+                listenForHotkey()
+            }
             phase = .ready
         } catch {
             phase = .failed(String(describing: error))
         }
     }
 
+    /// Rebuilds the recognizer, VAD and turn detector after an engine or Smart Turn change. The microphone and
+    /// the Fn listener stay up. While dictating the restart waits for the key release.
+    func restartEngine() async {
+        if starting || phase == .listening || phase == .processing {
+            restartPending = true
+            return
+        }
+        restartPending = false
+        pipeline = nil
+        engine = nil
+        biasEngine = nil
+        lastBiasPhrases = []
+        modelDescription = "—"
+        await start()
+    }
+
     /// Dictation engine: `dictationEngine` user default ("gigaam-rnnt" default | "gigaam" (ctc) | "parakeet").
     /// GigaAM e2e_rnnt won the RU duel on all three real-speech sets.
     private func makeEngine() throws -> any ASREngine {
-        let preferred = UserDefaults.standard.string(forKey: "dictationEngine") ?? "gigaam-rnnt"
+        let preferred = DictationEngineChoice.effective.rawValue
         if preferred == "parakeet", let found = ModelLocator.parakeetUltra() {
             return try ParakeetEngine(modelURL: found.url, quantization: found.quantization, encoderUnit: .neuralEngine)
         }
@@ -113,6 +170,34 @@ final class AppModel {
         // Static-shape asset → Neural Engine; dynamic assets run fastest on CPU (ANE re-specializes per length).
         return try GigaAMEngine(modelURL: found.url, quantization: found.quantization,
                                 computeUnit: found.quantization == "fp16_ane" ? .neuralEngine : .cpu)
+    }
+
+    /// Shows the system prompt the first time; once answered, only System Settings can change it.
+    func requestMicrophone() async {
+        if Permissions.microphone == .notDetermined {
+            _ = await MicSource.requestPermission()
+        } else {
+            SystemSettingsPane.microphone.open()
+        }
+        refreshSetup()
+    }
+
+    /// macOS has no status API for system audio recording: a short process tap makes it ask (once).
+    func requestSystemAudio() async {
+        UserDefaults.standard.set(true, forKey: SettingsKey.systemAudioRequested)
+        let tap = ProcessTapCapture(processIDs: [])
+        guard (try? await tap.startCapture()) != nil else { return }
+        try? await Task.sleep(for: .milliseconds(300))
+        await tap.stopCapture()
+    }
+
+    /// Input Monitoring granted while running sometimes takes effect only after a relaunch.
+    func relaunch() {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, _ in
+            Task { @MainActor in NSApp.terminate(nil) }
+        }
     }
 
     func requestInputMonitoring() {
@@ -145,10 +230,8 @@ final class AppModel {
             pressTrace = trace
             var options = DictationOptions()
             options.removeFillers = removeFillers
-            options.turnDetection = UserDefaults.standard.bool(forKey: "turnDetection")
-            if UserDefaults.standard.object(forKey: "turnThreshold") != nil {
-                options.turnThreshold = UserDefaults.standard.float(forKey: "turnThreshold")
-            }
+            options.turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
+            options.turnThreshold = UserDefaults.standard.float(forKey: SettingsKey.turnThreshold)
             await pipeline.setOptions(options)
             do {
                 let events = try await pipeline.begin(trace: trace)
@@ -162,6 +245,13 @@ final class AppModel {
                             hud.show(text)
                         case .segment(let segment):
                             hud.hide()
+                            if self.tryItActive, NSApp.isActive {
+                                let text = InsertionFormatter.format(vocabulary.replacements.apply(segment.text),
+                                                                     precedingText: String(self.tryItText.suffix(64)))
+                                self.tryItText += text
+                                lastInserted = .now()
+                                continue
+                            }
                             // Context left of the cursor already includes earlier segments (spacing, capitalization).
                             let text = InsertionFormatter.format(vocabulary.replacements.apply(segment.text),
                                                                  precedingText: inserter.precedingText())
@@ -200,6 +290,7 @@ final class AppModel {
                 lastText = "Ошибка: \(error)"
             }
             phase = .ready
+            if restartPending { await restartEngine() }
         case .cancelled:
             guard phase == .listening else { return }
             // Fn+key chord: stop capturing. Segments already inserted stay (the app's undo removes them).
@@ -207,6 +298,7 @@ final class AppModel {
             _ = await insertionTask?.value
             insertionTask = nil
             phase = .ready
+            if restartPending { await restartEngine() }
         }
     }
 

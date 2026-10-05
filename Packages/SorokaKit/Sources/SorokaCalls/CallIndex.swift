@@ -57,6 +57,12 @@ public final class CallIndex: @unchecked Sendable {
         try run("DELETE FROM turns WHERE call_id = ?", [id.uuidString])
     }
 
+    /// Drops every indexed turn (all calls deleted).
+    public func removeAll() throws {
+        lock.lock(); defer { lock.unlock() }
+        try exec("DELETE FROM turns")
+    }
+
     /// Prefix search over words of `query` (e.g. "отчёт пятниц" matches "отчёт до пятницы"), newest calls first.
     /// (Ranking by relevance costs O(matches) in FTS5 and blew the 50 ms budget on common words; rowid order is lazy.)
     public func search(_ query: String, limit: Int = 50) throws -> [Hit] {

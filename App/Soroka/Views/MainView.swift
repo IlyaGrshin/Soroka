@@ -6,7 +6,6 @@ struct MainView: View {
         TabView {
             Tab("Качество", systemImage: "gauge.with.dots.needle.33percent") { QualityView() }
             Tab("Звонки", systemImage: "phone") { CallsView() }
-            Tab("Словарь", systemImage: "character.book.closed") { VocabularyView() }
         }
     }
 }
@@ -39,40 +38,4 @@ struct MetricRow: Identifiable {
     let key: String
     let summary: LatencyHistogram.Summary
     var id: String { key }
-}
-
-/// Terms to boost in recognition and replacements for recognized text.
-struct VocabularyView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        @Bindable var vocabulary = model.vocabulary
-        Form {
-            Section {
-                TextEditor(text: $vocabulary.terms).font(.body.monospaced()).frame(minHeight: 120)
-            } header: {
-                Text("Имена и термины")
-            } footer: {
-                Text("По одному на строку, как они пишутся по-русски: Мкртчян, Гитлаб, Сбербанк. Распознавание будет их предпочитать.")
-            }
-            Section {
-                TextEditor(text: $vocabulary.replacementsText).font(.body.monospaced()).frame(minHeight: 100)
-            } header: {
-                Text("Замены")
-            } footer: {
-                Text("«как распознаётся → как вставить», по одной на строку: ютуб → YouTube, джира → Jira.")
-            }
-            Section("Автоматически") {
-                Toggle("Имена и термины из поля, в которое диктуете", isOn: $vocabulary.useFieldText)
-            }
-            Section {
-                Text("Активно фраз: \(vocabulary.activeCount) (обновляется при нажатии Fn)").foregroundStyle(.secondary)
-                if !vocabulary.rejected.isEmpty {
-                    Text("Модель не может записать: \(vocabulary.rejected.prefix(10).joined(separator: ", ")). Для латиницы добавьте замену.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
 }

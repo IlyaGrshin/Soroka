@@ -2,8 +2,21 @@ import SwiftUI
 
 @main
 struct SorokaApp: App {
-    @State private var model = AppModel()
-    @State private var calls = CallController()
+    @State private var model: AppModel
+    @State private var calls: CallController
+    /// Onboarding opens at launch until completed, and again whenever required setup is missing.
+    private let showOnboarding: Bool
+
+    init() {
+        let model = AppModel()
+        let calls = CallController()
+        calls.captionsEnabled = UserDefaults.standard.bool(forKey: SettingsKey.captionsEnabled)
+        _model = State(initialValue: model)
+        _calls = State(initialValue: calls)
+        let setupMissing = Permissions.microphone != .granted || !Permissions.inputMonitoring
+            || !Permissions.accessibility || !ModelPack.hasDictationModel
+        showOnboarding = !UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) || setupMissing
+    }
 
     var body: some Scene {
         MenuBarExtra {
@@ -22,5 +35,20 @@ struct SorokaApp: App {
                 .frame(minWidth: 640, minHeight: 440)
         }
         .defaultLaunchBehavior(.suppressed)
+
+        Window("Настройка Soroka", id: "onboarding") {
+            OnboardingView()
+                .environment(model)
+        }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(showOnboarding ? .presented : .suppressed)
+
+        Settings {
+            SettingsView()
+                .environment(model)
+                .environment(calls)
+        }
     }
 }
