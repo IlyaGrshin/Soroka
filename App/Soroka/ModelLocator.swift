@@ -96,4 +96,11 @@ enum ModelLocator {
         let dir = modelsDirectory.appending(path: "nemotron_diar")
         return FileManager.default.fileExists(atPath: dir.appending(path: "nemotron_diar_low_pal6.aimodel").path) ? dir : nil
     }
+
+    /// Nemotron 3 Diarization offline step (30 s chunks, fp16, ANE) — post-call speaker turns.
+    static let nemotronOfflineFile = "nemotron_diar_offline_fp16.aimodel"
+    static func nemotronOfflineDiarization() -> URL? {
+        let dir = modelsDirectory.appending(path: "nemotron_diar")
+        return FileManager.default.fileExists(atPath: dir.appending(path: nemotronOfflineFile).path) ? dir : nil
+    }
 }

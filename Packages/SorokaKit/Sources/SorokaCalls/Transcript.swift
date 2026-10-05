@@ -31,12 +31,15 @@ public struct TranscriptSegment: Sendable, Codable, Hashable {
     public var start: Double
     public var end: Double
     public var text: String
+    /// Language the segment was recognized in (nil: not decided, older transcripts).
+    public var language: Language?
 
-    public init(speaker: Speaker, start: Double, end: Double, text: String) {
+    public init(speaker: Speaker, start: Double, end: Double, text: String, language: Language? = nil) {
         self.speaker = speaker
         self.start = start
         self.end = end
         self.text = text
+        self.language = language
     }
 }
 

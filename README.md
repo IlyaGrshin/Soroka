@@ -16,7 +16,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaAudio            warm mic with pre-roll, process-tap capture, call detector, VAD, ring buffer, tee
   SorokaInference        Core AI runner (validated inputs, buffer reuse, cache recovery), log-mel frontend,
                          engines: GigaAM, Parakeet (Ultra/Unified, offline + streaming), Whisper, Apple SpeechTranscriber,
-                         Silero VAD, pyannote diarization
+                         Silero VAD, diarization (Nemotron, pyannote), RU/EN language ID from decoder confidence
   SorokaPipelines        push-to-talk pipeline: incremental segments, speculative tail, live events
   SorokaCalls            per-role call transcription, post-call pass, live captions, storage, export
   SorokaText             filler removal, insertion formatting

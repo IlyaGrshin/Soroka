@@ -7,8 +7,9 @@ import SorokaCore
 import SorokaInference
 import SorokaMetrics
 
-/// Records a call: mic = "Я", call app audio = "Собеседники" (process tap). Live: per-role transcription +
-/// RU/EN captions (`captionsLanguage`); after stop: diarization of the app channel → per-turn recognition →
+/// Records a call: mic = "Я", call app audio = "Собеседники" (process tap). Live: per-role transcription (language per
+/// channel) + captions (`captionsLanguage`, auto by default); after stop: Nemotron diarization of the app channel →
+/// per-speaker language → per-turn recognition (GigaAM for RU, Parakeet Unified for EN) →
 /// stored text-only transcript.
 private let callLog = Logger(subsystem: "com.soroka.app", category: "calls")
 
@@ -34,12 +35,13 @@ final class CallController {
     var autoStart = UserDefaults.standard.bool(forKey: SettingsKey.autoStartCallRecording) {
         didSet { UserDefaults.standard.set(autoStart, forKey: SettingsKey.autoStartCallRecording) }
     }
-    /// Live captions language, "ru" (default) | "en"; stored in `SettingsKey.captionsLanguage` (also written by
-    /// Settings via `@AppStorage`, so it is read from the defaults each time).
+    /// Live captions language, "auto" (default: detected from the first speech and per speaker) | "ru" | "en";
+    /// stored in `SettingsKey.captionsLanguage` (also written by Settings via `@AppStorage`, so it is read from the
+    /// defaults each time).
     var captionsLanguage: String {
         get {
             access(keyPath: \.captionsLanguage)
-            return UserDefaults.standard.string(forKey: SettingsKey.captionsLanguage) ?? "ru"
+            return UserDefaults.standard.string(forKey: SettingsKey.captionsLanguage) ?? "auto"
         }
         set {
             withMutation(keyPath: \.captionsLanguage) {
@@ -70,9 +72,14 @@ final class CallController {
     private var startedAt = Date()
     private var appName = ""
     private var detectTimer: Timer?
-    private var engine: (any ASREngine)?
-    /// RU captions engine, kept loaded between calls.
+    /// Per-language recognizers of calls (RU: GigaAM e2e_rnnt, EN: Parakeet Unified; Ultra only if neither).
+    private var recognizers: CallRecognizers?
+    /// RU engine (captions + calls), kept loaded between calls.
     private var captionEngine: GigaAMRNNTEngine?
+    /// EN engine (captions + calls), kept loaded between calls.
+    private var englishEngine: ParakeetEngine?
+    /// The running captions (auto mode receives speaker labels).
+    private var liveCaptions: LiveCaptions?
     /// pyannote models for live speaker labels, kept loaded between calls.
     private var labellerModel: PyannoteDiarizer?
     private var nemotron: NemotronDiarizer?
@@ -125,41 +132,68 @@ final class CallController {
         }
     }
 
-    /// Calls are transcribed with Parakeet Ultra when installed (RU+EN in one model), else the dictation engine.
-    private func makeEngine() throws -> any ASREngine {
-        if let ultra = ModelLocator.parakeetUltra() {
-            return try ParakeetEngine(modelURL: ultra.url, quantization: ultra.quantization, encoderUnit: .neuralEngine)
+    /// GigaAM e2e_rnnt (Russian: captions and calls), loaded once; nil if not installed.
+    private func russianEngine() async throws -> GigaAMRNNTEngine? {
+        if captionEngine == nil, let dir = ModelLocator.gigaAMRNNT() {
+            let engine = try GigaAMRNNTEngine(directory: dir, encoderUnit: .neuralEngine,
+                                              stepDirectory: ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused"))
+            try await engine.prepare()
+            captionEngine = engine
         }
-        guard let giga = ModelLocator.gigaAM() else { throw SorokaError.modelNotFound("модель распознавания") }
-        return try GigaAMEngine(modelURL: giga.url, quantization: giga.quantization,
-                                computeUnit: giga.quantization == "fp16_ane" ? .neuralEngine : .cpu)
+        guard let engine = captionEngine else { return nil }
+        // Same vocabulary as dictation (own terms + replacement sources).
+        let phrases = Vocabulary().phrases()
+        _ = await Task.detached(priority: .userInitiated) { engine.setBiasPhrases(phrases) }.value
+        return engine
     }
 
-    /// Live captions engine by the `captionsLanguage` user default: "ru" (default) — GigaAM e2e_rnnt buffered
-    /// streaming (`captionsHop` seconds, default 0.32), "en" — Parakeet Unified. Falls back to the other one if
-    /// the preferred model is not installed.
+    /// Parakeet Unified (English: captions and calls), loaded once; nil if not installed.
+    private func englishRecognizer() async throws -> ParakeetEngine? {
+        if englishEngine == nil, let unified = ModelLocator.parakeetUnified() {
+            let engine = try ParakeetEngine(modelURL: unified.url, quantization: unified.quantization, encoderUnit: .neuralEngine)
+            try await engine.prepare()
+            englishEngine = engine
+        }
+        return englishEngine
+    }
+
+    /// Calls: GigaAM e2e_rnnt for Russian, Parakeet Unified for English, the language decided per channel / speaker
+    /// (`LanguageIdentifier`); Parakeet Ultra (RU+EN in one model) only when neither is installed, else the
+    /// dictation engine.
+    private func makeRecognizers() async throws -> CallRecognizers {
+        let ru = try await russianEngine(), en = try await englishRecognizer()
+        if ru != nil || en != nil { return CallRecognizers(ru: ru, en: en) }
+        let fallback: any ASREngine
+        if let ultra = ModelLocator.parakeetUltra() {
+            fallback = try ParakeetEngine(modelURL: ultra.url, quantization: ultra.quantization, encoderUnit: .neuralEngine)
+        } else if let giga = ModelLocator.gigaAM() {
+            fallback = try GigaAMEngine(modelURL: giga.url, quantization: giga.quantization,
+                                        computeUnit: giga.quantization == "fp16_ane" ? .neuralEngine : .cpu)
+        } else {
+            throw SorokaError.modelNotFound("модель распознавания")
+        }
+        try await fallback.prepare()
+        return CallRecognizers(ru: nil, en: nil, fallback: fallback)
+    }
+
+    /// Live captions by the `captionsLanguage` user default: "auto" (default) — language ID on the first speech and
+    /// per new speaker, then GigaAM or Parakeet streaming (`LiveCaptions.AutoLanguage`); "ru" — GigaAM e2e_rnnt
+    /// buffered streaming (`captionsHop` seconds, default 0.32); "en" — Parakeet Unified. Falls back to the
+    /// installed one if a model is missing.
     private func makeCaptions() async throws -> LiveCaptions? {
         let language = captionsLanguage
-        let ru = ModelLocator.gigaAMRNNT()
-        let en = ModelLocator.parakeetUnified()
-        if let dir = ru, language != "en" || en == nil {
-            if captionEngine == nil {
-                let engine = try GigaAMRNNTEngine(directory: dir, encoderUnit: .neuralEngine,
-                                                  stepDirectory: ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused"))
-                try await engine.prepare()
-                captionEngine = engine
-            }
-            guard let engine = captionEngine else { return nil }
-            // Same vocabulary as dictation (own terms + replacement sources).
-            let phrases = Vocabulary().phrases()
-            _ = await Task.detached(priority: .userInitiated) { engine.setBiasPhrases(phrases) }.value
-            let hop = UserDefaults.standard.object(forKey: "captionsHop") != nil
-                ? UserDefaults.standard.double(forKey: "captionsHop") : 0.32
-            return LiveCaptions(engine: engine, hop: hop, vad: try await makeVAD())
+        let hop = UserDefaults.standard.object(forKey: "captionsHop") != nil
+            ? UserDefaults.standard.double(forKey: "captionsHop") : 0.32
+        let ru = language == "en" && ModelLocator.parakeetUnified() != nil ? nil : try await russianEngine()
+        let en = language == "ru" && ru != nil ? nil : try await englishRecognizer()
+        if let ru, let en {
+            var auto = LiveCaptions.AutoLanguage(ru: ru, en: en, streamVAD: try await makeVAD(), speechVAD: try await makeVAD())
+            auto.hop = hop
+            return LiveCaptions(auto: auto)
         }
-        guard let unified = en else { return nil }
-        let engine = try ParakeetEngine(modelURL: unified.url, quantization: unified.quantization, encoderUnit: .neuralEngine)
-        return LiveCaptions(engine: engine)
+        if let ru { return LiveCaptions(engine: ru, hop: hop, vad: try await makeVAD()) }
+        if let en { return LiveCaptions(engine: en) }
+        return nil
     }
 
     /// Live speaker labeller by the `liveDiarizer` user default: "nemotron" (default, Nemotron 3 Diarization), "embedding" ( pyannote segmentation +
@@ -190,11 +224,14 @@ final class CallController {
         return nil
     }
 
-    /// Feeds `chunks` to the labeller off the main actor; confirmed labels go to the captions panel.
+    /// Feeds `chunks` to the labeller off the main actor; confirmed labels go to the captions panel and to the
+    /// captions themselves (auto language: re-checked per speaker).
     private func labelSpeakers(_ labeller: any LiveSpeakerLabeller, _ chunks: AsyncStream<AudioChunk>) -> Task<Void, Never> {
         let panel = captions
+        let live = liveCaptions
         return Task.detached(priority: .userInitiated) {
             await LiveSpeakerLabelling.run(labeller, chunks) { labels in
+                await live?.addSpeakerLabels(labels)
                 await MainActor.run { panel.addSpeakerLabels(labels) }
             }
         }
@@ -211,8 +248,9 @@ final class CallController {
         case .recording, .captioning, .processing: return
         }
         do {
-            let engine = try engine ?? makeEngine()
-            if self.engine == nil { try await engine.prepare(); self.engine = engine }
+            let recognizers: CallRecognizers
+            if let loaded = self.recognizers { recognizers = loaded } else { recognizers = try await makeRecognizers() }
+            self.recognizers = recognizers
             appName = NSRunningApplication(processIdentifier: call.pid)?.localizedName ?? call.bundleID
             startedAt = Date()
             let mic = MicSource(preRollSeconds: 0)
@@ -224,11 +262,14 @@ final class CallController {
             let micStream = try await mic.startCapture()
             let tapStreams = AudioTee.split(try await tap.startCapture(), into: 4)
             let spool = try TemporaryAudioSpool()
-            let me = CallTranscriber(speaker: .me, engine: engine, vad: try await makeVAD(), language: nil)
-            let others = CallTranscriber(speaker: .others, engine: engine, vad: try await makeVAD(), language: nil)
+            // Each channel decides its language from its own speech (the mic "Я" separately from the app).
+            let me = CallTranscriber(speaker: .me, engine: LanguageRoutedEngine(recognizers), vad: try await makeVAD(), language: nil)
+            let others = CallTranscriber(speaker: .others, engine: LanguageRoutedEngine(recognizers), vad: try await makeVAD(),
+                                         language: nil)
             tasks = [Task { try await me.run(micStream) }, Task { try await others.run(tapStreams[0]) }]
             spoolTask = Task { await spool.consume(tapStreams[1]) }
             if captionsEnabled, let live = try await makeCaptions() {
+                liveCaptions = live
                 let panel = captions
                 panel.show()
                 captionTask = Task {
@@ -263,6 +304,7 @@ final class CallController {
         }
         do {
             guard let live = try await makeCaptions() else { throw SorokaError.modelNotFound("модель субтитров") }
+            liveCaptions = live
             let name = NSRunningApplication(processIdentifier: app.pid)?.localizedName ?? app.bundleID
             // Diagnostic: all system audio except Soroka (the bundle-ID tap on Safari delivered no IO callbacks).
             let tap = UserDefaults.standard.bool(forKey: "captionsBundleTap") && CallDetector.isBrowser(app.bundleID)
@@ -315,6 +357,7 @@ final class CallController {
         tap = nil
         captionTask = nil
         diarizationTask = nil
+        liveCaptions = nil
         phase = .idle
     }
 
@@ -333,12 +376,12 @@ final class CallController {
             captions.hide()
             let duration = Date().timeIntervalSince(startedAt)
             var transcript = CallTranscript(startedAt: startedAt, duration: duration, app: appName, language: nil,
-                                            engine: engine?.descriptor.variantKey ?? "unknown", segments: segments)
-            // Final pass: per-speaker recognition of the app channel (falls back to live "Собеседники" segments).
-            if let dir = ModelLocator.pyannoteDirectory(), let spool, let engine {
-                let audio = try spool.samples()
-                let turns = try await PyannoteDiarizer(directory: dir).diarize(CallFinalPass.diarizationInput(audio))
-                let remote = try await CallFinalPass.transcribeByTurns(audio, turns: turns, engine: engine, language: nil)
+                                            engine: recognizers?.variantKey ?? "unknown", segments: segments)
+            // Final pass: speaker turns of the app channel (Nemotron offline, else pyannote), each speaker's language,
+            // per-turn recognition (falls back to the live "Собеседники" segments).
+            let audio = try spool?.samples() ?? []
+            if let recognizers, !audio.isEmpty, let turns = try await finalPassTurns(audio) {
+                let remote = try await CallFinalPass.transcribeByTurns(audio, turns: turns, recognizers: recognizers)
                 if !remote.isEmpty {
                     transcript = CallTranscript(id: transcript.id, startedAt: startedAt, duration: duration, app: appName,
                                                 language: nil, engine: transcript.engine,
@@ -360,6 +403,20 @@ final class CallController {
         mic = nil
         tap = nil
         spool = nil
+        liveCaptions = nil
+    }
+
+    /// Speaker turns for the post-call pass: Nemotron 3 Diarization offline (`nemotron_diar_offline_fp16`), else
+    /// pyannote; nil when neither is installed.
+    private func finalPassTurns(_ audio: [Float]) async throws -> [SpeakerTurn]? {
+        if let dir = ModelLocator.nemotronOfflineDiarization() {
+            let diarizer = try await NemotronDiarizer(directory: dir, file: ModelLocator.nemotronOfflineFile)
+            return try await CallFinalPass.diarize(audio, nemotron: diarizer)
+        }
+        if let dir = ModelLocator.pyannoteDirectory() {
+            return try await PyannoteDiarizer(directory: dir).diarize(CallFinalPass.diarizationInput(audio))
+        }
+        return nil
     }
 
     func search(_ query: String) {

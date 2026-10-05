@@ -2,6 +2,7 @@ import Foundation
 import SorokaAudio
 import SorokaCore
 import SorokaInference
+import SorokaMetrics
 import SorokaText
 
 /// Post-call pass for the app channel: diarize first, then recognize each speaker turn separately, so a
@@ -13,21 +14,36 @@ public enum CallFinalPass {
         VADInputNormalizer.normalized(audio)
     }
 
-    /// Merges same-speaker turns separated by short gaps, then transcribes each merged turn.
-    public static func transcribeByTurns(_ audio: [Float], turns: [SpeakerTurn], engine: any ASREngine,
-                                         language: Language?, mergeGap: Double = 0.5) async throws -> [TranscriptSegment] {
+    /// Nemotron 3 Diarization over the whole channel (offline asset: 30 s chunks, ≈ 1000× real time on the ANE) →
+    /// non-overlapping turns (each 10 ms frame goes to its most probable active speaker; same-speaker gaps < `bridge`
+    /// are bridged), so overlapped speech is recognized once.
+    public static func diarize(_ audio: [Float], nemotron: NemotronDiarizer, bridge: Double = 0.5) async throws -> [SpeakerTurn] {
+        let stream = try nemotron.makeStream()
+        _ = try await stream.feed(diarizationInput(audio))
+        _ = try await stream.finish()
+        return NemotronDiarizer.exclusiveTurns(stream.activity, bridge: bridge)
+    }
+
+    /// Same-speaker turns separated by ≤ `gap` seconds merged.
+    static func merge(_ turns: [SpeakerTurn], gap: Double) -> [SpeakerTurn] {
         var merged: [SpeakerTurn] = []
         for t in turns.sorted(by: { $0.start < $1.start }) {
-            if var last = merged.last, last.speaker == t.speaker, t.start - last.end <= mergeGap {
+            if var last = merged.last, last.speaker == t.speaker, t.start - last.end <= gap {
                 last.end = max(last.end, t.end)
                 merged[merged.count - 1] = last
             } else {
                 merged.append(t)
             }
         }
+        return merged
+    }
+
+    /// Merges same-speaker turns separated by short gaps, then transcribes each merged turn.
+    public static func transcribeByTurns(_ audio: [Float], turns: [SpeakerTurn], engine: any ASREngine,
+                                         language: Language?, mergeGap: Double = 0.5) async throws -> [TranscriptSegment] {
         var order: [Int: Int] = [:]
         var out: [TranscriptSegment] = []
-        for t in merged {
+        for t in merge(turns, gap: mergeGap) {
             let from = max(0, Int(t.start * 16_000)), to = min(audio.count, Int(t.end * 16_000))
             guard to - from >= 4_800 else { continue } // < 0.3 s: not worth a pass
             let text = try await engine.transcribe(Array(audio[from..<to]), language: language).text
@@ -36,6 +52,66 @@ public enum CallFinalPass {
             let index = order[t.speaker] ?? { order[t.speaker] = order.count; return order.count - 1 }()
             out.append(TranscriptSegment(speaker: .remote(index), start: t.start, end: t.end,
                                          text: FillerRemover.russian.apply(text)))
+        }
+        return out
+    }
+
+    /// Per-speaker language: each merged turn's first `lidWindow` seconds are decoded by both recognizers
+    /// (`LanguageIdentifier`); a speaker's language is the evidence of their first `speakerSeconds` of turns; it decides
+    /// turns whose own decision is unsure (< `turnOverride`, or < 1 s) — a sure turn keeps its language, since the
+    /// diarizer can merge two speakers (seen: a Russian and an English voice in one cluster). Russian turns go to
+    /// GigaAM, English ones to Parakeet Unified (a turn within the window reuses that text; a longer one is recognized whole by the chosen
+    /// engine). `pad`: seconds added around each turn (word-tight diarizer boundaries), never past the middle of the
+    /// gap to a neighbouring turn.
+    public static func transcribeByTurns(_ audio: [Float], turns: [SpeakerTurn], recognizers: CallRecognizers,
+                                         mergeGap: Double = 0.5, pad: Double = 0.15, lidWindow: Double = 30,
+                                         speakerSeconds: Double = 20, turnOverride: Double = 0.9) async throws -> [TranscriptSegment] {
+        let merged = merge(turns, gap: mergeGap)
+        var spans: [(turn: SpeakerTurn, from: Int, to: Int)] = []
+        for (i, t) in merged.enumerated() {
+            let before = i > 0 ? (merged[i - 1].end + t.start) / 2 : 0
+            let after = i + 1 < merged.count ? (t.end + merged[i + 1].start) / 2 : Double(audio.count) / 16_000
+            let start = max(t.start - pad, min(before, t.start)), end = min(t.end + pad, max(after, t.end))
+            let from = max(0, Int(start * 16_000)), to = min(audio.count, Int(end * 16_000))
+            if to - from >= 4_800 { spans.append((t, from, to)) } // < 0.3 s: not worth a pass
+        }
+        let window = Int(lidWindow * 16_000)
+        var analyses: [LanguageIdentifier.Analysis?] = Array(repeating: nil, count: spans.count)
+        var evidence: [Int: LanguageEvidence] = [:]
+        if recognizers.identifier.canDecide {
+            for (i, s) in spans.enumerated() {
+                let clip = Array(audio[s.from..<min(s.to, s.from + window)])
+                let analysis = try await recognizers.identifier.analyze(clip)
+                analyses[i] = analysis
+                var e = evidence[s.turn.speaker] ?? LanguageEvidence()
+                if e.seconds < speakerSeconds, analysis.decision.seconds >= 1 { e.add(analysis.decision) }
+                evidence[s.turn.speaker] = e
+            }
+        }
+        var order: [Int: Int] = [:]
+        var out: [TranscriptSegment] = []
+        for (i, s) in spans.enumerated() {
+            var text = ""
+            var language: Language?
+            if let analysis = analyses[i] {
+                let chosen = (evidence[s.turn.speaker] ?? LanguageEvidence()).choose(analysis.decision, override: turnOverride,
+                                                                                     minSeconds: 1)
+                language = chosen
+                if s.to - s.from <= window, let known = analysis.text(for: chosen) {
+                    text = known
+                } else {
+                    text = try await recognizers.engine(for: chosen)?.transcribe(Array(audio[s.from..<s.to]), language: chosen).text ?? ""
+                }
+            } else if let engine = recognizers.engine(for: nil) {
+                language = recognizers.ru != nil ? .ru : recognizers.en != nil ? .en : nil
+                text = try await engine.transcribe(Array(audio[s.from..<s.to]), language: language).text
+            }
+            text = text.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty else { continue }
+            let index = order[s.turn.speaker] ?? { order[s.turn.speaker] = order.count; return order.count - 1 }()
+            out.append(TranscriptSegment(speaker: .remote(index), start: s.turn.start, end: s.turn.end,
+                                         text: (language == .en ? FillerRemover.english : FillerRemover.russian).apply(text),
+                                         language: language))
         }
         return out
     }

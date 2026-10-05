@@ -53,6 +53,21 @@ soroka-bench calls-list [--calls 1000] [--segments 300]
 # model load path as the app does it: aot / aotCache / cache / jit + ms (fresh binary name = empty cache namespace)
 soroka-bench runner-load --model <x.aimodel> --compute ane|cpu [--only f1,f2] [--prewarm 1] [--cpu-bridge 0]
 zsh ../Tools/aot_compile.sh [h16g …]                  # <name>.<arch>.aimodelc next to the shipped ANE assets
+# language ID (RU/EN) from the recognizers' confidence: features + cascade decision on 0.5/1/2/3 s of speech
+python3 scripts/make_codeswitch_set.py               # RU sentences with English terms (Milena) → manifests/tts_codeswitch_ru.jsonl
+soroka-bench lid --ru-model <gigaam e2e_rnnt> --step-dir <…_fused> --en-model <parakeet_unified_en_pal6.aimodel> \
+                 --vad <silero> --manifest a.jsonl,b.jsonl… [--limit 200] [--durations 0.5,1,2,3]
+uv run --with numpy --with scikit-learn scripts/lid_eval.py <run>/features.jsonl   # CV accuracy, cascade, weights
+# mixed RU/EN calls: live channels, post-call pass (Nemotron/pyannote → per-speaker language), auto captions
+uv run --with pyarrow --with soundfile --with numpy scripts/make_mixed_calls.py --ruls <ruls_test.parquet> \
+       --libri <data/raw/librispeech_clean_test_500>    # → data/calls_mix, manifests/calls_mix.jsonl (8 calls, 30 min)
+soroka-bench call-mix --manifest manifests/calls_mix.jsonl --vad <silero> --asr auto --ru-model … --step-dir … \
+       --en-model … --diarizer nemotron|pyannote --nemotron-dir <dir> | --pyannote-dir <dir> [--captions true \
+       --captions-mode auto|ru|en]  |  --asr ultra --ultra-model <parakeet_ultra_fp16.aimodel>
+uv run --with jiwer --with num2words scripts/score_call_mix.py <run>   # WER per language, language accuracy, timing
+# post-call diarization as the app runs it: --normalize (AGC input) --exclusive (non-overlapping turns)
+soroka-bench diarize --engine nemotron --dir <nemotron_diar> --file nemotron_diar_offline_fp16.aimodel --bridge 0.5 \
+       --normalize --exclusive --manifest manifests/diar_ytru.jsonl --out <run>
 # runtime health
 soroka-bench leak --model <explicit-state.aimodel> --compute ane --calls 3000
 # developer data from the Debug app (Settings → Диагностика → Инструменты разработчика; nothing in Release builds)
