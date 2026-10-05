@@ -77,18 +77,19 @@ def score_run(run: Path, data: Path):
             decided = [e for e in events if e.get("language")]
             if decided:
                 first_decision.append(decided[0]["t"])
-            switches += sum(1 for e in events if e["clear"])
+            langs = [e["language"] for e in events if e.get("language")]
+            switches += sum(1 for a, b in zip(langs, langs[1:]) if a != b)
             for e in events:
                 if not e["committed"]:
                     continue
                 if e["wordStarts"]:
                     for w, st in zip(e["committed"].split(), e["wordStarts"]):
-                        hyp[assign(turns, st, st)].append(w)
+                        hyp[assign(turns, st, st)].append(" " + w)
                 else:
                     t = e["t"] - 0.7
-                    hyp[assign(turns, t, t)].append(e["committed"])
+                    hyp[assign(turns, t, t)].append(e["committed"])  # Parakeet pieces carry their own spaces
             for i, t in enumerate(turns):
-                cap[t["lang"]].append((normalize(t["text"], t["lang"]), normalize(" ".join(hyp[i]), t["lang"])))
+                cap[t["lang"]].append((normalize(t["text"], t["lang"]), normalize("".join(hyp[i]), t["lang"])))
                 at = t["end"] + 0.5
                 lang = None
                 for e in events:
@@ -124,8 +125,8 @@ def main():
             fd = sorted(first)
             print(f"captions: WER ru {ru if ru is None else round(ru, 2)} / en {en if en is None else round(en, 2)}; "
                   f"turns in the right language at turn end + 0.5 s: {100 * ok / n:.1f}% ({n}); switches {switches}; "
-                  f"first decision at {fd[len(fd) // 2]:.2f} s (median audio time)")
-        h = timing["audio"] / 3600
+                  + (f"first decision at {fd[len(fd) // 2]:.2f} s (median audio time)" if fd else "fixed language"))
+        h = max(timing["audio"], 1e-9) / 3600
         print(f"post-call per hour of app audio: diarization {timing['diar'] / h:.1f} s + ASR {timing['asr'] / h:.1f} s; "
               f"live path {timing['live'] / h:.1f} s/h (both channels, as fast as possible)\n")
 

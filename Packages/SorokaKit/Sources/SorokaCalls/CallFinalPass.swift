@@ -57,14 +57,15 @@ public enum CallFinalPass {
     }
 
     /// Per-speaker language: each merged turn's first `lidWindow` seconds are decoded by both recognizers
-    /// (`LanguageIdentifier`); a speaker's language is the evidence of their first `speakerSeconds` of turns, and a
-    /// turn overrides it only when its own decision is confident. Russian turns go to GigaAM, English ones to
-    /// Parakeet Unified (a turn within the window reuses that text; a longer one is recognized whole by the chosen
+    /// (`LanguageIdentifier`); a speaker's language is the evidence of their first `speakerSeconds` of turns; it decides
+    /// turns whose own decision is unsure (< `turnOverride`, or < 1 s) — a sure turn keeps its language, since the
+    /// diarizer can merge two speakers (seen: a Russian and an English voice in one cluster). Russian turns go to
+    /// GigaAM, English ones to Parakeet Unified (a turn within the window reuses that text; a longer one is recognized whole by the chosen
     /// engine). `pad`: seconds added around each turn (word-tight diarizer boundaries), never past the middle of the
     /// gap to a neighbouring turn.
     public static func transcribeByTurns(_ audio: [Float], turns: [SpeakerTurn], recognizers: CallRecognizers,
                                          mergeGap: Double = 0.5, pad: Double = 0.15, lidWindow: Double = 30,
-                                         speakerSeconds: Double = 20) async throws -> [TranscriptSegment] {
+                                         speakerSeconds: Double = 20, turnOverride: Double = 0.9) async throws -> [TranscriptSegment] {
         let merged = merge(turns, gap: mergeGap)
         var spans: [(turn: SpeakerTurn, from: Int, to: Int)] = []
         for (i, t) in merged.enumerated() {
@@ -93,10 +94,14 @@ public enum CallFinalPass {
             var text = ""
             var language: Language?
             if let analysis = analyses[i] {
-                let chosen = (evidence[s.turn.speaker] ?? LanguageEvidence()).choose(analysis.decision)
+                let chosen = (evidence[s.turn.speaker] ?? LanguageEvidence()).choose(analysis.decision, override: turnOverride,
+                                                                                     minSeconds: 1)
                 language = chosen
-                text = s.to - s.from <= window ? analysis.text(for: chosen)
-                    : try await recognizers.engine(for: chosen)?.transcribe(Array(audio[s.from..<s.to]), language: chosen).text ?? ""
+                if s.to - s.from <= window, let known = analysis.text(for: chosen) {
+                    text = known
+                } else {
+                    text = try await recognizers.engine(for: chosen)?.transcribe(Array(audio[s.from..<s.to]), language: chosen).text ?? ""
+                }
             } else if let engine = recognizers.engine(for: nil) {
                 language = recognizers.ru != nil ? .ru : recognizers.en != nil ? .en : nil
                 text = try await engine.transcribe(Array(audio[s.from..<s.to]), language: language).text

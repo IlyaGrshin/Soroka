@@ -142,7 +142,10 @@ enum CallMixSuite {
                 var config = LiveCaptions.AutoLanguage(ru: ru, en: en, streamVAD: try await SileroVAD(modelURL: vadURL),
                                                        speechVAD: try await SileroVAD(modelURL: vadURL))
                 config.hop = args.double("hop", default: 0.32)
-                let live = LiveCaptions(auto: config)
+                let mode = args.string("captions-mode", default: "auto")
+                let live = mode == "en" ? LiveCaptions(engine: en) : mode == "ru" ? LiveCaptions(engine: ru, hop: config.hop, vad: config.streamVAD)
+                    : LiveCaptions(auto: config)
+                if mode == "en" { try await en.prepareStreaming(.ms560) }
                 let labeller = try liveLabelModel.map { try NemotronLabeller(diarizer: $0) }
                 let (chunks, continuation) = AsyncStream<AudioChunk>.makeStream()
                 let collector = CaptionCollector()

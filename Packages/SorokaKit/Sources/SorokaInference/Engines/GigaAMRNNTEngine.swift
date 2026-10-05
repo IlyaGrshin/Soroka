@@ -39,6 +39,8 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     private let maxSymbolsPerStep = 10
     private var encoder: CoreAIRunner?
     private var stepper: CoreAIRunner?
+    /// One encoder call at a time (captions, both call channels and language ID share the engine).
+    private let encoderGate = AsyncGate()
     /// Swift prediction network + joint (nil when `rnnt_step_weights.f16` is absent).
     private let math: RNNTStepMath?
     /// Phrase tokenizer (Viterbi with `vocab_scores.json`, else longest match over `vocab.json`).
@@ -175,8 +177,11 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         for m in 0..<64 {
             padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames, with: features[m * frames..<(m + 1) * frames])
         }
-        let encoded = try await encoder.run(inputs: ["features": (padded, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
-                                            output: "encoded", function: bucket.function)
+        let input = padded
+        let encoded = try await encoderGate.run {
+            try await encoder.run(inputs: ["features": (input, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
+                                  output: "encoded", function: bucket.function)
+        }
         let stride = encoded.shape[2]
         let valid = min(Self.encodedLength(frames), stride)
         let encoderMs = start.milliseconds(to: .now())

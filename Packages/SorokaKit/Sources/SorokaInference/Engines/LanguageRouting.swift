@@ -71,7 +71,7 @@ public struct CallRecognizers: Sendable {
     /// the first `window` seconds; a clip within the window reuses the chosen recognizer's text). Without both
     /// recognizers, just transcribes with the one installed.
     /// - Returns: text, the language used and the clip's decision (nil when no decision was made).
-    public func transcribe(_ samples: [Float], evidence: LanguageEvidence, window: Double = 30)
+    public func transcribe(_ samples: [Float], evidence: LanguageEvidence, window: Double = 30, override: Double = 0.99)
         async throws -> (text: String, language: Language?, decision: LanguageIdentifier.Decision?) {
         guard identifier.canDecide else {
             guard let engine = engine(for: nil) else { return ("", nil, nil) }
@@ -80,15 +80,16 @@ public struct CallRecognizers: Sendable {
         }
         let limit = Int(window * 16_000)
         let analysis = try await identifier.analyze(Array(samples.prefix(limit)))
-        let language = evidence.choose(analysis.decision)
-        if samples.count <= limit { return (analysis.text(for: language), language, analysis.decision) }
+        let language = evidence.choose(analysis.decision, override: override, minSeconds: 1)
+        if samples.count <= limit, let text = analysis.text(for: language) { return (text, language, analysis.decision) }
         let text = try await engine(for: language)?.transcribe(samples, language: language).text ?? ""
         return (text, language, analysis.decision)
     }
 }
 
 /// `ASREngine` that picks the language per segment for one channel (`CallTranscriber`): every segment is decoded by
-/// both recognizers; the channel's accumulated evidence decides, a segment overrides it only when confident.
+/// both recognizers (cascade); a segment follows its own decision when it is fairly sure (≥ 0.9), else the channel's
+/// accumulated evidence (a channel can carry several speakers and languages).
 public final class LanguageRoutedEngine: ASREngine, Sendable {
     public let recognizers: CallRecognizers
     private let evidence = Mutex(LanguageEvidence())
@@ -121,7 +122,8 @@ public final class LanguageRoutedEngine: ASREngine, Sendable {
             return t
         }
         let prior = evidence.withLock { $0 }
-        let result = try await recognizers.transcribe(samples, evidence: prior)
+        // A channel can carry several speakers and languages: a segment follows its own decision unless unsure.
+        let result = try await recognizers.transcribe(samples, evidence: prior, override: 0.9)
         // Very short clips (< 1 s) say little about the channel's language.
         if let decision = result.decision, decision.seconds >= 1 { evidence.withLock { $0.add(decision) } }
         return Transcription(text: result.text, language: result.language, audioDuration: duration)

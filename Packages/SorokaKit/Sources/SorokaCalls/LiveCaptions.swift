@@ -293,23 +293,14 @@ actor AutoLanguageCaptions {
         }
     }
 
-    /// Absolute sample up to which the current stream's text is final.
-    private var finalizedUntil: Int {
-        switch current {
-        case .ru(let stream): streamStart + Int((stream.committed.last?.end ?? 0) * Double(Self.rate))
-        case .en(let stream): streamStart + stream.finalizedSamples
-        case nil: 0
-        }
-    }
-
-    /// Drops the current stream's unfinished text and restarts in `language` from `turnStart` (not before the text
-    /// already final).
+    /// Drops the current stream's unfinished text and restarts in `language` from the start of the speaker's turn:
+    /// the turn is captioned again in the right language (words the old stream already finalized stay on screen).
     private func switchTo(_ language: Language, turnStart: Double) async throws -> [LiveCaptions.Update] {
         guard language != self.language else { return [] }
         switches += 1
         PerfRecorder.shared.record("live.lid_switches", 1)
         captionsLog.info("captions language → \(language.rawValue, privacy: .public) for a speaker")
-        let from = min(total, max(historyStart, finalizedUntil, Int((turnStart - 0.3) * Double(Self.rate))))
+        let from = min(total, max(historyStart, Int((turnStart - 0.3) * Double(Self.rate))))
         let clear = LiveCaptions.Update(committed: "", volatile: "", language: language)
         return [clear] + (try await start(language, from: from))
     }

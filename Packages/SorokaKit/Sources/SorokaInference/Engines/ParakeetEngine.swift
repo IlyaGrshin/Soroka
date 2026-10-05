@@ -23,6 +23,8 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     private let layers = 2
     private var encoder: CoreAIRunner?
     private var stepper: CoreAIRunner?
+    /// One offline encoder call at a time: overlapping calls into this ANE model hung inside Core AI (`AsyncGate`).
+    private let encoderGate = AsyncGate()
 
     public init(modelURL: URL, quantization: String, encoderUnit: ComputeUnitKind? = .neuralEngine) throws {
         let directory = modelURL.deletingLastPathComponent()
@@ -104,14 +106,17 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
                 padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames,
                                        with: features[m * frames..<(m + 1) * frames])
             }
-            let out = try await encoder.run(inputs: ["features": (padded, [1, 128, bucket.frames]),
-                                                     "length": ([Float(frames)], [1])],
-                                            output: "encoded", function: bucket.function)
+            let input = padded
+            let out = try await encoderGate.run {
+                try await encoder.run(inputs: ["features": (input, [1, 128, bucket.frames]), "length": ([Float(frames)], [1])],
+                                      output: "encoded", function: bucket.function)
+            }
             encoded = out.values
             encodedFrames = out.shape[2]
         } else {
-            let out = try await encoder.run(inputs: ["features": (features, [1, 128, frames])], output: "encoded",
-                                            function: "encoder")
+            let out = try await encoderGate.run {
+                try await encoder.run(inputs: ["features": (features, [1, 128, frames])], output: "encoded", function: "encoder")
+            }
             encoded = out.values
             encodedFrames = out.shape[2]
         }
@@ -287,9 +292,6 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             self.stepper = stepper
             self.state = state
         }
-
-        /// Samples (from the stream start) whose text is final.
-        public var finalizedSamples: Int { decodedUntil }
 
         /// Appends audio; runs as many hops as the buffered audio allows. Returns text finalized by these hops.
         /// The first hop takes every chunk that fits the static window at once (replayed audio, e.g. after a language

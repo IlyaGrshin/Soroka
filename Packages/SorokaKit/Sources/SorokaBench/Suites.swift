@@ -464,7 +464,10 @@ enum DiarizeSuite {
             let audio = try AudioFileLoader.load(url)
             PerfRecorder.shared.reset()
             let start = Timestamp.now()
-            let (turns, probs, latency) = try await diarize(diarizer, audio)
+            // --normalize: the post-call input (VADInputNormalizer AGC); --exclusive: non-overlapping Nemotron turns
+            // (CallFinalPass.diarize).
+            var (turns, probs, latency) = try await diarize(diarizer, args.flag("normalize") ? CallFinalPass.diarizationInput(audio) : audio)
+            if args.flag("exclusive"), let probs { turns = NemotronDiarizer.exclusiveTurns(probs, bridge: args.double("bridge", default: 0)) }
             let ms = start.milliseconds(to: .now())
             let seconds = Double(audio.count) / 16_000
             try rttm(turns, uri: item.id).write(to: out.appending(path: "\(item.id).rttm"), atomically: true, encoding: .utf8)

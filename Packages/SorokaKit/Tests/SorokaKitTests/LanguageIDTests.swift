@@ -30,8 +30,9 @@ final class LengthEngine: ASREngine, @unchecked Sendable {
     @Test func confidentRecognizerWins() {
         var sure = DecodeStats(), unsure = DecodeStats()
         for _ in 0..<20 { sure.add(logits: [8, 0, 0, 0], blank: 3, chosen: 0); unsure.add(logits: [1, 0.8, 0.6, 0], blank: 3, chosen: 0) }
-        #expect(LanguageIdentifier.probabilityRU(ru: sure, en: unsure) > 0.5)
-        #expect(LanguageIdentifier.probabilityRU(ru: unsure, en: sure) < 0.5)
+        sure.frames = 50; unsure.frames = 50
+        #expect(LanguageIdentifier.probabilityRU(ru: sure, ruChars: 20, en: unsure, enChars: 20, seconds: 2) > 0.5)
+        #expect(LanguageIdentifier.probabilityRU(ru: unsure, ruChars: 20, en: sure, enChars: 20, seconds: 2) < 0.5)
     }
 
     @Test func evidenceKeepsSpeakerLanguageUnlessConfident() {
