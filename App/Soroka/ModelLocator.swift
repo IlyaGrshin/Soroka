@@ -90,4 +90,10 @@ enum ModelLocator {
         let dir = modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt")
         return FileManager.default.fileExists(atPath: dir.appending(path: "gigaam_v3_e2e_rnnt_fp16_ane.aimodel").path) ? dir : nil
     }
+
+    /// Nemotron 3 Diarization streaming step (6-bit, ANE) — live speaker labels.
+    static func nemotronDiarization() -> URL? {
+        let dir = modelsDirectory.appending(path: "nemotron_diar")
+        return FileManager.default.fileExists(atPath: dir.appending(path: "nemotron_diar_low_pal6.aimodel").path) ? dir : nil
+    }
 }

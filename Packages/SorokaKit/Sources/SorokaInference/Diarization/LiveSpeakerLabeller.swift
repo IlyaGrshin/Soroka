@@ -206,6 +206,42 @@ public final class LSEENDLabeller: LiveSpeakerLabeller, @unchecked Sendable {
     }
 }
 
+/// Nemotron 3 Diarization (streaming Sortformer, 8 slots, 10 ms frames, ~1 s latency) with the same turn smoothing.
+/// Best live separation on Russian YouTube conversations (DER 13–16 vs 19.8 embeddings, 30.8 LS-EEND).
+public final class NemotronLabeller: LiveSpeakerLabeller, @unchecked Sendable {
+    let stream: NemotronDiarizer.Stream
+    var smoother: SpeakerTurnSmoother
+    private var order: [Int: Int] = [:]
+
+    public init(diarizer: NemotronDiarizer, smoothing: SpeakerTurnSmoother.Config = .init()) throws {
+        stream = try diarizer.makeStream(retainActivity: false)
+        smoother = SpeakerTurnSmoother(step: 0.01, config: smoothing)
+    }
+
+    public func feed(_ samples16k: [Float]) async throws -> LiveSpeakerLabels {
+        let frames = try await stream.feed(samples16k)
+        return labels(frames.flatMap { smoother.push($0) })
+    }
+
+    public func finish() async throws -> LiveSpeakerLabels {
+        let frames = try await stream.finish()
+        var spans = frames.flatMap { smoother.push($0) }
+        spans += smoother.finish()
+        var out = labels(spans)
+        out.decidedUntil = .infinity
+        return out
+    }
+
+    private func labels(_ spans: [SpeakerSpan]) -> LiveSpeakerLabels {
+        LiveSpeakerLabels(spans: spans.map { span in
+            var s = span
+            if order[span.speaker] == nil { order[span.speaker] = order.count }
+            s.speaker = order[span.speaker]!
+            return s
+        }, decidedUntil: smoother.decidedUntil)
+    }
+}
+
 // MARK: - Online clustering of speaker embeddings
 
 /// Running speaker centroids (sums of L2-normalized embeddings) with a new-speaker threshold and a speaker cap.

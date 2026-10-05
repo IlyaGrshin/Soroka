@@ -75,6 +75,7 @@ final class CallController {
     private var captionEngine: GigaAMRNNTEngine?
     /// pyannote models for live speaker labels, kept loaded between calls.
     private var labellerModel: PyannoteDiarizer?
+    private var nemotron: NemotronDiarizer?
 
     init() {
         reload()
@@ -161,12 +162,18 @@ final class CallController {
         return LiveCaptions(engine: engine)
     }
 
-    /// Live speaker labeller by the `liveDiarizer` user default: "embedding" (default; pyannote segmentation +
+    /// Live speaker labeller by the `liveDiarizer` user default: "nemotron" (default, Nemotron 3 Diarization), "embedding" ( pyannote segmentation +
     /// WeSpeaker embeddings clustered online — separates similar voices on one channel) or "lseend" (LS-EEND,
     /// smoothed: cheaper, but merges hosts recorded together). Falls back to the other one if models are missing.
     private func makeSpeakerLabeller() async -> (any LiveSpeakerLabeller)? {
-        let preferLSEEND = UserDefaults.standard.string(forKey: SettingsKey.liveDiarizer) == "lseend"
+        let choice = UserDefaults.standard.string(forKey: SettingsKey.liveDiarizer) ?? "nemotron"
+        let preferLSEEND = choice == "lseend"
         do {
+            // Default: Nemotron 3 Diarization (best on Russian conversations; ~20 ms per 0.72 s step on the ANE).
+            if choice == "nemotron", let dir = ModelLocator.nemotronDiarization() {
+                if nemotron == nil { nemotron = try await NemotronDiarizer(directory: dir, file: "nemotron_diar_low_pal6.aimodel") }
+                if let nemotron { return try NemotronLabeller(diarizer: nemotron) }
+            }
             if !preferLSEEND || ModelLocator.lsEEND() == nil, let dir = ModelLocator.pyannoteDirectory() {
                 if labellerModel == nil { labellerModel = try await PyannoteDiarizer(directory: dir) }
                 if let model = labellerModel { return EmbeddingLabeller(model: model) }
