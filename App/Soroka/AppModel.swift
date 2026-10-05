@@ -45,6 +45,10 @@ final class AppModel {
     private let hotkey = FnKeyMonitor()
     private let inserter = TextInserter()
     private let hud = PartialHUD()
+    /// Glowing caret that morphs into a bubble with the live text; `defaults write com.soroka.app caretOverlay -bool NO`
+    /// falls back to the plain hint under the caret.
+    private let overlay = CaretOverlay()
+    private var useOverlay: Bool { UserDefaults.standard.object(forKey: "caretOverlay") as? Bool ?? true }
     private var engine: (any ASREngine)?
     /// The RU dictation engine when it supports phrase boosting (GigaAM e2e_rnnt).
     private var biasEngine: GigaAMRNNTEngine?
@@ -237,14 +241,17 @@ final class AppModel {
                 let events = try await pipeline.begin(trace: trace)
                 let inserter = inserter
                 let hud = hud
+                let overlay = overlay
+                let useOverlay = useOverlay
+                if useOverlay { overlay.begin() }
                 insertionTask = Task { @MainActor in
                     var lastInserted: Timestamp?
                     for await event in events {
                         switch event {
                         case .partial(let text):
-                            hud.show(text)
+                            if useOverlay { overlay.update(text: text, final: false) } else { hud.show(text) }
                         case .segment(let segment):
-                            hud.hide()
+                            if !useOverlay { hud.hide() }
                             if self.tryItActive, NSApp.isActive {
                                 let text = InsertionFormatter.format(vocabulary.replacements.apply(segment.text),
                                                                      precedingText: String(self.tryItText.suffix(64)))
@@ -255,6 +262,7 @@ final class AppModel {
                             // Context left of the cursor already includes earlier segments (spacing, capitalization).
                             let text = InsertionFormatter.format(vocabulary.replacements.apply(segment.text),
                                                                  precedingText: inserter.precedingText())
+                            if useOverlay { overlay.update(text: text, final: true) }
                             let result = await inserter.insert(text)
                             PerfRecorder.shared.record("dictation.segment_insert_ms",
                                                        segment.cutAt.milliseconds(to: result.completedAt))
@@ -268,6 +276,7 @@ final class AppModel {
                 // Names/terms from the field being edited; the first segment is ≥ 1.5 s away, so this is off the critical path.
                 await updateBias(context: vocabulary.useFieldText ? ContextTerms.extract(from: inserter.focusedText() ?? "") : [])
             } catch {
+                overlay.cancel()
                 phase = .failed(String(describing: error))
             }
         case let .released(eventTime, _):
@@ -278,8 +287,12 @@ final class AppModel {
             do {
                 let result = try await pipeline.end(trace: release)
                 var trace = result.trace
-                // Segments were inserted as they were recognized; wait for the last one to land.
-                if let last = await insertionTask?.value { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) }
+                // Segments were inserted as they were recognized; wait for the last one to land
+                // (the overlay collapses into the caret meanwhile).
+                var last: Timestamp?
+                let pending = insertionTask
+                if useOverlay { await overlay.finish { last = await pending?.value } } else { last = await pending?.value }
+                if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) }
                 else { trace.mark(.inserted) }
                 insertionTask = nil
                 PerfRecorder.shared.record(trace)
@@ -287,6 +300,7 @@ final class AppModel {
                 lastLatencyMs = trace.milliseconds(.endToEnd)
                 metrics = PerfRecorder.shared.snapshot()
             } catch {
+                overlay.cancel()
                 lastText = "Ошибка: \(error)"
             }
             phase = .ready
@@ -296,6 +310,7 @@ final class AppModel {
             // Fn+key chord: stop capturing. Segments already inserted stay (the app's undo removes them).
             _ = try? await pipeline.end(trace: TraceContext())
             _ = await insertionTask?.value
+            overlay.cancel()
             insertionTask = nil
             phase = .ready
             if restartPending { await restartEngine() }

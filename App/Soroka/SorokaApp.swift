@@ -8,6 +8,7 @@ struct SorokaApp: App {
     private let showOnboarding: Bool
 
     init() {
+        OverlayDemo.startIfEnabled() // `defaults write com.soroka.app overlayDemo -bool YES`
         let model = AppModel()
         let calls = CallController()
         calls.captionsEnabled = UserDefaults.standard.bool(forKey: SettingsKey.captionsEnabled)
