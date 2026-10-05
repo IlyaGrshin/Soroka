@@ -29,12 +29,16 @@ import os
 import statistics
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
 
 import common
 from rnnt_common import BUCKETS, OUT, Encoder, encoder_frames, load_asr
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
+from palettize_pass import fingerprint, lut_kwargs  # noqa: E402
 
 VARIANTS = ("pal6", "pal8", "pal4", "pal4g", "pal4mix", "tpal6", "tpal8", "tpal4mix")
 LINKS = ("frontend.json", "window.f32", "mel_filters.f32", "vocab.json", "model.json",
@@ -67,25 +71,19 @@ def palettize(enc: Encoder, variant: str) -> Encoder:
     return out.enc
 
 
-def _fingerprint(a: np.ndarray) -> int:
-    """Layout-independent identity of a weight tensor (the converter may transpose/reshape it)."""
-    return hash(np.sort(np.asarray(a, np.float16).ravel()).tobytes())
-
-
 def sensitive_fingerprints(enc: Encoder) -> set[int]:
     """Subsampling convs, Conformer blocks 0 and 15, and the joint's encoder projection."""
     mods = [enc.subsampling, enc.layers[0], enc.layers[-1], enc.proj]
-    return {_fingerprint(p.detach().numpy()) for m in mods for p in m.parameters() if p.dim() > 1}
+    return {fingerprint(p.detach().numpy()) for m in mods for p in m.parameters() if p.dim() > 1}
 
 
 def palettize_program(program, variant: str, sensitive: set[int] | None = None):
     """MLIR-level k-means palettization (after conversion: the LUT feeds conv/matmul directly)."""
-    from coreai_opt.coreai_utils import CompressionGranularity as G, palettize_weights
+    from coreai_opt.coreai_utils import palettize_weights
     from coreai_opt.coreai_utils._coreai_imports import _get_constant_value_as_np_array
     from coreai_opt.coreai_utils.passes import weight_palettization as wp
     t0 = time.time()
-    g6 = dict(n_bits=6, granularity=G.PER_GROUPED_CHANNEL, group_size=16)
-    g4 = dict(n_bits=4, granularity=G.PER_GROUPED_CHANNEL, group_size=16)
+    g6, g4 = lut_kwargs("pal6"), lut_kwargs("pal4g")
     if variant == "pal4mix":  # two passes: sensitive weights at 6-bit, then everything else at 4-bit
         orig = wp._should_compress_op
         hits = []
@@ -94,7 +92,7 @@ def palettize_program(program, variant: str, sensitive: set[int] | None = None):
             def pred(op, *a):
                 if not orig(op, *a):
                     return False
-                hit = _fingerprint(_get_constant_value_as_np_array(op)) in sensitive
+                hit = fingerprint(_get_constant_value_as_np_array(op)) in sensitive
                 if hit and want:
                     hits.append(1)
                 return hit == want
@@ -108,10 +106,7 @@ def palettize_program(program, variant: str, sensitive: set[int] | None = None):
         finally:
             wp._should_compress_op = orig
     else:
-        kw = {"pal6": g6, "pal4g": g4,
-              "pal8": dict(n_bits=8, granularity=G.PER_TENSOR),
-              "pal4": dict(n_bits=4, granularity=G.PER_TENSOR)}[variant]
-        out = palettize_weights(program, None, **kw)
+        out = palettize_weights(program, None, **lut_kwargs(variant))
     print(f"  [{variant}] palettize_weights in {time.time() - t0:.0f}s", flush=True)
     return out
 

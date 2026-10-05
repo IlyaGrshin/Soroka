@@ -18,6 +18,7 @@ import argparse
 import asyncio
 import statistics
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -30,6 +31,9 @@ from common import (
     CACHE, CONTEXT, INPUT_LEN, MODEL_STEM, OUT, SAMPLE_RATE, STATE_SHAPE, WINDOW,
     jit_probs, load_jit,
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
+from say_tts import say_wav  # noqa: E402
 
 BENCH_TTS = Path(__file__).resolve().parents[3] / "Bench" / "data" / "tts"
 TTS = CACHE / "tts"
@@ -49,11 +53,9 @@ SENTENCES = [
 
 def tts(i: int, voice: str, text: str) -> np.ndarray:
     TTS.mkdir(parents=True, exist_ok=True)
-    aiff, wav = TTS / f"s{i:02d}.aiff", TTS / f"s{i:02d}.wav"
+    wav = TTS / f"s{i:02d}.wav"
     if not wav.exists():
-        subprocess.run(["say", "-v", voice, "-o", str(aiff), text], check=True)
-        subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1",
-                        str(aiff), str(wav)], check=True)
+        say_wav(voice, text, wav, keep_aiff=True)
     return read(wav)
 
 

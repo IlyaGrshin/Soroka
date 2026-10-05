@@ -8,7 +8,8 @@ I/O (N = spkcache + fifo + chunk + right context of the config, e.g. low: 264 + 
  →  probs  [1, 8·N, 8]  speaker probabilities at 10 ms (0 on padding)
 
 pal6 = post-conversion `coreai_opt.coreai_utils.palettize_weights` (6-bit LUT, per-grouped-channel, group 16) on the
-encoder weights only (RoPE tables, head and projection stay fp16; LUTs with NaN centroids are rejected → fp16).
+encoder weights only (RoPE tables, head and projection stay fp16; LUTs with NaN centroids are rejected → fp16;
+shared pass: ../shared/palettize_pass.py).
 Writes out/coreai/nemotron_diar_<config>_<variant>.aimodel + model.json.
 """
 
@@ -16,13 +17,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 
-import numpy as np
 import torch
 
-from common import CONFIGS, OUT, latency_s, static_len
+from common import CONFIGS, HERE, OUT, latency_s, static_len
 from nd_model import Step, StepANE, load_state
+
+sys.path.insert(0, str(HERE.parent / "shared"))
+from palettize_pass import fingerprint, palettize_program  # noqa: E402
 
 
 def export_program(module, args):
@@ -33,56 +37,6 @@ def export_program(module, args):
         ep = torch.export.export(module.eval(), args)
     ep = ep.run_decompositions(get_decomp_table())
     return cast_fp32_to_fp16(ep)
-
-
-def _fingerprint(a) -> int:
-    return hash(np.sort(np.asarray(a, np.float16).ravel()).tobytes())
-
-
-def palettize_program(program, skip: set[int]):
-    """Same pass as ../parakeet/palettize.py (memoized k-means, NaN-LUT and non-weight guards)."""
-    from coreai_opt.coreai_utils import CompressionGranularity as G, palettize_weights
-    from coreai_opt.coreai_utils._coreai_imports import _get_constant_value_as_np_array
-    from coreai_opt.coreai_utils.passes import weight_palettization as wp
-
-    kw = dict(n_bits=6, granularity=G.PER_GROUPED_CHANNEL, group_size=16)
-    orig_should, orig_compress = wp._should_compress_op, wp._blockwise_compress
-    memo, stats = {}, {"skipped": 0, "kmeans": 0, "hits": 0, "non_weights": [], "nan_lut": []}
-
-    def should(op, *a):
-        if not orig_should(op, *a):
-            return False
-        w = _get_constant_value_as_np_array(op)
-        if _fingerprint(w) in skip:
-            stats["skipped"] += 1
-            return False
-        wf = np.asarray(w, np.float32)
-        if not np.isfinite(wf).all() or np.abs(wf).max() > 100:
-            stats["non_weights"].append((w.shape, float(np.abs(wf[np.isfinite(wf)]).max())))
-            return False
-        return True
-
-    def compress(weight, *a, **k):
-        key = (weight.shape, weight.dtype.str, hash(weight.tobytes()), repr(a), repr(sorted(k.items())))
-        if key in memo:
-            stats["hits"] += 1
-        else:
-            stats["kmeans"] += 1
-            res = orig_compress(weight, *a, **k)
-            if res is not None and not np.isfinite(np.asarray(res.lut, np.float32)).all():
-                stats["nan_lut"].append((weight.shape, float(np.abs(weight).max())))
-                res = None
-            memo[key] = res
-        return memo[key]
-
-    t0 = time.time()
-    wp._should_compress_op, wp._blockwise_compress = should, compress
-    try:
-        out = palettize_weights(program, None, **kw)
-    finally:
-        wp._should_compress_op, wp._blockwise_compress = orig_should, orig_compress
-    print(f"  palettize_weights {kw} in {time.time() - t0:.0f}s; {stats}", flush=True)
-    return out
 
 
 def metadata(config: str, variant: str, n: int):
@@ -145,12 +99,12 @@ def main():
     program = conv.to_coreai()
     print(f"[{args.config}] exported + converted in {time.time() - t0:.0f}s", flush=True)
     if args.variant == "pal6":
-        skip = {_fingerprint(t.numpy()) for t in (step.cos, step.sin, step.rot) + tuple(module.buffers())}
-        skip |= {_fingerprint(p.detach().numpy()) for m in (step.proj, step.hidden, step.spk) for p in m.parameters()
+        skip = {fingerprint(t.numpy()) for t in (step.cos, step.sin, step.rot) + tuple(module.buffers())}
+        skip |= {fingerprint(p.detach().numpy()) for m in (step.proj, step.hidden, step.spk) for p in m.parameters()
                  if p.dim() > 1}
         if args.layout == "ane":
-            skip |= {_fingerprint(p.detach().numpy()) for p in (module.proj_w, module.hid_w, module.spk_w)}
-        program = palettize_program(program, skip)
+            skip |= {fingerprint(p.detach().numpy()) for p in (module.proj_w, module.hid_w, module.spk_w)}
+        program = palettize_program(program, "pal6", skip)
     path = OUT / "coreai" / f"nemotron_diar_{args.config}_{args.variant}{args.tag}.aimodel"
     if path.exists():
         path = path.with_name(f"{path.stem}_{time.strftime('%H%M%S')}.aimodel")

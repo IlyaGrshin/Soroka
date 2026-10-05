@@ -12,26 +12,10 @@ import json
 import sys
 from pathlib import Path
 
-from pyannote.core import Annotation, Segment
 from pyannote.metrics.diarization import DiarizationErrorRate
 
-
-def read_rttm(path):
-    segs = []
-    for line in Path(path).read_text().splitlines():
-        p = line.split()
-        if p and p[0] == "SPEAKER":
-            s, d = float(p[3]), float(p[4])
-            segs.append((s, s + d, p[7]))
-    return sorted(segs)
-
-
-def annotation(segs, uri):
-    ann = Annotation(uri=uri)
-    for s, e, lab in segs:
-        if e > s:
-            ann[Segment(s, e)] = lab
-    return ann
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Tools" / "convert" / "shared"))
+from rttm_io import DerTotals, annotation, read_rttm_segments  # noqa: E402
 
 
 def turns(segs, min_len=0.0, bridge=0.5):
@@ -68,7 +52,7 @@ def score(manifest, run):
     items = [json.loads(l) for l in Path(manifest).read_text().splitlines() if l.strip()]
     base = Path(manifest).parent
     metric = DiarizationErrorRate(collar=0.25, skip_overlap=False)
-    tot = {"total": 0, "miss": 0, "fa": 0, "conf": 0}
+    tot = DerTotals()
     ref_ch = hyp_ch = hits = 0
     minutes = 0.0
     lat50, lat95, cost, spk = [], [], [], []
@@ -77,10 +61,9 @@ def score(manifest, run):
         hyp_path = Path(run) / f"{it['id']}.rttm"
         if not hyp_path.exists():
             continue
-        ref, hyp = read_rttm(base / it["rttm"]), read_rttm(hyp_path)
+        ref, hyp = read_rttm_segments(base / it["rttm"]), read_rttm_segments(hyp_path)
         d = metric(annotation(ref, it["id"]), annotation(hyp, it["id"]), detailed=True)
-        for k, key in (("total", "total"), ("miss", "missed detection"), ("fa", "false alarm"), ("conf", "confusion")):
-            tot[k] += d[key]
+        tot.add(d)
         info = json.loads((Path(run) / f"{it['id']}.json").read_text())
         n_ref, n_hyp, h, p, r, f = change_f1(ref, hyp)
         ref_ch += n_ref
@@ -100,8 +83,7 @@ def score(manifest, run):
     r = hits / ref_ch if ref_ch else 0
     f = 2 * p * r / (p + r) if p + r else 0
     return {
-        "DER": 100 * (tot["miss"] + tot["fa"] + tot["conf"]) / tot["total"],
-        "miss": 100 * tot["miss"] / tot["total"], "fa": 100 * tot["fa"] / tot["total"], "conf": 100 * tot["conf"] / tot["total"],
+        **tot.pct(),
         "P": p, "R": r, "F1": f, "flips_min": hyp_ch / minutes, "ref_flips_min": ref_ch / minutes,
         "lat50": sum(lat50) / len(lat50), "lat95": max(lat95), "ms_per_s": sum(cost) / len(cost), "speakers": " ".join(spk),
         "rows": rows,

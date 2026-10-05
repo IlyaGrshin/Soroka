@@ -9,7 +9,7 @@ Architecture (`train.py: SmartTurnV3Model`): Whisper-tiny encoder (4 layers, d=3
 
 ```sh
 # big outputs (ONNX, weights, .aimodel, fixtures, sweep results) outside git:
-export SMART_TURN_OUT=/Users/grshn/Documents/GitHub/Soroka/Tools/convert/smart_turn/out
+export SMART_TURN_OUT=<repo>/Tools/convert/smart_turn/out
 export SOROKA_BENCH_DATA=<repo>/Bench/data
 uv venv .venv-ref && uv pip install --python .venv-ref onnx onnxruntime numpy transformers==4.57.3 soundfile huggingface_hub
 .venv-ref/bin/python reference.py        # download, weights → npz, ONNX reference probs/features on test clips

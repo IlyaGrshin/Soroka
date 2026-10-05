@@ -14,14 +14,18 @@ Writes .cache/audio/<name>.wav and out/testdata/<name>.rttm (+ .json with turn l
 
 import argparse
 import json
-import subprocess
+import sys
 import urllib.request
+from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
 from common import AUDIO, CACHE, write_rttm
 from common import TESTDATA as REF
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
+from say_tts import say_wav  # noqa: E402
 
 TTS = CACHE / "tts"
 SR = 16000
@@ -66,12 +70,9 @@ CONV_2SPK = [
 
 def tts(voice: str, text: str, key: str) -> np.ndarray:
     TTS.mkdir(parents=True, exist_ok=True)
-    aiff, wav = TTS / f"{key}.aiff", TTS / f"{key}.wav"
+    wav = TTS / f"{key}.wav"
     if not wav.exists():
-        subprocess.run(["say", "-v", voice, "-o", str(aiff), text], check=True)
-        subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1",
-                        str(aiff), str(wav)], check=True)
-        aiff.unlink()
+        say_wav(voice, text, wav)
     audio, sr = sf.read(wav, dtype="float32")
     assert sr == SR
     return audio

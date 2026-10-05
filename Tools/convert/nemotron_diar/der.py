@@ -7,21 +7,15 @@ Same metric as Bench/scripts/score_live_diar.py (collar 0.25, skip_overlap=False
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from pyannote.core import Annotation, Segment
 from pyannote.metrics.diarization import DiarizationErrorRate
 
-from common import manifest
+from common import HERE, manifest
 
-
-def read_rttm(path):
-    ann = Annotation(uri=Path(path).stem)
-    for line in Path(path).read_text().splitlines():
-        p = line.split()
-        if p and p[0] == "SPEAKER" and float(p[4]) > 0:
-            ann[Segment(float(p[3]), float(p[3]) + float(p[4]))] = p[7]
-    return ann
+sys.path.insert(0, str(HERE.parent / "shared"))
+from rttm_io import DerTotals, read_rttm  # noqa: E402
 
 
 def main():
@@ -37,7 +31,7 @@ def main():
           f"{'default' if not args.ref_dir else Path(args.ref_dir).name})")
     for run in args.runs:
         metric = DiarizationErrorRate(collar=args.collar, skip_overlap=False)
-        tot = dict(total=0.0, miss=0.0, fa=0.0, conf=0.0)
+        tot = DerTotals()
         rows, n = [], 0
         for it in items:
             hyp = Path(run) / f"{it['id']}.rttm"
@@ -46,17 +40,15 @@ def main():
             ref = Path(args.ref_dir) / f"{it['id']}.rttm" if args.ref_dir else it["rttm_path"]
             r, h = read_rttm(ref), read_rttm(hyp)
             d = metric(r, h, detailed=True)
-            for k, key in (("total", "total"), ("miss", "missed detection"), ("fa", "false alarm"), ("conf", "confusion")):
-                tot[k] += d[key]
+            tot.add(d)
             n += 1
             rows.append(f"    {it['id']:<20} DER {100 * d['diarization error rate']:5.1f}  miss {100 * d['missed detection'] / d['total']:5.1f}"
                         f"  FA {100 * d['false alarm'] / d['total']:5.1f}  conf {100 * d['confusion'] / d['total']:5.1f}")
         if not n:
             continue
-        t = tot["total"]
+        s = tot.pct()
         name = "/".join(Path(run).parts[-3:])
-        print(f"{name:<52} {100 * (tot['miss'] + tot['fa'] + tot['conf']) / t:5.1f} {100 * tot['miss'] / t:5.1f}"
-              f" {100 * tot['fa'] / t:5.1f} {100 * tot['conf'] / t:5.1f}  {n}")
+        print(f"{name:<52} {s['DER']:5.1f} {s['miss']:5.1f} {s['fa']:5.1f} {s['conf']:5.1f}  {n}")
         if args.v:
             print("\n".join(rows))
 

@@ -20,6 +20,7 @@ import statistics
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import soundfile as sf
@@ -28,6 +29,9 @@ from common import (
     ANE_BUCKETS_S, CACHE, MODEL_STEM, N_MELS, OUT, SAMPLE_RATE, VARIANTS, bucket_frames,
     ctc_greedy, edit_distance, encoder_frames, load_frontend_arrays, load_vocab, log_mel,
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
+from say_tts import say_wav  # noqa: E402
 
 MIN_FRAMES, MAX_FRAMES = 16, 4000  # dynamic-shape bounds baked into export.py
 TIMING_CLIPS_S = (5, 15)
@@ -62,11 +66,9 @@ WORK = CACHE / "parity"
 
 def synthesize(i: int, text: str) -> np.ndarray:
     TTS.mkdir(parents=True, exist_ok=True)
-    aiff, wav = TTS / f"s{i:02d}.aiff", TTS / f"s{i:02d}.wav"
+    wav = TTS / f"s{i:02d}.wav"
     if not wav.exists():
-        subprocess.run(["say", "-v", "Milena", "-o", str(aiff), text], check=True)
-        subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1",
-                        str(aiff), str(wav)], check=True)
+        say_wav("Milena", text, wav, keep_aiff=True)
     audio, sr = sf.read(wav, dtype="float32")
     assert sr == SAMPLE_RATE
     return audio

@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# Big outputs live in the MAIN checkout (gitignored), also when this file runs from a worktree.
-MAIN = Path("/Users/grshn/Documents/GitHub/Soroka/Tools/convert/nemotron_diar")
-OUT = MAIN / "out"
+# Big outputs (gitignored); override with NEMOTRON_DIAR_OUT (e.g. the main checkout's out/ when running from a worktree).
+OUT = Path(os.environ.get("NEMOTRON_DIAR_OUT", HERE / "out"))
 NEMO_FILE = OUT / "hf" / "Nemotron-3-Diarization.nemo"
 HF_DIR = OUT / "hf"
-# Diarization test sets prepared by the bench agent (read only).
-BENCH = Path("/Users/grshn/Documents/GitHub/Soroka/.claude/worktrees/agent-a25cc8632362222e2/Bench")
+# Diarization test sets of the bench (read only).
+BENCH = HERE.parents[2] / "Bench"
 
 SAMPLE_RATE = 16_000
 HOP = 160          # 10 ms mel hop
