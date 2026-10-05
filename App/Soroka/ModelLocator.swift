@@ -74,4 +74,10 @@ enum ModelLocator {
         }
         return nil
     }
+
+    /// GigaAM-v3 e2e_rnnt directory (ANE encoder buckets + 3 MB decoder/joint asset) — best RU dictation model.
+    static func gigaAMRNNT() -> URL? {
+        let dir = modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt")
+        return FileManager.default.fileExists(atPath: dir.appending(path: "gigaam_v3_e2e_rnnt_fp16_ane.aimodel").path) ? dir : nil
+    }
 }

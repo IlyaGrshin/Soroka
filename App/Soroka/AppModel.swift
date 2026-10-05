@@ -84,11 +84,15 @@ final class AppModel {
         }
     }
 
-    /// Dictation engine: `dictationEngine` user default ("gigaam" | "parakeet"), GigaAM until the duel decides.
+    /// Dictation engine: `dictationEngine` user default ("gigaam-rnnt" default | "gigaam" (ctc) | "parakeet").
+    /// GigaAM e2e_rnnt won the RU duel on all three real-speech sets.
     private func makeEngine() throws -> any ASREngine {
-        let preferred = UserDefaults.standard.string(forKey: "dictationEngine") ?? "gigaam"
+        let preferred = UserDefaults.standard.string(forKey: "dictationEngine") ?? "gigaam-rnnt"
         if preferred == "parakeet", let found = ModelLocator.parakeetUltra() {
             return try ParakeetEngine(modelURL: found.url, quantization: found.quantization, encoderUnit: .neuralEngine)
+        }
+        if preferred == "gigaam-rnnt", let dir = ModelLocator.gigaAMRNNT() {
+            return try GigaAMRNNTEngine(directory: dir, encoderUnit: .neuralEngine)
         }
         guard let found = ModelLocator.gigaAM() else {
             throw SorokaError.modelNotFound("распознавание (\(ModelLocator.modelsDirectory.path))")

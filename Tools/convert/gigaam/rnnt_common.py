@@ -20,8 +20,12 @@ from common import N_MELS, SAMPLE_RATE, bucket_frames, encoder_frames  # noqa: F
 
 REVISION = "e2e_rnnt"
 STEM = "gigaam_v3_e2e_rnnt"
+
+
+def asset_name(variant: str) -> str:
+    return f"{STEM}_step_fp16.aimodel" if variant == "step_fp16" else f"{STEM}_{variant}.aimodel"
 OUT = common.OUT / "e2e_rnnt"
-VARIANTS = ("fp16", "int8", "fp16_ane")  # fp16_ane: only the static buckets (Neural Engine)
+VARIANTS = ("fp16", "int8", "fp16_ane", "step_fp16")  # fp16_ane: static buckets only (ANE); step_fp16: decoder+joint only (CPU)
 ANE_BUCKETS_S = common.ANE_BUCKETS_S          # 5, 10, 15, 20, 30
 BUCKETS = {f"encoder_{s}s": bucket_frames(s) for s in ANE_BUCKETS_S}  # mel frames 499 ... 2999
 MIN_FRAMES, MAX_FRAMES = 16, 4000             # dynamic `encoder` bounds (same as e2e_ctc)

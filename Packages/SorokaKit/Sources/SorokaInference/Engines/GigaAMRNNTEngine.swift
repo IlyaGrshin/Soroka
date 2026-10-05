@@ -29,7 +29,9 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     public init(directory: URL, encoderUnit: ComputeUnitKind = .neuralEngine) throws {
         encoderURL = directory.appending(path: encoderUnit == .neuralEngine ? "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
                                                                               : "gigaam_v3_e2e_rnnt_fp16.aimodel")
-        stepURL = directory.appending(path: "gigaam_v3_e2e_rnnt_fp16.aimodel")
+        // 3 MB decoder+joint asset when present (bit-identical to the full fp16 asset's functions).
+        let step = directory.appending(path: "gigaam_v3_e2e_rnnt_step_fp16.aimodel")
+        stepURL = FileManager.default.fileExists(atPath: step.path) ? step : directory.appending(path: "gigaam_v3_e2e_rnnt_fp16.aimodel")
         self.encoderUnit = encoderUnit
         frontend = try GigaAMEngine.frontend(directory: directory)
         let vocab = try JSONSerialization.jsonObject(with: Data(contentsOf: directory.appending(path: "vocab.json"))) as? [String: Any]

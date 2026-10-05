@@ -1666,5 +1666,24 @@
     "static": 0.07193641643971205
    }
   }
+ },
+ "step_fp16_verify": {
+  "desc_equal": true,
+  "dec_max": 0.0,
+  "hc_max": 0.0,
+  "joint_max": 0.0,
+  "joint_argmax": 1523,
+  "joint_n": 1523,
+  "timing": {
+   "decoder_ms": 0.21841702982783318,
+   "joint_ms": 0.16689545009285212
+  },
+  "load_s": {
+   "step": 0.06363125005736947,
+   "ane": 3.0354811248835176
+  },
+  "ids_step_eq_full": 12,
+  "text_eq_torch": 11,
+  "n": 12
  }
 }

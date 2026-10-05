@@ -22,6 +22,7 @@ Scripts:
 |---|---|---|---|---|
 | `gigaam_v3_e2e_rnnt_fp16.aimodel` | fp16 | 442M | `encoder` (dynamic T), `encoder_5s/10s/15s/20s/30s` (static), `decoder`, `joint` | `cpu_only()` |
 | `gigaam_v3_e2e_rnnt_fp16_ane.aimodel` | fp16 | 424M | `encoder_5s/10s/15s/20s/30s` only | preferred Neural Engine |
+| `gigaam_v3_e2e_rnnt_step_fp16.aimodel` | fp16 | 3.0M | `decoder`, `joint` only (same I/O as in `fp16`) | `cpu_only()` |
 | `gigaam_v3_e2e_rnnt_int8.aimodel` (optional) | int8 per-channel (`presets.w8`), all layers | 216M | same as fp16 | `cpu_only()` |
 
 The other files are:
@@ -34,7 +35,8 @@ Weights are shared between the functions inside one asset.
 
 **Why there are two fp16 assets:** with all the functions in one asset, a preferred-Neural-Engine load did not put the static buckets on the ANE. The 5 s bucket took 31 ms, which is CPU/GPU speed, and its numerics looked fp32-like (max|Δ| 0.02), probably the GPU fallback. An asset that contains only the buckets does run on the ANE (8.8 ms for 5 s), so the Swift app should:
 - load `fp16_ane` with preferred Neural Engine, for the encoder;
-- load `fp16` with `cpu_only()`, for `decoder` and `joint`, and for the dynamic or static encoder as a CPU fallback;
+- load `step_fp16` (3 MB) with `cpu_only()`, for `decoder` and `joint`;
+- load `fp16` with `cpu_only()` only if you need the dynamic or static encoder as a CPU fallback;
 - **never load the `fp16` asset with preferred Neural Engine.**
 
 ## I/O
@@ -138,6 +140,15 @@ Golos refs are lowercase and spell numbers out, so the normalized e2e output ("1
 - "собакам" → "собаку"
 
 RNN-T's losses are small: "побыть" for "побывать", "2 часа" for "два часа", "смотрёшках", "диктатору".
+
+### `step_fp16` asset (`verify_step_rnnt.py`)
+
+This is a follow-up: a separate 3 MB asset holding only `decoder` and `joint`, so the app no longer needs the 442 MB `fp16` asset for them. One child process loaded the step asset and the fp16 asset with `cpu_only()`, and `fp16_ane` with preferred Neural Engine (cached, 3 s).
+
+- **Descriptors:** identical to the fp16 asset's `decoder`/`joint`, with the same names, dtypes and shapes.
+- **Identical inputs along the decode paths of the 12 TTS clips:** `decoder_out`, `h`, `c` and joint logits are bit-identical (max|Δ| 0), and joint argmax agrees on 1523/1523.
+- **Greedy tokens with the fp16_ane encoder on the ANE:** the step asset matches the fp16 asset on 12/12. The text matches PyTorch fp32 on 11/12; the 12th is the known benign ANE change "Makoes" → "Macos".
+- **CPU timing:** `decoder` 0.22 ms and `joint` 0.17 ms per call.
 
 ## Timings (Apple M4, median of 20 calls after 3 warm-ups, model call only)
 

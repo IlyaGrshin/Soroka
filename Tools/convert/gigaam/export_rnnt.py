@@ -24,7 +24,7 @@ from torch import nn
 
 import common
 from rnnt_common import (
-    BUCKETS, MAX_FRAMES, MAX_SYMBOLS, MIN_FRAMES, N_MELS, OUT, REVISION, STEM, VARIANTS, Decoder,
+    asset_name, BUCKETS, MAX_FRAMES, MAX_SYMBOLS, MIN_FRAMES, N_MELS, OUT, REVISION, STEM, VARIANTS, Decoder,
     Encoder, Joint, build_vocab, encoder_frames, load_asr,
 )
 
@@ -120,7 +120,8 @@ def metadata(variant: str):
     m = AIModelAssetMetadata()
     m.author = "SaluteDevices (GigaAM team); converted for Soroka"
     m.license = "MIT"
-    fns = ("encoder_5s/10s/15s/20s/30s only (static, pad-masked; load with preferred Neural Engine); "
+    fns = "decoder, joint (one RNN-T step; CPU)" if variant == "step_fp16" else \
+        ("encoder_5s/10s/15s/20s/30s only (static, pad-masked; load with preferred Neural Engine); "
            "decoder/joint are in the fp16 asset") if variant == "fp16_ane" else \
         "encoder (dynamic), encoder_5s/10s/15s/20s/30s (static, pad-masked), decoder, joint"
     m.model_description = (
@@ -195,15 +196,18 @@ def write_meta(asr) -> None:
         "name": "gigaam_v3_e2e_rnnt",
         "source": f"https://huggingface.co/{common.REPO_ID} (revision {REVISION})",
         "license": "MIT",
-        "assets": {v: f"{STEM}_{v}.aimodel" for v in VARIANTS},
+        "assets": {v: asset_name(v) for v in VARIANTS},
         "asset_usage": {
             "fp16": "all functions; load with cpu_only() for encoder (dynamic or static buckets), decoder "
                     "and joint. Do NOT load it with preferred Neural Engine: the buckets do not go to "
                     "the ANE inside this multi-function asset (falls back, GPU-like latency/numerics)",
             "int8": "same functions as fp16, int8 weights (w8 per-channel); CPU only",
             "fp16_ane": "encoder_5s ... encoder_30s only; load with preferred Neural Engine (first "
-                        "load compiles ~90 s, cached afterwards). Pair with decoder/joint from the fp16 "
-                        "asset on CPU",
+                        "load compiles ~90 s, cached afterwards). Pair with decoder/joint from the "
+                        "step_fp16 asset (or the fp16 asset) on CPU",
+            "step_fp16": "decoder + joint only (fp16, same I/O names/shapes as in the fp16 asset); load "
+                         "with cpu_only(). Recommended app pairing: fp16_ane (encoder, ANE) + step_fp16 "
+                         "(decoder/joint, CPU); the full fp16 asset is then only a CPU encoder fallback",
         },
         "architecture": {
             "encoder": "Conformer (rotary MHSA, conv1d striding x4 subsampling, layer-norm conv module)",
@@ -249,9 +253,10 @@ def main() -> None:
         t0 = time.time()
         # The Neural Engine only takes the static buckets when they are alone in the asset: with the
         # multi-function asset, preferred-ANE fell back (see RESULTS_rnnt.md). Hence fp16_ane.
-        functions = list(BUCKETS) if variant == "fp16_ane" else ["encoder", *BUCKETS, "decoder", "joint"]
-        program = build_asset("fp16" if variant == "fp16_ane" else variant, functions)
-        path = OUT / f"{STEM}_{variant}.aimodel"
+        functions = (list(BUCKETS) if variant == "fp16_ane" else ["decoder", "joint"] if variant == "step_fp16"
+                     else ["encoder", *BUCKETS, "decoder", "joint"])
+        program = build_asset("fp16" if variant in ("fp16_ane", "step_fp16") else variant, functions)
+        path = OUT / asset_name(variant)
         if path.exists():  # never delete: write next to it and let the user swap
             path = path.with_name(f"{path.stem}_{time.strftime('%H%M%S')}.aimodel")
         program.save_asset(path, metadata(variant))
