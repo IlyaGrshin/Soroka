@@ -57,8 +57,9 @@ extension GigaAMRNNTEngine {
         private var sinceHop = 0
         private var speech = false
         private var silenceRun = 0
-        /// Slowly decaying input peak: quiet inputs (Golos crowd peaks at −50 dBFS) are amplified for the VAD only.
-        private var peak: Float = 0
+        /// Quiet inputs (far-field, −50 dBFS speech) are lifted for the VAD only; shared with `CallTranscriber`.
+        public var normalizeVADInput = true
+        private var normalizer = VADInputNormalizer()
         /// Previous hypothesis' words after the boundary.
         private var previous: [String] = []
         public private(set) var committed: [StreamWord] = []
@@ -81,11 +82,7 @@ extension GigaAMRNNTEngine {
             while vadPosition + frame <= total {
                 let from = vadPosition - windowStart
                 var window = Array(audio[from..<from + frame])
-                peak = max(peak * 0.999, window.reduce(0) { max($0, abs($1)) })
-                if peak > 0, peak < 0.05 {
-                    let gain = min(50, 0.25 / peak)
-                    for i in window.indices { window[i] *= gain }
-                }
+                if normalizeVADInput { window = normalizer.process(window) }
                 let p = try await vad.speechProbability(window)
                 vadPosition += frame
                 if p >= 0.5 {

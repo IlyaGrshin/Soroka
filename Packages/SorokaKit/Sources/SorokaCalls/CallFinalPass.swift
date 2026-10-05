@@ -1,4 +1,5 @@
 import Foundation
+import SorokaAudio
 import SorokaCore
 import SorokaInference
 import SorokaText
@@ -6,6 +7,12 @@ import SorokaText
 /// Post-call pass for the app channel: diarize first, then recognize each speaker turn separately, so a
 /// segment never spans a change of speaker (live VAD segmentation can, when people talk without pauses).
 public enum CallFinalPass {
+    /// Diarizer input: the app channel lifted by `VADInputNormalizer` (same AGC as the live VAD), so quiet remote
+    /// speakers get speaker turns; recognition still runs on the original audio.
+    public static func diarizationInput(_ audio: [Float]) -> [Float] {
+        VADInputNormalizer.normalized(audio)
+    }
+
     /// Merges same-speaker turns separated by short gaps, then transcribes each merged turn.
     public static func transcribeByTurns(_ audio: [Float], turns: [SpeakerTurn], engine: any ASREngine,
                                          language: Language?, mergeGap: Double = 0.5) async throws -> [TranscriptSegment] {

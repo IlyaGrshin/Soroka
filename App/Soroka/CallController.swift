@@ -21,11 +21,35 @@ final class CallController {
     var phase: Phase = .idle
     /// A call app currently using the microphone (offered in the menu when not recording).
     var detected: CallDetector.ActiveCall?
-    var captionsEnabled = true
-    var autoStart = UserDefaults.standard.bool(forKey: "autoStartCallRecording") {
-        didSet { UserDefaults.standard.set(autoStart, forKey: "autoStartCallRecording") }
+    /// Persisted in `SettingsKey.captionsEnabled` (default on). Setting it from outside (SorokaApp still injects
+    /// the stored value at launch) just rewrites the same value.
+    var captionsEnabled = UserDefaults.standard.object(forKey: SettingsKey.captionsEnabled) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(captionsEnabled, forKey: SettingsKey.captionsEnabled) }
     }
+    var autoStart = UserDefaults.standard.bool(forKey: SettingsKey.autoStartCallRecording) {
+        didSet { UserDefaults.standard.set(autoStart, forKey: SettingsKey.autoStartCallRecording) }
+    }
+    /// Live captions language, "ru" (default) | "en"; stored in `SettingsKey.captionsLanguage` (also written by
+    /// Settings via `@AppStorage`, so it is read from the defaults each time).
+    var captionsLanguage: String {
+        get {
+            access(keyPath: \.captionsLanguage)
+            return UserDefaults.standard.string(forKey: SettingsKey.captionsLanguage) ?? "ru"
+        }
+        set {
+            withMutation(keyPath: \.captionsLanguage) {
+                UserDefaults.standard.set(newValue, forKey: SettingsKey.captionsLanguage)
+            }
+        }
+    }
+    /// Calls list, newest first: placeholders built from `CallMetadata` (no segments, `isPlaceholder`), plus full
+    /// transcripts the browser saved back after an edit. Load the full transcript with `loadTranscript(_:)`.
     var transcripts: [CallTranscript] = []
+    /// The list as metadata (title, app, date, duration, speakers).
+    var callList: [CallMetadata] { transcripts.map(CallMetadata.init) }
+    /// True while the list is being (re)loaded off the main thread.
+    private(set) var isLoadingList = false
+    private var listGeneration = 0
 
     let store = CallStore()
     let index = try? CallIndex()
@@ -52,8 +76,28 @@ final class CallController {
         }
     }
 
+    /// Reloads the calls list in the background (metadata only; see `refreshList()`).
     func reload() {
-        transcripts = store.list().compactMap { try? store.load($0) }.sorted { $0.startedAt > $1.startedAt }
+        Task { await refreshList() }
+    }
+
+    /// Reads the calls list from the index off the main thread (the first run after an update migrates old files
+    /// into it once) and publishes it; a newer refresh supersedes an older one still running.
+    func refreshList() async {
+        listGeneration += 1
+        let generation = listGeneration
+        isLoadingList = true
+        let store = store, index = index
+        let list = await Task.detached(priority: .userInitiated) { store.listMetadata(index: index).map(\.placeholder) }.value
+        guard generation == listGeneration else { return }
+        transcripts = list
+        isLoadingList = false
+    }
+
+    /// Full transcript of a stored call, decoded off the main thread.
+    func loadTranscript(_ id: UUID) async throws -> CallTranscript {
+        let store = store
+        return try await Task.detached(priority: .userInitiated) { try store.load(id) }.value
     }
 
     private var missingSince: Date?
@@ -87,7 +131,7 @@ final class CallController {
     /// streaming (`captionsHop` seconds, default 0.32), "en" — Parakeet Unified. Falls back to the other one if
     /// the preferred model is not installed.
     private func makeCaptions() async throws -> LiveCaptions? {
-        let language = UserDefaults.standard.string(forKey: "captionsLanguage") ?? "ru"
+        let language = captionsLanguage
         let ru = ModelLocator.gigaAMRNNT()
         let en = ModelLocator.parakeetUnified()
         if let dir = ru, language != "en" || en == nil {
@@ -193,7 +237,7 @@ final class CallController {
             // Final pass: per-speaker recognition of the app channel (falls back to live "Собеседники" segments).
             if let dir = ModelLocator.pyannoteDirectory(), let spool, let engine {
                 let audio = try spool.samples()
-                let turns = try await PyannoteDiarizer(directory: dir).diarize(audio)
+                let turns = try await PyannoteDiarizer(directory: dir).diarize(CallFinalPass.diarizationInput(audio))
                 let remote = try await CallFinalPass.transcribeByTurns(audio, turns: turns, engine: engine, language: nil)
                 if !remote.isEmpty {
                     transcript = CallTranscript(id: transcript.id, startedAt: startedAt, duration: duration, app: appName,
@@ -203,7 +247,8 @@ final class CallController {
             }
             spool?.delete()
             _ = try store.save(transcript)
-            try? index?.index(transcript)
+            try? index?.index(transcript, fileDate: store.fileDate(transcript.id))
+            transcripts.insert(CallMetadata(transcript).placeholder, at: 0)
             reload()
             phase = .idle
         } catch {
@@ -221,7 +266,9 @@ final class CallController {
         searchResults = query.trimmingCharacters(in: .whitespaces).isEmpty ? [] : ((try? index?.search(query)) ?? [])
     }
 
-    func export(_ transcript: CallTranscript, as format: ExportFormat) {
+    /// Exports a call; a list placeholder is replaced by the stored transcript first.
+    func export(_ call: CallTranscript, as format: ExportFormat) {
+        guard let transcript = call.isPlaceholder ? try? store.load(call.id) : call else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Звонок \(transcript.startedAt.formatted(date: .numeric, time: .shortened)).\(format.rawValue)"
             .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")

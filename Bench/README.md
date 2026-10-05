@@ -31,6 +31,13 @@ soroka-bench perf-dictation --engine … --manifest … [--no-incremental] [--no
                             # → dictation.speech_end_to_segment_ms, dictation.turn_ms, segments.jsonl
                             #   (score with Tools/convert/smart_turn/analyze.py; sets: manifests/turn_*_ru.jsonl)
 uv run scripts/perf_gate.py results/<run>/perf.json  # budgets + regression vs baselines/<suite>.json
+# calls: quiet speakers through the live path (CallTranscriber: Silero → ASR) and the post-call pass (pyannote → per turn)
+uv run --with numpy --with soundfile scripts/make_quiet_set.py manifests/fleurs_ru_test_100.jsonl --db -30   # → *_q30
+soroka-bench call-vad --manifest … --engine gigaam --model … --vad <silero> [--diarize <pyannote dir>] [--normalize 0]
+                      # utterances joined into 10-utterance calls → hypotheses.jsonl (live), final/hypotheses.jsonl
+soroka-bench call-vad --noise-only true --engine … --vad … [--diarize …]   # false speech on silence/noise
+# calls list load (metadata from the index vs decoding every transcript)
+soroka-bench calls-list [--calls 1000] [--segments 300]
 # runtime health
 soroka-bench leak --model <explicit-state.aimodel> --compute ane --calls 3000
 # gates
