@@ -616,3 +616,19 @@ WER на «чистом» подмножестве, выборки по 100 фр
 - **`CATapDescription.bundleIDs` + `processRestoreEnabled`** (macOS 26+): захват звука браузера по bundle ID (helpers / WebKit) вместо всего системного звука — внедрено (`CallDetector.browserAudioBundleIDs`).
 - **Известный баг macOS 27** (сторонние отчёты): долгоживущий `AVAudioEngine` с `installTap` перестаёт отдавать звук после первой записи. Наш `MicSource` — sink node без `installTap`, но **проверить в живом тесте** (несколько диктовок подряд); обход — пересоздавать engine.
 - Полезные сессии на потом: 268 «Profile, fix, and verify… with Instruments», 8003 Power and Performance Lab (энергопотребление).
+
+### GigaAM‑v3 e2e_rnnt — новый лидер RU-диктовки (13:30)
+
+Конвертация (агент): fp16 на CPU совпадает с PyTorch на 112/112 фраз; энкодер — корзины 5–30 с на ANE в отдельном ассете (`fp16_ane`, 424 МБ; в общем ассете ANE их не берёт), паддинг маскируется в графе (корзины не меняют результат — в отличие от ctc). Swift-движок `GigaAMRNNTEngine` (энкодер на ANE, decoder/joint на CPU, жадный RNN-T).
+
+Полные наборы, WER на «чистом» подмножестве:
+
+| Набор | GigaAM **rnnt** | GigaAM ctc fp16_ane | GigaAM ctc int8 | Ultra fp16 |
+|---|---|---|---|---|
+| FLEURS‑ru | **2.68** | 2.80 | 2.75 | 3.36 |
+| Golos crowd | 4.07 | 4.79 | 4.92 | **3.27** (вероятно, в обучении) |
+| Golos farfield | **4.61** | 5.26 | 5.21 | 6.91 |
+| мс/фраза P50 | 17–52 | 9–31 | 21–65 | 50–127 |
+| Пунктуация F1 (FLEURS) | 86.6 | 86.4 | 86.3 | 87.2 |
+
+rnnt убирает артефакты CTC («трансляциюAПЛe Manchestr» → «трансляцию АПЛ Манчестер»). **Рекомендация: RU-диктовка — GigaAM e2e_rnnt** (fp16_ane + маленький ассет decoder/joint ≈ 430 МБ; агенту поручен отдельный ассет — сейчас decoder/joint лежат в полном 442 МБ). Системная `DictationTranscriber` (ru) — не конкурент (FLEURS 9.4, farfield 31.1 в той же таблице).

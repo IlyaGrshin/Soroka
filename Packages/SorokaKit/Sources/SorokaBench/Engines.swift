@@ -18,6 +18,9 @@ enum EngineFactory {
             let model = URL(filePath: try args.require("model"))
             return try ParakeetEngine(modelURL: model, quantization: args.string("quant") ?? quantization(from: model.lastPathComponent),
                                       encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine)
+        case "gigaam-rnnt":
+            return try GigaAMRNNTEngine(directory: URL(filePath: try args.require("model")),
+                                        encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine)
         case "whisper":
             return try WhisperEngine(encoderURL: URL(filePath: try args.require("model")),
                                      encoderUnit: computeUnit(args.string("compute")) ?? .cpu)

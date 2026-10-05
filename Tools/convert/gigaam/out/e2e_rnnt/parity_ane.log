@@ -1,0 +1,48 @@
+112 clips: tts_ru 12, golos_crowd 50, golos_farfield 50
+Fetching 6 files:   0%|          | 0/6 [00:00<?, ?it/s]Fetching 6 files: 100%|██████████| 6/6 [00:00<00:00, 6117.12it/s]
+W1005 13:16:14.951000 25843 torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+W1005 13:16:15.031000 25843 torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1005 13:16:15.125000 25843 torch/utils/_pytree.py:630] <enum 'ScaleCalculationMode'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+
+=== PyTorch fp32 e2e_rnnt (57s) ===
+  numpy-front-end wrapper == official pipeline: 112/112
+  tts_ru_00: Привет! Как у тебя дела?
+  tts_ru_01: Давай созвонимся завтра в 10:00 утра и обсудим план релиза.
+  tts_ru_02: Мне нужно отправить отчёт до пятницы, но данных пока не хватает.
+  tts_ru_03: Купи, пожалуйста, молоко, хлеб и 2 кг яблок.
+  tts_ru_04: Встреча переносится на вторник, 15 октября.
+  tts_ru_05: Сегодня мы выпустили новую версию приложения для Makoes.
+  tts_ru_06: Почему тесты падают только на сервере сборки?
+  tts_ru_07: Я думаю, что это решение слишком сложное для первой версии.
+  tts_ru_08: Пожалуйста, проверь ссылку и напиши мне, если что-то не работает.
+  tts_ru_09: Итого три задачи готовы, две в работе, одна заблокирована.
+  tts_ru_10: Добавь в план пункт про метрики задержки энергопотребления.
+  tts_ru_11: Мы обсуждали бюджет, сроки и риски проекта почти 2 часа и в итоге решили сократить объём первой версии.
+  official: tts_ru CER 5.16% WER 7.14% | golos_crowd CER 9.73% WER 12.89% | golos_farfield CER 4.02% WER 6.48% | all CER 6.79% WER 9.44%
+  wrapper : tts_ru CER 5.16% WER 7.14% | golos_crowd CER 9.73% WER 12.89% | golos_farfield CER 4.02% WER 6.48% | all CER 6.79% WER 9.44%
+  encoder fp32 CPU: 5s 206 ms, 15s 298 ms
+Fetching 6 files:   0%|          | 0/6 [00:00<?, ?it/s]Fetching 6 files: 100%|██████████| 6/6 [00:00<00:00, 2354.81it/s]
+
+=== PyTorch fp32 e2e_ctc (for comparison) ===
+  tts_ru CER 4.57% WER 6.25% | golos_crowd CER 11.48% WER 14.98% | golos_farfield CER 3.95% WER 6.07% | all CER 7.46% WER 10.06%
+
+=== gigaam_v3_e2e_rnnt_fp16_ane.aimodel [ane] ===
+  worker 101s; stage done; ok True
+  load cpu_only 0.0s, ane 91.3s
+  [static] encoded max|d| 1.7211, mean|d| 0.10139; ids == torch 108/112
+  [static] tts_ru CER 4.87% WER 6.25% | golos_crowd CER 6.22% WER 10.10% | golos_farfield CER 3.95% WER 6.48% | all CER 5.13% WER 8.05%
+    tts_ru_05: Сегодня мы выпустили новую версию приложения для Macos.
+        torch: Сегодня мы выпустили новую версию приложения для Makoes.
+    golos_crowd_test_1k_00012: Плюс девять восемьсот девять семьсот двадцать пять семьдесят пятьдесят
+                        torch: +9 809 725 750
+    golos_crowd_test_1k_00023: Включи на ТВ передачу НТВ.
+                        torch: Включи на ТВ передачу НСТВ.
+    golos_farfield_test_00027: Облака поля.
+                        torch: Глоблака поля.
+   5s: static 8.8 ms
+  10s: static 13.9 ms
+  15s: static 27.1 ms
+  20s: static 40.4 ms
+  30s: static 71.9 ms
+
+summary -> /Users/grshn/Documents/GitHub/Soroka/Tools/convert/gigaam/out/e2e_rnnt/parity_rnnt_results.json

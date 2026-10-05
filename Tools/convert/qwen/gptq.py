@@ -188,7 +188,9 @@ def main():
             Xc = [layer_fwd(m, layer, x, ctx) for x in Xc]
         Xe = [layer_fwd(m, layer, x, ctx) for x in Xe]
         bad = sum(not torch.isfinite(x).all() for x in Xc)
-        print(f"  non-finite calibration streams: {bad}", flush=True)
+        if bad:   # a quantized layer can blow up one stream; drop it from later Hessians
+            Xc = [x for x in Xc if torch.isfinite(x).all()]
+            print(f"  dropped {bad} non-finite calibration streams", flush=True)
         print(f"layer {li} done ({time.time() - t0:.0f}s)", flush=True)
     agree = tot = 0
     kl = 0.0

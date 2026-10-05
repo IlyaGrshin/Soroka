@@ -196,6 +196,15 @@ def write_meta(asr) -> None:
         "source": f"https://huggingface.co/{common.REPO_ID} (revision {REVISION})",
         "license": "MIT",
         "assets": {v: f"{STEM}_{v}.aimodel" for v in VARIANTS},
+        "asset_usage": {
+            "fp16": "all functions; load with cpu_only() for encoder (dynamic or static buckets), decoder "
+                    "and joint. Do NOT load it with preferred Neural Engine: the buckets do not go to "
+                    "the ANE inside this multi-function asset (falls back, GPU-like latency/numerics)",
+            "int8": "same functions as fp16, int8 weights (w8 per-channel); CPU only",
+            "fp16_ane": "encoder_5s ... encoder_30s only; load with preferred Neural Engine (first "
+                        "load compiles ~90 s, cached afterwards). Pair with decoder/joint from the fp16 "
+                        "asset on CPU",
+        },
         "architecture": {
             "encoder": "Conformer (rotary MHSA, conv1d striding x4 subsampling, layer-norm conv module)",
             "d_model": 768, "layers": 16, "heads": 16, "subsampling_factor": 4,
