@@ -34,7 +34,7 @@ let package = Package(
         ]),
         .testTarget(name: "SorokaKitTests", dependencies: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
-            "SorokaRouter", "SorokaText", "SorokaPipelines", "SorokaCalls",
+            "SorokaRouter", "SorokaText", "SorokaPipelines", "SorokaCalls", "SorokaInput",
         ]),
     ],
     swiftLanguageModes: [.v6]
