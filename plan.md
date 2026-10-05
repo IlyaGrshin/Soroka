@@ -727,3 +727,8 @@ rnnt убирает артефакты CTC («трансляциюAПЛe Manches
 6. W8A8 на ANE: спорно, низкий приоритет.
 7. Потоковый энкодер с блочной маской (WhisperKit): 612 → 218 мс.
 8. Neural Accelerators в M5 ускоряют prefill в 3.5–4 раза — только если будем поддерживать M5.
+
+### Палетизация (2026-10-05) — `Tools/convert/gigaam/RESULTS_palettize.md`, `parakeet/RESULTS_palettize.md`
+- **GigaAM rnnt pal6 (6-бит LUT, g16, после конвертации): 423 → 162 МБ, на ANE быстрее (5 с: 8.5 → 6.3 мс), ΔWER ≤ +0.09 п.п.** → дефолт в приложении. pal4mix 115 МБ: +0.28 п.п. на farfield, вариант «lite».
+- Палетизация на уровне torch падает на ANE M4; только post-conversion `palettize_weights`.
+- Parakeet Unified pal6: 544 МБ (15 матриц с выбросами оставлены fp16), ANE 37.6 мс против 36.7 у fp16; WER ещё не измерен (бенч упал: диск заполнен).

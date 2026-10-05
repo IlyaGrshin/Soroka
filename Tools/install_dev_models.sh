@@ -15,6 +15,6 @@ link parakeet_unified_en "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en"
 link silero_vad          "$ROOT/Tools/convert/silero_vad/out"
 link pyannote            "$ROOT/Tools/convert/diarization/out/pyannote"
 link ls_eend            "$ROOT/Tools/convert/diarization/out/ls_eend"
-link gigaam_v3_e2e_rnnt  "$ROOT/Tools/convert/gigaam/out/e2e_rnnt"
+link gigaam_v3_e2e_rnnt  "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_pal6"   # 6-bit LUT encoder (162 MB), gigaam/RESULTS_palettize.md
 link gigaam_v3_e2e_rnnt_fused "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_fused"   # Swift RNN-T decoder weights + piece scores
 link smart_turn          "$ROOT/Tools/convert/smart_turn/out"
