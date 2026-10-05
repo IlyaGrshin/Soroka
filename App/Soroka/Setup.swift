@@ -23,6 +23,8 @@ enum SettingsKey {
     static let systemAudioConfirmed = "systemAudioConfirmed"
     /// The user confirmed "Press 🌐 key to → Do Nothing" when the preference can't be read.
     static let fnKeyConfirmed = "fnKeyConfirmed"
+    /// Microphone between dictations: `MicKeepWarm` raw value.
+    static let micKeepWarm = "micKeepWarm"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -34,7 +36,36 @@ enum SettingsKey {
             captionsLanguage: "ru",
             captionsClickThrough: true,
             captionsTextSize: "medium",
+            micKeepWarm: MicKeepWarm.off.rawValue,
         ])
+    }
+}
+
+/// How long the microphone stays on after a dictation. A running input keeps the system's microphone indicator lit,
+/// but starts captures instantly and with ~0.3 s of audio from before Fn was pressed.
+enum MicKeepWarm: String, CaseIterable, Identifiable {
+    case off, minute, always
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: "Выключать сразу"
+        case .minute: "Держать включённым 1 минуту"
+        case .always: "Всегда включён"
+        }
+    }
+
+    var duration: Duration? {
+        switch self {
+        case .off: .seconds(1)
+        case .minute: .seconds(60)
+        case .always: nil
+        }
+    }
+
+    static var current: MicKeepWarm {
+        UserDefaults.standard.string(forKey: SettingsKey.micKeepWarm).flatMap(Self.init(rawValue:)) ?? .off
     }
 }
 

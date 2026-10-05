@@ -4,12 +4,16 @@ import Synchronization
 import SorokaCore
 import SorokaMetrics
 
-/// Always-warm microphone. The engine runs continuously into a lock-free ring buffer
-/// (real-time thread, no allocation), so a capture starts instantly and includes `preRoll` of audio
-/// recorded *before* the hotkey was pressed. Audio is only delivered while a capture is active.
+/// Microphone feeding a lock-free ring buffer (real-time thread, no allocation). Audio is only delivered while a
+/// capture is active. While the engine is running a capture starts instantly and includes `preRoll` of audio recorded
+/// *before* the hotkey was pressed; a running input also keeps the system's microphone indicator on, so by default the
+/// engine runs only during captures plus `keepWarm` afterwards (`nil` = always on: instant start with pre-roll).
 public final class MicSource: AudioSource, @unchecked Sendable {
     public let preRollSeconds: Double
     public let pollInterval: Duration
+    /// How long the input stays on after a capture; `nil` keeps it on permanently.
+    public var keepWarm: Duration? = .seconds(0)
+    private let idleStop = Mutex<Task<Void, Never>?>(nil)
 
     private let engine = AVAudioEngine()
     private var sink: AVAudioSinkNode?
@@ -33,8 +37,26 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         await AVCaptureDevice.requestAccess(for: .audio)
     }
 
-    /// Starts the engine (call once at app launch). Keeps the input hot so captures have ~0 startup cost.
+    /// Builds the audio graph (call once at app launch); starts the input only when `keepWarm == nil`.
     public func warmUp(ioBufferFrames: UInt32 = 256) throws {
+        try configure(ioBufferFrames: ioBufferFrames)
+        if keepWarm == nil { try startEngine() }
+    }
+
+    /// Applies a changed `keepWarm` policy: always-on starts the input now, otherwise it stops when idle.
+    public func applyKeepWarm() throws {
+        if keepWarm == nil { try startEngine() } else if capture.withLock({ $0 == nil }) { engine.stop() }
+    }
+
+    private func startEngine() throws {
+        guard !engine.isRunning else { return }
+        ring?.skipToEnd()
+        let start = Timestamp.now()
+        try engine.start()
+        PerfRecorder.shared.record("mic.engine_start_ms", start.milliseconds(to: .now()))
+    }
+
+    private func configure(ioBufferFrames: UInt32) throws {
         guard sink == nil else { return }
         let input = engine.inputNode
         input.withAudioUnit { unit in
@@ -60,7 +82,6 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         self.sink = sink
         self.resampler = try StreamingResampler(inputRate: deviceRate)
         engine.prepare()
-        try engine.start()
     }
 
     public func shutdown() {
@@ -68,11 +89,15 @@ public final class MicSource: AudioSource, @unchecked Sendable {
     }
 
     public func startCapture() async throws -> AsyncStream<AudioChunk> {
-        if sink == nil { try warmUp() }
+        if sink == nil { try configure(ioBufferFrames: 256) }
+        idleStop.withLock { $0?.cancel(); $0 = nil }
+        let wasRunning = engine.isRunning
+        if !wasRunning { try startEngine() }
         guard let ring, let resampler else { throw SorokaError.audio("Microphone not started") }
         let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
 
-        let preRoll = ring.latest(Int(preRollSeconds * deviceRate))
+        // Pre-roll only from a warm input: right after a cold start the ring holds nothing current.
+        let preRoll = wasRunning ? ring.latest(Int(preRollSeconds * deviceRate)) : []
         ring.skipToEnd()
         let first = resampler.process(preRoll)
 
@@ -94,6 +119,18 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         if let ring, let resampler { drain(ring: ring, resampler: resampler) }
         capture.withLock { $0 = nil }
         state.continuation.finish()
+        scheduleIdleStop()
+    }
+
+    /// Turns the input (and the menu-bar microphone indicator) off `keepWarm` after the last capture.
+    private func scheduleIdleStop() {
+        guard let keepWarm else { return }
+        let task = Task { [weak self] in
+            try? await Task.sleep(for: keepWarm)
+            guard !Task.isCancelled, let self, self.capture.withLock({ $0 == nil }) else { return }
+            self.engine.stop()
+        }
+        idleStop.withLock { $0?.cancel(); $0 = task }
     }
 
     private func drain(ring: AudioRingBuffer, resampler: StreamingResampler) {

@@ -26,6 +26,7 @@ struct DictationSettings: View {
     @AppStorage(SettingsKey.dictationEngine) private var engine = DictationEngineChoice.gigaAMRNNT.rawValue
     @AppStorage(SettingsKey.turnDetection) private var turnDetection = false
     @AppStorage(SettingsKey.turnThreshold) private var turnThreshold = 0.7
+    @AppStorage(SettingsKey.micKeepWarm) private var micKeepWarm = MicKeepWarm.off.rawValue
     private let smartTurnInstalled = ModelLocator.smartTurn() != nil
 
     var body: some View {
@@ -51,6 +52,17 @@ struct DictationSettings: View {
 
             Section("Текст") {
                 Toggle("Убирать «эээ» и слова-паразиты", isOn: $model.removeFillers)
+            }
+
+            Section {
+                Picker("Между диктовками", selection: $micKeepWarm) {
+                    ForEach(MicKeepWarm.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .onChange(of: micKeepWarm) { model.applyMicKeepWarm() }
+            } header: {
+                Text("Микрофон")
+            } footer: {
+                Text("Микрофон работает, только пока вы держите Fn. Включённый заранее микрофон начинает запись мгновенно и захватывает слово, сказанное чуть раньше нажатия, но macOS всё это время показывает индикатор записи.")
             }
 
             Section {

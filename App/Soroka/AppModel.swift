@@ -123,6 +123,7 @@ final class AppModel {
             biasEngine = engine as? GigaAMRNNTEngine
             await updateBias()
             modelDescription = engine.descriptor.variantKey
+            mic.keepWarm = MicKeepWarm.current.duration
             try mic.warmUp()
             let vad: any VoiceActivityDetector
             if let silero = ModelLocator.sileroVAD() { vad = try await SileroVAD(modelURL: silero) } else { vad = EnergyVAD() }
@@ -337,5 +338,11 @@ final class AppModel {
         let rejected = await Task.detached(priority: .userInitiated) { biasEngine.setBiasPhrases(phrases) }.value
         vocabulary.rejected = rejected
         vocabulary.activeCount = phrases.count - rejected.count
+    }
+
+    /// Settings → Диктовка → Микрофон.
+    func applyMicKeepWarm() {
+        mic.keepWarm = MicKeepWarm.current.duration
+        try? mic.applyKeepWarm()
     }
 }
