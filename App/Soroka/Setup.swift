@@ -16,6 +16,9 @@ enum SettingsKey {
     static let captionsClickThrough = "captionsClickThrough"
     /// Captions text size: `CaptionsTextSize` raw value.
     static let captionsTextSize = "captionsTextSize"
+    /// Live speaker labels in captions: "embedding" (pyannote segmentation + WeSpeaker online clustering, default)
+    /// | "lseend" (LS-EEND streaming EEND, smoothed).
+    static let liveDiarizer = "liveDiarizer"
     static let autoStartCallRecording = "autoStartCallRecording"
     /// Set once the user asked for system audio access (macOS reports no status for it).
     static let systemAudioRequested = "systemAudioRequested"
@@ -36,6 +39,7 @@ enum SettingsKey {
             captionsLanguage: "ru",
             captionsClickThrough: true,
             captionsTextSize: "medium",
+            liveDiarizer: "embedding",
             micKeepWarm: MicKeepWarm.off.rawValue,
         ])
     }

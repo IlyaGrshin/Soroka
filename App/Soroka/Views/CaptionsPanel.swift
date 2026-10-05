@@ -1,5 +1,6 @@
 import AppKit
 import SorokaCalls
+import SorokaInference
 import SwiftUI
 
 /// Live captions: a floating Liquid Glass panel (`NSGlassEffectView`) with the other side's speech by speaker.
@@ -55,8 +56,8 @@ final class CaptionsPanel {
 
     func show() {
         model.reset()
-        speaker = nil
-        pendingSpeaker = nil
+        aligner = CaptionSpeakerAligner()
+        volatileTail = ""
         if !panel.setFrameUsingName(Self.frameName), let screen = NSScreen.main?.visibleFrame {
             let size = Self.defaultSize
             panel.setFrame(NSRect(x: screen.midX - size.width / 2, y: screen.minY + 40, width: size.width, height: size.height),
@@ -66,26 +67,42 @@ final class CaptionsPanel {
         panel.orderFrontRegardless()
     }
 
-    private var speaker: Int?
-    private var pendingSpeaker: Int?
+    /// Committed words → speakers by time (live labels arrive ≈ 1–1.5 s after the speech).
+    private var aligner = CaptionSpeakerAligner()
+    private var volatileTail = ""
 
-    func append(_ piece: String) {
-        // A speaker change starts a new labelled line at the next caption piece.
-        if let next = pendingSpeaker, next != speaker {
-            speaker = next
-            model.startLine(speaker: next)
+    /// Committed caption text (with word times for RU captions) plus the current volatile tail. Words whose
+    /// speaker is not known yet stay in the secondary-styled tail until the labels catch up.
+    func update(_ update: LiveCaptions.Update) {
+        if !update.words.isEmpty {
+            apply(aligner.add(words: update.words))
+        } else if !update.committed.isEmpty {
+            apply(aligner.add(text: update.committed))
         }
-        model.appendCommitted(piece)
+        volatileTail = update.volatile
+        model.volatile = aligner.pendingText + volatileTail
     }
 
-    /// Committed text plus the current volatile tail (replaces the previous tail).
-    func update(committed: String, volatile: String) {
-        if !committed.isEmpty { append(committed) }
-        model.volatile = volatile
+    /// Confirmed live speaker labels (`LiveSpeakerLabeller`).
+    func addSpeakerLabels(_ labels: LiveSpeakerLabels) {
+        apply(aligner.add(labels))
+        model.volatile = aligner.pendingText + volatileTail
     }
 
-    func setSpeaker(_ index: Int) {
-        pendingSpeaker = index
+    /// Shows words still waiting for a label (captions ended).
+    func flush() {
+        apply(aligner.flush())
+        model.volatile = volatileTail
+    }
+
+    /// A new labelled line only on a confirmed change of speaker; text before the first label gets the first label.
+    private func apply(_ pieces: [CaptionSpeakerAligner.Piece]) {
+        for piece in pieces {
+            if let speaker = piece.speaker, speaker != model.lines.last?.speaker {
+                model.startLine(speaker: speaker)
+            }
+            model.appendCommitted(piece.text)
+        }
     }
 
     func hide() { panel.orderOut(nil) }
@@ -141,8 +158,8 @@ final class CaptionsModel {
     }
 
     func startLine(speaker: Int?) {
-        // An empty line (no text yet) just changes its speaker.
-        if let last = lines.indices.last, lines[last].text.isEmpty {
+        // An empty line (no text yet) just changes its speaker; so does unlabelled text before the first label.
+        if let last = lines.indices.last, lines[last].text.isEmpty || lines[last].speaker == nil && lines.count == 1 {
             lines[last].speaker = speaker
             return
         }

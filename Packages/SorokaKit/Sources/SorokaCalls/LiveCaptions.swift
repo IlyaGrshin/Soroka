@@ -14,10 +14,12 @@ public actor LiveCaptions {
         case gigaAM(GigaAMRNNTEngine, hop: Double, vad: any VoiceActivityDetector)
     }
 
-    /// `committed`: new text to append (starts with a space between words); `volatile`: current unstable tail.
+    /// `committed`: new text to append (starts with a space between words); `volatile`: current unstable tail;
+    /// `words`: the committed words with stream-relative times (RU captions; empty for EN), for speaker attribution.
     public struct Update: Sendable {
         public var committed: String
         public var volatile: String
+        public var words: [StreamWord] = []
     }
 
     let source: Source
@@ -60,10 +62,10 @@ public actor LiveCaptions {
                     PerfRecorder.shared.record("live.chunk_to_caption_ms", received.milliseconds(to: .now()))
                 }
                 shownTail = tail
-                await onUpdate(Update(committed: text(update.committed), volatile: tail))
+                await onUpdate(Update(committed: text(update.committed), volatile: tail, words: update.committed))
             }
             let last = try await stream.finish()
-            await onUpdate(Update(committed: text(last.committed), volatile: ""))
+            await onUpdate(Update(committed: text(last.committed), volatile: "", words: last.committed))
         }
     }
 }

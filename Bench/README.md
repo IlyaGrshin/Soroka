@@ -36,6 +36,13 @@ uv run --with numpy --with soundfile scripts/make_quiet_set.py manifests/fleurs_
 soroka-bench call-vad --manifest … --engine gigaam --model … --vad <silero> [--diarize <pyannote dir>] [--normalize 0]
                       # utterances joined into 10-utterance calls → hypotheses.jsonl (live), final/hypotheses.jsonl
 soroka-bench call-vad --noise-only true --engine … --vad … [--diarize …]   # false speech on silence/noise
+# live speaker labels for captions (simulated real time, 100 ms tap chunks): DER (collar 0.25), change P/R/F1,
+# flips/min, label latency, compute per audio second. Sets: manifests/diar_{ytru,ru,ami}.jsonl
+python3 scripts/make_ytru_set.py      # real RU YouTube talks (leshinsky/ru-youtube-diarization, Apache-2.0) → 16 × 5 min
+uv run --with pyarrow --with soundfile --with numpy --with librosa scripts/make_ru_dialogs.py   # RuLS dialogs mf/mm/ff/3spk
+zsh scripts/run_live_diar.sh ytru <run> --labeller embedding --pyannote-dir @PYANNOTE@ [--compute ane] [--segmenter vad --vad @SILERO@]
+zsh scripts/run_live_diar.sh ytru <run> --labeller lseend --lseend-dir @LSEEND@ [--min-turn 0.5]   # --min-turn 0 = old raw argmax
+zsh scripts/score_live_diar.sh ytru <run> [<run> …] [-v]
 # calls list load (metadata from the index vs decoding every transcript)
 soroka-bench calls-list [--calls 1000] [--segments 300]
 # runtime health
