@@ -139,6 +139,16 @@ final class AppModel {
                 listenForHotkey()
             }
             phase = .ready
+            // Specialize the models calls/captions need in the background, so starting captions doesn't wait for
+            // the first Neural Engine compile (Nemotron live speakers, Parakeet EN captions).
+            var later: [ModelPrewarmRequest] = []
+            if let dir = ModelLocator.nemotronDiarization() {
+                later.append(ModelPrewarmRequest(url: dir.appending(path: "nemotron_diar_low_pal6.aimodel"), computeUnit: .neuralEngine))
+            }
+            if let unified = ModelLocator.parakeetUnified() {
+                later.append(ModelPrewarmRequest(url: unified.url, computeUnit: .neuralEngine))
+            }
+            _ = CoreAIRunner.prewarm(later)
         } catch {
             phase = .failed(String(describing: error))
         }
