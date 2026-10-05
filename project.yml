@@ -75,15 +75,14 @@ schemes:
     build:
       targets:
         Soroka: all
-      # Debug: after the build (and code signing) keep ~/Applications/Soroka.app current — a Finder-visible copy that
+      # Debug: after the build (and code signing) keep /Applications/Soroka.app current — a Finder-visible copy that
       # System Settings' privacy lists can add with "+"; same signature, so grants apply to Xcode runs too.
       postActions:
-        - name: Install Debug copy to ~/Applications
+        - name: Install Debug copy to /Applications
           settingsTarget: Soroka
           script: |
             if [ "$CONFIGURATION" = "Debug" ]; then
-              mkdir -p "$HOME/Applications"
-              ditto "$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME" "$HOME/Applications/$FULL_PRODUCT_NAME"
+              ditto "$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME" "/Applications/$FULL_PRODUCT_NAME"
             fi
     run:
       config: Debug
