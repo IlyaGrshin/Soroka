@@ -33,9 +33,9 @@ public actor LiveCaptions {
         /// Separate VAD instance that finds speech for the decision.
         public var speechVAD: any VoiceActivityDetector
         public var decisionSpeech = 1.0
-        public var maxDecisionSpeech = 2.5
+        public var maxDecisionSpeech = 2.0
         /// Posterior needed to decide before `maxDecisionSpeech`.
-        public var confident = 0.97
+        public var confident = 0.9
         public var checkSpeech = 1.5
         public var speakerSeconds = 20.0
         /// Language before any decision (used only if the stream ends first).
