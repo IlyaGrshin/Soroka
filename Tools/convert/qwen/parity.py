@@ -75,10 +75,12 @@ class TorchRunner:
         self.shapes = cache_shapes(self.c)
 
     def model(self, n, all_logits, padded):
-        key = (n, all_logits, padded)
-        if key not in self.models:
-            self.models[key] = self.model_fn(n, all_logits, padded)
-        return self.models[key]
+        # one module, re-targeted per call (QwenStep only reads n/all_logits/padded in forward)
+        if "m" not in self.models:
+            self.models["m"] = self.model_fn(n, all_logits, padded)
+        m = self.models["m"]
+        m.n, m.all_logits, m.padded = n, all_logits, padded
+        return m
 
     def reset(self):
         t = self.torch
@@ -162,6 +164,7 @@ def build_refs(variant):
             for src, ref in CLEANUP:
                 out = r.generate(chat_ids(tok, CLEANUP_SYSTEM, "Текст: " + src), 96, stop_ids)
                 refs["cleanup_fp32"].append(tok.decode([t for t in out if t not in stop_ids]))
+        del r
     refs["tf_logits_q"] = None
     return refs
 
