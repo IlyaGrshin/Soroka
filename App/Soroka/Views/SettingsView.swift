@@ -227,7 +227,7 @@ struct StorageSettings: View {
     private var busy: Bool {
         switch calls.phase {
         case .recording, .processing: true
-        case .idle, .failed: false
+        case .idle, .failed, .captioning: false
         }
     }
 

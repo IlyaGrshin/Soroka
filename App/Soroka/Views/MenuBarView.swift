@@ -231,18 +231,27 @@ struct CallSection: View {
                         Image(systemName: "phone.badge.waveform").frame(width: 20)
                         Text("Звонок не обнаружен")
                         Spacer()
-                        // Anything that plays audio (a video, a webinar in the browser…) can be recorded by hand.
-                        Menu("Записать звук…") {
+                    }
+                    .foregroundStyle(.secondary)
+                    // Anything that plays audio (a video, a webinar in the browser…): live captions only, or a recording.
+                    HStack {
+                        Menu("Субтитры к…", systemImage: "captions.bubble") {
+                            let apps = CallDetector.playingApps()
+                            if apps.isEmpty { Text("Сейчас ничего не играет") }
+                            ForEach(apps, id: \.self) { app in
+                                Button(Self.appName(app)) { Task { await calls.startCaptions(app) } }
+                            }
+                        }
+                        Menu("Записать…", systemImage: "record.circle") {
                             let apps = CallDetector.playingApps()
                             if apps.isEmpty { Text("Сейчас ничего не играет") }
                             ForEach(apps, id: \.self) { app in
                                 Button(Self.appName(app)) { Task { await calls.start(app) } }
                             }
                         }
-                        .menuStyle(.button)
-                        .fixedSize()
                     }
-                    .foregroundStyle(.secondary)
+                    .menuStyle(.button)
+                    .buttonStyle(.glass)
                 }
                 if case .failed(let message) = calls.phase {
                     Label(message, systemImage: "exclamationmark.triangle.fill")
@@ -264,6 +273,18 @@ struct CallSection: View {
                         .tint(.red)
                 }
                 if calls.captionsEnabled { CaptionsClickThroughToggle() }
+            case .captioning(let app):
+                HStack(spacing: 8) {
+                    Image(systemName: "captions.bubble.fill").foregroundStyle(.tint).frame(width: 20)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Субтитры")
+                        Text("\(app) · без записи").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Стоп", systemImage: "stop.fill") { Task { await calls.stopCaptions() } }
+                        .buttonStyle(.glass)
+                }
+                CaptionsClickThroughToggle()
             case .processing:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small).frame(width: 20)

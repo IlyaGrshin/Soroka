@@ -14,6 +14,8 @@ final class CallController {
     enum Phase: Equatable {
         case idle
         case recording(app: String)
+        /// Live captions of an app's audio only: no microphone, nothing recorded or stored.
+        case captioning(app: String)
         case processing
         case failed(String)
     }
@@ -162,7 +164,7 @@ final class CallController {
     func start(_ call: CallDetector.ActiveCall) async {
         switch phase {
         case .idle, .failed: break
-        case .recording, .processing: return
+        case .recording, .captioning, .processing: return
         }
         do {
             let engine = try engine ?? makeEngine()
@@ -219,7 +221,62 @@ final class CallController {
         }
     }
 
+    /// Live captions for whatever `app` plays (a video, a stream): only the app's audio is tapped, the microphone
+    /// stays off, and no audio or text is kept after `stopCaptions()`.
+    func startCaptions(_ app: CallDetector.ActiveCall) async {
+        switch phase {
+        case .idle, .failed: break
+        case .recording, .captioning, .processing: return
+        }
+        do {
+            guard let live = try await makeCaptions() else { throw SorokaError.modelNotFound("модель субтитров") }
+            let name = NSRunningApplication(processIdentifier: app.pid)?.localizedName ?? app.bundleID
+            let tap = CallDetector.isBrowser(app.bundleID)
+                ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: app.bundleID))
+                : ProcessTapCapture(processIDs: [app.pid])
+            let streams = AudioTee.split(try await tap.startCapture(), into: 2)
+            let panel = captions
+            panel.show()
+            captionTask = Task {
+                try? await live.run(streams[0]) { update in
+                    await MainActor.run { panel.update(committed: update.committed, volatile: update.volatile) }
+                }
+            }
+            if let ls = ModelLocator.lsEEND() {
+                let stream = try await LSEENDDiarizer(directory: ls.directory, file: ls.file).makeStream()
+                diarizationTask = Task {
+                    for await chunk in streams[1] {
+                        guard let frames = try? await stream.feed(chunk.samples), let last = frames.last else { continue }
+                        let active = last.indices.filter { last[$0] > 0.5 }
+                        if let speaker = active.max(by: { last[$0] < last[$1] }) {
+                            await MainActor.run { panel.setSpeaker(speaker) }
+                        }
+                    }
+                }
+            } else {
+                Task { for await _ in streams[1] {} }
+            }
+            self.tap = tap
+            phase = .captioning(app: name)
+        } catch {
+            phase = .failed(String(describing: error))
+        }
+    }
+
+    func stopCaptions() async {
+        guard case .captioning = phase else { return }
+        await tap?.stopCapture()
+        await captionTask?.value
+        await diarizationTask?.value
+        captions.hide()
+        tap = nil
+        captionTask = nil
+        diarizationTask = nil
+        phase = .idle
+    }
+
     func stop() async {
+        if case .captioning = phase { return await stopCaptions() }
         guard case .recording = phase else { return }
         phase = .processing
         await mic?.stopCapture()
