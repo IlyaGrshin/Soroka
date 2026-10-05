@@ -33,12 +33,10 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         NSMicrophoneUsageDescription: "Soroka распознаёт вашу речь на этом Mac. Звук никуда не отправляется."
         NSAudioCaptureUsageDescription: "Soroka расшифровывает звук звонков локально, на этом Mac."
-        NSContactsUsageDescription: "Soroka берёт из Контактов только имена, чтобы правильно их распознавать. Ничего не отправляется."
     entitlements:
       path: App/Soroka/Soroka.entitlements
       properties:
         com.apple.security.device.audio-input: true
-        com.apple.security.personal-information.addressbook: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.soroka.app

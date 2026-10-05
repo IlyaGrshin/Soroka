@@ -63,10 +63,6 @@ struct VocabularyView: View {
                 Text("«как распознаётся → как вставить», по одной на строку: ютуб → YouTube, джира → Jira.")
             }
             Section("Автоматически") {
-                Toggle("Имена из Контактов", isOn: $vocabulary.useContacts)
-                if vocabulary.contactsDenied {
-                    Text("Нет доступа к Контактам: Системные настройки → Конфиденциальность → Контакты.").foregroundStyle(.secondary)
-                }
                 Toggle("Имена и термины из поля, в которое диктуете", isOn: $vocabulary.useFieldText)
             }
             Section {
