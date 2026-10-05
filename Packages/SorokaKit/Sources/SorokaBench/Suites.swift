@@ -117,7 +117,7 @@ enum DictationPerfSuite {
             for item in items {
                 let audio = played[item.id] ?? []
                 let silence = [Float](repeating: 0, count: Int(args.double("release-delay", default: 0) * 16))
-                let source = FileAudioSource(samples: audio + silence, chunkMilliseconds: 10, speed: args.double("speed", default: 1))
+                let source = FileAudioSource(samples: audio + silence, chunkMilliseconds: 10, speed: speed)
                 var options = DictationOptions()
                 options.language = item.lang
                 options.incremental = incremental
@@ -138,7 +138,7 @@ enum DictationPerfSuite {
                 trace.mark(.hotkeyCallback)
                 let probing = devProbe && round >= warmup
                 if probing {
-                    DevProbe.beginSession()
+                    DevProbe.beginSession(audioSpeed: speed)
                     DevProbe.mark(.fnDown, at: fnDown)
                 }
                 let events = try await pipeline.begin(trace: trace)

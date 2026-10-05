@@ -67,13 +67,19 @@ public struct DevEventLog: Sendable {
     public var events: [DevEvent]
     /// Best estimate of when sample 0 of the captured audio was recorded (min over chunks of arrival − duration).
     public var audioOrigin: Timestamp?
+    /// Audio seconds per wall-clock second (1 live; the bench replays files faster with `--speed`).
+    public var audioSpeed: Double
     public var dropped: Int
 
-    public init(events: [DevEvent], audioOrigin: Timestamp?, dropped: Int) {
+    public init(events: [DevEvent], audioOrigin: Timestamp?, audioSpeed: Double = 1, dropped: Int) {
         self.events = events
         self.audioOrigin = audioOrigin
+        self.audioSpeed = audioSpeed
         self.dropped = dropped
     }
+
+    /// Audio sample index → wall-clock ms after `audioOrigin`.
+    public func audioMilliseconds(ofSample sample: Double) -> Double { sample / 16 / audioSpeed }
 
     public func first(_ kind: DevEventKind) -> DevEvent? { events.first { $0.kind == kind } }
     public func all(_ kind: DevEventKind) -> [DevEvent] { events.filter { $0.kind == kind } }
@@ -108,6 +114,7 @@ public enum DevProbe {
         var count = 0
         var dropped = 0
         var originTicks: UInt64 = .max
+        var audioSpeed: Double = 1
 
         init() {
             events = [DevEvent](repeating: DevEvent(kind: .fnDown, ticks: 0), count: DevProbe.capacity)
@@ -129,12 +136,14 @@ public enum DevProbe {
     @inline(__always) public static var isRecording: Bool { storage.active.load(ordering: .relaxed) }
 
     /// Clears the buffer and starts recording (Fn down). No-op while the tools are off.
-    public static func beginSession() {
+    /// `audioSpeed`: audio seconds per wall-clock second (bench replay with `--speed`).
+    public static func beginSession(audioSpeed: Double = 1) {
         guard isEnabled else { return }
         storage.buffer.withLock {
             $0.count = 0
             $0.dropped = 0
             $0.originTicks = .max
+            $0.audioSpeed = audioSpeed
         }
         storage.active.store(true, ordering: .relaxed)
     }
@@ -145,7 +154,7 @@ public enum DevProbe {
         return storage.buffer.withLock {
             DevEventLog(events: Array($0.events[0..<$0.count]),
                         audioOrigin: $0.originTicks == .max ? nil : Timestamp(ticks: $0.originTicks),
-                        dropped: $0.dropped)
+                        audioSpeed: $0.audioSpeed, dropped: $0.dropped)
         }
     }
 
@@ -169,14 +178,17 @@ public enum DevProbe {
         }
     }
 
-    /// Audio clock: a chunk ending at `endSample` arrived now → sample 0 was recorded no later than now − end/16 kHz.
+    /// Audio clock: a chunk ending at `endSample` arrived now → sample 0 was recorded no later than
+    /// now − end / (16 kHz × audio speed).
     @inline(__always)
     public static func audioArrived(endSample: Int) {
         guard isRecording else { return }
         let now = mach_continuous_time()
-        let back = UInt64(Double(endSample) / 16_000 * 1_000_000_000 / Timestamp.nanosPerTick)
-        guard now > back else { return }
-        storage.buffer.withLock { $0.originTicks = Swift.min($0.originTicks, now - back) }
+        storage.buffer.withLock {
+            let back = UInt64(Double(endSample) / 16_000 / $0.audioSpeed * 1_000_000_000 / Timestamp.nanosPerTick)
+            guard now > back else { return }
+            $0.originTicks = Swift.min($0.originTicks, now - back)
+        }
     }
 
     /// A new ASR pass id (0 while not recording).
@@ -218,7 +230,7 @@ public enum DevProbe {
     public static var isEnabled: Bool { false }
     public static func setEnabled(_ on: Bool) {}
     @inlinable public static var isRecording: Bool { false }
-    public static func beginSession() {}
+    public static func beginSession(audioSpeed: Double = 1) {}
     public static func endSession() -> DevEventLog? { nil }
     @inlinable @inline(__always)
     public static func mark(_ kind: DevEventKind, at time: Timestamp? = nil, ticks2: UInt64 = 0,

@@ -34,7 +34,7 @@ struct CallLibrary {
             load: { try store.load($0) },
             save: { t in
                 try store.save(t)
-                try calls.index?.index(t)
+                try calls.index?.index(t, fileDate: store.fileDate(t.id))
                 if let i = calls.transcripts.firstIndex(where: { $0.id == t.id }) { calls.transcripts[i] = t }
             },
             delete: { id in

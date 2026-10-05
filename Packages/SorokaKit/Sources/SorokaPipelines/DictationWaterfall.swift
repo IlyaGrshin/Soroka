@@ -139,7 +139,7 @@ public struct DictationDevRecorder: Sendable {
             let range = Int(cut.value)..<min(Int(cut.value2), audio.count)
             guard !range.isEmpty else { continue }
             let words = (try? await rnnt.alignWords(Array(audio[range]), offsetSamples: range.lowerBound)) ?? []
-            alignment += words.map { ($0.text, $0.end) }
+            alignment += words.map { ($0.text, $0.end / log.audioSpeed) }  // audio → wall-clock seconds
         }
         return timeline.latencies(alignment: alignment, origin: origin)
     }
@@ -167,7 +167,7 @@ public enum DictationWaterfall {
         func ms(_ t: Timestamp) -> Double { zero.milliseconds(to: t) }
         func ms(_ e: DevEvent?) -> Double? { e.map { ms($0.time) } }
         /// Audio sample index → ms (needs the audio clock; else nil).
-        func sampleMs(_ s: Int32) -> Double? { log.audioOrigin.map { ms($0) + Double(s) / 16 } }
+        func sampleMs(_ s: Int32) -> Double? { log.audioOrigin.map { ms($0) + log.audioMilliseconds(ofSample: Double(s)) } }
 
         var spans: [DevSpan] = []
         var points: [DevPoint] = []

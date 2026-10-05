@@ -245,7 +245,7 @@ struct StorageSettings: View {
             }
         }
         .formStyle(.grouped)
-        .task(id: calls.transcripts.count) { refresh() }
+        .task(id: calls.transcripts.count) { await refresh() }
         .confirmationDialog("Удалить все расшифровки звонков?", isPresented: $confirmingDelete) {
             Button("Удалить \(usage?.count ?? 0) звонков", role: .destructive) { deleteAll() }
         } message: {
@@ -253,8 +253,10 @@ struct StorageSettings: View {
         }
     }
 
-    private func refresh() {
-        usage = calls.store.usage()
+    /// Sizes every call file: off the main thread.
+    private func refresh() async {
+        let store = calls.store
+        usage = await Task.detached(priority: .utility) { store.usage() }.value
     }
 
     private func deleteAll() {
@@ -267,7 +269,7 @@ struct StorageSettings: View {
         }
         calls.reload()
         calls.search("")
-        refresh()
+        Task { await refresh() }
     }
 }
 

@@ -55,9 +55,19 @@ final class DevTools {
         DevProbe.setEnabled(enabled)
         if enabled {
             resources.start()
-            if sessions.isEmpty { sessions = Array(journal.load(days: 2).filter { $0.kind == "dictation" }.reversed().prefix(Self.maxSessions)) }
+            if sessions.isEmpty { loadJournal() }
         } else {
             resources.stop()
+        }
+    }
+
+    /// Today's and yesterday's sessions from the journal, read off the main thread; sessions recorded meanwhile stay first.
+    private func loadJournal() {
+        let journal = journal
+        Task {
+            let loaded = await Task.detached(priority: .utility) { journal.load(days: 2).filter { $0.kind == "dictation" } }.value
+            let known = Set(sessions.map(\.id))
+            sessions = Array((sessions + loaded.reversed().filter { !known.contains($0.id) }).prefix(Self.maxSessions))
         }
     }
 
