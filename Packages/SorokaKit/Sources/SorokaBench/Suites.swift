@@ -105,6 +105,11 @@ enum DictationPerfSuite {
             if let rnnt = engine as? GigaAMRNNTEngine { alignment[item.id] = try await rnnt.alignWords(audio) }
         }
         PerfRecorder.shared.reset()
+        // --dev-probe (Debug builds): record the same per-stage developer timeline the app records, as
+        // DevSessionRecord lines (dev_sessions.jsonl) — validates the in-app waterfall against the bench.
+        let devProbe = args.flag("dev-probe")
+        if devProbe { DevProbe.setEnabled(true) }
+        var devRecords: [String] = []
 
         for round in 0..<(warmup + repeats) {
             if round == warmup { PerfRecorder.shared.reset() }
@@ -129,15 +134,35 @@ enum DictationPerfSuite {
                 var trace = TraceContext(labels: ["item": item.id])
                 trace.mark(.hotkeyDown)
                 trace.mark(.hotkeyCallback)
+                let probing = devProbe && round >= warmup
+                if probing {
+                    DevProbe.beginSession()
+                    DevProbe.mark(.fnDown, at: trace.time(of: .hotkeyDown) ?? .now())
+                }
                 let events = try await pipeline.begin(trace: trace)
                 let started = Timestamp.now()  // ≈ first sample played
                 // Streaming insertion KPI: segment cut (pause detected) → final text ready to insert.
-                let consumer = Task { () -> (segments: [DictationSegment], display: WordTiming.Display) in
+                let consumer = Task { () -> (segments: [DictationSegment], display: WordTiming.Display, timeline: DictationWordTimeline) in
                     var segments: [DictationSegment] = []
                     var display = WordTiming.Display()
+                    var timeline = DictationWordTimeline()
                     for await event in events {
                         let now = Timestamp.now()
                         display.apply(event, at: started.milliseconds(to: now))
+                        if probing {
+                            // As the app's overlay hook: partial shown; segment "inserted" immediately (no target field).
+                            if case .partial(let partial) = event, !partial.isEmpty {
+                                DevProbe.mark(.partialShown, at: now, a: partial.stable.split(whereSeparator: \.isWhitespace).count,
+                                              b: partial.volatile.split(whereSeparator: \.isWhitespace).count, c: partial.text.count)
+                            }
+                            timeline.apply(event, at: now)
+                            if case .segment(let segment) = event {
+                                DevProbe.mark(.insertStart, a: segment.index)
+                                let done = Timestamp.now()
+                                DevProbe.mark(.insertEnd, at: done, a: segment.index, b: 2)
+                                timeline.inserted(segment: segment.index, at: done)
+                            }
+                        }
                         if case .segment(let segment) = event {
                             PerfRecorder.shared.record("dictation.segment_ready_ms", segment.cutAt.milliseconds(to: now))
                             // Commit latency while the key is held: end of speech → final segment text ready.
@@ -148,7 +173,7 @@ enum DictationPerfSuite {
                             segments.append(segment)
                         }
                     }
-                    return (segments, display)
+                    return (segments, display, timeline)
                 }
                 // Wait until the file has been fully replayed, then "release" the key.
                 // Users release the key some time after they stop talking: --release-delay (ms, default 0)
@@ -158,8 +183,10 @@ enum DictationPerfSuite {
                 try await Task.sleep(for: .seconds(duration + releaseDelay))
                 var release = TraceContext()
                 release.mark(.hotkeyUp)
+                if probing { DevProbe.mark(.fnUp, at: release.time(of: .hotkeyUp) ?? .now()) }
                 let result = try await pipeline.end(trace: release)
-                let (segments, display) = await consumer.value
+                let (segments, display, timeline) = await consumer.value
+                let devLog = probing ? DevProbe.endSession() : nil
                 PerfRecorder.shared.record("dictation.segments_per_item", Double(result.segments))
                 display.record(alignment: alignment[item.id] ?? [], speed: speed,
                                audioSeconds: AudioFormat.duration(ofSamples: audio.count))
@@ -188,10 +215,32 @@ enum DictationPerfSuite {
                 var finished = result.trace
                 finished.mark(.inserted)
                 PerfRecorder.shared.record(finished)
+                if let log = devLog {  // after the trace is recorded: alignment must not count as insertion time
+                    var words: (visible: [Double], inserted: [Double]) = ([], [])
+                    if let rnnt = engine as? GigaAMRNNTEngine, let origin = log.audioOrigin {
+                        let recorded = await pipeline.recordedAudio()
+                        var alignment: [(word: String, end: Double)] = []
+                        for cut in log.all(.segmentCut) {
+                            let range = Int(cut.value)..<min(Int(cut.value2), recorded.count)
+                            guard !range.isEmpty else { continue }
+                            let aligned = (try? await rnnt.alignWords(Array(recorded[range]), offsetSamples: range.lowerBound)) ?? []
+                            alignment += aligned.map { ($0.text, $0.end) }
+                        }
+                        words = timeline.latencies(alignment: alignment, origin: origin)
+                    }
+                    var record = DictationWaterfall.build(log, words: words, labels: ["item": item.id, "source": "bench"])
+                    record.metrics["partial_updates"] = Double(timeline.partialUpdates)
+                    record.metrics["partial_rewrites"] = Double(timeline.rewrites)
+                    if let line = try? DevSessionRecord.encoder().encode(record) { devRecords.append(String(decoding: line, as: UTF8.self)) }
+                }
                 if round == warmup + repeats - 1, args.flag("verbose") { print("[\(item.id)] \(result.text)") }
             }
         }
         try dump.joined(separator: "\n").write(to: dir.appending(path: "segments.jsonl"), atomically: true, encoding: .utf8)
+        if devProbe {
+            try devRecords.joined(separator: "\n").write(to: dir.appending(path: "dev_sessions.jsonl"), atomically: true, encoding: .utf8)
+            print("dev probe: \(devRecords.count) sessions → \(dir.appending(path: "dev_sessions.jsonl").path)")
+        }
         try hypotheses.joined(separator: "\n").write(to: dir.appending(path: "hypotheses.jsonl"), atomically: true, encoding: .utf8)
         let report = PerfReport(suite: "perf-dictation", environment: Output.environment(args),
                                 labels: ["engine": engine.descriptor.variantKey, "incremental": String(incremental),
