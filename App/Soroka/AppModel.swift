@@ -8,6 +8,7 @@ import SorokaInference
 import SorokaInput
 import SorokaMetrics
 import SorokaPipelines
+import SorokaRouter
 import SorokaText
 
 /// App-wide state and the push-to-talk controller.
@@ -64,6 +65,10 @@ final class AppModel {
     /// An engine restart requested while dictating; performed when the key is released.
     private var restartPending = false
     private var starting = false
+    /// The routed dictation model (`DictationEngineChoice.auto`); its parameters set the partials per dictation.
+    private(set) var dictationRoute: Route?
+    /// Follows the routing conditions: a different model restarts the engine at the next safe point (between dictations).
+    private var routeWatch: Task<Void, Never>?
     #if DEBUG
     /// Developer tools: text inserted in the current dictation (dataset capture only; never logged).
     private var devInserted = ""
@@ -129,13 +134,9 @@ final class AppModel {
             modelDescription = engine.descriptor.variantKey
             mic.keepWarm = MicKeepWarm.current.duration
             try mic.warmUp()
-            let vad: any VoiceActivityDetector
-            if let silero = ModelLocator.sileroVAD() { vad = try await SileroVAD(modelURL: silero) } else { vad = EnergyVAD() }
+            let vad = try await Routing.makeVAD()
             // Semantic end of utterance (Settings → Диктовка → Smart Turn); loading it needs a restart.
-            var turnDetector: (any TurnDetector)?
-            if UserDefaults.standard.bool(forKey: SettingsKey.turnDetection), let url = ModelLocator.smartTurn() {
-                turnDetector = try await SmartTurnDetector(modelURL: url)
-            }
+            let turnDetector = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection) ? try await Routing.makeTurnDetector() : nil
             pipeline = DictationPipeline(engine: engine, source: mic, vad: vad, turnDetector: turnDetector)
             // The hotkey listener survives engine restarts (its event stream has a single consumer).
             if hotkeyTask == nil {
@@ -143,14 +144,12 @@ final class AppModel {
                 listenForHotkey()
             }
             phase = .ready
+            watchRoute()
             // Specialize the models calls/captions need in the background, so starting captions doesn't wait for
-            // the first Neural Engine compile (Nemotron live speakers, Parakeet EN captions).
-            var later: [ModelPrewarmRequest] = []
-            if let dir = ModelLocator.nemotronDiarization() {
-                later.append(ModelPrewarmRequest(url: dir.appending(path: "nemotron_diar_low_pal6.aimodel"), computeUnit: .neuralEngine))
-            }
-            if let unified = ModelLocator.parakeetUnified() {
-                later.append(ModelPrewarmRequest(url: unified.url, computeUnit: .neuralEngine))
+            // the first Neural Engine compile (routed live speakers and EN captions: Nemotron, Parakeet Unified).
+            let later = [Routing.route(.speakersLive), Routing.route(.captions, .en)].compactMap { route in
+                route.flatMap { $0.choice.files.isEmpty ? nil : ModelPrewarmRequest(url: Routing.url($0.choice),
+                                                                                     computeUnit: Routing.computeUnit($0.choice)) }
             }
             _ = CoreAIRunner.prewarm(later)
         } catch {
@@ -174,10 +173,16 @@ final class AppModel {
         await start()
     }
 
-    /// Dictation engine: `dictationEngine` user default ("gigaam-rnnt" default | "gigaam" (ctc) | "parakeet").
-    /// GigaAM e2e_rnnt won the RU duel on all three real-speech sets.
+    /// Dictation engine: `dictationEngine` user default ("auto" default: the routing table under the current
+    /// conditions | "gigaam-rnnt" | "gigaam" (ctc) | "parakeet").
     private func makeEngine() throws -> any ASREngine {
         let preferred = DictationEngineChoice.effective.rawValue
+        dictationRoute = nil
+        if preferred == "auto", let route = Routing.route(.dictation, .ru) {
+            log.info("dictation route: \(route.label, privacy: .public)")
+            dictationRoute = route
+            return try Routing.makeASR(route.choice)
+        }
         if preferred == "parakeet", let found = ModelLocator.parakeetUltra() {
             return try ParakeetEngine(modelURL: found.url, quantization: found.quantization, encoderUnit: .neuralEngine)
         }
@@ -192,6 +197,24 @@ final class AppModel {
         // Static-shape asset → Neural Engine; dynamic assets run fastest on CPU (ANE re-specializes per length).
         return try GigaAMEngine(modelURL: found.url, quantization: found.quantization,
                                 computeUnit: found.quantization == "fp16_ane" ? .neuralEngine : .cpu)
+    }
+
+    /// Re-routes dictation when the conditions change (power, heat, memory): parameters apply from the next
+    /// dictation, a different model restarts the engine — `restartEngine` waits for the key release.
+    private func watchRoute() {
+        guard routeWatch == nil else { return }
+        let routes = Routing.router.watch(task: .dictation, language: .ru, conditions: Routing.monitor.updates())
+        routeWatch = Task { [weak self] in
+            for await route in routes {
+                guard let self, DictationEngineChoice.effective == .auto, let route, let current = self.dictationRoute else { continue }
+                if route.choice.model == current.choice.model {
+                    self.dictationRoute = route
+                } else {
+                    log.info("dictation re-route → \(route.label, privacy: .public)")
+                    await self.restartEngine()
+                }
+            }
+        }
     }
 
     /// Shows the system prompt the first time; once answered, only System Settings can change it.
@@ -267,7 +290,9 @@ final class AppModel {
             options.turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
             options.turnThreshold = UserDefaults.standard.float(forKey: SettingsKey.turnThreshold)
             // Live text every ~0.3 s (default); `defaults write com.soroka.app streamingPartials -bool NO` → 1 s partials.
-            options.streamingPartials = UserDefaults.standard.object(forKey: "streamingPartials") as? Bool ?? true
+            options.streamingPartials = UserDefaults.standard.object(forKey: "streamingPartials") as? Bool
+                ?? dictationRoute?.choice.bool("streamingPartials") ?? true
+            if let hop = dictationRoute?.choice.double("partialHop") { options.partialHop = hop }
             await pipeline.setOptions(options)
             do {
                 let events = try await pipeline.begin(trace: trace)

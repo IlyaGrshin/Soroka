@@ -6,6 +6,7 @@ import SorokaCalls
 import SorokaCore
 import SorokaInference
 import SorokaMetrics
+import SorokaRouter
 
 /// Records a call: mic = "Я", call app audio = "Собеседники" (process tap). Live: per-role transcription (language per
 /// channel) + captions (`captionsLanguage`, auto by default); after stop: Nemotron diarization of the app channel →
@@ -83,6 +84,8 @@ final class CallController {
     /// pyannote models for live speaker labels, kept loaded between calls.
     private var labellerModel: PyannoteDiarizer?
     private var nemotron: NemotronDiarizer?
+    /// Asset file of the loaded `nemotron` (the route can switch it, e.g. under memory pressure).
+    private var nemotronFile: String?
 
     init() {
         reload()
@@ -132,11 +135,10 @@ final class CallController {
         }
     }
 
-    /// GigaAM e2e_rnnt (Russian: captions and calls), loaded once; nil if not installed.
+    /// GigaAM e2e_rnnt (Russian: captions and calls, routed `captions/ru`), loaded once; nil if not installed.
     private func russianEngine() async throws -> GigaAMRNNTEngine? {
-        if captionEngine == nil, let dir = ModelLocator.gigaAMRNNT() {
-            let engine = try GigaAMRNNTEngine(directory: dir, encoderUnit: .neuralEngine,
-                                              stepDirectory: ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused"))
+        if captionEngine == nil, let route = Routing.route(.captions, .ru), route.choice.engine == "gigaam_v3_e2e_rnnt" {
+            let engine = try Routing.makeRNNT(route.choice)
             try await engine.prepare()
             captionEngine = engine
         }
@@ -147,10 +149,11 @@ final class CallController {
         return engine
     }
 
-    /// Parakeet Unified (English: captions and calls), loaded once; nil if not installed.
+    /// Parakeet Unified (English: captions and calls, routed `captions/en`), loaded once; nil if not installed.
     private func englishRecognizer() async throws -> ParakeetEngine? {
-        if englishEngine == nil, let unified = ModelLocator.parakeetUnified() {
-            let engine = try ParakeetEngine(modelURL: unified.url, quantization: unified.quantization, encoderUnit: .neuralEngine)
+        if englishEngine == nil, let route = Routing.route(.captions, .en), route.choice.engine == "parakeet_unified_en" {
+            let engine = try ParakeetEngine(modelURL: Routing.url(route.choice), quantization: route.choice.variant,
+                                            encoderUnit: Routing.computeUnit(route.choice))
             try await engine.prepare()
             englishEngine = engine
         }
@@ -158,41 +161,39 @@ final class CallController {
     }
 
     /// Calls: GigaAM e2e_rnnt for Russian, Parakeet Unified for English, the language decided per channel / speaker
-    /// (`LanguageIdentifier`); Parakeet Ultra (RU+EN in one model) only when neither is installed, else the
-    /// dictation engine.
+    /// (`LanguageIdentifier`); when neither is installed, the `postCall` route's fallback (Parakeet Ultra — RU+EN in
+    /// one model — or GigaAM ctc).
     private func makeRecognizers() async throws -> CallRecognizers {
         let ru = try await russianEngine(), en = try await englishRecognizer()
         if ru != nil || en != nil { return CallRecognizers(ru: ru, en: en) }
-        let fallback: any ASREngine
-        if let ultra = ModelLocator.parakeetUltra() {
-            fallback = try ParakeetEngine(modelURL: ultra.url, quantization: ultra.quantization, encoderUnit: .neuralEngine)
-        } else if let giga = ModelLocator.gigaAM() {
-            fallback = try GigaAMEngine(modelURL: giga.url, quantization: giga.quantization,
-                                        computeUnit: giga.quantization == "fp16_ane" ? .neuralEngine : .cpu)
-        } else {
+        guard let route = Routing.route(.postCall, .ru) ?? Routing.route(.postCall, .en) else {
             throw SorokaError.modelNotFound("модель распознавания")
         }
+        let fallback = try Routing.makeASR(route.choice)
         try await fallback.prepare()
         return CallRecognizers(ru: nil, en: nil, fallback: fallback)
     }
 
     /// Live captions by the `captionsLanguage` user default: "auto" (default) — language ID on the first speech and
     /// per new speaker, then GigaAM or Parakeet streaming (`LiveCaptions.AutoLanguage`); "ru" — GigaAM e2e_rnnt
-    /// buffered streaming (`captionsHop` seconds, default 0.32); "en" — Parakeet Unified. Falls back to the
-    /// installed one if a model is missing.
+    /// buffered streaming; "en" — Parakeet Unified. Models, the RU hop and the EN latency come from the routing table
+    /// (`captionsHop` user default overrides the hop). Falls back to the installed one if a model is missing.
     private func makeCaptions() async throws -> LiveCaptions? {
         let language = captionsLanguage
+        let ruRoute = Routing.route(.captions, .ru), enRoute = Routing.route(.captions, .en)
         let hop = UserDefaults.standard.object(forKey: "captionsHop") != nil
-            ? UserDefaults.standard.double(forKey: "captionsHop") : 0.32
-        let ru = language == "en" && ModelLocator.parakeetUnified() != nil ? nil : try await russianEngine()
+            ? UserDefaults.standard.double(forKey: "captionsHop") : ruRoute?.choice.double("hop") ?? 0.32
+        let latency = enRoute?.choice.string("latency").flatMap(ParakeetEngine.StreamingLatency.init(rawValue:)) ?? .ms560
+        let ru = language == "en" && enRoute != nil ? nil : try await russianEngine()
         let en = language == "ru" && ru != nil ? nil : try await englishRecognizer()
         if let ru, let en {
             var auto = LiveCaptions.AutoLanguage(ru: ru, en: en, streamVAD: try await makeVAD(), speechVAD: try await makeVAD())
             auto.hop = hop
+            auto.latency = latency
             return LiveCaptions(auto: auto)
         }
         if let ru { return LiveCaptions(engine: ru, hop: hop, vad: try await makeVAD()) }
-        if let en { return LiveCaptions(engine: en) }
+        if let en { return LiveCaptions(engine: en, latency: latency) }
         return nil
     }
 
@@ -203,9 +204,15 @@ final class CallController {
         let choice = UserDefaults.standard.string(forKey: SettingsKey.liveDiarizer) ?? "nemotron"
         let preferLSEEND = choice == "lseend"
         do {
-            // Default: Nemotron 3 Diarization (best on Russian conversations; ~20 ms per 0.72 s step on the ANE).
-            if choice == "nemotron", let dir = ModelLocator.nemotronDiarization() {
-                if nemotron == nil { nemotron = try await NemotronDiarizer(directory: dir, file: "nemotron_diar_low_pal6.aimodel") }
+            // Default: the `speakers.live` route — Nemotron 3 Diarization (best on Russian conversations; ~20 ms per
+            // 0.72 s step on the ANE), its fallbacks embedding / LS-EEND below.
+            if choice == "nemotron", let route = Routing.route(.speakersLive), route.choice.engine == "nemotron_diar" {
+                let file = route.choice.string("file") ?? "nemotron_diar_low_pal6.aimodel"
+                if nemotron == nil || nemotronFile != file {
+                    nemotron = try await NemotronDiarizer(directory: Routing.directory(route.choice), file: file,
+                                                          computeUnit: Routing.computeUnit(route.choice))
+                    nemotronFile = file
+                }
                 if let nemotron {
                     callLog.info("live speakers: Nemotron (\(nemotron.config.latencySeconds, format: .fixed(precision: 2)) s latency)")
                     return try NemotronLabeller(diarizer: nemotron)
@@ -238,8 +245,7 @@ final class CallController {
     }
 
     private func makeVAD() async throws -> any VoiceActivityDetector {
-        if let url = ModelLocator.sileroVAD() { return try await SileroVAD(modelURL: url) }
-        return EnergyVAD()
+        try await Routing.makeVAD()
     }
 
     func start(_ call: CallDetector.ActiveCall) async {
@@ -406,17 +412,23 @@ final class CallController {
         liveCaptions = nil
     }
 
-    /// Speaker turns for the post-call pass: Nemotron 3 Diarization offline (`nemotron_diar_offline_fp16`), else
-    /// pyannote; nil when neither is installed.
+    /// Speaker turns for the post-call pass by the `speakers.offline` route: Nemotron 3 Diarization offline
+    /// (`nemotron_diar_offline_fp16`; the 79 MB streaming asset under memory pressure), else pyannote; nil when
+    /// neither is installed.
     private func finalPassTurns(_ audio: [Float]) async throws -> [SpeakerTurn]? {
-        if let dir = ModelLocator.nemotronOfflineDiarization() {
-            let diarizer = try await NemotronDiarizer(directory: dir, file: ModelLocator.nemotronOfflineFile)
-            return try await CallFinalPass.diarize(audio, nemotron: diarizer)
+        guard let route = Routing.route(.speakersOffline) else { return nil }
+        callLog.info("post-call speakers: \(route.label, privacy: .public)")
+        switch route.choice.engine {
+        case "nemotron_diar":
+            let diarizer = try await NemotronDiarizer(directory: Routing.directory(route.choice),
+                                                      file: route.choice.string("file") ?? ModelLocator.nemotronOfflineFile,
+                                                      computeUnit: Routing.computeUnit(route.choice))
+            return try await CallFinalPass.diarize(audio, nemotron: diarizer, bridge: route.choice.double("bridge") ?? 0.5)
+        case "pyannote_community_1":
+            return try await PyannoteDiarizer(directory: Routing.directory(route.choice)).diarize(CallFinalPass.diarizationInput(audio))
+        default:
+            return nil
         }
-        if let dir = ModelLocator.pyannoteDirectory() {
-            return try await PyannoteDiarizer(directory: dir).diarize(CallFinalPass.diarizationInput(audio))
-        }
-        return nil
     }
 
     func search(_ query: String) {

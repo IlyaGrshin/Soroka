@@ -878,7 +878,7 @@ YouTube-бесед (2–3 говорящих, `leshinsky/ru-youtube-diarization`
 3. **Роутер:** свести выбор моделей (диктовка, субтитры RU/EN, итоговый проход по языку собеседника, спикеры) в одну таблицу `routing.json`.
    - Таблицу генерирует `make_routing.py` из результатов бенча.
    - В рантайме: язык (LID) и условия (память, батарея, `thermalState`) → модель.
-   - Делать после агента автоопределения языка.
+   - Делать после агента автоопределения языка. **Сделано** — см. «Роутер моделей (2026-10-06)».
 4. Parakeet EN с общими весами.
 5. Убрать из комплекта LS-EEND, embedding-лейблер и Parakeet Ultra, если их заменили Nemotron и маршрутизация по языку.
 ### Диктовка: потоковые частичные гипотезы (2026-10-06)
@@ -993,3 +993,35 @@ RU → GigaAM rnnt, EN → Parakeet Unified; Ultra — только если н�
 
 **Найдено**: 15 одновременных `run` в один ANE-энкодер Parakeet (сегменты `CallTranscriber` + LID) зависают внутри
 Core AI навсегда (0 % CPU). `AsyncGate` — энкодеры GigaAM и Parakeet по одному вызову за раз.
+
+### Роутер моделей (2026-10-06)
+
+Одна таблица `Packages/SorokaKit/Sources/SorokaRouter/Resources/routing.json` вместо выбора моделей по коду. Ячейка =
+задача (dictation, captions, postCall, speakers.live, speakers.offline, vad, endOfTurn) × язык (ru, en, auto) × условие
+(normal; lowPower — батарея или режим энергосбережения; hot — `thermalState` ≥ serious; lowMemory — давление памяти) →
+модель + вариант + вычислитель + параметры (hop, latency, file, partialHop) + запасные по порядку + доказательства
+(id прогонов бенча / документы).
+
+`Bench/scripts/make_routing.py` (stdlib, `--check` для CI) строит её из `Bench/results/**` (asr / asr-stream: WER по
+наборам, P95) и `Bench/cells.json` (каталог устанавливаемых вариантов, ручные замеры DER из
+`Tools/convert/nemotron_diar/RESULTS.md`, закрепления). Правило: самый быстрый вариант в пределах δ от лучшего на каждом
+наборе (WER 0.5 п.п., DER 1 п.п.; задержки ±10% — ничья → легче); lowMemory — самый лёгкий в пределах δ.
+
+| задача | normal | отличия по условиям |
+|---|---|---|
+| диктовка RU | GigaAM rnnt pal6, ANE (ctc не проходит farfield: 6.49 при 5.88) | lowPower: partialHop 0.64; hot: без потоковых partials |
+| диктовка / звонок EN | Parakeet Unified pal6, ANE (FLEURS 4.08 при лучшем 3.99, P95 158 мс против 207 у fp16) | — |
+| субтитры RU | GigaAM rnnt pal6, hop 0.32 (0.16 — та же WER, вдвое дороже) | lowPower 0.48, hot 0.64 (вручную, без замеров) |
+| субтитры EN | Parakeet Unified pal6, 560 мс (160 мс: WER 8.0 против 5.4) | — |
+| звонок RU | GigaAM rnnt pal6 | — |
+| спикеры live | Nemotron low_pal6 (закреплено: fp16 дешевле на 7 мс/с, но в 2.4× тяжелее при той же DER) | — |
+| спикеры после звонка | Nemotron offline_fp16 (1 мс на 1 с звука) | lowMemory: low_pal6 (79 МБ против 190) |
+| VAD / конец фразы | Silero CPU / Smart Turn ANE (закреплено) | — |
+
+Рантайм: `ModelRouter.route(task:language:conditions:)` — ячейка самого жёсткого условия (lowMemory > hot > lowPower),
+иначе normal; внутри — первая установленная модель (`FileModelAvailability` по файлам ячейки). `ConditionMonitor`:
+IOKit (батарея), `NSProcessInfoPowerStateDidChange`, `thermalStateDidChangeNotification`, `DispatchSource` давления памяти;
+снятое условие держится 60 с (без качелей). `watch` публикует смену модели — диктовка перезапускает движок после
+отпускания Fn. `SOROKA_CONDITIONS=hot,lowMemory` и `SOROKA_ROUTING=<path>` — для проверки.
+Приложение: `DictationEngineChoice.auto` (по умолчанию), CallController (RU/EN движки для `CallRecognizers`, hop/latency
+субтитров, спикеры live/offline, VAD), Настройки → Диагностика → «Маршрутизация моделей».

@@ -23,7 +23,7 @@ struct SettingsView: View {
 
 struct DictationSettings: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(SettingsKey.dictationEngine) private var engine = DictationEngineChoice.gigaAMRNNT.rawValue
+    @AppStorage(SettingsKey.dictationEngine) private var engine = DictationEngineChoice.auto.rawValue
     @AppStorage(SettingsKey.turnDetection) private var turnDetection = false
     @AppStorage(SettingsKey.turnThreshold) private var turnThreshold = 0.7
     @AppStorage(SettingsKey.micKeepWarm) private var micKeepWarm = MicKeepWarm.off.rawValue
@@ -46,7 +46,7 @@ struct DictationSettings: View {
             } header: {
                 Text("Распознавание")
             } footer: {
-                Text((DictationEngineChoice(rawValue: engine) ?? .gigaAMRNNT).detail + ". Смена модели перезагружает распознавание (несколько секунд).")
+                Text((DictationEngineChoice(rawValue: engine) ?? .auto).detail + ". Смена модели перезагружает распознавание (несколько секунд).")
             }
             .onChange(of: engine) { Task { await model.restartEngine() } }
 
@@ -147,7 +147,7 @@ struct VocabularyView: View {
                     if !vocabulary.rejected.isEmpty {
                         Text("Модель не может записать: \(vocabulary.rejected.prefix(10).joined(separator: ", ")). Для латиницы добавьте замену.")
                     }
-                    if DictationEngineChoice.effective != .gigaAMRNNT {
+                    if !DictationEngineChoice.usesRNNT {
                         Text("Имена и термины учитывает только модель GigaAM v3 RNN-T; замены работают всегда.")
                     }
                 }
@@ -311,6 +311,28 @@ struct ModelSettings: View {
 
 // MARK: - Диагностика
 
+/// Active model per task from the routing table under the current conditions (power, heat, memory).
+struct RoutingSection: View {
+    private let status = RoutingStatus.shared
+
+    var body: some View {
+        Section {
+            LabeledContent("Условия", value: status.conditionsText)
+            ForEach(status.routes) { item in
+                LabeledContent(item.task.title + (item.language == .auto ? "" : " · " + item.language.rawValue.uppercased())) {
+                    Text(item.route?.label ?? "не установлена")
+                        .foregroundStyle(item.route == nil ? .secondary : .primary)
+                        .help(item.route?.evidence?.summary ?? "")
+                }
+            }
+        } header: {
+            Text("Маршрутизация моделей")
+        } footer: {
+            Text("Модель для каждой задачи выбирается по таблице из замеров (routing.json): самая быстрая в пределах 0,5 п.п. WER от лучшей. На батарее, при перегреве или нехватке памяти — свой столбец таблицы; смена модели диктовки — между диктовками.")
+        }
+    }
+}
+
 /// Local-only latency metrics (P50/P95) for the current session, against the perf budgets.
 struct DiagnosticsSettings: View {
     @Environment(AppModel.self) private var model
@@ -329,6 +351,7 @@ struct DiagnosticsSettings: View {
             } header: {
                 Text("Распознавание")
             }
+            RoutingSection()
             Section {
                 if model.metrics.isEmpty {
                     ContentUnavailableView("Замеров пока нет", systemImage: "gauge.with.dots.needle.0percent",

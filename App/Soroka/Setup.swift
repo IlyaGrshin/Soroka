@@ -31,7 +31,7 @@ enum SettingsKey {
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
-            dictationEngine: DictationEngineChoice.gigaAMRNNT.rawValue,
+            dictationEngine: DictationEngineChoice.auto.rawValue,
             removeFillers: true,
             turnDetection: false,
             turnThreshold: Float(0.7),
@@ -75,6 +75,8 @@ enum MicKeepWarm: String, CaseIterable, Identifiable {
 
 /// Dictation engines selectable in Settings (`dictationEngine` user default).
 enum DictationEngineChoice: String, CaseIterable, Identifiable {
+    /// The routing table (`routing.json`): best installed model for the current power, heat and memory.
+    case auto
     case gigaAMRNNT = "gigaam-rnnt"
     case gigaAMCTC = "gigaam"
     case parakeet = "parakeet"
@@ -83,6 +85,7 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .auto: "Авто"
         case .gigaAMRNNT: "GigaAM v3 RNN-T"
         case .gigaAMCTC: "GigaAM v3 CTC"
         case .parakeet: "Parakeet Ultra"
@@ -91,6 +94,7 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
+        case .auto: "По таблице маршрутизации: лучшая установленная модель с учётом питания, нагрева и памяти"
         case .gigaAMRNNT: "Лучшее качество для русского, поддерживает словарь"
         case .gigaAMCTC: "Быстрее, без словаря"
         case .parakeet: "Русский и английский в одной модели"
@@ -99,6 +103,7 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
 
     var isInstalled: Bool {
         switch self {
+        case .auto: Routing.route(.dictation, .ru) != nil
         case .gigaAMRNNT: ModelLocator.gigaAMRNNT() != nil
         case .gigaAMCTC: ModelLocator.gigaAM() != nil
         case .parakeet: ModelLocator.parakeetUltra() != nil
@@ -106,7 +111,12 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
     }
 
     static var current: DictationEngineChoice {
-        UserDefaults.standard.string(forKey: SettingsKey.dictationEngine).flatMap(Self.init(rawValue:)) ?? .gigaAMRNNT
+        UserDefaults.standard.string(forKey: SettingsKey.dictationEngine).flatMap(Self.init(rawValue:)) ?? .auto
+    }
+
+    /// Dictation runs GigaAM e2e_rnnt (the only model with vocabulary boosting), chosen or routed.
+    static var usesRNNT: Bool {
+        effective == .gigaAMRNNT || (effective == .auto && Routing.route(.dictation, .ru)?.choice.engine == "gigaam_v3_e2e_rnnt")
     }
 
     /// The chosen engine, or the first installed one when the chosen pack is missing.

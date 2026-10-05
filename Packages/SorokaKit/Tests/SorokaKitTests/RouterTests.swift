@@ -154,6 +154,12 @@ import SorokaCore
         #expect(await updates.next() == [])
     }
 
+    @Test func liveMonitorSamplesThisMac() {
+        let monitor = ConditionMonitor()
+        // Whatever the machine state, the published conditions are what the sample implies (no hysteresis yet).
+        #expect(monitor.conditions == monitor.snapshot.active)
+    }
+
     // MARK: - Shipped table
 
     @Test func bundledTableIsCompleteAndMatchesTheApp() throws {
