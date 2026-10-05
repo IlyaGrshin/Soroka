@@ -23,6 +23,8 @@ do {
     case "call-sim": try await CallSimSuite.run(args)
     case "diarize": try await DiarizeSuite.run(args)
     case "search": try SearchSuite.run(args)
+    case "calls-list": try CallsListSuite.run(args)
+    case "call-vad": try await CallVADSuite.run(args)
     default:
         print("usage: soroka-bench <asr|perf-dictation|model-load> [options]  (see Bench/README.md)")
     }

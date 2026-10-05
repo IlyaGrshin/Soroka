@@ -14,15 +14,23 @@ public actor CallTranscriber {
     let language: Language?
     public var minPause: Double = 0.5
     public var maxSegment: Double = 20
+    /// Lift quiet input for the VAD only (`VADInputNormalizer`); recognition gets the original samples.
+    public var normalizeVADInput = true
+    /// Counters for benches: VAD frames seen and frames judged speech.
+    public private(set) var vadFrames = 0
+    public private(set) var speechFrames = 0
 
     private var samples: [Float] = []
     private var committed = 0
     private var vadPosition = 0
     private var silenceRun = 0
     private var speech = false
+    private var normalizer = VADInputNormalizer()
     private var tasks: [(start: Int, end: Int, task: Task<Transcription, Error>)] = []
 
-    public init(speaker: Speaker, engine: any ASREngine, vad: any VoiceActivityDetector, language: Language?) {
+    public init(speaker: Speaker, engine: any ASREngine, vad: any VoiceActivityDetector, language: Language?,
+                normalizeVADInput: Bool = true) {
+        self.normalizeVADInput = normalizeVADInput
         self.speaker = speaker
         self.engine = engine
         self.vad = vad
@@ -32,6 +40,7 @@ public actor CallTranscriber {
     /// Consumes the source until it finishes; returns the channel's segments.
     public func run(_ chunks: AsyncStream<AudioChunk>) async throws -> [TranscriptSegment] {
         await vad.reset()
+        normalizer.reset()
         for await chunk in chunks { try await append(chunk.samples) }
         if speech || committed < samples.count { cut(at: samples.count) }
         var out: [TranscriptSegment] = []
@@ -49,9 +58,13 @@ public actor CallTranscriber {
         samples += chunk
         let frame = vad.frameSize
         while vadPosition + frame <= samples.count {
-            let p = try await vad.speechProbability(Array(samples[vadPosition..<vadPosition + frame]))
+            var window = Array(samples[vadPosition..<vadPosition + frame])
+            if normalizeVADInput { window = normalizer.process(window) }
+            let p = try await vad.speechProbability(window)
             vadPosition += frame
+            vadFrames += 1
             if p >= 0.5 {
+                speechFrames += 1
                 if !speech { committed = max(committed, vadPosition - frame - 3_200) } // 200 ms pre-roll, skip silence
                 speech = true
                 silenceRun = 0

@@ -10,9 +10,17 @@ public final class CallStore: Sendable {
         self.directory = directory
     }
 
+    public enum StoreError: Error, LocalizedError {
+        /// A list placeholder (`CallMetadata.placeholder`, no segments) must not overwrite the stored transcript.
+        case placeholder
+
+        public var errorDescription: String? { "Расшифровка ещё не загружена" }
+    }
+
     /// Writes (or overwrites, e.g. after a rename) the call's file atomically.
     @discardableResult
     public func save(_ t: CallTranscript) throws -> URL {
+        guard !t.isPlaceholder else { throw StoreError.placeholder }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -32,6 +40,49 @@ public final class CallStore: Sendable {
     public func list() -> [UUID] {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         return files.compactMap { UUID(uuidString: $0.replacingOccurrences(of: ".json.lzfse", with: "")) }
+    }
+
+    /// Stored calls with their files' modification dates (one directory read, no file is opened).
+    public func listWithDates() -> [UUID: Date] {
+        let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        var out: [UUID: Date] = [:]
+        for url in urls {
+            guard let id = UUID(uuidString: url.lastPathComponent.replacingOccurrences(of: ".json.lzfse", with: "")) else { continue }
+            out[id] = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        }
+        return out
+    }
+
+    /// Modification date of the call's file (what `CallIndex.index(_:fileDate:)` expects).
+    public func fileDate(_ id: UUID) -> Date? {
+        try? url(for: id).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    }
+
+    /// Metadata of every stored call, newest first, without decoding transcripts: read from the index, which is
+    /// brought in sync with the files first (calls missing from it or whose file changed since — e.g. files written
+    /// before the index kept metadata — are decoded once and re-indexed; rows without a file are dropped).
+    /// Without an index every file is decoded. Blocking (disk + SQLite): call it off the main thread.
+    public func listMetadata(index: CallIndex?) -> [CallMetadata] {
+        let files = listWithDates()
+        var out: [CallMetadata] = []
+        out.reserveCapacity(files.count)
+        guard let index, let rows = try? index.metadata() else {
+            return files.keys.compactMap { try? CallMetadata(load($0)) }.sorted { $0.startedAt > $1.startedAt }
+        }
+        var indexed: [UUID: (meta: CallMetadata, fileDate: Date)] = [:]
+        for row in rows { indexed[row.meta.id] = row }
+        var stale: [(transcript: CallTranscript, fileDate: Date)] = []
+        for (id, date) in files {
+            if let row = indexed[id], abs(row.fileDate.timeIntervalSince(date)) < 0.001 {
+                out.append(row.meta)
+            } else if let t = try? load(id) {
+                stale.append((t, date))
+                out.append(CallMetadata(t))
+            }
+        }
+        try? index.sync(stale)
+        for id in indexed.keys where files[id] == nil { try? index.remove(id) }
+        return out.sorted { $0.startedAt > $1.startedAt }
     }
 
     public func url(for id: UUID) -> URL { directory.appending(path: "\(id.uuidString).json.lzfse") }

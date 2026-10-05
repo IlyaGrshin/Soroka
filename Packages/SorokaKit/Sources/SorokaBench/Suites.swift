@@ -369,7 +369,7 @@ enum CallSimSuite {
         if let dir = args.string("diarize") {
             // Final pass: diarize the app channel, then recognize per speaker turn (mic stays "Я").
             let diarizer = try await PyannoteDiarizer(directory: URL(filePath: dir))
-            let turns = try await diarizer.diarize(system.samples)
+            let turns = try await diarizer.diarize(CallFinalPass.diarizationInput(system.samples))
             let remote = try await CallFinalPass.transcribeByTurns(system.samples, turns: turns, engine: engine, language: .ru)
             transcript = CallTranscript(id: transcript.id, startedAt: transcript.startedAt, duration: duration,
                                         app: transcript.app, language: .ru, engine: transcript.engine,
@@ -444,4 +444,179 @@ enum SearchSuite {
         }
         Output.printSummary(PerfRecorder.shared.snapshot())
     }
+}
+
+/// Calls list load: N synthetic stored calls × M segments. "full" = decode every transcript (the list before
+/// metadata, all on the main thread); "migrate" = first `listMetadata` (files → index, once after the update);
+/// "warm" = later loads (index only); "main" = what is left on the main actor (publishing the list).
+///   soroka-bench calls-list [--calls 1000] [--segments 300] [--repeat 3]
+enum CallsListSuite {
+    static func run(_ args: Arguments) throws {
+        let calls = args.int("calls", default: 1000), perCall = args.int("segments", default: 300)
+        let repeats = args.int("repeat", default: 3)
+        let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-list-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = CallStore(directory: dir)
+        let words = ["созвон", "релиз", "пятница", "отчёт", "бюджет", "дизайн", "сервер", "клиент", "договор", "задача",
+                     "сегодня", "обсудим", "нужно", "сделать", "проверить", "отправить", "команда", "встреча", "план", "итог"]
+        var rng = SystemRandomNumberGenerator()
+        for c in 0..<calls {
+            let segments = (0..<perCall).map { i in
+                TranscriptSegment(speaker: i % 2 == 0 ? .me : .remote(i % 3), start: Double(i) * 10, end: Double(i) * 10 + 8,
+                                  text: (0..<14).map { _ in words.randomElement(using: &rng)! }.joined(separator: " "))
+            }
+            try store.save(CallTranscript(startedAt: Date(timeIntervalSinceNow: -Double(c) * 3600), duration: Double(perCall) * 10,
+                                          app: "Zoom", language: .ru, engine: "synthetic", segments: segments))
+        }
+        print(String(format: "%d calls × %d segments, %.1f MB on disk", calls, perCall, Double(store.usage().bytes) / 1_048_576))
+        for _ in 0..<repeats {
+            let start = Timestamp.now()
+            let list = store.list().compactMap { try? store.load($0) }.sorted { $0.startedAt > $1.startedAt }
+            precondition(list.count == calls)
+            PerfRecorder.shared.record("calls.list_full_ms", start.milliseconds(to: .now()))
+        }
+        for r in 0..<repeats {
+            let index = try CallIndex(url: dir.appending(path: "index-\(r).sqlite"))
+            var start = Timestamp.now()
+            precondition(store.listMetadata(index: index).count == calls)
+            PerfRecorder.shared.record("calls.list_migrate_ms", start.milliseconds(to: .now()))
+            for _ in 0..<repeats {
+                start = Timestamp.now()
+                let list = store.listMetadata(index: index).map(\.placeholder)
+                precondition(list.count == calls)
+                PerfRecorder.shared.record("calls.list_warm_ms", start.milliseconds(to: .now()))
+                start = Timestamp.now()
+                let published = list.map(CallMetadata.init) // the main actor only assigns the array (+ this, if a view maps it)
+                precondition(published.count == calls)
+                PerfRecorder.shared.record("calls.list_main_ms", start.milliseconds(to: .now()))
+            }
+        }
+        Output.printSummary(PerfRecorder.shared.snapshot().filter { $0.key.hasPrefix("calls.") })
+    }
+}
+
+/// Quiet speakers through the call paths. Manifest items are joined into "calls" of `--group` utterances with
+/// `--gap` s pauses (gap filled with white noise at `--gap-db` dBFS) and fed to `CallTranscriber` (Silero VAD →
+/// segment → ASR, the live "Собеседники" path) and, with `--diarize`, to the post-call pass (pyannote →
+/// `CallFinalPass`). `--normalize 0` turns `VADInputNormalizer` off (before), default on. One hypothesis per call
+/// → hypotheses.jsonl (live) / final/hypotheses.jsonl (post-call), scored by `scripts/score.py`.
+///   soroka-bench call-vad --manifest … --engine parakeet --model … --compute ane --vad <silero> [--diarize <dir>]
+/// `--noise-only true`: 60 s each of digital silence and synthetic noise (white −70/−55/−45, brown −50 dBFS) →
+/// VAD speech frames % and words emitted (false speech).
+enum CallVADSuite {
+    static func run(_ args: Arguments) async throws {
+        let engine = try EngineFactory.make(args)
+        try await engine.prepare()
+        let normalize = args.string("normalize", default: "1") != "0"
+        let vadPath = try args.require("vad")
+        var diarizer: PyannoteDiarizer?
+        if let path = args.string("diarize") { diarizer = try await PyannoteDiarizer(directory: URL(filePath: path)) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var rng = SplitMix(seed: 7)
+
+        func transcribe(_ audio: [Float]) async throws -> (live: String, final: String?, speechFrames: Double) {
+            let transcriber = CallTranscriber(speaker: .others, engine: engine, vad: try await SileroVAD(modelURL: URL(filePath: vadPath)),
+                                              language: .ru, normalizeVADInput: normalize)
+            let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
+            for start in stride(from: 0, to: audio.count, by: 1_600) {
+                continuation.yield(AudioChunk(samples: Array(audio[start..<min(start + 1_600, audio.count)]), startSample: start))
+            }
+            continuation.finish()
+            let live = try await transcriber.run(stream).map(\.text).joined(separator: " ")
+            let frames = await transcriber.vadFrames, speechFrames = await transcriber.speechFrames
+            var final: String?
+            if let diarizer {
+                let turns = try await diarizer.diarize(normalize ? CallFinalPass.diarizationInput(audio) : audio)
+                final = try await CallFinalPass.transcribeByTurns(audio, turns: turns, engine: engine, language: .ru)
+                    .map(\.text).joined(separator: " ")
+            }
+            return (live, final, Double(speechFrames) / Double(max(1, frames)))
+        }
+
+        if args.flag("noise-only") {
+            let n = 60 * 16_000
+            func white(_ db: Float) -> [Float] {
+                let a = pow(10, db / 20) * Float(3).squareRoot() // uniform: rms = a/√3
+                return (0..<n).map { _ in a * (Float(rng.unit()) * 2 - 1) }
+            }
+            func brown(_ db: Float) -> [Float] {
+                var x: Float = 0
+                var out = [Float](repeating: 0, count: n)
+                for i in 0..<n { x = 0.995 * x + (Float(rng.unit()) * 2 - 1); out[i] = x }
+                let rms = (out.reduce(0) { $0 + $1 * $1 } / Float(n)).squareRoot()
+                let g = pow(10, db / 20) / rms
+                for i in out.indices { out[i] *= g }
+                return out
+            }
+            // Non-stationary: −30 dBFS clicks (5 ms bursts, ~3 per second) over a −70 dBFS floor; mains hum.
+            var clicks = white(-70)
+            for _ in 0..<180 {
+                let at = Int(rng.unit() * Double(n - 80))
+                for i in at..<at + 80 { clicks[i] += 0.0316 * 1.73 * (Float(rng.unit()) * 2 - 1) }
+            }
+            let hum = white(-75).enumerated().map { i, x in
+                x + 0.003 * (sin(Float(i) * 2 * .pi * 50 / 16_000) + 0.5 * sin(Float(i) * 2 * .pi * 150 / 16_000))
+            }
+            let cases: [(String, [Float])] = [("silence", [Float](repeating: 0, count: n)), ("white-70", white(-70)),
+                                              ("white-55", white(-55)), ("white-45", white(-45)), ("brown-50", brown(-50)),
+                                              ("clicks-30", clicks), ("hum-50", hum)]
+            for (name, audio) in cases {
+                let r = try await transcribe(audio)
+                let words = r.live.split(separator: " ").count, finalWords = r.final?.split(separator: " ").count ?? 0
+                print("\(name) normalize=\(normalize ? 1 : 0) speech frames \(String(format: "%.2f", r.speechFrames * 100))% "
+                      + "live words \(words) final words \(finalWords) \(r.live.prefix(60))")
+            }
+            return
+        }
+
+        let dir = try Output.directory(args, suite: "call-vad")
+        let manifestURL = URL(filePath: try args.require("manifest"))
+        let items = try ManifestItem.load(manifestURL)
+        let group = args.int("group", default: 10), gapSamples = Int(args.double("gap", default: 1.5) * 16_000)
+        let gapAmplitude = pow(10, Float(args.double("gap-db", default: -90)) / 20) * Float(3).squareRoot()
+        var live: [String] = [], final: [String] = []
+        let start = Timestamp.now()
+        for g in stride(from: 0, to: items.count, by: group) {
+            let part = items[g..<min(g + group, items.count)]
+            var audio: [Float] = []
+            for item in part {
+                audio += (0..<gapSamples).map { _ in gapAmplitude * (Float(rng.unit()) * 2 - 1) }
+                audio += try AudioFileLoader.load(item.audioURL(relativeTo: manifestURL))
+            }
+            audio += (0..<gapSamples).map { _ in gapAmplitude * (Float(rng.unit()) * 2 - 1) }
+            let ref = part.compactMap(\.refText).joined(separator: " ")
+            let r = try await transcribe(audio)
+            func record(_ hyp: String) -> String {
+                let rec = HypothesisRecord(id: "call\(g / group)", engine: engine.descriptor.variantKey, lang: .ru,
+                                           domain: part.first?.domain, hyp: hyp, ref: ref, refPunct: nil,
+                                           audioSeconds: Double(audio.count) / 16_000, computeMs: 0)
+                return String(decoding: (try? encoder.encode(rec)) ?? Data(), as: UTF8.self)
+            }
+            live.append(record(r.live))
+            if let f = r.final { final.append(record(f)) }
+            print("call \(g / group): speech frames \(Int(r.speechFrames * 100))%  \(r.live.prefix(80))")
+        }
+        try live.joined(separator: "\n").write(to: dir.appending(path: "hypotheses.jsonl"), atomically: true, encoding: .utf8)
+        if !final.isEmpty {
+            let finalDir = dir.appending(path: "final")
+            try FileManager.default.createDirectory(at: finalDir, withIntermediateDirectories: true)
+            try final.joined(separator: "\n").write(to: finalDir.appending(path: "hypotheses.jsonl"), atomically: true, encoding: .utf8)
+        }
+        print("\(live.count) calls in \(Int(start.milliseconds(to: .now()) / 1000)) s, normalize=\(normalize ? 1 : 0) → \(dir.path)")
+    }
+}
+
+/// Deterministic generator for synthetic noise.
+struct SplitMix {
+    var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+    mutating func unit() -> Double { Double(next() >> 11) / Double(1 << 53) }
 }

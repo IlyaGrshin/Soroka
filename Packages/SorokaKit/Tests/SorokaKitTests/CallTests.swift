@@ -140,6 +140,42 @@ import Testing
         #expect(json?["title"] as? String == "Планёрка")
     }
 
+    @Test func listMetadataMigratesAndStaysInSync() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = CallStore(directory: dir)
+        // Files written before the index kept metadata.
+        var old = transcript
+        old.title = "Планёрка"
+        try store.save(old)
+        let newer = CallTranscript(startedAt: Date(timeIntervalSince1970: 100), duration: 5, app: "Telegram", language: .ru,
+                                   engine: "test", segments: [TranscriptSegment(speaker: .remote(1), start: 0, end: 1, text: "Да.")])
+        try store.save(newer)
+        let index = try CallIndex(url: dir.appending(path: "index.sqlite"))
+        let list = store.listMetadata(index: index)
+        #expect(list.map(\.id) == [newer.id, old.id])
+        #expect(list[1].displayTitle == "Планёрка" && list[1].speakers == [.me, .others] && list[1].segmentCount == 3)
+        #expect(try index.metadata().count == 2)
+        #expect(try index.search("дела").first?.callID == old.id) // turns of unindexed files are added too
+        // Placeholders keep what list rows need, and are never written over the stored transcript.
+        let placeholder = list[1].placeholder
+        #expect(placeholder.isPlaceholder && placeholder.segments.isEmpty)
+        #expect(placeholder.speakers == [.me, .others] && placeholder.displayTitle == "Планёрка")
+        #expect(throws: CallStore.StoreError.self) { try store.save(placeholder) }
+        #expect(CallMetadata(placeholder) == list[1])
+        // Renamed in the app (store + index): the list picks it up; a deleted file drops its row.
+        var renamed = try store.load(old.id)
+        renamed.rename(.others, to: "Анна")
+        try store.save(renamed)
+        try index.index(renamed, fileDate: store.fileDate(renamed.id))
+        try store.delete(newer.id)
+        let after = store.listMetadata(index: index)
+        #expect(after.map(\.id) == [old.id])
+        #expect(after[0].name(of: .others) == "Анна")
+        #expect(try index.metadata().count == 1)
+        #expect(store.listMetadata(index: nil) == after)
+    }
+
     @Test func indexUsesRenamedSpeakers() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "soroka-index-\(UUID().uuidString).sqlite")
         defer { try? FileManager.default.removeItem(at: url) }

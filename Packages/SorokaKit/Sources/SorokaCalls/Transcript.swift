@@ -54,6 +54,11 @@ public struct CallTranscript: Sendable, Codable, Identifiable {
     public var title: String?
     /// User-given speaker names by `Speaker.key`: renaming changes the UI, the search index and exports, not segments.
     public var speakerNames: [String: String]
+    /// True for a list copy built from `CallMetadata` (segments not loaded). Not stored.
+    public internal(set) var isPlaceholder = false
+    /// Placeholder only: speakers and segment count from the metadata. Not stored.
+    var listedSpeakers: [Speaker] = []
+    var listedSegmentCount = 0
 
     public init(id: UUID = UUID(), startedAt: Date, duration: Double, app: String?, language: Language?, engine: String,
                 segments: [TranscriptSegment], summary: String? = nil, title: String? = nil,
@@ -123,6 +128,7 @@ public struct CallTranscript: Sendable, Codable, Identifiable {
 
     /// Distinct speakers in order of first appearance.
     public var speakers: [Speaker] {
+        if isPlaceholder, segments.isEmpty { return listedSpeakers }
         var seen = Set<Speaker>()
         return segments.compactMap { seen.insert($0.speaker).inserted ? $0.speaker : nil }
     }
