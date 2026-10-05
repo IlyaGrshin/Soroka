@@ -50,11 +50,12 @@ public final class PyannoteDiarizer: @unchecked Sendable {
         let C = starts.count
         let S = Self.localSpeakers, F = Self.frames
 
+        let segStart = Timestamp.now()
         // 1. Segmentation → binary [C][F][S]
         var binary = [[[Float]]](repeating: [[Float]](repeating: [Float](repeating: 0, count: S), count: F), count: C)
         for (c, s) in starts.enumerated() {
             let chunk = Self.chunk(audio, s)
-            let out = try await segmentation.call("main", ["audio": NDArray(scalars: chunk, shape: [1, 1, Self.window])],
+            let out = try await segmentation.call("main", ["audio": NDArray.copying(chunk, shape: [1, 1, Self.window], scalarType: .float32)],
                                                   outputs: ["log_probs"])[0]
             let logp = CoreAIRunner.floats(from: out) // [1, F, 7]
             for f in 0..<F {
@@ -64,10 +65,13 @@ public final class PyannoteDiarizer: @unchecked Sendable {
             }
         }
 
+        PerfRecorder.shared.record("diarization.segmentation_ms", segStart.milliseconds(to: .now()))
         // 2. Speaker count per output frame
         let countScores = binary.map { chunk in chunk.map { [$0.reduce(0, +)] } }
         let count = aggregate(countScores, startsSeconds, skipAverage: false).map { Int($0[0].rounded(.toNearestOrEven)) }
 
+        let embStart = Timestamp.now()
+        var fbankMs = 0.0
         // 3. Embeddings, one call per chunk (3 local speakers)
         var embeddings = [[[Double]?]](repeating: [[Double]?](repeating: nil, count: S), count: C)
         for (c, s) in starts.enumerated() {
@@ -78,9 +82,11 @@ public final class PyannoteDiarizer: @unchecked Sendable {
                 let useClean = spec.excludeOverlap && clean.reduce(0, +) > Float(spec.minNumFrames)
                 for f in 0..<F { masks[k * F + f] = useClean ? clean[f] : binary[c][f][k] }
             }
+            let fbankStart = Timestamp.now()
             let fbank = kaldiFbank(Self.chunk(audio, s))
-            let out = try await embedding.call("main", ["fbank": NDArray(scalars: fbank, shape: [1, 998, 80]),
-                                                        "masks": NDArray(scalars: masks, shape: [1, S, F])],
+            fbankMs += fbankStart.milliseconds(to: .now())
+            let out = try await embedding.call("main", ["fbank": NDArray.copying(fbank, shape: [1, 998, 80], scalarType: .float32),
+                                                        "masks": NDArray.copying(masks, shape: [1, S, F], scalarType: .float32)],
                                                outputs: ["embeddings"])[0]
             let e = CoreAIRunner.floats(from: out)
             for k in 0..<S {
@@ -89,12 +95,16 @@ public final class PyannoteDiarizer: @unchecked Sendable {
             }
         }
 
+        PerfRecorder.shared.record("diarization.fbank_ms", fbankMs)
+        PerfRecorder.shared.record("diarization.embedding_ms", embStart.milliseconds(to: .now()) - fbankMs)
+        let clusterStart = Timestamp.now()
         // 4. Clustering + assignment
         var hard = cluster(embeddings, binary)
         for c in 0..<C {
             for k in 0..<S where (0..<F).allSatisfy({ binary[c][$0][k] == 0 }) { hard[c][k] = -2 }
         }
 
+        PerfRecorder.shared.record("diarization.clustering_ms", clusterStart.milliseconds(to: .now()))
         // 5. Reconstruction + binarization
         let turns = binarize(reconstruct(binary, hard, count, startsSeconds))
         PerfRecorder.shared.record("diarization.ms_per_audio_s",

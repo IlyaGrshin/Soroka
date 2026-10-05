@@ -135,7 +135,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     }
 
     private func initialState(_ stepper: CoreAIRunner) async throws -> DecoderState {
-        let zeros = NDArray(scalars: [Float16](repeating: 0, count: layers * hidden), shape: [layers, 1, hidden])
+        let zeros = NDArray.copying([Float16](repeating: 0, count: layers * hidden), shape: [layers, 1, hidden], scalarType: .float16)
         return try await predict(blankID, DecoderState(decoderOut: zeros, h: zeros, c: zeros), stepper)
     }
 
@@ -163,7 +163,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         var t = 0
         var symbols = 0
         while t < frames {
-            let frame = NDArray(scalars: rows[t * hidden..<(t + 1) * hidden], shape: [1, hidden])
+            let frame = NDArray.copying(Array(rows[t * hidden..<(t + 1) * hidden]), shape: [1, hidden], scalarType: .float16)
             let out = try await stepper.call("joint", ["encoder_frame": frame, "decoder_out": state.decoderOut], outputs: wanted)
             let k = Self.argmax(out[0])
             var advance = durations.isEmpty ? 0 : durations[Self.argmax(out[1])]

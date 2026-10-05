@@ -271,6 +271,7 @@ enum DiarizeSuite {
         let seconds = Double(audio.count) / 16_000
         print(String(format: "%d turns, %d speakers, %.1f s audio in %.0f ms (RTFx %.1f)", turns.count,
                      Set(turns.map(\.speaker)).count, seconds, ms, seconds * 1000 / ms))
+        Output.printSummary(PerfRecorder.shared.snapshot().filter { $0.key.hasPrefix("diarization.") })
     }
 }
 

@@ -76,7 +76,7 @@ public final class LSEENDDiarizer: @unchecked Sendable {
             self.model = model
             resampler = try StreamingResampler(inputRate: 16_000, outputRate: LSEENDDiarizer.rate)
             state = zip(LSEENDDiarizer.stateNames, LSEENDDiarizer.stateShapes).map { _, shape in
-                NDArray(scalars: [Float](repeating: 0, count: shape.reduce(1, *)), shape: shape)
+                NDArray.copying([Float](repeating: 0, count: shape.reduce(1, *)), shape: shape, scalarType: .float32)
             }
         }
 
@@ -150,7 +150,7 @@ public final class LSEENDDiarizer: @unchecked Sendable {
 
         private func step(_ feat: [Float], ingest: Float) async throws -> [Float]? {
             let decode: Float = steps >= LSEENDDiarizer.delay ? 1 : 0
-            var inputs: [String: NDArray] = ["feat": NDArray(scalars: feat, shape: [1, feat.count]),
+            var inputs: [String: NDArray] = ["feat": NDArray.copying(feat, shape: [1, feat.count], scalarType: .float32),
                                              "ingest": NDArray(scalars: [ingest], shape: [1]),
                                              "decode": NDArray(scalars: [decode], shape: [1])]
             for (name, array) in zip(LSEENDDiarizer.stateNames, state) { inputs[name] = array }

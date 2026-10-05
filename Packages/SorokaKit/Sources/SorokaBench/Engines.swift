@@ -19,7 +19,8 @@ enum EngineFactory {
             return try ParakeetEngine(modelURL: model, quantization: args.string("quant") ?? quantization(from: model.lastPathComponent),
                                       encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine)
         case "whisper":
-            return try WhisperEngine(encoderURL: URL(filePath: try args.require("model")))
+            return try WhisperEngine(encoderURL: URL(filePath: try args.require("model")),
+                                     encoderUnit: computeUnit(args.string("compute")) ?? .cpu)
         case "apple":
             return SpeechTranscriberEngine(language: args.string("lang") == "ru" ? .ru : .en)
         default:

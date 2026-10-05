@@ -21,7 +21,7 @@ public actor SileroVAD: VoiceActivityDetector {
     }
 
     public func speechProbability(_ frame: [Float]) async throws -> Float {
-        let input = NDArray(scalars: context + frame, shape: [1, 576])
+        let input = NDArray.copying(context + frame, shape: [1, 576], scalarType: .float32)
         let out = try await runner.call("main", ["audio": input, "state_in": state], outputs: ["prob", "state_out"])
         state = out[1]
         context = Array(frame.suffix(64))

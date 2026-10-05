@@ -192,9 +192,9 @@ public actor CoreAIRunner {
             throw SorokaError.invalidModel("input '\(name)' dim \(dim): \(got), model expects \(want)")
         }
         switch declared.scalarType {
-        case .float32: return NDArray(scalars: values, shape: shape)
-        case .float16: return NDArray(scalars: values.map(Float16.init), shape: shape)
-        case .int32: return NDArray(scalars: values.map { Int32($0) }, shape: shape)
+        case .float32: return NDArray.copying(values, shape: shape, scalarType: .float32)
+        case .float16: return NDArray.copying(values.map(Float16.init), shape: shape, scalarType: .float16)
+        case .int32: return NDArray.copying(values.map { Int32($0) }, shape: shape, scalarType: .int32)
         default: throw SorokaError.unsupported("input '\(name)' scalar type \(declared.scalarType)")
         }
     }

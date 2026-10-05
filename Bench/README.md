@@ -26,6 +26,19 @@ uv run scripts/check_budget.py --app <Soroka.app>    # app ≤ 40 MB, release pa
 uv run scripts/make_routing.py --cells cells.json --out <routing.json> results/*/
 ```
 
+## Project rules for Core AI (from the findings below)
+
+1. **Never build large inputs with `NDArray(scalars:shape:)`** — it copies element by element (~35 ns/element). Use
+   `NDArray.copying(_:shape:scalarType:)` / `overwrite(with:)` (one memcpy). Tiny scalars (token ids, flags) are fine.
+2. **Recurrent/KV state: feed the previous call's output arrays straight back** (Parakeet LSTM, LS‑EEND) or update a
+   persistent array in place (Whisper KV cache). Never rebuild state from Swift arrays per step.
+3. **ANE only for static-shape fp16 assets**; compressed weights (int4/pal4) are slower on ANE and can abort it.
+   Dynamic shapes run on CPU (ANE falls back and re-specializes per length).
+4. **Validate inputs against the descriptor** before calling (wrong dtype/shape aborts the process) — `CoreAIRunner` does this.
+5. **Preallocate outputs on ANE/GPU** (IOSurface leak) — `CoreAIRunner.run`; `call()` (runtime-allocated) is for CPU runners.
+6. **Profile per stage** (`PerfRecorder` keys `<area>.<stage>_ms`) before optimizing — the 155 ms/token Whisper bug
+   was invisible in the end-to-end number.
+
 ## Core AI findings (macOS 27.0, build 26A428)
 
 | Issue | Evidence | Mitigation in code |
@@ -43,3 +56,5 @@ uv run scripts/make_routing.py --cells cells.json --out <routing.json> results/*
 | **`x * rsqrt(sum(x*x) + eps)` miscomputed ≈ √D× too large** (apparently fused as RMS norm with mean instead of sum) | Qwen3.5 GDN q/k L2-norm (D=128): rec state 11.2× off → NaN after 3 steps | Write it as `x / sqrt(sum(x*x) + eps)`; repro `Tools/convert/qwen/tests/debug_layers.py` |
 | Multi-entrypoint assets segfault at load on the CPU backend (libBNNS) | Qwen 4-entrypoint asset: 4 crashes, also with a single entrypoint loaded; single-entrypoint assets of the same model load fine (also seen with Whisper) | One function per asset until isolated |
 | A stale cache entry (artifacts purged) loads as a "hit" but its functions fail with `nilError`; `deleteEntry` fails with "assets still in use" while the cached model is referenced | GigaAM ANE asset after a manual cache purge | `CoreAIRunner.loadFunctions` releases the cached model, purges the entry and re-specializes (`model.cache_recovered` metric) |
+| **Swift repro of the ANE/MPSGraph abort**: int4 (per-block) Whisper encoder `[1,128,3000]` with preferred Neural Engine → `ANERegion.mm:414 failed assertion: ANE inference operation failed (Code=-19)` on the 2nd inference; the fp16 asset runs fine on ANE (556 ms vs 960 ms CPU) | `soroka-bench asr --engine whisper --model …turbo_int4_encoder.aimodel --compute ane` | fp16 for ANE assets; report to Apple with this repro |
+| `NDArray(scalars:shape:)` copies element-by-element through a generic Sequence (~35 ns/element) | Whisper: 155 ms per decode step rebuilding the 4.6 M-element KV cache vs 5 ms for the model call | `NDArray.copying` / `overwrite(with:)` (one memcpy via `mutableView`) everywhere; Whisper KV cache updated in place → 4.7 s → 1.1 s per utterance; GigaAM 16–20 → 8 ms |
