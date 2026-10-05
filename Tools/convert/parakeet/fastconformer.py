@@ -219,7 +219,12 @@ class Encoder(nn.Module):
         torch._check(t >= 2)  # lets torch.export discharge rel-shift reshape guards (t == 1 cases)
         center = self.cfg.max_frames - 1
         pos = self.pe[center - t + 1: center + t][None]  # positions t-1 .. -(t-1)
-        mask = None if context is None else chunked_rc_mask(t, context, x)
+        if context is None:
+            mask = None
+        elif context.dim() == 4:  # precomputed additive mask [1, 1, T, T] (static window: no in-graph index math)
+            mask = context.to(x.dtype)
+        else:
+            mask = chunked_rc_mask(t, context, x)
         valid = None
         if length is not None:
             n = length.to(x.dtype)
@@ -261,6 +266,34 @@ class Decoder(nn.Module):
             cs.append(c_new)
             x = h_new
         return x, torch.stack(hs), torch.stack(cs)
+
+
+class LinearConv(nn.Module):
+    """nn.Linear as a 1x1 conv (same math). For Neural-Engine assets with LUT weights: a palettized weight feeding a
+    conv2d is exact on the ANE, while one behind the transpose that nn.Linear lowers to is miscomputed there
+    (corr 0.993 vs CPU for one Conformer layer) and, from ~4 layers on, makes the ANE compiler fail (GPU fallback)."""
+
+    def __init__(self, lin: nn.Linear):
+        super().__init__()
+        self.conv = nn.Conv1d(lin.in_features, lin.out_features, 1, bias=lin.bias is not None)
+        self.conv.weight.data = lin.weight.detach()[:, :, None].clone()
+        if lin.bias is not None:
+            self.conv.bias.data = lin.bias.detach().clone()
+
+    def forward(self, x):  # [..., T, in] -> [..., T, out]
+        shape = x.shape
+        y = self.conv(x.reshape(1, -1, shape[-1]).transpose(1, 2)).transpose(1, 2)
+        return y.reshape(*shape[:-1], y.shape[-1])
+
+
+def linears_to_convs(module: nn.Module) -> nn.Module:
+    """Replaces every nn.Linear inside `module` (in place) by LinearConv; returns `module`."""
+    for name, child in list(module.named_children()):
+        if isinstance(child, nn.Linear):
+            setattr(module, name, LinearConv(child))
+        else:
+            linears_to_convs(child)
+    return module
 
 
 class Transducer(nn.Module):

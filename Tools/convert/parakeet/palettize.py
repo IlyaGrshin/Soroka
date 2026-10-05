@@ -33,12 +33,14 @@ def _fingerprint(a) -> int:
     return hash(np.sort(np.asarray(a, np.float16).ravel()).tobytes())
 
 
-def palettize_program(program, variant: str, skip: set[int]):
+def palettize_program(program, variant: str, skip: set[int], cache_dir=None):
+    """`cache_dir`: k-means results persisted per weight content (reused by later builds of other function sets)."""
     from coreai_opt.coreai_utils import CompressionGranularity as G, palettize_weights
     from coreai_opt.coreai_utils._coreai_imports import _get_constant_value_as_np_array
     from coreai_opt.coreai_utils.passes import weight_palettization as wp
 
     kw = {"pal6": dict(n_bits=6, granularity=G.PER_GROUPED_CHANNEL, group_size=16),
+          "pal6c": dict(n_bits=6, granularity=G.PER_CHANNEL),  # per-output-channel LUT: compiles for the ANE (split.py)
           "pal8": dict(n_bits=8, granularity=G.PER_TENSOR)}[variant]
     orig_should, orig_compress = wp._should_compress_op, wp._blockwise_compress
     memo, stats = {}, {"skipped": 0, "hits": 0, "kmeans": 0}
@@ -62,6 +64,16 @@ def palettize_program(program, variant: str, skip: set[int]):
 
     def compress(weight, *a, **k):
         key = (weight.shape, weight.dtype.str, hash(weight.tobytes()), repr(a), repr(sorted(k.items())))
+        disk = None
+        if cache_dir is not None and key not in memo:
+            import hashlib
+            import pickle
+            h = hashlib.sha256(weight.tobytes() + repr((weight.shape, weight.dtype.str, a,
+                                                        sorted(k.items()))).encode()).hexdigest()
+            disk = cache_dir / f"{h}.pkl"
+            if disk.exists():
+                memo[key] = pickle.loads(disk.read_bytes())
+                stats["disk"] = stats.get("disk", 0) + 1
         if key in memo:
             stats["hits"] += 1
         else:
@@ -73,6 +85,10 @@ def palettize_program(program, variant: str, skip: set[int]):
                                                         int(np.isnan(np.asarray(res.lut, np.float32)).sum())))
                 res = None
             memo[key] = res
+            if disk is not None:
+                import pickle
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                disk.write_bytes(pickle.dumps(res))
         return memo[key]
 
     t0 = time.time()

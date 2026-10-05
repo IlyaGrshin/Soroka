@@ -6,12 +6,46 @@ import SorokaMetrics
 
 /// NVIDIA FastConformer transducers exported by `Tools/convert/parakeet`:
 /// Parakeet Ultra (TDT, 25 languages incl. ru/en) and Parakeet Unified EN (RNN-T).
-/// Encoder: static-shape buckets (`encoder_5s/15s/30s`) on `encoderUnit` (ANE by default), else dynamic `encoder`.
+/// Encoder: static-shape buckets (`encoder_5s/15s/30s`) on `encoderUnit` (ANE by default), else dynamic `encoder`
+/// (or the buckets on the CPU when the asset has no dynamic function).
 /// Prediction network + joint run step by step on a separate `cpuOnly` runner (tiny calls, no IOSurface leak).
+/// Parakeet Unified ships split per use (`Assets`): each runner loads only its own small asset.
 public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     public let descriptor: EngineDescriptor
     public let modelURL: URL
+    public let assets: Assets
     public let encoderUnit: ComputeUnitKind?
+    /// Neural-Engine encoders (offline buckets, streaming window): serve from a CPU specialization if the ANE model is
+    /// not ready within this time (first launch after install / OS update: ANE compiler service). nil = wait for the ANE.
+    public var cpuBridgeAfter: Duration? = .seconds(2)
+
+    /// Assets per use. Split layout (`Tools/convert/parakeet/split.py`, `parakeet_unified_en_v2/`):
+    /// `<base>_offline_<q>.aimodel` (static offline buckets, ANE), `<base>_stream_<q>.aimodel` (static streaming window,
+    /// ANE), `<base>_step_fp16.aimodel` (decoder + joint, CPU); `modelURL` may name any of them, missing parts fall back
+    /// to `modelURL`. Legacy layout: one asset holds every function (Parakeet Unified 10 functions: its weights were not
+    /// shared after compilation — 9.6 GB `.aimodelc`, ~25 s load on every launch).
+    public struct Assets: Sendable, Equatable {
+        public var offline: URL
+        public var stream: URL
+        public var step: URL
+
+        public static func resolve(_ url: URL) -> Assets {
+            let name = url.deletingPathExtension().lastPathComponent
+            guard let role = ["_offline_", "_stream_", "_step_"].lazy.compactMap({ name.range(of: $0) }).first else {
+                return Assets(offline: url, stream: url, step: url)
+            }
+            let base = name[..<role.lowerBound], quant = name[role.upperBound...]
+            let directory = url.deletingLastPathComponent()
+            func sibling(_ file: String) -> URL {
+                let candidate = directory.appending(path: file)
+                return FileManager.default.fileExists(atPath: candidate.path) ? candidate : url
+            }
+            return Assets(offline: sibling("\(base)_offline_\(quant).aimodel"), stream: sibling("\(base)_stream_\(quant).aimodel"),
+                          step: sibling("\(base)_step_fp16.aimodel"))
+        }
+
+        public var all: [URL] { Array(Set([offline, stream, step])).sorted { $0.path < $1.path } }
+    }
 
     let frontend: LogMelFrontend
     private let pieces: [String]
@@ -27,6 +61,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     public init(modelURL: URL, quantization: String, encoderUnit: ComputeUnitKind? = .neuralEngine) throws {
         let directory = modelURL.deletingLastPathComponent()
         self.modelURL = modelURL
+        assets = Assets.resolve(modelURL)
         self.encoderUnit = encoderUnit
         let config = FrontendConfig(sampleRate: 16_000, nFFT: 512, winLength: 400, hopLength: 160, nMels: 128,
                                     window: "hann_symmetric", center: true, padMode: "constant", power: 2,
@@ -42,7 +77,8 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         durations = vocab?["durations"] as? [Int] ?? []
         let id = directory.lastPathComponent
         descriptor = EngineDescriptor(id: id, languages: id.contains("_en") ? [.en] : [.ru, .en], backend: .coreAI,
-                                      quantization: quantization, sizeBytes: GigaAMEngine.directorySize(modelURL),
+                                      quantization: quantization,
+                                      sizeBytes: Assets.resolve(modelURL).all.map(GigaAMEngine.directorySize).reduce(0, +),
                                       streaming: false)
     }
 
@@ -53,12 +89,12 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     public func prepare() async throws {
         if encoder == nil {
             let staticNames = Set(Self.buckets.map(\.function))
-            encoder = try await CoreAIRunner(url: modelURL, computeUnit: encoderUnit,
-                                             only: encoderUnit == .neuralEngine ? staticNames : ["encoder"] )
+            let ane = encoderUnit == .neuralEngine
+            encoder = try await CoreAIRunner(url: assets.offline, computeUnit: encoderUnit,
+                                             only: ane ? staticNames : staticNames.union(["encoder"]),
+                                             cpuBridgeAfter: ane ? cpuBridgeAfter : nil)
         }
-        if stepper == nil {
-            stepper = try await CoreAIRunner(url: modelURL, computeUnit: .cpu, only: ["decoder", "joint"])
-        }
+        try await prepareStepper()
         let start = Timestamp.now()
         _ = try await transcribe([Float](repeating: 0, count: 16_000), language: nil)
         PerfRecorder.shared.record(.modelWarmup, start.milliseconds(to: .now()))
@@ -85,7 +121,9 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         let encoded: [Float]
         let encodedFrames: Int
         let validEncoded = Self.encodedLength(frames)
-        if encoderUnit == .neuralEngine, let bucket = Self.buckets.first(where: { frames <= $0.frames }) {
+        // Buckets on the ANE; elsewhere the dynamic `encoder` when the asset has one (split offline asset: buckets only).
+        let useBuckets = encoderUnit == .neuralEngine || !encoder.functionNames.contains("encoder")
+        if useBuckets, let bucket = Self.buckets.first(where: { frames <= $0.frames }) {
             // Valid frames first, zero-padded to the bucket; the model masks the padding using `length`.
             var padded = [Float](repeating: 0, count: 128 * bucket.frames)
             for m in 0..<128 {
@@ -233,10 +271,15 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
 
     /// Loads the static streaming encoder for `latency` (on `encoderUnit`) in addition to the offline functions.
     public func prepareStreaming(_ latency: StreamingLatency) async throws {
-        if stepper == nil { stepper = try await CoreAIRunner(url: modelURL, computeUnit: .cpu, only: ["decoder", "joint"]) }
+        try await prepareStepper()
         if streamRunners[latency] == nil {
-            streamRunners[latency] = try await CoreAIRunner(url: modelURL, computeUnit: encoderUnit, only: [latency.function])
+            streamRunners[latency] = try await CoreAIRunner(url: assets.stream, computeUnit: encoderUnit, only: [latency.function],
+                                                            cpuBridgeAfter: encoderUnit == .neuralEngine ? cpuBridgeAfter : nil)
         }
+    }
+
+    private func prepareStepper() async throws {
+        if stepper == nil { stepper = try await CoreAIRunner(url: assets.step, computeUnit: .cpu, only: ["decoder", "joint"]) }
     }
 
     private var streamRunners: [StreamingLatency: CoreAIRunner] = [:]

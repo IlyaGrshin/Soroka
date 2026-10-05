@@ -13,8 +13,8 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parent
-CACHE = ROOT / ".cache"
-OUT = ROOT / "out"
+CACHE = Path(os.environ.get("PARAKEET_CACHE", ROOT / ".cache"))  # e.g. the main checkout's, from a worktree
+OUT = Path(os.environ.get("PARAKEET_OUT", ROOT / "out"))
 os.environ.setdefault("HF_HOME", str(CACHE / "hf"))
 
 from fastconformer import ModelConfig, Transducer, load_hf_state, load_nemo_state  # noqa: E402

@@ -57,11 +57,15 @@ enum ModelLocator {
         return nil
     }
 
-    /// Parakeet Unified EN (live captions). `pal6` (6-bit LUT, 544 MB) first: same ANE speed and WER (±0.1 pp) as fp16.
+    /// Parakeet Unified EN (live captions). Split assets first (`parakeet_unified_en_v2`: the 560 ms streaming window on
+    /// the ANE, 6-bit LUT, 0.2 s load + the fp16 decoder/joint for the CPU — `ParakeetEngine.Assets`); the URL is the
+    /// streaming asset (what captions load and the app prewarms). Fallback: the legacy single asset (`pal6` 544 MB,
+    /// runs on the GPU, ~25 s load on every launch), then fp16/int8.
     static func parakeetUnified() -> (url: URL, quantization: String)? {
         for dir in [modelsDirectory.appending(path: "parakeet_unified_en"), modelsDirectory] {
-            for quant in ["pal6", "fp16", "int8"] {
-                let url = dir.appending(path: "parakeet_unified_en_\(quant).aimodel")
+            for (file, quant) in [("parakeet_unified_en_stream_pal6", "pal6"), ("parakeet_unified_en_pal6", "pal6"),
+                                  ("parakeet_unified_en_fp16", "fp16"), ("parakeet_unified_en_int8", "int8")] {
+                let url = dir.appending(path: "\(file).aimodel")
                 if FileManager.default.fileExists(atPath: url.path) { return (url, quant) }
             }
         }

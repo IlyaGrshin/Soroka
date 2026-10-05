@@ -55,14 +55,28 @@ class StaticEncoderFn(nn.Module):
     """Static-shape bucket (for the Neural Engine): features zero-padded to a fixed T plus the valid
     mel-frame count `length`; optional baked-in streaming context (left, chunk, right)."""
 
-    def __init__(self, enc_fn: EncoderFn, context: tuple[int, int, int] | None = None):
+    def __init__(self, enc_fn: EncoderFn, context: tuple[int, int, int] | None = None, frames: int | None = None,
+                 const_mask: bool = False):
         super().__init__()
         self.encoder = enc_fn.encoder
         self.proj = enc_fn.proj
         self.context = context
+        self.mask: torch.Tensor | None
+        self.register_buffer("mask", None, persistent=False)
+        if const_mask and context is not None and frames is not None:
+            # The chunk mask of a static window is a constant: computed here, so the graph has no floor/divide index
+            # math (on the Neural Engine that math gave wrong attention masks for some frames).
+            from fastconformer import chunked_rc_mask
+            t = frames
+            for _ in range(3):
+                t = (t - 1) // 2 + 1
+            self.mask = chunked_rc_mask(t, torch.tensor(context, dtype=torch.float32), torch.zeros(1))
 
     def forward(self, features, length):
-        ctx = None if self.context is None else torch.tensor(self.context, dtype=torch.float32)
+        if self.mask is not None:
+            ctx = self.mask
+        else:
+            ctx = None if self.context is None else torch.tensor(self.context, dtype=torch.float32)
         return self.proj(self.encoder(features, ctx, length)).transpose(1, 2)
 
 
@@ -175,10 +189,16 @@ def export_program(module, args, dynamic_shapes):
     return cast_fp32_to_fp16(ep)
 
 
-def build_asset(spec: Spec, variant: str, functions: list[str]):
+def build_asset(spec: Spec, variant: str, functions: list[str], *, conv_linears: bool = False,
+                const_mask: bool = False):
+    """conv_linears: encoder (+ its joint projection) linears as 1x1 convs — for LUT-palettized ANE assets (split.py)."""
     from coreai_torch import TorchConverter
 
     model = load_model(spec)
+    if conv_linears:
+        from fastconformer import LinearConv, linears_to_convs
+        linears_to_convs(model.encoder)
+        model.encoder_projector = LinearConv(model.encoder_projector)
     enc = quantize(EncoderFn(model), variant, examples(spec, "encoder"))
     sb = stream_buckets()
     mods = {"encoder": enc,
@@ -186,7 +206,7 @@ def build_asset(spec: Spec, variant: str, functions: list[str]):
             "decoder": quantize(DecoderFn(model), variant, examples(spec, "decoder"), small=True),
             "joint": quantize(JointFn(model), variant, examples(spec, "joint"), small=True)}
     mods |= {n: StaticEncoderFn(enc) for n in OFFLINE_BUCKETS}
-    mods |= {n: StaticEncoderFn(enc, ctx) for n, (_, ctx) in sb.items()}
+    mods |= {n: StaticEncoderFn(enc, ctx, frames, const_mask) for n, (frames, ctx) in sb.items()}
     del model
     gc.collect()
 

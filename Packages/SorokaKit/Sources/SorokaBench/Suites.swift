@@ -307,7 +307,20 @@ enum RunnerLoadSuite {
                 let n = shape.reduce(1, *)
                 input[name] = (n == 1 ? [Float(full)] : (0..<n).map { Float(sin(Double($0) * 0.01)) }, shape)
             }
+            // Debug: real input from files (`--features <raw f16 file, the first input's shape> --length <n>`),
+            // first output dumped as raw f32 (`--dump <file>`) — to compare with the Python converter's run.
+            if let path = args.string("features"), let first = shapes.first {
+                let data = try Data(contentsOf: URL(filePath: path))
+                let halves = data.withUnsafeBytes { Array($0.bindMemory(to: Float16.self)) }
+                input[first.0] = (halves.map(Float.init), first.1)
+                if let n = args.string("length").flatMap(Double.init), let scalar = shapes.first(where: { $0.1.reduce(1, *) == 1 }) {
+                    input[scalar.0] = ([Float(n)], scalar.1)
+                }
+            }
             let first = try await runner.run(inputs: input, output: runner.outputNames[0])
+            if let dump = args.string("dump") {
+                try first.values.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: URL(filePath: dump))
+            }
             while await runner.isBridgedOnCPU { try await Task.sleep(for: .milliseconds(100)) }
             print(String(format: "on ANE after %.1f ms", start.milliseconds(to: .now())))
             let second = try await runner.run(inputs: input, output: runner.outputNames[0])
@@ -330,6 +343,7 @@ enum StreamSuite {
         let model = URL(filePath: try args.require("model"))
         let engine = try ParakeetEngine(modelURL: model, quantization: EngineFactory.quantization(from: model.lastPathComponent),
                                         encoderUnit: EngineFactory.computeUnit(args.string("compute")) ?? .neuralEngine)
+        engine.cpuBridgeAfter = args.string("cpu-bridge").flatMap(Int.init).map { .milliseconds($0) }
         guard let latency = ParakeetEngine.StreamingLatency(rawValue: args.string("latency", default: "560ms")) else {
             throw BenchError.missingArgument("latency (160ms|560ms|1120ms)")
         }

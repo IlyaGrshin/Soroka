@@ -11,7 +11,12 @@ link() { # name source
 }
 link gigaam_v3_e2e_ctc   "$ROOT/Tools/convert/gigaam/out"
 link parakeet_ultra      "$ROOT/Tools/convert/parakeet/out/parakeet_ultra"
-link parakeet_unified_en "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_pal6"   # 6-bit LUT (544 MB), parakeet/RESULTS_palettize.md
+# Parakeet Unified EN: split assets (stream / offline / step, parakeet/RESULTS_split.md); legacy single asset as fallback
+if [[ -d "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_v2" ]]; then
+  link parakeet_unified_en "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_v2"
+else
+  link parakeet_unified_en "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_pal6"   # 6-bit LUT (544 MB), ~25 s load
+fi
 link silero_vad          "$ROOT/Tools/convert/silero_vad/out"
 link pyannote            "$ROOT/Tools/convert/diarization/out/pyannote"
 link ls_eend            "$ROOT/Tools/convert/diarization/out/ls_eend"

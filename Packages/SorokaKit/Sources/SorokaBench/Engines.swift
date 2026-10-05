@@ -16,8 +16,11 @@ enum EngineFactory {
             return engine
         case "parakeet":
             let model = URL(filePath: try args.require("model"))
-            return try ParakeetEngine(modelURL: model, quantization: args.string("quant") ?? quantization(from: model.lastPathComponent),
-                                      encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine)
+            let engine = try ParakeetEngine(modelURL: model, quantization: args.string("quant") ?? quantization(from: model.lastPathComponent),
+                                            encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine)
+            // Benchmarks measure the ANE: no CPU bridge unless asked (--cpu-bridge <ms>).
+            engine.cpuBridgeAfter = args.string("cpu-bridge").flatMap(Int.init).map { .milliseconds($0) }
+            return engine
         case "gigaam-rnnt":
             // --step-dir <dir with rnnt_step_weights.f16 / vocab_scores.json>  --rnnt-decode coreai|hybrid|swift
             // --joint-block 8  --tie-margin 0.25  --bias <phrases.txt, one per line>  --bias-weight 3 --bias-slack 2 --bias-over-blank 1
@@ -65,7 +68,7 @@ enum EngineFactory {
     }
 
     static func quantization(from filename: String) -> String {
-        for q in ["fp16_ane", "pal6", "pal4", "int4", "int8", "fp4", "fp8", "fp16", "fp32"] where filename.contains(q) { return q }
+        for q in ["fp16_ane", "pal6c", "pal6", "pal4", "int4", "int8", "fp4", "fp8", "fp16", "fp32"] where filename.contains(q) { return q }
         return "unknown"
     }
 }
