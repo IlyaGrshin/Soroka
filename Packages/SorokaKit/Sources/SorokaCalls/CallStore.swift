@@ -34,15 +34,31 @@ public final class CallStore: Sendable {
         return files.compactMap { UUID(uuidString: $0.replacingOccurrences(of: ".json.lzfse", with: "")) }
     }
 
-    /// Removes the call's file (a missing file is not an error).
+    public func url(for id: UUID) -> URL { directory.appending(path: "\(id.uuidString).json.lzfse") }
+
+    /// Deletes one stored call (no error if it is already gone).
     public func delete(_ id: UUID) throws {
-        do {
-            try FileManager.default.removeItem(at: fileURL(id))
-        } catch CocoaError.fileNoSuchFile {
-        }
+        let url = url(for: id)
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try FileManager.default.removeItem(at: url)
     }
 
-    private func fileURL(_ id: UUID) -> URL { directory.appending(path: "\(id.uuidString).json.lzfse") }
+    /// Deletes every stored call transcript; other files in the directory (the search index) are left alone.
+    public func deleteAll() throws {
+        for id in list() { try delete(id) }
+    }
+
+    /// Number of stored calls and their total size on disk, in bytes.
+    public func usage() -> (count: Int, bytes: Int64) {
+        let ids = list()
+        let bytes = ids.reduce(Int64(0)) { sum, id in
+            let size = (try? url(for: id).resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0
+            return sum + Int64(size)
+        }
+        return (ids.count, bytes)
+    }
+
+    private func fileURL(_ id: UUID) -> URL { url(for: id) }
 
     static func compress(_ data: Data) throws -> Data { try (data as NSData).compressed(using: .lzfse) as Data }
     static func decompress(_ data: Data) throws -> Data { try (data as NSData).decompressed(using: .lzfse) as Data }

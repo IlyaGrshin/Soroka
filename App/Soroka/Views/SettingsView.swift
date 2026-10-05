@@ -1,0 +1,352 @@
+import AppKit
+import SorokaCalls
+import SwiftUI
+
+/// Settings window (⌘,): one tab per area, grouped forms.
+struct SettingsView: View {
+    var body: some View {
+        TabView {
+            Tab("Диктовка", systemImage: "waveform") { DictationSettings() }
+            Tab("Словарь", systemImage: "character.book.closed") { VocabularyView() }
+            Tab("Звонки", systemImage: "phone") { CallSettings() }
+            Tab("Хранилище", systemImage: "internaldrive") { StorageSettings() }
+            Tab("Модели", systemImage: "shippingbox") { ModelSettings() }
+            Tab("О программе", systemImage: "info.circle") { AboutSettings() }
+        }
+        .frame(width: 600, height: 500)
+    }
+}
+
+// MARK: - Диктовка
+
+struct DictationSettings: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(SettingsKey.dictationEngine) private var engine = DictationEngineChoice.gigaAMRNNT.rawValue
+    @AppStorage(SettingsKey.turnDetection) private var turnDetection = false
+    @AppStorage(SettingsKey.turnThreshold) private var turnThreshold = 0.7
+    private let smartTurnInstalled = ModelLocator.smartTurn() != nil
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Picker("Модель", selection: $engine) {
+                    ForEach(DictationEngineChoice.allCases) { choice in
+                        Text(choice.title + (choice.isInstalled ? "" : " — не установлена"))
+                            .tag(choice.rawValue)
+                            .disabled(!choice.isInstalled)
+                    }
+                }
+                LabeledContent("Состояние") {
+                    DictationStatus(phase: model.phase)
+                }
+            } header: {
+                Text("Распознавание")
+            } footer: {
+                Text((DictationEngineChoice(rawValue: engine) ?? .gigaAMRNNT).detail + ". Смена модели перезагружает распознавание (несколько секунд).")
+            }
+            .onChange(of: engine) { Task { await model.restartEngine() } }
+
+            Section("Текст") {
+                Toggle("Убирать «эээ» и слова-паразиты", isOn: $model.removeFillers)
+            }
+
+            Section {
+                Toggle("Определять конец фразы по смыслу (Smart Turn)", isOn: $turnDetection)
+                    .disabled(!smartTurnInstalled)
+                    .onChange(of: turnDetection) { Task { await model.restartEngine() } }
+                if turnDetection {
+                    LabeledContent("Порог") {
+                        HStack {
+                            Slider(value: $turnThreshold, in: 0.4...0.95, step: 0.05) {
+                                Text("Порог")
+                            } minimumValueLabel: {
+                                Text("Раньше")
+                            } maximumValueLabel: {
+                                Text("Позже")
+                            }
+                            .labelsHidden()
+                            Text(turnThreshold, format: .number.precision(.fractionLength(2)))
+                                .monospacedDigit().frame(width: 36, alignment: .trailing)
+                        }
+                    }
+                }
+            } header: {
+                Text("Конец фразы")
+            } footer: {
+                Text(smartTurnInstalled
+                     ? "Фраза вставляется сразу, как только по интонации понятно, что она закончена, а не после паузы. Чем выше порог, тем реже фраза обрывается раньше времени."
+                     : "Модель Smart Turn не установлена.")
+            }
+
+            Section {
+                LabeledContent("Удерживайте Fn", value: "диктовка")
+                LabeledContent("Fn + другая клавиша", value: "отмена")
+                LabeledContent("Нажатие клавиши 🌐") {
+                    SetupStatusLabel(state: model.fnKeyDoesNothing ? .done : .missing,
+                                     text: model.fnKeyDoesNothing ? "Ничего не делать" : "Нужно «Ничего не делать»")
+                }
+                if !model.fnKeyDoesNothing {
+                    Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
+                }
+            } header: {
+                Text("Клавиша Fn")
+            } footer: {
+                Text("Текст вставляется по мере распознавания, туда, где стоит курсор.")
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { model.refreshPermissions() }
+    }
+}
+
+// MARK: - Словарь
+
+/// Terms to boost in recognition and replacements for recognized text.
+struct VocabularyView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var vocabulary = model.vocabulary
+        Form {
+            Section {
+                TextEditor(text: $vocabulary.terms).font(.body.monospaced()).frame(minHeight: 100)
+            } header: {
+                Text("Имена и термины")
+            } footer: {
+                Text("По одному на строку, как они пишутся по-русски: Мкртчян, Гитлаб, Сбербанк. Распознавание будет их предпочитать.")
+            }
+            Section {
+                TextEditor(text: $vocabulary.replacementsText).font(.body.monospaced()).frame(minHeight: 80)
+            } header: {
+                Text("Замены")
+            } footer: {
+                Text("«как распознаётся → как вставить», по одной на строку: ютуб → YouTube, джира → Jira.")
+            }
+            Section {
+                Toggle("Имена и термины из поля, в которое диктуете", isOn: $vocabulary.useFieldText)
+            } header: {
+                Text("Автоматически")
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Активно фраз: \(vocabulary.activeCount) (обновляется при нажатии Fn).")
+                    if !vocabulary.rejected.isEmpty {
+                        Text("Модель не может записать: \(vocabulary.rejected.prefix(10).joined(separator: ", ")). Для латиницы добавьте замену.")
+                    }
+                    if DictationEngineChoice.effective != .gigaAMRNNT {
+                        Text("Имена и термины учитывает только модель GigaAM v3 RNN-T; замены работают всегда.")
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - Звонки
+
+struct CallSettings: View {
+    @Environment(CallController.self) private var calls
+    @AppStorage(SettingsKey.captionsLanguage) private var captionsLanguage = "ru"
+    @AppStorage(SettingsKey.systemAudioRequested) private var systemAudioRequested = false
+
+    var body: some View {
+        @Bindable var calls = calls
+        Form {
+            Section {
+                Toggle("Записывать звонки автоматически", isOn: $calls.autoStart)
+            } footer: {
+                Text("Запись начинается, когда приложение звонка (Zoom, Телемост, Meet в браузере…) включает микрофон, и заканчивается через 15 секунд после звонка. Сохраняется только текст.")
+            }
+            Section {
+                Toggle("Показывать субтитры", isOn: CaptionsSetting.binding(calls))
+                Picker("Язык субтитров", selection: $captionsLanguage) {
+                    Text("Русский").tag("ru")
+                    Text("Английский").tag("en")
+                }
+                .pickerStyle(.segmented)
+                .disabled(!calls.captionsEnabled)
+            } header: {
+                Text("Живые субтитры")
+            } footer: {
+                Text("Изменения применяются со следующего звонка.")
+            }
+            Section {
+                LabeledContent("Запись системного звука") {
+                    Button("Открыть Системные настройки") { SystemSettingsPane.systemAudio.open() }
+                }
+            } footer: {
+                Text("Нужна, чтобы слышать собеседников. Конфиденциальность и безопасность → Запись экрана и системного звука → «Только запись системного звука».")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// `CallController.captionsEnabled` is in-memory; the setting is persisted here and applied at launch.
+enum CaptionsSetting {
+    @MainActor static func binding(_ calls: CallController) -> Binding<Bool> {
+        Binding {
+            calls.captionsEnabled
+        } set: {
+            calls.captionsEnabled = $0
+            UserDefaults.standard.set($0, forKey: SettingsKey.captionsEnabled)
+        }
+    }
+}
+
+// MARK: - Хранилище
+
+struct StorageSettings: View {
+    @Environment(CallController.self) private var calls
+    @State private var usage: (count: Int, bytes: Int64)?
+    @State private var confirmingDelete = false
+    @State private var deleteError: String?
+
+    private var busy: Bool {
+        switch calls.phase {
+        case .recording, .processing: true
+        case .idle, .failed: false
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Папка") {
+                    Text(calls.store.directory.path(percentEncoded: false))
+                        .lineLimit(1).truncationMode(.middle)
+                        .textSelection(.enabled)
+                        .foregroundStyle(.secondary)
+                }
+                LabeledContent("Звонков") { Text(usage.map { "\($0.count)" } ?? "—").monospacedDigit() }
+                LabeledContent("Занимают") { Text(usage.map { $0.bytes.fileSize } ?? "—").monospacedDigit() }
+                Button("Показать в Finder", systemImage: "folder") { Finder.reveal(calls.store.directory) }
+            } header: {
+                Text("Расшифровки звонков")
+            } footer: {
+                Text("Хранится только текст расшифровок (сжатый), без звука. Поисковый индекс лежит в той же папке.")
+            }
+            Section {
+                Button("Удалить все звонки…", role: .destructive) { confirmingDelete = true }
+                    .disabled(busy || usage?.count == 0)
+            } footer: {
+                if busy { Text("Дождитесь окончания записи звонка.") }
+                if let deleteError { Text(deleteError).foregroundStyle(.red) }
+            }
+        }
+        .formStyle(.grouped)
+        .task(id: calls.transcripts.count) { refresh() }
+        .confirmationDialog("Удалить все расшифровки звонков?", isPresented: $confirmingDelete) {
+            Button("Удалить \(usage?.count ?? 0) звонков", role: .destructive) { deleteAll() }
+        } message: {
+            Text("Это действие нельзя отменить.")
+        }
+    }
+
+    private func refresh() {
+        usage = calls.store.usage()
+    }
+
+    private func deleteAll() {
+        do {
+            try calls.store.deleteAll()
+            try calls.index?.removeAll()
+            deleteError = nil
+        } catch {
+            deleteError = "Не удалось удалить: \(error.localizedDescription)"
+        }
+        calls.reload()
+        calls.search("")
+        refresh()
+    }
+}
+
+// MARK: - Модели
+
+struct ModelSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var refresh = 0
+
+    var body: some View {
+        Form {
+            ModelPacksSection(refreshID: refresh)
+            Section {
+                ModelsLocationRow()
+                Button("Проверить снова", systemImage: "arrow.clockwise") {
+                    refresh += 1
+                    model.refreshSetup()
+                }
+            } header: {
+                Text("Расположение")
+            } footer: {
+                Text("Для разработки путь можно переопределить переменной окружения SOROKA_MODELS.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - О программе
+
+struct AboutSettings: View {
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "\(short) (\(build))"
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable().frame(width: 64, height: 64)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Soroka").font(.title2.weight(.semibold))
+                        Text("Версия \(version)").foregroundStyle(.secondary)
+                        Text("Диктовка и расшифровка звонков на этом Mac").foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Section("Конфиденциальность") {
+                Label("Soroka не подключается к сети: ни звук, ни текст никуда не отправляются.", systemImage: "network.slash")
+                Label("Все модели распознавания работают локально — на нейронном движке, CPU и GPU этого Mac.", systemImage: "cpu")
+                Label("Звук не сохраняется. От звонков остаётся только текст расшифровки, его можно удалить в «Хранилище».", systemImage: "waveform.slash")
+                Label("Словарь и настройки хранятся только на этом Mac.", systemImage: "lock")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+#Preview("Настройки") {
+    SettingsView()
+        .environment(AppModel(autoStart: false))
+        .environment(CallController())
+}
+
+#Preview("Диктовка") {
+    DictationSettings()
+        .environment(AppModel(autoStart: false))
+        .frame(width: 600, height: 500)
+}
+
+#Preview("Звонки") {
+    CallSettings()
+        .environment(CallController())
+        .frame(width: 600, height: 500)
+}
+
+#Preview("Хранилище") {
+    StorageSettings()
+        .environment(CallController())
+        .frame(width: 600, height: 500)
+}
+
+#Preview("О программе") {
+    AboutSettings()
+        .frame(width: 600, height: 500)
+}

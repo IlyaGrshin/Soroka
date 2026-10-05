@@ -33,6 +33,11 @@ import Testing
         let back = try store.load(transcript.id)
         #expect(back.segments == transcript.segments)
         #expect(store.list() == [transcript.id])
+        #expect(store.usage().count == 1 && store.usage().bytes > 0)
+        try store.deleteAll()
+        #expect(store.list().isEmpty)
+        #expect(store.usage().bytes == 0)
+        try store.delete(transcript.id) // already gone: no error
         try? FileManager.default.removeItem(at: dir)
     }
 
@@ -64,6 +69,8 @@ import Testing
         #expect(try index.search("несуществующее").isEmpty)
         try index.index(t) // re-indexing replaces rows
         #expect(try index.search("отчёт").count == 1)
+        try index.removeAll()
+        #expect(try index.search("отчёт").isEmpty)
         try? FileManager.default.removeItem(at: url)
     }
 
