@@ -43,7 +43,7 @@
     },
     "parakeet_unified_en_pal6": {
       "engine": "parakeet_unified_en", "variant": "pal6", "compute": "ane", "sizeMB": 536,
-      "files": ["parakeet_unified_en/parakeet_unified_en_pal6.aimodel"],
+      "files": ["parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"],
       "bench": [{"engine": "parakeet_unified_en_pal6@coreai:pal6"},
                 {"engine": "parakeet_unified_en_pal6@coreai:unknown", "sizeBytes": 561507443},
                 {"engine": "parakeet_unified_en_pal6@coreai:pal6@stream560ms", "parameters": {"latency": "560ms"}}],

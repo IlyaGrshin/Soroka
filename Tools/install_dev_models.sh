@@ -25,3 +25,9 @@ link gigaam_v3_e2e_rnnt_fused "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_fused"   
 link smart_turn          "$ROOT/Tools/convert/smart_turn/out"
 link nemotron_diar        "$ROOT/Tools/convert/nemotron_diar/out/coreai"   # Nemotron 3 Diarization (live speaker labels)
 # AOT: zsh Tools/aot_compile.sh puts <name>.<arch>.aimodelc next to the ANE assets (first load 121 s → ~1 s)
+# Parakeet EN split assets have no ANE offline buckets: offline (dictation EN, post-call EN) uses the legacy single
+# pal6 asset as the `_offline_` sibling that ParakeetEngine.Assets.resolve looks for.
+if [[ -e "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel" ]]; then
+  ln -sfn ../parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel \
+    "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_v2/parakeet_unified_en_offline_pal6.aimodel"
+fi

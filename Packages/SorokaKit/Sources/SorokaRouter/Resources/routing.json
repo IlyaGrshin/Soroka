@@ -472,7 +472,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {
       "streamingPartials": "true",
@@ -561,7 +561,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {
       "streamingPartials": "true",
@@ -650,7 +650,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {
       "streamingPartials": "false",
@@ -739,7 +739,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {
       "streamingPartials": "true",
@@ -974,7 +974,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {
       "latency": "560ms"
@@ -1027,7 +1027,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {
       "latency": "560ms"
@@ -1080,7 +1080,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {
       "latency": "560ms"
@@ -1133,7 +1133,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {
       "latency": "560ms"
@@ -1538,7 +1538,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {}
     },
@@ -1612,7 +1612,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {}
     },
@@ -1686,7 +1686,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {}
     },
@@ -1760,7 +1760,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_pal6.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"
      ],
      "parameters": {}
     },
