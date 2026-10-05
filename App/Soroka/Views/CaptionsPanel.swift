@@ -264,13 +264,15 @@ struct CaptionLine: View {
 
     /// Committed characters already shown solid; the rest of `text` is solidifying.
     @State private var settled: Int?
-    /// Tail already visible before the last update; only what follows it fades in.
-    @State private var shownVolatile = ""
+    /// Characters of the whole visible line (committed + tail) that were already on screen before the last update;
+    /// only what follows them fades in. Words moving from the tail into committed text are not "new".
+    @State private var visible: Int?
     @State private var progress = 1.0
+    @State private var generation = 0
 
     var body: some View {
         let settledCount = min(settled ?? text.count, text.count)
-        let freshTail = commonPrefixCount(volatile, shownVolatile)
+        let freshTail = min(max((visible ?? (text.count + volatile.count)) - text.count, 0), volatile.count)
         VStack(alignment: .leading, spacing: 2) {
             if let speaker {
                 let s = Speaker.remote(speaker)
@@ -293,21 +295,37 @@ struct CaptionLine: View {
                 .textRenderer(CaptionTextRenderer(progress: progress))
         }
         .animation(.smooth(duration: 0.3), value: speaker)
-        .onChange(of: text) { old, new in restart(settled: new.hasPrefix(old) ? old.count : new.count, shown: volatile) }
-        .onChange(of: volatile) { old, _ in restart(settled: settled ?? text.count, shown: old) }
+        // One restart per update even when committed text and tail change together.
+        .onChange(of: LineContent(text: text, volatile: volatile)) { old, new in restart(from: old, to: new) }
+    }
+
+    private struct LineContent: Equatable {
+        var text: String
+        var volatile: String
     }
 
     /// Starts a new 0 → 1 run for what changed since the previous update (what was fresh before is now settled).
-    private func restart(settled: Int, shown: String) {
+    private func restart(from old: LineContent, to new: LineContent) {
+        let newSettled = new.text.hasPrefix(old.text) ? old.text.count : new.text.count
+        let newVisible = commonPrefixCount(old.text + old.volatile, new.text + new.volatile)
+        if newSettled == new.text.count, newVisible >= new.text.count + new.volatile.count {
+            // Nothing new to reveal (e.g. the tail only got shorter): no animation at all.
+            settled = newSettled
+            visible = newVisible
+            return
+        }
+        generation += 1
+        let current = generation
         var reset = Transaction()
         reset.disablesAnimations = true
         withTransaction(reset) {
-            self.settled = settled
-            shownVolatile = shown
+            settled = newSettled
+            visible = newVisible
             progress = 0
         }
         Task { @MainActor in
-            withAnimation(.easeOut(duration: 0.35)) { progress = 1 }
+            guard current == generation else { return }
+            withAnimation(.easeOut(duration: 0.3)) { progress = 1 }
         }
     }
 
