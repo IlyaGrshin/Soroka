@@ -15,6 +15,10 @@ uv run --with pyarrow scripts/fetch_datasets.py [--only <set> …]
 zsh scripts/run_duel_ru.sh; zsh scripts/run_duel_wave2.sh
 uv run scripts/summarize_duel.py results/duel_ru --out results/summary_ru.md
 # engines: --engine gigaam|parakeet|whisper|apple  (--model <asset>, --compute ane|cpu|gpu, --lang for apple)
+# GigaAM rnnt: --engine gigaam-rnnt --model …/e2e_rnnt --step-dir …/e2e_rnnt_fused [--rnnt-decode coreai|hybrid|swift]
+#   contextual biasing: --bias manifests/bias_terms_ru.txt [--bias-weight 3 --bias-slack 2 --bias-over-blank 1]
+python3 scripts/make_bias_set.py                     # rare-term TTS set → manifests/tts_bias_ru.jsonl
+uv run --with jiwer --with num2words scripts/score_bias.py results/<run> …   # term recall + WER
 # latency
 soroka-bench perf-dictation --engine … --manifest … [--no-incremental] [--no-speculative] [--release-delay 250]
                             [--vad energy|<silero explicit .aimodel>] [--speed 50] --warmup 1 --repeat 10

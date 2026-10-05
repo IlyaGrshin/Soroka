@@ -174,6 +174,40 @@ Load and compile times:
 - fp16_ane first load (5 buckets, ANE compile): 91 s, cached afterwards.
 - fp16 `cpu_only` load: 5–17 s first time.
 
+## Swift greedy decoder and contextual biasing (`out/e2e_rnnt_fused/`)
+
+`export_rnnt_weights.py` writes `rnnt_step_weights.{f16,json}` (3.2 MB: joint, embedding, LSTM and the prediction linear, in the asset's fp16 values) and `vocab_scores.json` (SentencePiece unigram scores). No new Core AI asset.
+
+`GigaAMRNNTEngine.decodeMode`: `coreai` = one Core AI `joint` call per step and one `decoder` call per token (the old path); `hybrid` (default when the weights are present) = joint in Swift (`RNNTStepMath`, Accelerate sgemv), LSTM step in Core AI; `swift` = both in Swift. Near-ties (top-2 margin < 0.25) are re-scored by the Core AI `joint`. The Swift and Core AI logits differ by up to ~1 (median 0.3, fp16 math in the asset), but every argmax disagreement on the 3 × 100 RU sets had a margin < 0.02, so `hybrid` gives the same tokens. Batching frames into one sgemm (`jointBlock` > 1) was slower: emissions every ~3 frames cut the blocks.
+
+Decode time per utterance, p50 ms (M4, `soroka-bench asr`, other jobs running; the encoder is unchanged):
+
+| set | coreai | hybrid | swift | identical to coreai (hybrid / swift) |
+|---|---|---|---|---|
+| FLEURS-ru 100 | 11.0 | 2.7 | 3.4 | 100/100 / 99/100 |
+| Golos crowd 100 | 4.0 | 0.95 | 1.07 | 100/100 / 100/100 |
+| Golos farfield 100 | 3.1 | 0.81 | 0.70 | 100/100 / 100/100 |
+
+Share of decoding in the segment time on FLEURS: ~27% → ~7%. The fp32 LSTM in `swift` mode drifts from the fp16 asset (up to 0.4 per step on h/c) and changed one FLEURS transcript (a full stop), so it is not the default.
+
+**Contextual biasing** (`setBiasPhrases(_:weight:)`, `soroka-bench asr --bias <file> --bias-weight 3`) uses an Aho–Corasick phrase tree over the phrases' tokens (Viterbi segmentation with `vocab_scores.json`). Phrase continuations get +weight, and breaking a partial match takes the partial bonus back. A stem (the phrase minus 2 trailing characters) is banked and the ending is left to the model, because Russian inflects names: "Шпаковскому", not "Шпаковский". The blank decision is the model's, except inside a partial match, where a boosted continuation may beat blank. Phrases are boosted as given and capitalized. Lowercase variants cost +0.3 pp WER on FLEURS (common first pieces like "▁пост"), so they are not added. A bare "▁" first piece is never boosted.
+
+Test set: `Bench/scripts/make_bias_set.py`, 84 TTS sentences (Milena) with 42 rare names, places, brands, IT terms and drugs; the bias list is `Bench/manifests/bias_terms_ru.txt`. Scores are from `Bench/scripts/score_bias.py`.
+
+| | term recall | WER bias set | WER FLEURS-ru 100 (unrelated list) | WER Golos crowd 100 (unrelated list) |
+|---|---|---|---|---|
+| no biasing | 58.3% | 12.08 | 4.95 | 11.09 |
+| weight 2 | 67.9% | 10.59 | 4.90 | 11.09 |
+| **weight 3** (default) | **71.4%** | **10.59** | 5.00 | 11.09 |
+| weight 4 | 69.0% | 11.65 | — | — |
+
+(The WER here is `score_bias.py`'s normalization, not the duel's; compare only within a column.) The remaining misses:
+- deletions: Мкртчян, Джира, Гитлаб;
+- Latin output: Wildberries;
+- spellings the model does not produce from TTS audio: Тираферм, Празел.
+
+For words the model only writes another way, use `SorokaText.ReplacementMap` ("ютуб → YouTube").
+
 ## ANE probe (`ane_probe_rnnt.py`, out/e2e_rnnt/probe/)
 
 Each probe is a single-function `encoder_5s` asset, loaded once per unit. Diffs are against fp32 on a 3.5 s clip padded to 5 s.
