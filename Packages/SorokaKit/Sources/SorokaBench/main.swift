@@ -29,6 +29,7 @@ do {
     case "search": try SearchSuite.run(args)
     case "calls-list": try CallsListSuite.run(args)
     case "call-vad": try await CallVADSuite.run(args)
+    case "mic-start": try await MicStartSuite.run(args)
     default:
         print("usage: soroka-bench <asr|perf-dictation|model-load> [options]  (see Bench/README.md)")
     }

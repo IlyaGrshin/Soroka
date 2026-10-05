@@ -18,7 +18,17 @@ public struct DictationOptions: Sendable {
     public var speculativeTail = true
     public var speculativePause: Double = 0.15
     /// While speech continues without pauses, refresh the partial hypothesis this often (seconds of audio).
+    /// This pass is a speculation over the whole open segment (the fallback partials when `streamingPartials` is off).
     public var partialInterval: Double = 1.0
+    /// Live text for the open (not yet committed) segment every `partialHop` seconds while speech continues: the
+    /// segment so far is re-decoded at low priority and split into a stable prefix (LocalAgreement-2: words two
+    /// consecutive passes agree on) and a volatile tail. Segment commits, their text and the speculative tail are
+    /// unchanged; a pass never starts once a pause reaches `speculativePause` or the key is released, and its result
+    /// is dropped when a commit supersedes it. Off: partials come only from the `partialInterval` speculation.
+    public var streamingPartials = true
+    public var partialHop: Double = 0.32
+    /// Partial passes are spaced so they take at most this share of wall time (long segments cost more per pass).
+    public var partialMaxDuty: Double = 0.25
     /// Semantic end of utterance (needs a `TurnDetector` passed to the pipeline): once `turnCheckPause` of silence
     /// follows speech, the detector looks at the last ≤ 8 s of the current segment. P(complete) ≥ `turnThreshold`
     /// commits the segment right away (reusing the speculative result); otherwise the cut waits for
@@ -48,13 +58,28 @@ public struct DictationSegment: Sendable {
     public var turnCommit: Bool
 }
 
+/// Hypothesis for the not-yet-final tail: `stable` words are unlikely to change (two passes agreed on them),
+/// `volatile` ones may still be revised. Both may change once the segment is final.
+public struct DictationPartial: Sendable, Equatable {
+    public var stable: String
+    public var volatile: String
+
+    public init(stable: String = "", volatile: String = "") {
+        self.stable = stable
+        self.volatile = volatile
+    }
+
+    public var text: String { stable.isEmpty ? volatile : volatile.isEmpty ? stable : stable + " " + volatile }
+    public var isEmpty: Bool { stable.isEmpty && volatile.isEmpty }
+}
+
 /// Live dictation output while the key is held.
 public enum DictationEvent: Sendable {
     /// Final text for a segment: insert into the field now. Delivered strictly in audio order.
     case segment(DictationSegment)
     /// Current hypothesis for the not-yet-final tail (may still change): show in a HUD, never insert.
-    /// Empty text clears the HUD (the tail became final or there is nothing pending).
-    case partial(String)
+    /// An empty partial clears the HUD (the tail became final or there is nothing pending).
+    case partial(DictationPartial)
 }
 
 public struct DictationResult: Sendable {
@@ -101,6 +126,14 @@ public actor DictationPipeline {
     /// Sample index at which the last partial pass was started.
     private var lastPartialAt = 0
     private var speculationGeneration = 0
+    /// Streaming partials: the pass in flight, the sample it decodes up to, the earliest time the next may start,
+    /// and LocalAgreement state for the open segment (reset at every commit; `liveEpoch` drops stale results).
+    private var livePass: Task<Void, Never>?
+    private var liveEnd = 0
+    private var liveDoneAt = Timestamp.now()
+    private var liveCooldownMs = 0.0
+    private var liveEpoch = 0
+    private var livePrevious: [String] = []
     private var captureTask: Task<Void, Never>?
     private var trace = TraceContext()
 
@@ -140,6 +173,7 @@ public actor DictationPipeline {
         nextToEmit = 0
         segmentContinuation?.finish()
         lastPartialAt = 0
+        resetLive()
         let (segments, continuation) = AsyncStream<DictationEvent>.makeStream()
         segmentContinuation = continuation
         await vad.reset()
@@ -162,6 +196,7 @@ public actor DictationPipeline {
         await captureTask?.value
         trace.mark(.lastAudioBuffer)
         releasing = true
+        resetLive()
 
         var speculativeHit = false
         if let spec = speculation, spec.start == committed, !speechAfterSpeculation {
@@ -295,6 +330,7 @@ public actor DictationPipeline {
             position += frame
             vadPosition = position
         }
+        maybeStartLivePass()
     }
 
     private func commit(upTo end: Int, turn: Bool = false) {
@@ -306,14 +342,16 @@ public actor DictationPipeline {
         speculation?.task.cancel()
         speculation = nil
         speculationGeneration += 1
-        segmentContinuation?.yield(.partial(""))
+        resetLive()
+        segmentContinuation?.yield(.partial(DictationPartial()))
         enqueue(recognize(segment), range: range, turn: turn)
     }
 
     /// Turns the current speculation into a committed segment: the audio after `spec.end` was silence.
     private func adoptSpeculation(turn: Bool = false) {
         guard let spec = speculation else { return }
-        segmentContinuation?.yield(.partial(""))
+        resetLive()
+        segmentContinuation?.yield(.partial(DictationPartial()))
         enqueue(spec.task, range: spec.start..<spec.end, turn: turn)
         committed = spec.end
         speechSinceCommit = false
@@ -328,8 +366,10 @@ public actor DictationPipeline {
         lastPartialAt = end
         speculationGeneration += 1
         let generation = speculationGeneration
+        let start = Timestamp.now()
         Task { [weak self] in
             guard let result = try? await task.value else { return }
+            PerfRecorder.shared.record("dictation.speculation_ms", start.milliseconds(to: .now()))
             await self?.partialReady(generation, result.text)
         }
     }
@@ -337,8 +377,73 @@ public actor DictationPipeline {
     /// Shows a speculative/partial result unless a newer pass or a commit superseded it.
     private func partialReady(_ generation: Int, _ text: String) {
         guard generation == speculationGeneration, speculation != nil else { return }
-        segmentContinuation?.yield(.partial(postProcess(text)))
+        if options.streamingPartials {
+            // The speculation decodes the same open segment: one more hypothesis for the live text.
+            liveReady(liveEpoch, text)
+        } else {
+            segmentContinuation?.yield(.partial(DictationPartial(stable: postProcess(text))))
+        }
     }
+
+    // MARK: - Streaming partials
+
+    private func resetLive() {
+        livePass?.cancel()
+        livePass = nil
+        liveEpoch += 1
+        livePrevious = []
+        liveEnd = committed
+        liveCooldownMs = 0
+    }
+
+    /// Starts a low-priority pass over the open segment once `partialHop` of new audio arrived during speech.
+    /// Never while a pause is long enough for the speculative tail (that pass is the better hypothesis and the
+    /// segment cut follows), never after release, never two at once.
+    private func maybeStartLivePass() {
+        guard options.streamingPartials, options.incremental, !releasing, livePass == nil, speechSinceCommit,
+              silenceRun < Int(options.speculativePause * 16_000) else { return }
+        let end = samples.count
+        guard end - max(liveEnd, committed) >= Int(options.partialHop * 16_000), liveDoneAt.milliseconds(to: .now()) >= liveCooldownMs else { return }
+        liveEnd = end
+        let audio = Array(samples[committed..<end])
+        let engine = engine, language = options.language, epoch = liveEpoch
+        let duty = max(0.05, options.partialMaxDuty)
+        livePass = Task(priority: .utility) { [weak self] in
+            let start = Timestamp.now()
+            let result = try? await engine.transcribe(audio, language: language)
+            let ms = start.milliseconds(to: .now())
+            PerfRecorder.shared.record("dictation.partial_ms", ms)
+            await self?.livePassDone(epoch, result?.text, computeMs: ms, duty: duty)
+        }
+    }
+
+    private func livePassDone(_ epoch: Int, _ text: String?, computeMs: Double, duty: Double) {
+        guard epoch == liveEpoch else { return }
+        livePass = nil
+        liveDoneAt = .now()
+        liveCooldownMs = computeMs * (1 / duty - 1)
+        if let text { liveReady(epoch, text) }
+    }
+
+    /// LocalAgreement-2 over word sequences: the prefix the newest hypothesis shares with the previous one is stable,
+    /// the rest volatile. The newest hypothesis is always shown whole (stable words are not frozen: a word the model
+    /// revises with more context is corrected at once, not only when the segment is inserted).
+    private func liveReady(_ epoch: Int, _ text: String) {
+        guard epoch == liveEpoch, !releasing else { return }
+        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        var agreed = 0
+        while agreed < words.count, agreed < livePrevious.count, Self.key(words[agreed]) == Self.key(livePrevious[agreed]) {
+            agreed += 1
+        }
+        livePrevious = words
+        let partial = DictationPartial(stable: postProcess(words[..<agreed].joined(separator: " ")),
+                                       volatile: postProcess(words[agreed...].joined(separator: " ")))
+        guard !partial.isEmpty else { return }
+        segmentContinuation?.yield(.partial(partial))
+    }
+
+    /// Word without case and punctuation ("Здесь." ≈ "здесь").
+    static func key(_ word: String) -> String { word.lowercased().filter { $0.isLetter || $0.isNumber } }
 
     private func recognize(_ segment: [Float]) -> Task<Transcription, Error> {
         let engine = engine

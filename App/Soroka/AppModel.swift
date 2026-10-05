@@ -248,6 +248,8 @@ final class AppModel {
             options.removeFillers = removeFillers
             options.turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
             options.turnThreshold = UserDefaults.standard.float(forKey: SettingsKey.turnThreshold)
+            // Live text every ~0.3 s (default); `defaults write com.soroka.app streamingPartials -bool NO` → 1 s partials.
+            options.streamingPartials = UserDefaults.standard.object(forKey: "streamingPartials") as? Bool ?? true
             await pipeline.setOptions(options)
             do {
                 let events = try await pipeline.begin(trace: trace)
@@ -260,8 +262,12 @@ final class AppModel {
                     var lastInserted: Timestamp?
                     for await event in events {
                         switch event {
-                        case .partial(let text):
-                            if useOverlay { overlay.update(text: text, final: false) } else { hud.show(text) }
+                        case .partial(let partial):
+                            if useOverlay {
+                                overlay.update(stable: partial.stable, volatile: partial.volatile)
+                            } else {
+                                hud.show(partial.text)
+                            }
                         case .segment(let segment):
                             if !useOverlay { hud.hide() }
                             if self.tryItActive, NSApp.isActive {

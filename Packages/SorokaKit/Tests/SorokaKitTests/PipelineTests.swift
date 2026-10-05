@@ -62,7 +62,7 @@ final class FakeEngine: ASREngine, @unchecked Sendable {
 }
 
 @Suite struct PartialEventTests {
-    @Test func longSpeechProducesPartialsThenFinalSegment() async throws {
+    @Test(arguments: [false, true]) func longSpeechProducesPartialsThenFinalSegment(streaming: Bool) async throws {
         // 3.5 s of continuous "speech", then 0.8 s of silence.
         var audio = [Float](repeating: 0.001, count: 8_000)
         audio += (0..<56_000).map { Float(sin(Double($0) * 0.3)) * 0.3 }
@@ -70,7 +70,10 @@ final class FakeEngine: ASREngine, @unchecked Sendable {
         var options = DictationOptions()
         options.removeFillers = false
         options.minSegment = 0.5
-        let pipeline = DictationPipeline(engine: FakeEngine(), source: FileAudioSource(samples: audio, speed: 10),
+        options.streamingPartials = streaming
+        // Streaming: passes every 0.32 s of audio, spaced by the fake engine's compute (150 ms first call).
+        let speed: Double = streaming ? 2 : 10
+        let pipeline = DictationPipeline(engine: FakeEngine(), source: FileAudioSource(samples: audio, speed: speed),
                                          options: options)
         let stream = try await pipeline.begin(trace: TraceContext())
         let collector = Task { () -> [DictationEvent] in
@@ -78,17 +81,24 @@ final class FakeEngine: ASREngine, @unchecked Sendable {
             for await event in stream { got.append(event) }
             return got
         }
-        try await Task.sleep(for: .seconds(Double(audio.count) / 16_000 / 10 + 0.6))
+        try await Task.sleep(for: .seconds(Double(audio.count) / 16_000 / speed + 0.6))
         _ = try await pipeline.end(trace: TraceContext())
         let events = await collector.value
-        let partials = events.compactMap { if case .partial(let t) = $0, !t.isEmpty { return t } else { return nil } }
+        let partials = events.compactMap { if case .partial(let p) = $0, !p.isEmpty { return p } else { return nil } }
         let segments = events.compactMap { if case .segment(let s) = $0 { return s.text } else { return nil } }
         #expect(!partials.isEmpty)
         #expect(segments == ["Фраза 3."] || segments == ["Фраза 4."])
+        if streaming {
+            // Hops every 0.32 s of audio: several passes; "Фраза" agrees across passes and becomes stable.
+            #expect(partials.count >= 3)
+            #expect(partials.contains { $0.stable.hasPrefix("Фраза") && !$0.volatile.isEmpty })
+        } else {
+            #expect(partials.allSatisfy { $0.volatile.isEmpty })
+        }
         // The HUD is cleared before (or when) the final segment arrives.
         if let lastPartial = events.lastIndex(where: { if case .partial = $0 { return true } else { return false } }),
            let firstSegment = events.firstIndex(where: { if case .segment = $0 { return true } else { return false } }) {
-            if case .partial(let text) = events[lastPartial], lastPartial > firstSegment { #expect(text.isEmpty) }
+            if case .partial(let p) = events[lastPartial], lastPartial > firstSegment { #expect(p.isEmpty) }
         }
     }
 }

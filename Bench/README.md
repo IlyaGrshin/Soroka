@@ -28,7 +28,12 @@ soroka-bench perf-dictation --engine … --manifest … [--no-incremental] [--no
                             [--vad energy|<silero explicit .aimodel>] [--speed 50] --warmup 1 --repeat 10
                             [--smart-turn <smart_turn_v3_2_fp16.aimodel> --turn-threshold 0.7 --turn-pause 0.2
                              --incomplete-pause 0.7 --turn-compute ane] [--min-pause 0.35]
-                            # → dictation.speech_end_to_segment_ms, dictation.turn_ms, segments.jsonl
+                            [--streaming-partials 0|1 --partial-hop 0.32] [--lead-in 0.1 --drop-start-ms 45]
+                            # → dictation.speech_end_to_segment_ms, dictation.turn_ms, segments.jsonl, hypotheses.jsonl
+                            #   dictation.word_visible_ms: word end (offline gigaam-rnnt pass) → first shown with its final
+                            #   spelling (partial or segment); partial_updates_per_s, partial_ms, first_word_ok
+# microphone cold start (on-demand input): AVAudioEngine start, speech lost before the first captured sample, device idle
+soroka-bench mic-start [--idle stop|stop-prepared|pause|all] [--cycles 20] [--io 256]   # needs mic permission
                             #   (score with Tools/convert/smart_turn/analyze.py; sets: manifests/turn_*_ru.jsonl)
 uv run scripts/perf_gate.py results/<run>/perf.json  # budgets + regression vs baselines/<suite>.json
 # calls: quiet speakers through the live path (CallTranscriber: Silero → ASR) and the post-call pass (pyannote → per turn)

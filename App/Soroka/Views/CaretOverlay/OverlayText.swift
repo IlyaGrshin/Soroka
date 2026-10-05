@@ -10,6 +10,8 @@ final class OverlayTextModel {
         let text: String
         /// Stagger for words that arrived in the same update, so they flow in one by one.
         let delay: Double
+        /// Still likely to change (the streaming partial's tail): drawn dimmed until it settles.
+        var volatile = false
     }
 
     /// How removed words leave: a revision cross-fades in place, a commit flows left into the caret.
@@ -26,16 +28,21 @@ final class OverlayTextModel {
     var font: NSFont { .systemFont(ofSize: fontSize, weight: .medium) }
     var lineHeight: CGFloat { ceil(font.ascender - font.descender + font.leading) }
 
-    /// Replaces the shown text. Returns true if anything changed.
+    /// Replaces the shown text; the last `volatileCount` words are drawn dimmed. Returns true if anything changed.
     @discardableResult
-    func setText(_ text: String) -> Bool {
+    func setText(_ text: String, volatileCount: Int = 0) -> Bool {
         let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let firstVolatile = tokens.count - min(max(0, volatileCount), tokens.count)
         var fresh = 0
         let next = tokens.enumerated().map { index, token -> Word in
             let id = "\(index)\u{1F}\(token)"
-            if let kept = words.first(where: { $0.id == id }) { return kept }
+            if var kept = words.first(where: { $0.id == id }) {
+                kept.volatile = index >= firstVolatile
+                return kept
+            }
             defer { fresh += 1 }
-            return Word(id: id, text: token, delay: reduceMotion ? 0 : Double(min(fresh, 6)) * 0.055)
+            return Word(id: id, text: token, delay: reduceMotion ? 0 : Double(min(fresh, 6)) * 0.055,
+                        volatile: index >= firstVolatile)
         }
         guard next != words else { return false }
         words = next
@@ -52,7 +59,7 @@ struct OverlayTextView: View {
     var body: some View {
         WordFlow(spacing: model.fontSize * 0.28, lineSpacing: 2, maxWidth: model.maxWidth) {
             ForEach(model.words) { word in
-                WordView(text: word.text, reduceMotion: model.reduceMotion)
+                WordView(text: word.text, volatile: word.volatile, reduceMotion: model.reduceMotion)
                     .transition(transition(for: word))
             }
         }
@@ -89,12 +96,14 @@ struct OverlayTextView: View {
 /// A word that arrives tinted with the glow palette and settles into the primary text color.
 private struct WordView: View {
     let text: String
+    let volatile: Bool
     let reduceMotion: Bool
     @State private var settled = false
 
     var body: some View {
         Text(text)
-            .foregroundStyle(settled ? AnyShapeStyle(.primary) : AnyShapeStyle(GlowPalette.textGradient))
+            .foregroundStyle(settled ? AnyShapeStyle(volatile ? .secondary : .primary) : AnyShapeStyle(GlowPalette.textGradient))
+            .animation(.easeOut(duration: reduceMotion ? 0.01 : 0.25), value: volatile)
             .onAppear {
                 withAnimation(.easeOut(duration: reduceMotion ? 0.01 : 0.7).delay(reduceMotion ? 0 : 0.25)) { settled = true }
             }
