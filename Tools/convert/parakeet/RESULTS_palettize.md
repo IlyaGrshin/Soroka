@@ -32,3 +32,14 @@ hits across the 11 functions).
 - Parakeet Ultra: not done.
 
 Files: `out/parakeet_unified_en_pal6/` (544 MB asset + symlinks), `out/palettize_logs/`.
+
+## WER (measured after disk cleanup, 2026-10-05 19:15)
+
+`soroka-bench asr --engine parakeet --compute ane`, 100-item EN subsets, same items as the fp16 run:
+
+| asset | FLEURS-en | LS clean | LS other | encoder P50 |
+|---|---|---|---|---|
+| fp16 (1.2 GB) | 3.99 | 1.61 | 3.29 | 91.8 ms |
+| **pal6 (544 MB)** | 4.08 (+0.09) | 1.61 (0.00) | 3.35 (+0.06) | 91.8–92.7 ms |
+
+→ passes (ΔWER ≤ 0.2 pp, same ANE latency). Note: the engine reports quantization "unknown" for this file name.

@@ -731,4 +731,4 @@ rnnt убирает артефакты CTC («трансляциюAПЛe Manches
 ### Палетизация (2026-10-05) — `Tools/convert/gigaam/RESULTS_palettize.md`, `parakeet/RESULTS_palettize.md`
 - **GigaAM rnnt pal6 (6-бит LUT, g16, после конвертации): 423 → 162 МБ, на ANE быстрее (5 с: 8.5 → 6.3 мс), ΔWER ≤ +0.09 п.п.** → дефолт в приложении. pal4mix 115 МБ: +0.28 п.п. на farfield, вариант «lite».
 - Палетизация на уровне torch падает на ANE M4; только post-conversion `palettize_weights`.
-- Parakeet Unified pal6: 544 МБ (15 матриц с выбросами оставлены fp16), ANE 37.6 мс против 36.7 у fp16; WER ещё не измерен (бенч упал: диск заполнен).
+- **Parakeet Unified pal6: 1.2 ГБ → 544 МБ** (15 матриц с выбросами оставлены fp16), ANE та же скорость, ΔWER +0.09 / 0.00 / +0.06 п.п. (FLEURS-en / LS clean / other, 100-выборки) → проходит. Базовый комплект: GigaAM 162 + Unified 544 + VAD/диаризация/Smart Turn ≈ 0.8 ГБ.
