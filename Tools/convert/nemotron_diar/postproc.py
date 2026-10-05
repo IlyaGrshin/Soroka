@@ -46,9 +46,12 @@ def main():
     dst.mkdir(parents=True, exist_ok=True)
     for it in manifest(args.set):
         f = run / f"{it['id']}.npy"
-        if not f.exists():
+        if f.exists():
+            p = np.load(f)
+        elif (run / f"{it['id']}.f32").exists():  # Swift run (soroka-bench --dump-probs)
+            p = np.fromfile(run / f"{it['id']}.f32", dtype="<f4").reshape(-1, 8)
+        else:
             continue
-        p = np.load(f)
         t = turns(p, args.onset, args.bridge, args.pad)
         write_rttm(dst / f"{it['id']}.rttm", it["id"], t)
         (dst / f"{it['id']}.json").write_text((run / f"{it['id']}.json").read_text())
