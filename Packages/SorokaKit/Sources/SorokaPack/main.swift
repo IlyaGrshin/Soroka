@@ -5,7 +5,7 @@ import SorokaDelivery
 // soroka-pack: builds the downloadable model packs (Tools/pack_models.sh wraps it with the keychain and wrangler).
 //
 //   soroka-pack files   [--models DIR] [--catalog packs.json]
-//   soroka-pack build   --models DIR --out DIR [--catalog F] [--prefix P] [--compression none|lzfse] [--part-mib 256]
+//   soroka-pack build   --models DIR --out DIR [--catalog F] [--prefix P] [--compression none|lzfse] [--part-mib 95]
 //                       [--previous manifest.json] [--arch h16g,…] [--force]
 //                       env SOROKA_PACK_KEY (hex, 32 bytes), SOROKA_MANIFEST_SIGNING_KEY (base64 raw Ed25519)
 //   soroka-pack keygen  pack|signing              new key on stdout (pipe it into `security add-generic-password`)
@@ -192,8 +192,8 @@ func build() throws {
     let out = expand(try required("out"))
     let prefix = option("prefix").map { $0.hasSuffix("/") || $0.isEmpty ? $0 : $0 + "/" } ?? ""
     let compression = PackArchive.Compression(rawValue: option("compression") ?? "none") ?? .none
-    let partSize = Int64(option("part-mib").flatMap(Int.init) ?? 256) << 20
-    guard partSize <= 300 << 20 else { throw Failure("--part-mib must be ≤ 300 (wrangler r2 object put limit)") }
+    let partSize = Int64(option("part-mib").flatMap(Int.init) ?? 95) << 20
+    guard partSize <= 95 << 20 else { throw Failure("--part-mib must be ≤ 95 (Cloudflare API request body limit is 100 MB)") }
     let architectures = option("arch").map { Set($0.split(separator: ",").map(String.init)) }
     let key = try packKey()
     let signer = try signingKey()

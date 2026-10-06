@@ -100,7 +100,7 @@ targets:
         SOROKA_MODELS_URL: https://soroka-nest.$(SOROKA_HOST_DOMAIN)
         SPARKLE_PUBLIC_ED_KEY: "YcB/f0y9WK0RdC8f3pcV4G9q20EptH9ruNpkX1kw0C0="
         # Ed25519 public key (base64, raw 32 bytes) of the model manifest: `zsh Tools/pack_models.sh keys` prints it.
-        SOROKA_MANIFEST_PUBLIC_KEY: ""
+        SOROKA_MANIFEST_PUBLIC_KEY: "MjJTUpySD0d69nnNg9nhsvgrpPeFARP1mvm9asxpL0g="
       configs:
         Debug:
           # A separate app "Soroka Dev" (com.grshn.soroka.dev): own TCC grants and defaults, never confused with the

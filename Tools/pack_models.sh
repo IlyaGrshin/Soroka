@@ -7,7 +7,7 @@
 #   zsh Tools/pack_models.sh files                what goes into each pack (sizes, AOT add-ons) — no keys needed
 #   zsh Tools/pack_models.sh build [opts]         → dist/models/{packs/<version>/…, manifest/latest.json(.sig)}
 #        opts: --models DIR (default ~/Library/Application Support/Soroka/models, symlinks followed)
-#              --compression none|lzfse (default none: weights don't compress) --part-mib N (default 256, ≤ 300)
+#              --compression none|lzfse (default none: weights don't compress) --part-mib N (default 95, ≤ 95)
 #              --arch h16g,h15g|all (AOT add-ons; default: none — deferred) --force (re-archive unchanged packs)
 #              --catalog F --prefix P (tests: another pack list, object keys under P)
 #   zsh Tools/pack_models.sh publish [--dry-run] [--prefix P]   upload missing parts, then the manifest
@@ -85,7 +85,16 @@ case $cmd in
     unset hmac
     put() {  # key file content-type
       echo "put $BUCKET/$1 ($(du -h "$2" | cut -f1))"
-      if (( ! dry )); then npx --yes wrangler@latest r2 object put "$BUCKET/$1" --file "$2" --ct "$3" --remote >/dev/null; fi
+      (( dry )) && return 0
+      # Large single PUTs through the Cloudflare API drop now and then («fetch failed»): retry with a pause.
+      local attempt
+      for attempt in 1 2 3 4 5; do
+        npx --yes wrangler@latest r2 object put "$BUCKET/$1" --file "$2" --ct "$3" --remote >/dev/null 2>&1 && return 0
+        echo "  attempt $attempt failed, retrying in $((attempt * 5)) s" >&2
+        sleep $((attempt * 5))
+      done
+      echo "FAIL: upload of $1 failed 5 times" >&2
+      return 1
     }
     for key in ${(f)missing}; do
       [[ -f "$OUT/$key" ]] || { echo "FAIL: $key is not on the host and not in $OUT (rebuild with --force)" >&2; exit 1; }
