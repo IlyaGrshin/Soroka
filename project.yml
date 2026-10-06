@@ -74,7 +74,7 @@ targets:
         SOROKA_HOST_DOMAIN: ilyagrshn.com
         SPARKLE_FEED_URL: https://soroka-tail.$(SOROKA_HOST_DOMAIN)/appcast.xml
         SOROKA_MODELS_URL: https://soroka-nest.$(SOROKA_HOST_DOMAIN)
-        SPARKLE_PUBLIC_ED_KEY: ""
+        SPARKLE_PUBLIC_ED_KEY: "YcB/f0y9WK0RdC8f3pcV4G9q20EptH9ruNpkX1kw0C0="
       configs:
         Debug:
           # A separate app "Soroka Dev" (com.grshn.soroka.dev): own TCC grants and defaults, never confused with the
