@@ -97,6 +97,24 @@ import Testing
         #expect(reset.speakerNames.isEmpty)
     }
 
+    @Test func namesAndTitlesAreLimitedAndUnique() {
+        var t = transcript
+        t.rename(.others, to: String(repeating: "Б", count: 200))
+        #expect(t.name(of: .others).count == CallTranscript.maxSpeakerNameLength)
+        t.retitle("  " + String(repeating: "т", count: 500) + " ")
+        #expect(t.title?.count == CallTranscript.maxTitleLength)
+        t.retitle("   ")
+        #expect(t.title == nil)
+
+        t.rename(.others, to: "Анна")
+        #expect(t.speaker(named: "анна", other: .me) == .others)
+        #expect(t.speaker(named: Speaker.me.label, other: .others) == .me)
+        #expect(t.speaker(named: "Анна", other: .others) == nil) // own name
+        #expect(t.speaker(named: Speaker.others.label, other: .others) == nil) // own default label
+        #expect(t.speaker(named: "Олег", other: .others) == nil)
+        #expect(t.speaker(named: " ", other: .others) == nil)
+    }
+
     @Test func filesWithoutNewFieldsStayReadable() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

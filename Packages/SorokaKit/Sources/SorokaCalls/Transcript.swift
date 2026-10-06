@@ -123,10 +123,40 @@ public struct CallTranscript: Sendable, Codable, Identifiable {
         speakerNames[speaker.key] ?? speaker.label
     }
 
+    /// Longest participant name kept (characters); longer input is cut.
+    public static let maxSpeakerNameLength = 60
+    /// Longest call title kept (characters): fits a file name (255 bytes) with the date and extension.
+    public static let maxTitleLength = 120
+
     /// Renames a speaker everywhere in this call; nil, blank or the default label resets the name.
+    /// Longer names are cut to `maxSpeakerNameLength`.
     public mutating func rename(_ speaker: Speaker, to name: String?) {
-        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let trimmed = Self.limited(name, to: Self.maxSpeakerNameLength)
         speakerNames[speaker.key] = trimmed.isEmpty || trimmed == speaker.label ? nil : trimmed
+    }
+
+    /// Sets the user title: trimmed, cut to `maxTitleLength`; blank clears it.
+    public mutating func retitle(_ newTitle: String?) {
+        let trimmed = Self.limited(newTitle, to: Self.maxTitleLength)
+        title = trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The participant already shown as `name` (case-insensitive), if `speaker` would duplicate them; «Я» is always
+    /// taken by the user. Nil when the name is free (or is the speaker's own default label).
+    public func speaker(named wanted: String, other renamed: Speaker) -> Speaker? {
+        let wanted = Self.limited(wanted, to: Self.maxSpeakerNameLength)
+        guard !wanted.isEmpty, wanted != renamed.label else { return nil }
+        var candidates = speakers
+        if !candidates.contains(.me) { candidates.append(.me) }
+        return candidates.first { candidate in
+            candidate != renamed
+                && name(of: candidate).compare(wanted, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+    }
+
+    private static func limited(_ text: String?, to length: Int) -> String {
+        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return String(trimmed.prefix(length)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Distinct speakers in order of first appearance.
