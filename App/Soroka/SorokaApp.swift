@@ -11,16 +11,20 @@ import SwiftUI
         if Self.needsOnboardingAtLaunch { NSApp.setActivationPolicy(.regular) }
     }
 
-    #if DEBUG
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
         PerfSnapshotSharing.startPeriodicPersist()
+        #endif
+        Telemetry.shared.start() // opt-in metrics: nothing is collected or sent without consent
+        Telemetry.shared.offerIfNeeded(onboardingShown: Self.needsOnboardingAtLaunch)
     }
 
-    /// This launch's metrics snapshot survives the relaunch (Soroka-Dev/perf).
     func applicationWillTerminate(_ notification: Notification) {
-        PerfSnapshotSharing.persistNow()
+        #if DEBUG
+        PerfSnapshotSharing.persistNow() // this launch's metrics snapshot survives the relaunch (Soroka-Dev/perf)
+        #endif
+        Telemetry.shared.collectNow()
     }
-    #endif
 
     /// Only one Soroka may run: two would both catch Fn, both insert text and fight over the microphone.
     /// The newest launch wins — release, Soroka Dev and pre-rename builds alike are asked to quit.

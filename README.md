@@ -3,7 +3,9 @@
 Private, on-device dictation (hold Fn → text appears in any app while you speak) and call transcription for macOS 27.
 Russian first, English second. Audio and text never leave the Mac: every model runs locally on Apple Core AI
 (ANE / CPU / GPU). Network access: the Sparkle update check (Release builds, daily, no system profile) and the model
-packs the user picks in «Языки» (signed manifest + encrypted archives from `soroka-nest`, no identifiers).
+packs the user picks in «Языки» (signed manifest + encrypted archives from `soroka-nest`, no identifiers), and,
+only if the user agreed, one anonymous technical-metrics report a day (latency percentiles, counts, Mac model and
+versions; never text, audio or identifiers) to `soroka-nest` `/t/v1` (plan.md «Технические метрики от пользователей»).
 
 Current metrics (latency, quality, sizes, with sources): [`METRICS.md`](METRICS.md).
 Plan, decisions and benchmark results: [`plan.md`](plan.md). Benchmark how-to and Core AI findings: [`Bench/README.md`](Bench/README.md).
@@ -28,6 +30,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaInput            dictation key monitor (Fn or right ⌥/⌘), text insertion (AX → pasteboard), caret locator
   SorokaRouter           routing.json (task × language × condition → model), ModelRouter, power/thermal/memory monitor
   SorokaDelivery         model packs: packs.json, signed manifest, install plan, AEA archives, ModelDownloader
+  SorokaTelemetry        opt-in technical metrics: daily aggregate of PerfRecorder values, schema 1, consent-gated send
   SorokaPack             soroka-pack CLI: builds / verifies / test-installs packs (Tools/pack_models.sh)
   SorokaBench            soroka-bench CLI
 Tools/release.sh         signed + notarized DMG and appcast (Tools/RELEASE.md); Tools/publish.sh uploads it

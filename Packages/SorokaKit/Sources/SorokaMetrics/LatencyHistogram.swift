@@ -38,6 +38,8 @@ public struct LatencyHistogram: Sendable, Codable, Equatable {
 
     public var mean: Double { count == 0 ? 0 : sum / Double(count) }
 
+    public var isEmpty: Bool { count == 0 }
+
     /// Upper edge of the bucket containing the requested quantile, clamped to observed max.
     public func percentile(_ p: Double) -> Double {
         guard count > 0 else { return 0 }
@@ -55,6 +57,33 @@ public struct LatencyHistogram: Sendable, Codable, Equatable {
     public var summary: Summary {
         Summary(count: count, mean: mean, p50: percentile(50), p95: percentile(95),
                 p99: percentile(99), min: count == 0 ? 0 : min, max: max)
+    }
+
+    /// Compact form for files kept between launches (telemetry): only the non-empty buckets.
+    public struct Sparse: Sendable, Codable, Equatable {
+        /// `[bucket index, count]` pairs in index order.
+        public var buckets: [[UInt32]]
+        public var count: Int
+        public var sum: Double
+        public var min: Double
+        public var max: Double
+    }
+
+    public var sparse: Sparse {
+        Sparse(buckets: counts.indices.compactMap { counts[$0] == 0 ? nil : [UInt32($0), counts[$0]] },
+               count: count, sum: sum, min: count == 0 ? 0 : min, max: max)
+    }
+
+    /// Rebuilds a histogram from `sparse` (out-of-range or malformed pairs are skipped).
+    public init(_ sparse: Sparse) {
+        self.init()
+        for pair in sparse.buckets where pair.count == 2 && Int(pair[0]) < Self.bucketCount {
+            counts[Int(pair[0])] = pair[1]
+        }
+        count = sparse.count
+        sum = sparse.sum
+        min = count == 0 ? .infinity : sparse.min
+        max = sparse.max
     }
 
     public struct Summary: Sendable, Codable, Equatable {

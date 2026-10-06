@@ -7,15 +7,24 @@
 // Everything else gets a bare 404, as if nothing were here. This keeps the packs off casual scrapers and stale
 // links; it is not DRM — the key ships inside the app. Integrity is separate (signed manifest + per-pack hashes).
 // Supports GET/HEAD and Range (resumable downloads).
+//
+// The one other route: POST /t/v1, opt-in anonymous technical metrics (src/telemetry.js: the HMAC also covers the
+// body hash, strict schema, Analytics Engine; no IP, headers or bodies are stored or logged).
+
+import { handleTelemetry } from "./telemetry.js";
 
 const MAX_SKEW = 300;
 
 export default {
   async fetch(request, env) {
     const notFound = () => new Response("Not found", { status: 404 });
+    const url = new URL(request.url);
+    if (request.method === "POST" && url.pathname === "/t/v1") {
+      return handleTelemetry(request, env, url, async (message, signature) =>
+        timingSafeEqual(await hmacHex(env.NEST_HMAC_KEY, message), signature.toLowerCase()));
+    }
     if (request.method !== "GET" && request.method !== "HEAD") return notFound();
 
-    const url = new URL(request.url);
     const key = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
     if (!key || key.includes("..")) return notFound();
 

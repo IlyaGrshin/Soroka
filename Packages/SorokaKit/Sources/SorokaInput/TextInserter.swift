@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Synchronization
 import SorokaCore
+import SorokaMetrics
 
 /// How text reached the focused field.
 public enum InsertionMethod: String, Sendable, Codable {
@@ -80,11 +81,14 @@ public final class TextInserter: Sendable {
     public func insert(_ text: String) async -> InsertionResult {
         let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let forcePasteboard = bundleID.map { id in pasteboardApps.withLock { $0.contains(id) } } ?? false
+        // Outcome counts only (telemetry: overall, never per app).
         if !forcePasteboard, insertViaAccessibility(text) {
+            PerfRecorder.shared.record("insert.accessibility", 1)
             return InsertionResult(method: .accessibility, bundleID: bundleID, completedAt: .now())
         }
         if let bundleID, !forcePasteboard { pasteboardApps.withLock { _ = $0.insert(bundleID) } }
-        await insertViaPasteboard(text)
+        let pasted = await insertViaPasteboard(text)
+        PerfRecorder.shared.record(pasted ? "insert.pasteboard" : "insert.failed", 1)
         return InsertionResult(method: .pasteboard, bundleID: bundleID, completedAt: .now())
     }
 
@@ -187,8 +191,9 @@ public final class TextInserter: Sendable {
         return item
     }
 
-    @MainActor
-    func insertViaPasteboard(_ text: String) async {
+    /// False if the ⌘V keystroke could not be created (nothing was pasted).
+    @MainActor @discardableResult
+    func insertViaPasteboard(_ text: String) async -> Bool {
         let pasteboard = NSPasteboard.general
         let saved = pasteboard.pasteboardItems?.map { item in
             item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
@@ -205,10 +210,11 @@ public final class TextInserter: Sendable {
         up?.flags = .maskCommand
         down?.post(tap: .cgAnnotatedSessionEventTap)
         up?.post(tap: .cgAnnotatedSessionEventTap)
+        let posted = down != nil && up != nil
 
         try? await Task.sleep(for: clipboardRestoreDelay)
         // Restore only if nobody else touched the clipboard meanwhile.
-        guard pasteboard.changeCount == changeCount else { return }
+        guard pasteboard.changeCount == changeCount else { return posted }
         pasteboard.clearContents()
         let items = saved.map { pairs in
             let item = NSPasteboardItem()
@@ -216,6 +222,7 @@ public final class TextInserter: Sendable {
             return item
         }
         if !items.isEmpty { pasteboard.writeObjects(items) }
+        return posted
     }
 
     /// The focused element, with every later call to it bounded by `messagingTimeout` (a hung app costs at most that

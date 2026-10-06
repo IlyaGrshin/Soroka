@@ -46,6 +46,18 @@ enum MetricLabels {
         case "model.prewarm_ms": String(localized: "Фоновая подготовка модели", comment: "Latency metric")
         case "model.prewarm_failed": String(localized: "Фоновая подготовка не удалась", comment: "Event count metric")
         case "diarization.nemotron_step_ms": String(localized: "Собеседники: шаг разметки", comment: "Latency metric (diarization)")
+        case "insert.accessibility": String(localized: "Вставка через Универсальный доступ", comment: "Event count metric")
+        case "insert.pasteboard": String(localized: "Вставка через буфер обмена", comment: "Event count metric")
+        case "insert.failed": String(localized: "Вставка не удалась", comment: "Event count metric")
+        case "mic.device_change": String(localized: "Смена микрофона", comment: "Event count metric")
+        case "mic.device_change_failed": String(localized: "Новый микрофон не запустился", comment: "Event count metric")
+        case "dictation.audio_s": String(localized: "Длительность диктовки", comment: "Duration metric, seconds")
+        case "calls.duration_s": String(localized: "Длительность звонка", comment: "Duration metric, seconds")
+        case "calls.post_s_per_audio_h":
+            String(localized: "Расшифровка после звонка на час звука", comment: "Duration metric: post-call pass, s per audio hour")
+        case let base where base.hasPrefix("error."):
+            // The area (dictation, calls…) in the title; the error code is shown under it as the variant.
+            String(localized: "Ошибка: \(String(base.dropFirst("error.".count)))", comment: "Event count metric")
         default: key.base
         }
     }

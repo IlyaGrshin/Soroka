@@ -217,6 +217,7 @@ final class AppModel {
             watchRoute()
             prepareInBackground()
         } catch {
+            PerfRecorder.shared.recordError(error, area: "engine")
             phase = .failed(error.localizedDescription)
         }
     }
@@ -577,6 +578,7 @@ final class AppModel {
                 #if DEBUG
                 DevTools.shared.dictationCancelled()
                 #endif
+                PerfRecorder.shared.recordError(error, area: "dictation")
                 phase = .failed(error.localizedDescription)
             }
         case let .released(eventTime, _):
@@ -598,6 +600,7 @@ final class AppModel {
                 if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) } else { trace.mark(.inserted) }
                 insertionTask = nil
                 PerfRecorder.shared.record(trace)
+                PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
                 lastText = vocabulary.replacements.apply(result.text)
                 lastLatencyMs = trace.milliseconds(.endToEnd)
                 metrics = PerfRecorder.shared.snapshot()
@@ -614,6 +617,7 @@ final class AppModel {
                 #if DEBUG
                 DevTools.shared.dictationCancelled()
                 #endif
+                PerfRecorder.shared.recordError(error, area: "dictation")
                 lastText = String(localized: "Ошибка: \(error.localizedDescription)", comment: "Dictation status")
             }
             phase = .ready

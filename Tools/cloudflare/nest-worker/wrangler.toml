@@ -1,6 +1,7 @@
 # soroka-nest: model packs for the Soroka app, served from the private R2 bucket `soroka-nest`.
 # Deploy: npx wrangler@latest deploy   (from this directory)
 # Secret: NEST_HMAC_KEY (hex) — the same key is embedded in the app; set with `npx wrangler secret put NEST_HMAC_KEY`.
+# Routes: GET/HEAD model packs from R2; POST /t/v1 opt-in technical metrics → Analytics Engine (src/telemetry.js).
 name = "soroka-nest"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
@@ -10,3 +11,12 @@ routes = [{ pattern = "soroka-nest.ilyagrshn.com", custom_domain = true }]
 [[r2_buckets]]
 binding = "NEST"
 bucket_name = "soroka-nest"
+
+# Opt-in technical metrics (POST /t/v1). The dataset is created on the first write. No IP or request data is stored.
+[[analytics_engine_datasets]]
+binding = "TELEMETRY"
+dataset = "soroka_telemetry"
+
+# No Workers Logs / traces: request bodies and client addresses are never kept.
+[observability]
+enabled = false

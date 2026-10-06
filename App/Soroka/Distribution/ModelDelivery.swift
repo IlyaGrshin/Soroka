@@ -4,6 +4,7 @@ import Observation
 import os
 import Security
 import SorokaDelivery
+import SorokaMetrics
 
 private let deliveryLog = Logger(subsystem: "com.grshn.soroka", category: "delivery")
 
@@ -258,6 +259,7 @@ final class ModelDelivery {
                 runSteps = []
             } catch {
                 deliveryLog.error("apply: \(String(describing: error), privacy: .public)")
+                PerfRecorder.shared.recordError(error, area: "delivery")
                 activity = .failed(error.localizedDescription)
             }
             installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)

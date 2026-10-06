@@ -1,0 +1,85 @@
+{
+  "app" : {
+    "build" : "14",
+    "channel" : "beta",
+    "version" : "0.3.0-beta1"
+  },
+  "counts" : {
+    "insert.accessibility" : 41,
+    "insert.pasteboard" : 3,
+    "mic.device_change" : 2,
+    "model.cpu_bridge" : 1
+  },
+  "errors" : {
+    "dictation.SorokaError.audio" : 1
+  },
+  "latency" : {
+    "asr.encoder_ms[gigaam_v3_e2e_rnnt@coreai:fp16_ane]" : {
+      "max" : 31.2,
+      "n" : 57,
+      "p50" : 12.4,
+      "p95" : 19.8
+    },
+    "dictation.e2e_ms" : {
+      "max" : 912,
+      "n" : 23,
+      "p50" : 281,
+      "p95" : 640
+    },
+    "mic.cold_lost_ms" : {
+      "max" : 34.1,
+      "n" : 9,
+      "p50" : 30.2,
+      "p95" : 31.4
+    }
+  },
+  "machine" : {
+    "chip" : "Apple M4 Pro",
+    "macos" : "27.0",
+    "macos_build" : "27A100",
+    "model" : "Mac16,10",
+    "ram_gb" : 48,
+    "ui_language" : "ru"
+  },
+  "packs" : [
+    {
+      "id" : "core",
+      "version" : "5f1c2a"
+    },
+    {
+      "id" : "ru",
+      "version" : "9b0e77"
+    }
+  ],
+  "period_days" : 1,
+  "placement" : [
+    {
+      "asset" : "gigaam_v3_e2e_rnnt_pal6_v2_ane.aimodel",
+      "cpu_bridge" : true,
+      "loads" : 2,
+      "prepare_ms" : 61200,
+      "source" : "cache",
+      "unit" : "neuralEngine"
+    },
+    {
+      "asset" : "silero_vad_v6_fp32_explicit.aimodel",
+      "cpu_bridge" : false,
+      "loads" : 1,
+      "source" : "cache",
+      "unit" : "cpu"
+    }
+  ],
+  "schema" : 1,
+  "shares" : {
+    "dictation.speculative_hit" : {
+      "hits" : 18,
+      "n" : 23
+    }
+  },
+  "usage" : {
+    "call_minutes" : 30,
+    "calls" : 2,
+    "dictation_minutes" : 5,
+    "dictations" : 23
+  }
+}

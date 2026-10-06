@@ -31,7 +31,8 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
   worktrees, and have the user clear stray DerivedData. Release and Dev quit each other on launch (one instance).
 - Network tools (wrangler, notarytool, `soroka-pack install`) fail inside the sandbox («fetch failed»): run them
   unsandboxed. Cloudflare API uploads are capped at 100 MB, hence 95 MiB pack parts and upload retries.
-- Workers: `Tools/cloudflare/nest-worker` (soroka-nest: HMAC + custom UA, models) and `Tools/cloudflare/site-worker`
+- Workers: `Tools/cloudflare/nest-worker` (soroka-nest: HMAC + custom UA, models; POST /t/v1 opt-in technical metrics →
+  Analytics Engine, `node --test test/`) and `Tools/cloudflare/site-worker`
   (soroka.ilyagrshn.com/download: latest DMG by appcast). Deploy with `npx wrangler@latest deploy` from the directory.
 
 ## Architecture (big picture)

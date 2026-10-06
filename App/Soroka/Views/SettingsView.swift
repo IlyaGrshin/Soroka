@@ -519,11 +519,12 @@ struct AboutSettings: View {
             }
             UpdatesSection()
             Section("Конфиденциальность") {
-                Label("Soroka никуда не отправляет ни звук, ни текст. В сеть она выходит только за моделями и обновлениями и не передаёт сведений о вашем Mac.", systemImage: "network.slash")
+                Label("Soroka никуда не отправляет ни звук, ни текст. В сеть она выходит за моделями и обновлениями, а технические метрики отправляет, только если вы это разрешили.", systemImage: "network.slash")
                 Label("Все модели распознавания работают на этом Mac: на Neural Engine, CPU и GPU.", systemImage: "cpu")
                 Label("Звук не сохраняется. От звонков остаётся только текст расшифровки. Удалить его можно в разделе «Хранилище».", systemImage: "waveform.slash")
                 Label("Словарь и настройки хранятся только на этом Mac.", systemImage: "lock")
             }
+            TelemetrySection()
         }
         .formStyle(.grouped)
     }

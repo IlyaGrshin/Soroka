@@ -12,6 +12,7 @@ DMG с перетаскиванием в «Программы», подпись 
 | обновления | `https://soroka-tail.<домен>/appcast.xml` + DMG — публичный бакет R2 `soroka-tail` |
 | ссылка для людей | `https://soroka.<домен>/download` — Worker `soroka-site` (`Tools/cloudflare/site-worker`) отдаёт последний стабильный DMG из `soroka-tail` по appcast.xml, `/download/beta` — с бета-каналом; после `publish.sh` ничего обновлять не нужно |
 | модели | `https://soroka-nest.<домен>` — Worker перед приватным бакетом R2 `soroka-nest` (`SorokaModelsURL` в Info.plist) |
+| технические метрики | `POST https://soroka-nest.<домен>/t/v1` — тот же Worker → Analytics Engine `soroka_telemetry`, только с согласия пользователя (раздел «Технические метрики») |
 
 ## Выпустить версию
 
@@ -150,7 +151,77 @@ zsh Tools/pack_models.sh publish           # недостающие части (
 `models/<пакет>/<путь>`. Без английского пакета английские субтитры и звонки распознаёт Apple SpeechTranscriber,
 а автоопределение языка переключается только между установленными языками. `privacy_audit.sh` разрешает
 URLSession только в бинаре приложения и только к `SorokaModelsURL` = `https://soroka-nest.<домен фида>`; других
-URL в бинаре быть не должно.
+URL в бинаре быть не должно, а из путей кроме моделей допустим только `t/v1` (технические метрики).
+
+## Технические метрики (по согласию)
+
+Приложение раз в сутки отправляет обезличенный отчёт, только если пользователь согласился (онбординг, одно окно для
+старых установок, Настройки → О программе). Что входит и что не входит никогда: plan.md, «Технические метрики от
+пользователей». Путь `POST https://soroka-nest.<домен>/t/v1`, тот же Worker `Tools/cloudflare/nest-worker`, подпись
+как у загрузок плюс хэш тела. Worker проверяет схему и пишет в Workers Analytics Engine, датасет `soroka_telemetry`.
+IP, заголовки и тела не хранятся и не логируются.
+
+### Развернуть (решает владелец, без песочницы)
+
+```sh
+node --test Tools/cloudflare/nest-worker/test/            # валидатор и маршрут, без сети
+cd Tools/cloudflare/nest-worker && npx wrangler@latest deploy
+```
+
+Датасет создаётся при первой записи, отдельно настраивать ничего не нужно. `[observability] enabled = false` в
+`wrangler.toml` выключает Workers Logs для всего Worker'а. Откат: `npx wrangler@latest rollback`.
+
+### Проверить с Soroka Dev
+
+```sh
+defaults write com.grshn.soroka.dev telemetryDev -bool YES   # Debug отправляет только с этим флагом
+```
+
+Перезапустить Soroka Dev, Настройки → О программе → включить «Отправлять технические метрики», продиктовать пару
+фраз, нажать «Отправить сейчас»: рядом появится `sent` (`retryAt(…)`: сеть или 5xx, `dropped`: Worker отверг отчёт,
+смотреть схему). «Что отправляется…» показывает точный JSON следующего и последнего отчёта. Через минуту строки видны
+запросом ниже. Выключить: `defaults delete com.grshn.soroka.dev telemetryDev`.
+
+### Читать (SQL API)
+
+Нужны ID аккаунта (`npx wrangler@latest whoami`) и API-токен с правом **Account Analytics: Read**
+(dash.cloudflare.com → My Profile → API Tokens). Токен хранить в связке ключей, не в git.
+
+```sh
+sql() { curl -s "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/analytics_engine/sql" \
+  -H "Authorization: Bearer $CF_TOKEN" --data "$1"; }
+
+# Что пришло за последний час
+sql "SELECT timestamp, blob1 AS kind, blob2 AS name, blob5 AS mac, blob9 AS version, double3 AS n
+     FROM soroka_telemetry WHERE timestamp > NOW() - INTERVAL '1' HOUR ORDER BY timestamp DESC LIMIT 50"
+
+# Отпускание клавиши → текст: P50/P95 по модели Mac и версии за 30 дней
+sql "SELECT blob5 AS mac, blob6 AS chip, blob9 AS version,
+            sum(_sample_interval * double3) AS n,
+            quantileWeighted(0.5, double4, _sample_interval * double3) AS p50,
+            quantileWeighted(0.5, double5, _sample_interval * double3) AS p95,
+            max(double5) AS worst_p95
+     FROM soroka_telemetry
+     WHERE blob1 = 'latency' AND blob2 = 'dictation.e2e_ms' AND timestamp > NOW() - INTERVAL '30' DAY
+     GROUP BY mac, chip, version ORDER BY n DESC"
+
+# Где оказались модели и сколько длилась первая подготовка Neural Engine
+sql "SELECT blob2 AS asset, blob3 AS unit, blob5 AS mac, sum(_sample_interval) AS reports,
+            sum(_sample_interval * double5) AS cpu_bridged,
+            quantileWeighted(0.5, double4, _sample_interval) AS prepare_ms_p50
+     FROM soroka_telemetry WHERE blob1 = 'placement' AND double4 >= 0
+     GROUP BY asset, unit, mac ORDER BY reports DESC"
+
+# Вставка: Универсальный доступ / буфер обмена / не удалась
+sql "SELECT blob2 AS counter, sum(_sample_interval * double3) AS events
+     FROM soroka_telemetry WHERE blob1 = 'count' AND blob2 LIKE 'insert.%'
+       AND timestamp > NOW() - INTERVAL '30' DAY GROUP BY counter"
+```
+
+Каждый отчёт даёт P50/P95 за свой период, поэтому `p50` выше — медиана медиан, взвешенная по числу замеров (близко к
+общей медиане при похожих распределениях), а `p95` — типичный P95 отчёта; хвосты смотреть по `worst_p95`.
+Раскладка колонок (blob1 kind … blob13 packs, double1 RAM … double6) описана в начале `src/telemetry.js`.
+Analytics Engine хранит данные 3 месяца. Все строки одного отчёта имеют общий `index1` (случайный UUID отчёта).
 
 ## Приложение
 

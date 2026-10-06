@@ -326,12 +326,12 @@
         }
       }
     },
-    "Soroka никуда не отправляет ни звук, ни текст. В сеть она выходит только за моделями и обновлениями и не передаёт сведений о вашем Mac." : {
+    "Soroka никуда не отправляет ни звук, ни текст. В сеть она выходит за моделями и обновлениями, а технические метрики отправляет, только если вы это разрешили." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Soroka never sends your audio or text anywhere. It goes online only to download models and updates, and shares nothing about your Mac."
+            "value" : "Soroka never sends your audio or text anywhere. It goes online to download models and updates, and sends technical metrics only if you allow it."
           }
         }
       }
@@ -516,6 +516,16 @@
         }
       }
     },
+    "В этой сборке не задан сервер метрик." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build has no metrics server configured."
+          }
+        }
+      }
+    },
     "В этой сборке не задан сервер обновлений." : {
       "localizations" : {
         "en" : {
@@ -598,6 +608,17 @@
         }
       }
     },
+    "Вставка не удалась" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insertion failed"
+          }
+        }
+      }
+    },
     "Вставка текста" : {
       "comment" : "Latency metric\nOnboarding step",
       "localizations" : {
@@ -616,6 +637,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inserting a dictation fragment"
+          }
+        }
+      }
+    },
+    "Вставка через Универсальный доступ" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insertion via Accessibility"
+          }
+        }
+      }
+    },
+    "Вставка через буфер обмена" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insertion via the clipboard"
           }
         }
       }
@@ -957,6 +1000,28 @@
         }
       }
     },
+    "Длительность диктовки" : {
+      "comment" : "Duration metric, seconds",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation length"
+          }
+        }
+      }
+    },
+    "Длительность звонка" : {
+      "comment" : "Duration metric, seconds",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call length"
+          }
+        }
+      }
+    },
     "Для диктовки нужны микрофон и Универсальный доступ, для клавиши Fn ещё «Мониторинг ввода». Доступ к звуку звонков Soroka запросит при первой записи." : {
       "localizations" : {
         "en" : {
@@ -1060,12 +1125,32 @@
         }
       }
     },
+    "Если вы разрешите, раз в день Soroka будет отправлять обезличенные замеры: задержки распознавания и вставки, на чём работают модели, модель Mac, версии macOS и Soroka." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you allow it, once a day Soroka sends anonymous measurements: recognition and insertion delays, where the models run, the Mac model, and the macOS and Soroka versions."
+          }
+        }
+      }
+    },
     "Есть обновление · %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Update available · %@"
+          }
+        }
+      }
+    },
+    "Ещё не было" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not yet"
           }
         }
       }
@@ -1456,6 +1541,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Changes in every line of this call, in search and in exports."
+          }
+        }
+      }
+    },
+    "Изменить решение можно в Настройках → О программе." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can change this later in Settings → About."
           }
         }
       }
@@ -2021,6 +2116,16 @@
         }
       }
     },
+    "Не отправлять" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Send"
+          }
+        }
+      }
+    },
     "Не перемещать" : {
       "localizations" : {
         "en" : {
@@ -2139,6 +2244,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No matches"
+          }
+        }
+      }
+    },
+    "Никогда не отправляются текст, звук, нажатия клавиш, названия приложений, окон и документов, точное время событий, имена, серийный номер и постоянные идентификаторы." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never sent: text, audio, keystrokes, app, window and document names, exact event times, names, the serial number or any persistent identifier."
+          }
+        }
+      }
+    },
+    "Новый микрофон не запустился" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New microphone failed to start"
           }
         }
       }
@@ -2313,6 +2439,16 @@
         }
       }
     },
+    "Отладочная сборка не отправляет метрики." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Debug builds don’t send metrics."
+          }
+        }
+      }
+    },
     "Отладочная сборка не проверяет обновления." : {
       "localizations" : {
         "en" : {
@@ -2340,6 +2476,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Отправлять" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Отправлять технические метрики" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send technical metrics"
           }
         }
       }
@@ -2387,6 +2543,16 @@
         }
       }
     },
+    "Отчёт, который уйдёт при следующей отправке, если ничего больше не добавится." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The report that goes out next time, unless more measurements are added before then."
+          }
+        }
+      }
+    },
     "Очистить" : {
       "localizations" : {
         "en" : {
@@ -2398,7 +2564,7 @@
       }
     },
     "Ошибка: %@" : {
-      "comment" : "Dictation status",
+      "comment" : "Dictation status\nEvent count metric",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2712,6 +2878,16 @@
         }
       }
     },
+    "Помочь сделать Soroka быстрее?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Help make Soroka faster?"
+          }
+        }
+      }
+    },
     "Попробуйте" : {
       "comment" : "Onboarding step",
       "localizations" : {
@@ -2729,6 +2905,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Threshold"
+          }
+        }
+      }
+    },
+    "Последний отчёт в том виде, в каком он ушёл." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last report, exactly as it was sent."
           }
         }
       }
@@ -2759,6 +2945,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The last recording got no audio from the app. Open **System Settings** → **Privacy & Security** → **Screen & System Audio Recording** and turn on Soroka in the “System Audio Recording Only” list."
+          }
+        }
+      }
+    },
+    "Последняя отправка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last sent"
           }
         }
       }
@@ -2831,6 +3027,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apply"
+          }
+        }
+      }
+    },
+    "Пример по замерам этого запуска. Пока вы не разрешили отправку, Soroka ничего не собирает и не отправляет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An example built from this session’s measurements. Until you allow sending, Soroka collects and sends nothing."
           }
         }
       }
@@ -3016,6 +3222,16 @@
         }
       }
     },
+    "Разрешите Soroka отправлять обезличенные технические метрики. Так мы узнаем, как быстро Soroka работает на разных Mac, и сможем её ускорить." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Soroka to send anonymous technical metrics. They show how fast Soroka runs on different Macs, so we can make it faster."
+          }
+        }
+      }
+    },
     "Разрешить доступ" : {
       "localizations" : {
         "en" : {
@@ -3190,6 +3406,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transcripts by participant, search and export"
+          }
+        }
+      }
+    },
+    "Расшифровка после звонка на час звука" : {
+      "comment" : "Duration metric: post-call pass, s per audio hour",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Post-call transcript per hour of audio"
           }
         }
       }
@@ -3396,6 +3623,16 @@
         }
       }
     },
+    "Следующая отправка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next report"
+          }
+        }
+      }
+    },
     "Следующее" : {
       "localizations" : {
         "en" : {
@@ -3453,6 +3690,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Listening…"
+          }
+        }
+      }
+    },
+    "Смена микрофона" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone changes"
           }
         }
       }
@@ -3719,6 +3967,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Error text"
+          }
+        }
+      }
+    },
+    "Технические метрики" : {
+      "comment" : "Onboarding step: consent to send anonymous metrics\nWindow title of the one-time consent prompt",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Technical metrics"
           }
         }
       }
@@ -4123,6 +4382,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "With the same access Soroka notices when you press %@ and can’t see what you type."
+          }
+        }
+      }
+    },
+    "Что отправляется" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What Is Sent"
+          }
+        }
+      }
+    },
+    "Что отправляется…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What Is Sent…"
           }
         }
       }

@@ -1,12 +1,21 @@
 #!/bin/zsh
 # Privacy gate for a built Soroka.app. Networking is allowed in exactly two places:
 #   - the embedded Sparkle.framework (update checks of SUFeedURL);
-#   - the app binary's model downloader (SorokaDelivery: URLSession to SorokaModelsURL only — the soroka-nest host of
-#     the same domain as the feed; signed requests without identifiers).
+#   - the app binary's URLSession to SorokaModelsURL only — the soroka-nest host of the same domain as the feed;
+#     signed requests without identifiers:
+#       GET/HEAD manifest/latest.json(.sig), packs/<version>/<pack>.aea.NNN   (SorokaDelivery: model packs)
+#       POST t/v1   (SorokaTelemetry: opt-in technical metrics, only after the user agreed, at most once a day)
+#     The t/v1 body is JSON schema 1 and nothing else (SorokaTelemetry/TelemetryPayload.swift; the Worker rejects
+#     anything more): schema, period_days; machine{model, chip, ram_gb, macos, macos_build, ui_language};
+#     app{version, build, channel}; packs[{id, version}]; latency{<metric>: {n, p50, p95, max}}; shares{<metric>:
+#     {n, hits}}; counts{<metric>: n}; usage{dictations, dictation_minutes, calls, call_minutes} (bucketed);
+#     placement[{asset, unit, source, loads, cpu_bridge, prepare_ms}]; errors{<area>.<Type>.<case>: n}.
+#     Never: text, audio, keystrokes, app/window/document names, exact timestamps, user/host names, serials, IDs.
 # Fails if
 #   - any other Mach-O in the bundle references networking APIs, or links Network/CFNetwork;
 #   - the app binary references anything beyond URLSession (sockets, Network.framework, WebSocket, NSURLConnection…);
 #   - the app binary contains an http(s) URL literal other than the models host (hosts come from Info.plist);
+#   - the app binary names an endpoint path on the models host other than t/v1 (a new endpoint must be added here);
 #   - SorokaModelsURL is not https://soroka-nest.<domain> with the feed's <domain>;
 #   - Contents/Frameworks holds anything besides Sparkle.framework that does networking;
 #   - Sparkle.framework is signed by a different team than the app;
@@ -65,6 +74,15 @@ for f in "$bin" "$bin.debug.dylib"; do
   fi
 done
 
+# 1c. Endpoints on the models host besides the model paths: only the telemetry path t/v1.
+for f in "$bin" "$bin.debug.dylib"; do
+  [[ -f "$f" ]] || continue
+  endpoints=$(strings -a "$f" | grep -oxE "/?t/v[0-9]+" | sort -u | tr '\n' ' ' | sed 's/ $//' || true)
+  if [[ -n "$endpoints" && "$endpoints" != "t/v1" ]]; then
+    echo "FAIL: unexpected endpoint paths in ${f#$app/}: $endpoints (only t/v1 is allowed)"; fail=1
+  fi
+done
+
 # 2. The app binary may link Sparkle only as the embedded @rpath framework.
 other=$(otool -L "$bin" | tail -n +2 | sed -E 's/^[[:space:]]+//; s/ \(compatibility.*$//' | grep -vE "^(/usr/lib/|/System/Library/|@rpath/Sparkle\.framework/|@rpath/$exe\.debug\.dylib$)" || true)
 if [[ -n "$other" ]]; then
@@ -92,4 +110,4 @@ fi
 
 if (( fail )); then exit 1; fi
 note=""; [[ -d "$sparkle" ]] && note=" (Sparkle: same team, no system profile, https feed)"
-echo "PASS: $count Mach-O file(s) outside Sparkle.framework: URLSession only in the app binary, to $models only$note"
+echo "PASS: $count Mach-O file(s) outside Sparkle.framework: URLSession only in the app binary, to $models only (models + t/v1)$note"

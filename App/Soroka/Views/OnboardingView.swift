@@ -4,7 +4,7 @@ import SwiftUI
 
 enum OnboardingStep: Int, CaseIterable, Identifiable {
     // System audio is not here: Soroka asks for it when captions or a call recording first start.
-    case welcome, microphone, dictationKey, accessibility, languages, tryIt
+    case welcome, microphone, dictationKey, accessibility, languages, metrics, tryIt
 
     var id: Int { rawValue }
 
@@ -15,6 +15,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
         case .dictationKey: String(localized: "Клавиша диктовки", comment: "Onboarding step")
         case .accessibility: String(localized: "Вставка текста", comment: "Onboarding step")
         case .languages: String(localized: "Языки", comment: "Onboarding step")
+        case .metrics: String(localized: "Технические метрики", comment: "Onboarding step: consent to send anonymous metrics")
         case .tryIt: String(localized: "Попробуйте", comment: "Onboarding step")
         }
     }
@@ -26,6 +27,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
         case .dictationKey: "keyboard"
         case .accessibility: "character.cursor.ibeam"
         case .languages: "character.bubble"
+        case .metrics: "chart.bar.xaxis"
         case .tryIt: "text.bubble"
         }
     }
@@ -113,7 +115,7 @@ struct OnboardingView: View {
 
     private func state(of step: OnboardingStep) -> SetupState? {
         switch step {
-        case .welcome, .tryIt: nil
+        case .welcome, .tryIt, .metrics: nil
         case .microphone: model.micGranted ? .done : .missing
         case .dictationKey:
             !model.dictationKey.needsInputMonitoring || (model.inputMonitoringGranted && model.fnKeyDoesNothing) ? .done : .missing
@@ -209,6 +211,9 @@ struct OnboardingView: View {
         case .languages:
             OnboardingPageText("Выберите языки, на которых будете диктовать и созваниваться. Модели скачиваются один раз и дальше работают на этом Mac без сети.")
             LanguagesStep()
+
+        case .metrics:
+            MetricsStep()
 
         case .tryIt:
             TryItStep()
@@ -308,6 +313,31 @@ private struct LanguagesStep: View {
     }
 }
 
+/// Consent to anonymous technical metrics: two equal choices, nothing selected by default (undecided sends nothing).
+private struct MetricsStep: View {
+    @State private var showsPayload = false
+
+    var body: some View {
+        OnboardingPageText("Разрешите Soroka отправлять обезличенные технические метрики. Так мы узнаем, как быстро Soroka работает на разных Mac, и сможем её ускорить.")
+        Form {
+            Section {
+                Text(TelemetryCopy.explanation)
+                TelemetryChoiceButtons()
+                Button("Что отправляется…") { showsPayload = true }
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(TelemetryCopy.neverSent)
+                    Text("Изменить решение можно в Настройках → О программе.")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .contentMargins(.horizontal, 0, for: .scrollContent)
+        .sheet(isPresented: $showsPayload) { TelemetryPayloadView() }
+        .onAppear { Telemetry.shared.asked = true } // offered once: no launch prompt later
+    }
+}
+
 private struct TryItStep: View {
     @Environment(AppModel.self) private var model
     @FocusState private var focused: Bool
@@ -389,6 +419,11 @@ struct DictationStatus: View {
 
 #Preview("Языки") {
     OnboardingView(initialStep: .languages)
+        .environment(AppModel(autoStart: false))
+}
+
+#Preview("Технические метрики") {
+    OnboardingView(initialStep: .metrics)
         .environment(AppModel(autoStart: false))
 }
 

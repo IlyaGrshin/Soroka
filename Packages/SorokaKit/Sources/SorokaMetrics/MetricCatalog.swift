@@ -37,6 +37,7 @@ public struct MetricKey: Sendable, Hashable, Comparable {
 
     public var unit: MetricUnit {
         if let unit = Self.explicitUnits[base] { return unit }
+        if base.hasPrefix("error.") { return .events } // `PerfRecorder.recordError`
         if base.hasSuffix("_ms") { return .milliseconds }
         if base.hasSuffix("_s") { return .seconds }
         return .count
@@ -62,6 +63,12 @@ public struct MetricKey: Sendable, Hashable, Comparable {
         "model.prewarm_failed": .events,
         "lid.cascade_short": .events,
         "live.lid_switches": .events,
+        "insert.accessibility": .events,
+        "insert.pasteboard": .events,
+        "insert.failed": .events,
+        "mic.device_change": .events,
+        "mic.device_change_failed": .events,
+        "calls.post_s_per_audio_h": .seconds,
     ]
 
     /// Base key first, then variant (a stable order for the screen and exports).

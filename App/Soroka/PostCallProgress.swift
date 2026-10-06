@@ -1,6 +1,7 @@
 import Foundation
 import SorokaCalls
 import SorokaCore
+import SorokaMetrics
 import Synchronization
 
 /// Post-call processing as the user sees it («Обрабатываю звонок…»): stage, fraction and time left.
@@ -88,6 +89,7 @@ enum PostCallSpeed {
     static func record(audioSeconds: Double, seconds: Double) {
         guard audioSeconds >= 120, seconds > 0 else { return }
         let measured = seconds / audioSeconds * 3600
+        PerfRecorder.shared.record("calls.post_s_per_audio_h", measured)
         let old = UserDefaults.standard.double(forKey: defaultsKey)
         UserDefaults.standard.set(old > 0 ? (old + measured) / 2 : measured, forKey: defaultsKey)
     }

@@ -3,12 +3,20 @@ import os
 import Synchronization
 import SorokaCore
 
-/// Process-wide aggregator of latency metrics. Thread-safe; recording takes a short lock
-/// and never allocates once a metric has been seen.
+/// Process-wide aggregator of latency metrics. Thread-safe; recording takes a short lock and allocates only the
+/// first time a metric is seen in a launch (and, for the telemetry period, the first time after each `drainPeriod`).
+///
+/// Two views of the same values: everything since launch (Settings → Диагностика, exports) and the current telemetry
+/// period, which `SorokaTelemetry` drains every few minutes into its daily aggregate (only with the user's consent).
 public final class PerfRecorder: Sendable {
     public static let shared = PerfRecorder()
 
-    private let state = Mutex<[String: LatencyHistogram]>([:])
+    private struct State {
+        var launch: [String: LatencyHistogram] = [:]
+        var period: [String: LatencyHistogram] = [:]
+    }
+
+    private let state = Mutex(State())
 
     public init() {}
 
@@ -18,7 +26,25 @@ public final class PerfRecorder: Sendable {
 
     /// Records under an arbitrary key, e.g. `"asr.segment_ms[gigaam_v3_e2e_ctc_int8]"`.
     public func record(_ key: String, _ value: Double) {
-        state.withLock { $0[key, default: LatencyHistogram()].record(value) }
+        state.withLock {
+            $0.launch[key, default: LatencyHistogram()].record(value)
+            $0.period[key, default: LatencyHistogram()].record(value)
+        }
+    }
+
+    /// Counts one failure under `error.<area>[<code>]`: the error's type and case (or NSError domain and code), never
+    /// its message (`ErrorCode`). `area` is a fixed word: "dictation", "engine", "calls", "captions", "delivery".
+    public func recordError(_ error: any Error, area: StaticString) {
+        record("error.\(area)[\(ErrorCode.of(error))]", 1)
+    }
+
+    /// Values recorded since the previous drain (or launch); the period starts over. O(1) under the lock: the next
+    /// record of each key allocates its histogram again.
+    public func drainPeriod() -> [String: LatencyHistogram] {
+        state.withLock { state in
+            defer { state.period = [:] }
+            return state.period
+        }
     }
 
     public func record(_ trace: TraceContext) {
@@ -26,15 +52,19 @@ public final class PerfRecorder: Sendable {
     }
 
     public func snapshot() -> [String: LatencyHistogram.Summary] {
-        state.withLock { $0.mapValues(\.summary) }
+        state.withLock { $0.launch.mapValues(\.summary) }
     }
 
     public func histograms() -> [String: LatencyHistogram] {
-        state.withLock { $0 }
+        state.withLock { $0.launch }
     }
 
+    /// Clears both views (bench suites between runs).
     public func reset() {
-        state.withLock { $0.removeAll(keepingCapacity: true) }
+        state.withLock {
+            $0.launch.removeAll(keepingCapacity: true)
+            $0.period.removeAll(keepingCapacity: true)
+        }
     }
 }
 

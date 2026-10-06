@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "SorokaKit", targets: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
             "SorokaRouter", "SorokaText", "SorokaInput", "SorokaPipelines", "SorokaCalls", "SorokaDelivery",
+            "SorokaTelemetry",
         ]),
         .executable(name: "soroka-bench", targets: ["SorokaBench"]),
         .executable(name: "soroka-pack", targets: ["SorokaPack"]),
@@ -36,6 +37,8 @@ let package = Package(
         // soroka-pack: builds encrypted packs + signed manifest (Tools/pack_models.sh), test installs.
         .executableTarget(name: "SorokaPack", dependencies: ["SorokaDelivery"]),
         .target(name: "SorokaInput", dependencies: ["SorokaCore", "SorokaMetrics"]),
+        // Opt-in anonymous technical metrics: daily aggregate of PerfRecorder values, sent to the model host.
+        .target(name: "SorokaTelemetry", dependencies: ["SorokaMetrics"]),
         .target(name: "SorokaPipelines", dependencies: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
             "SorokaRouter", "SorokaText", "SorokaInput",
@@ -50,7 +53,7 @@ let package = Package(
         .testTarget(name: "SorokaKitTests", dependencies: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
             "SorokaRouter", "SorokaText", "SorokaPipelines", "SorokaCalls", "SorokaInput", "SorokaReference",
-            "SorokaDelivery",
+            "SorokaDelivery", "SorokaTelemetry",
         ]),
     ],
     swiftLanguageModes: [.v6]

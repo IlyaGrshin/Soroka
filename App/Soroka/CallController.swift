@@ -5,6 +5,7 @@ import SorokaAudio
 import SorokaCalls
 import SorokaCore
 import SorokaInference
+import SorokaMetrics
 import SorokaRouter
 
 /// Records a call: mic = "Я", call app audio = "Собеседники" (process tap). Live: per-role transcription (language per
@@ -447,6 +448,7 @@ final class CallController {
             liveCaptions = nil
             endSilenceWatch()
             finishDevSession()
+            PerfRecorder.shared.recordError(error, area: "calls")
             phase = .failed(error.localizedDescription)
         }
     }
@@ -502,6 +504,7 @@ final class CallController {
             endSilenceWatch()
             captions.hide()
             finishDevSession()
+            PerfRecorder.shared.recordError(error, area: "captions")
             phase = .failed(error.localizedDescription)
         }
     }
@@ -542,6 +545,7 @@ final class CallController {
             await diarizationTask?.value
             captions.hide()
             let duration = Date().timeIntervalSince(startedAt)
+            PerfRecorder.shared.record("calls.duration_s", duration) // telemetry: count + bucketed total
             var transcript = CallTranscript(startedAt: startedAt, duration: duration, app: appName, language: nil,
                                             engine: recognizers?.variantKey ?? "unknown", segments: segments)
             // Final pass: speaker turns of the app channel (Nemotron offline), each speaker's language,
@@ -594,6 +598,7 @@ final class CallController {
             spool?.delete()
             captions.hide()
             finishDevSession()
+            PerfRecorder.shared.recordError(error, area: "calls")
             phase = .failed(error.localizedDescription)
         }
         tasks = []

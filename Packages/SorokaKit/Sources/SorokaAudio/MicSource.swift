@@ -304,6 +304,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
                                           inputRunning: graph.input.isRunning, alwaysOn: c.keepWarm == nil,
                                           reconfigured: reconfigured)
         if action != .none {
+            PerfRecorder.shared.record("mic.device_change", 1)
             micLog.info("""
                 device change: \(String(describing: graph.signature), privacy: .public) → \
                 \(String(describing: current), privacy: .public), capturing \(running != nil), action \
@@ -322,6 +323,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
                 if c.keepWarm == nil { try startInput(rebuilt) }
             } catch {
                 micLog.error("rebuild failed: \(error.localizedDescription, privacy: .public)")
+                PerfRecorder.shared.record("mic.device_change_failed", 1)
             }
         case .rebuildAndResume:
             guard let running else { break }
@@ -332,6 +334,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
                 running.switchSource(to: RingDrainer(ring: rebuilt.input.ring, resampler: rebuilt.resampler))
             } catch {
                 micLog.error("restart on the new device failed, ending the capture: \(error.localizedDescription, privacy: .public)")
+                PerfRecorder.shared.record("mic.device_change_failed", 1)
                 dropGraph(&c)
                 end(running)
             }
