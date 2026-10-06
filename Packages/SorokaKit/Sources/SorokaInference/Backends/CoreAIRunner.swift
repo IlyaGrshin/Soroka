@@ -44,25 +44,34 @@ public actor CoreAIRunner {
         var options = computeUnit.map { SpecializationOptions(preferredComputeUnitKind: $0) } ?? .default
         options.expectFrequentReshapes = expectFrequentReshapes
         let start = Timestamp.now()
+        let load = ModelLoadEvents.makeLoad(url: url, unit: computeUnit.map { String(describing: $0) } ?? "default")
+        ModelLoadEvents.emit(load, .started)
         var pendingANE: Task<(functions: [String: InferenceFunction], source: ModelLoadSource), any Error>?
         let functions: [String: InferenceFunction]
         let source: ModelLoadSource
-        if let bridge = cpuBridgeAfter, computeUnit == .neuralEngine {
-            let ane = Task { [options] in try await Self.loadFunctions(url: url, options: options, only: only) }
-            if let ready = try await Self.result(of: ane, within: bridge) {
-                (functions, source) = ready
+        let function: InferenceFunction
+        do {
+            if let bridge = cpuBridgeAfter, computeUnit == .neuralEngine {
+                let ane = Task { [options] in try await Self.loadFunctions(url: url, options: options, only: only) }
+                if let ready = try await Self.result(of: ane, within: bridge) {
+                    (functions, source) = ready
+                } else {
+                    var cpu = SpecializationOptions(preferredComputeUnitKind: .cpu)
+                    cpu.expectFrequentReshapes = expectFrequentReshapes
+                    (functions, source) = try await Self.loadFunctions(url: url, options: cpu, only: only)
+                    pendingANE = ane
+                    PerfRecorder.shared.record("model.cpu_bridge", 1)
+                }
             } else {
-                var cpu = SpecializationOptions(preferredComputeUnitKind: .cpu)
-                cpu.expectFrequentReshapes = expectFrequentReshapes
-                (functions, source) = try await Self.loadFunctions(url: url, options: cpu, only: only)
-                pendingANE = ane
-                PerfRecorder.shared.record("model.cpu_bridge", 1)
+                (functions, source) = try await Self.loadFunctions(url: url, options: options, only: only)
             }
-        } else {
-            (functions, source) = try await Self.loadFunctions(url: url, options: options, only: only)
-        }
-        guard let function = functions[functionName] ?? functions.sorted(by: { $0.key < $1.key }).first?.value else {
-            throw SorokaError.invalidModel("\(url.lastPathComponent) has no loadable functions")
+            guard let primary = functions[functionName] ?? functions.sorted(by: { $0.key < $1.key }).first?.value else {
+                throw SorokaError.invalidModel("\(url.lastPathComponent) has no loadable functions")
+            }
+            function = primary
+        } catch {
+            ModelLoadEvents.emit(load, .failed(String(describing: error)))
+            throw error
         }
         self.url = url
         self.functionName = function.descriptor.name
@@ -77,16 +86,22 @@ public actor CoreAIRunner {
                              source: source.rawValue + (pendingANE != nil ? "+cpuBridge" : ""), milliseconds: loadMilliseconds)
         if let pendingANE {
             isBridgedOnCPU = true
-            Task { await self.handOver(to: pendingANE, since: start) }
+            ModelLoadEvents.emit(load, .cpuBridged)
+            Task { await self.handOver(to: pendingANE, since: start, load: load) }
+        } else {
+            ModelLoadEvents.emit(load, .ready(source: source, milliseconds: loadMilliseconds))
         }
     }
 
     /// Waits for the background ANE load and switches to it (stays on CPU if it fails).
     private func handOver(to task: Task<(functions: [String: InferenceFunction], source: ModelLoadSource), any Error>,
-                          since start: Timestamp) async {
+                          since start: Timestamp, load: ModelLoad) async {
         do {
-            let (ane, _) = try await task.value
-            guard let primary = ane[functionName] else { return }
+            let (ane, source) = try await task.value
+            guard let primary = ane[functionName] else {
+                ModelLoadEvents.emit(load, .ready(source: loadSource, milliseconds: start.milliseconds(to: .now())))
+                return
+            }
             functions = ane
             function = primary
             outputCache = [:]
@@ -94,8 +109,11 @@ public actor CoreAIRunner {
             PerfRecorder.shared.record("model.ane_ready_ms", start.milliseconds(to: .now()))
             DevProbe.modelLoaded(url.lastPathComponent, computeUnit: "neuralEngine", source: "aneReady",
                                  milliseconds: start.milliseconds(to: .now()))
+            ModelLoadEvents.emit(load, .ready(source: source, milliseconds: start.milliseconds(to: .now())))
         } catch {
             PerfRecorder.shared.record("model.ane_bridge_failed", 1)
+            // Keeps serving from the CPU: usable, so the load is over for the user.
+            ModelLoadEvents.emit(load, .ready(source: loadSource, milliseconds: start.milliseconds(to: .now())))
         }
     }
 
@@ -224,16 +242,24 @@ public actor CoreAIRunner {
     @discardableResult
     public static func prewarm(_ requests: [ModelPrewarmRequest],
                                priority: TaskPriority = .utility) -> Task<Void, Never> {
-        Task.detached(priority: priority) {
-            for request in requests where FileManager.default.fileExists(atPath: request.url.path) {
+        // Queued now, so a progress UI sees the whole batch (they run one at a time).
+        let loads = requests.filter { FileManager.default.fileExists(atPath: $0.url.path) }.map { request in
+            (request, ModelLoadEvents.makeLoad(url: request.url, unit: request.computeUnit.map { String(describing: $0) } ?? "default"))
+        }
+        for (_, load) in loads { ModelLoadEvents.emit(load, .queued) }
+        return Task.detached(priority: priority) {
+            for (request, load) in loads {
                 let start = Timestamp.now()
+                ModelLoadEvents.emit(load, .started)
                 do {
                     let (_, source) = try await loadFunctions(url: request.url, options: request.options, only: request.only)
+                    ModelLoadEvents.emit(load, .ready(source: source, milliseconds: start.milliseconds(to: .now())))
                     PerfRecorder.shared.record("model.prewarm_ms", start.milliseconds(to: .now()))
                     if ProcessInfo.processInfo.environment["SOROKA_DEBUG"] != nil {
                         print("prewarmed \(request.url.lastPathComponent) (\(source.rawValue)) in \(Int(start.milliseconds(to: .now()))) ms")
                     }
                 } catch {
+                    ModelLoadEvents.emit(load, .failed(String(describing: error)))
                     PerfRecorder.shared.record("model.prewarm_failed", 1)
                 }
             }

@@ -58,6 +58,7 @@ final class CaptionsPanel {
     func showPreparing() {
         show()
         model.preparing = true
+        model.preparingSince = .now
     }
 
     func markReady() { model.preparing = false }
@@ -184,6 +185,8 @@ final class CaptionsModel {
     var clickThrough = true
     /// Models are still loading / being prepared for this Mac (first run after install or an OS update).
     var preparing = false
+    /// When `preparing` began (elapsed time when no estimate is known).
+    var preparingSince = Date()
     var textSize = CaptionsTextSize.medium
     private var nextID = 0
 
@@ -244,6 +247,7 @@ final class CaptionsModel {
 
 struct CaptionsView: View {
     let model: CaptionsModel
+    var preparation = ModelPreparation.shared
     @State private var hovering = false
 
     var body: some View {
@@ -252,7 +256,7 @@ struct CaptionsView: View {
                 VStack(spacing: 4) {
                     Label("Готовлю модели…", systemImage: "cpu")
                         .symbolEffect(.pulse, options: .repeating)
-                    Text("Первый запуск на этом Mac может занять около минуты")
+                    CaptionsPreparingDetail(preparation: preparation, since: model.preparingSince)
                         .font(.callout)
                 }
                 .foregroundStyle(.secondary)
@@ -313,6 +317,26 @@ struct CaptionsView: View {
         .animation(.easeOut(duration: 0.15), value: hovering)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Субтитры")
+    }
+}
+
+/// Under «Готовлю модели…»: the time left by the estimates (models being prepared for this Mac), else the elapsed time.
+struct CaptionsPreparingDetail: View {
+    let preparation: ModelPreparation
+    let since: Date
+
+    var body: some View {
+        if let summary = preparation.summary {
+            HStack(spacing: 4) {
+                Text(summary.bridgedOnly ? "Почти готово ·" : "Первый запуск на этом Mac ·")
+                PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
+            }
+        } else {
+            HStack(spacing: 4) {
+                Text("Загружаю распознавание ·")
+                ElapsedText(since: since)
+            }
+        }
     }
 }
 
@@ -444,6 +468,15 @@ private func sampleCaptions(clickThrough: Bool = true) -> CaptionsModel {
         .glassEffect(.regular, in: .rect(cornerRadius: 22))
         .padding(30)
         .background(LinearGradient(colors: [.indigo, .teal], startPoint: .topLeading, endPoint: .bottomTrailing))
+}
+
+#Preview("Субтитры — подготовка") {
+    let m = CaptionsModel()
+    m.preparing = true
+    return CaptionsView(model: m)
+        .frame(width: 720, height: 100)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .padding(30)
 }
 
 #Preview("Субтитры — ожидание") {

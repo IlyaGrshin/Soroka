@@ -59,7 +59,7 @@ struct ModelPacksSection: View {
                 LabeledContent {
                     if pack.isInstalled {
                         if let size = sizes[pack.id] {
-                            Text(size.fileSize).monospacedDigit()
+                            Text(size.fileSize).numericValue(size.fileSize)
                         } else {
                             ProgressView().controlSize(.small)
                         }
@@ -82,6 +82,7 @@ struct ModelPacksSection: View {
             if !installed.isEmpty {
                 let total = installed.compactMap { sizes[$0.id] }.reduce(0, +)
                 Text("Установлено \(installed.count) из \(packs.count)\(total > 0 ? ", всего \(total.fileSize)" : "").")
+                    .numericValue(total.fileSize + "\(installed.count)")
             }
         }
         .task(id: refreshID) {

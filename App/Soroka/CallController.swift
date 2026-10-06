@@ -26,6 +26,10 @@ final class CallController {
     }
 
     var phase: Phase = .idle
+    /// Post-call processing progress while `phase == .processing`.
+    private(set) var postCall: PostCallStatus?
+    /// A recording or captions are starting (recognizers / speaker models loading); nil otherwise.
+    private(set) var startingSince: Date?
     /// A call app currently using the microphone (offered in the menu when not recording).
     var detected: CallDetector.ActiveCall?
     /// Persisted in `SettingsKey.captionsEnabled` (default on). Setting it from outside (SorokaApp still injects
@@ -70,7 +74,7 @@ final class CallController {
     private var diarizationTask: Task<Void, Never>?
     private var spoolTask: Task<Void, Never>?
     private var spool: TemporaryAudioSpool?
-    private var startedAt = Date()
+    private(set) var startedAt = Date()
     private var appName = ""
     private var detectTimer: Timer?
     /// Per-language recognizers of calls (RU: GigaAM e2e_rnnt, EN: Parakeet Unified).
@@ -322,6 +326,8 @@ final class CallController {
         case .idle, .failed: break
         case .recording, .captioning, .processing: return
         }
+        startingSince = .now
+        defer { startingSince = nil }
         do {
             let recognizers: CallRecognizers
             if let loaded = self.recognizers { recognizers = loaded } else { recognizers = try await makeRecognizers() }
@@ -386,6 +392,8 @@ final class CallController {
         case .idle, .failed: break
         case .recording, .captioning, .processing: return
         }
+        startingSince = .now
+        defer { startingSince = nil }
         captions.showPreparing()
         do {
             guard let live = try await makeCaptions() else { throw SorokaError.modelNotFound("модель субтитров") }
@@ -454,7 +462,12 @@ final class CallController {
     func stop() async {
         if case .captioning = phase { return await stopCaptions() }
         guard case .recording = phase else { return }
+        let stoppedAt = Date()
+        let callSeconds = stoppedAt.timeIntervalSince(startedAt)
+        postCall = PostCallStatus(stage: .finishing, audioSeconds: callSeconds, startedAt: stoppedAt,
+                                  expectedTotal: PostCallSpeed.expected(audioSeconds: callSeconds))
         phase = .processing
+        defer { postCall = nil }
         await mic?.stopCapture()
         await tap?.stopCapture()
         do {
@@ -473,10 +486,25 @@ final class CallController {
             let audio = try spool?.samples() ?? []
             let postStarted = Timestamp.now()
             let probe = devProbe
+            let audioSeconds = Double(audio.count) / 16_000
+            let passStarted = Date()
+            postCall = PostCallStatus(stage: .diarizing, audioSeconds: audioSeconds, startedAt: passStarted, fraction: 0,
+                                      expectedTotal: PostCallSpeed.expected(audioSeconds: audioSeconds))
             if let recognizers, !audio.isEmpty, let turns = try await finalPassTurns(audio) {
                 probe?.metric("post.diarize_ms", postStarted.milliseconds(to: .now()))
                 var stats = CallFinalPass.Stats()
-                let remote = try await CallFinalPass.transcribeByTurns(audio, turns: turns, recognizers: recognizers, stats: &stats)
+                let box = PostCallProgressBox()
+                let sampler = samplePostCall(box)
+                let remote: [TranscriptSegment]
+                do {
+                    remote = try await CallFinalPass.transcribeByTurns(audio, turns: turns, recognizers: recognizers,
+                                                                       stats: &stats) { box.set($0) }
+                    sampler.cancel()
+                } catch {
+                    sampler.cancel()
+                    throw error
+                }
+                PostCallSpeed.record(audioSeconds: audioSeconds, seconds: Date().timeIntervalSince(passStarted))
                 if let probe {
                     probe.metric("post.lid_ms", stats.lidMs)
                     for (language, ms) in stats.asrMs { probe.metric("post.asr_ms[\(language)]", ms) }
@@ -492,6 +520,8 @@ final class CallController {
             }
             spool?.delete()
             finishDevSession()
+            postCall?.stage = .saving
+            postCall?.fraction = 1
             _ = try store.save(transcript)
             try? index?.index(transcript, fileDate: store.fileDate(transcript.id))
             transcripts.insert(CallMetadata(transcript).placeholder, at: 0)
@@ -508,6 +538,27 @@ final class CallController {
         tap = nil
         spool = nil
         liveCaptions = nil
+    }
+
+    /// Copies the turns pass progress from `box` into `postCall` every 0.25 s (calm UI, ≤ 4 Hz) until cancelled.
+    private func samplePostCall(_ box: PostCallProgressBox) -> Task<Void, Never> {
+        Task { [weak self] in
+            var last: CallFinalPass.Progress?
+            while !Task.isCancelled {
+                if let p = box.value, p != last, let self, var status = self.postCall {
+                    last = p
+                    if status.passStartedAt == nil { status.passStartedAt = .now }
+                    switch p.stage {
+                    case .identifying: status.stage = .identifying(done: p.turnsDone, total: p.turnsTotal)
+                    case .recognizing(let language): status.stage = .recognizing(language, done: p.turnsDone, total: p.turnsTotal)
+                    }
+                    status.passFraction = p.fraction
+                    status.fraction = PostCallStatus.overall(status.stage, passFraction: p.fraction)
+                    self.postCall = status
+                }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
     }
 
     /// Speaker turns for the post-call pass by the `speakers.offline` route: Nemotron 3 Diarization offline
