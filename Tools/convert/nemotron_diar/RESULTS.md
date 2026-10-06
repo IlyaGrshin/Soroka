@@ -91,6 +91,11 @@ utterance including pauses) mark pauses as speech. With the tight forced-alignme
 (13.6 vs 42.7 / 38.3). For live caption speaker labels (who is talking, not exact boundaries) confusion and change
 detection are what matters; YT-RU (real Russian conversations) is the closest proxy: 13.4 vs 30.8 for LS-EEND.
 
+**0.64 s and 0.32 s configs (2026-10-07, YT-RU only, pal6 ANE, b0.5):** `very_low` (N = 264 + 264 + 6 + 2 = 536)
+DER 13.0 (confusion 1.9), label latency 0.66 s, step 18.9 ms P50 / 21.7 P95 per 0.48 s; `ultra_low` (N = 532) DER 13.4,
+0.34 s, ≈ 19 ms per 0.24 s. Post-call (app mode) with `very_low`: DER 10.7, 42 ms per audio second. `very_low_pal6`
+is the shipped asset since then (`Bench/results/nemotron_very_low_1007`, plan.md «Nemotron: живые метки 0.64 с»).
+
 ## 5. Latency per step (one chunk = 0.72 s of audio at the 1.04 s config)
 
 | asset | ANE idle | ANE under load | CPU idle | CPU under load |

@@ -6,7 +6,7 @@ import SorokaDelivery
 /// models/<path> take precedence. `SOROKA_MODELS` overrides the directory (e.g. Tools/convert/gigaam/out).
 ///
 /// Shipping set (stage-2 cleanup, 2026-10-06): GigaAM v3 e2e_rnnt pal6 (+ Swift decoder weights), Parakeet Unified EN
-/// (split assets), Nemotron 3 Diarization (low_pal6 for live and post-call), Silero VAD, Smart Turn.
+/// (split assets), Nemotron 3 Diarization (very_low_pal6, 0.64 s, for live and post-call), Silero VAD, Smart Turn.
 /// GigaAM ctc, Parakeet Ultra, pyannote, LS-EEND and Whisper are bench-only (`SorokaReference`, Bench/README.md).
 enum ModelLocator {
     static var modelsDirectory: URL {
@@ -70,9 +70,11 @@ enum ModelLocator {
         resolve("gigaam_v3_e2e_rnnt_fused") ?? modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused")
     }
 
-    /// Nemotron 3 Diarization streaming step (6-bit, ANE) — live speaker labels.
-    static func nemotronDiarization() -> URL? {
-        resolve("nemotron_diar/nemotron_diar_low_pal6.aimodel")?.deletingLastPathComponent()
+    /// Nemotron 3 Diarization streaming step (6-bit, ANE) — live speaker labels and post-call turns: the 0.64 s asset
+    /// (since 2026-10-07), else the 1.04 s one that earlier packs installed.
+    static let nemotronStepFiles = ["nemotron_diar_very_low_pal6.aimodel", "nemotron_diar_low_pal6.aimodel"]
+    static func nemotronDiarizationStep() -> URL? {
+        nemotronStepFiles.lazy.compactMap { resolve("nemotron_diar/\($0)") }.first
     }
 
     /// Nemotron 3 Diarization offline step (30 s chunks, fp16, ANE) — post-call speaker turns.

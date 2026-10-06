@@ -2,7 +2,7 @@
 # Swift engine runs (soroka-bench diarize --engine nemotron) over the bench diarization sets.
 #   zsh run_swift.sh <asset file> <ane|cpu> <set> [<set> …]   → out/swift/<asset stem>_<unit>/<set>/
 BENCH=${BENCH:-${0:A:h}/../../../Packages/SorokaKit/.build/release/soroka-bench}
-M=/Users/grshn/Documents/GitHub/Soroka/.claude/worktrees/agent-a25cc8632362222e2/Bench/manifests
+M=${0:A:h}/../../../Bench/manifests
 OUTD=/Users/grshn/Documents/GitHub/Soroka/Tools/convert/nemotron_diar/out
 asset=$1; unit=$2; shift 2
 for s in "$@"; do

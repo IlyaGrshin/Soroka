@@ -3,6 +3,7 @@
  "generator": "Bench/scripts/make_routing.py",
  "rule": "fastest (P95 latency / compute per audio second; ±10% = tie → lighter) within δ of the best per test set (WER 0.5 pp, DER 1 pp); lowMemory: lightest within δ; pins where noted",
  "sources": [
+  "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
   "Tools/convert/nemotron_diar/RESULTS.md §4",
   "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
   "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
@@ -762,6 +763,19 @@
    "condition": "normal",
    "choices": [
     {
+     "model": "nemotron_diar_very_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "very_low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_very_low_pal6.aimodel"
+     }
+    },
+    {
      "model": "nemotron_diar_low_pal6",
      "engine": "nemotron_diar",
      "variant": "low_pal6",
@@ -777,9 +791,10 @@
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: the shipped asset (live test 2026-10-06: «работает очень хорошо»); low_fp16 (removed from the catalog, stage-2 cleanup) was 7 ms/s cheaper by P95 (33 vs 40 ms per audio second, both ≤ 4% of real time) but 2.4× heavier for the same DER (ytru 13.4 vs 13.1, ami_fa 13.6 vs 13.8) (rule: nemotron_diar_low_pal6)",
+    "summary": "pinned: user decision 2026-10-07: labels 0.4 s sooner (0.66 vs 1.08 s) for the same DER (ytru 13.0 vs 13.1, confusion 1.9 vs 2.1); 1.5x the steps, still ~4.5% of real time (Bench/results/nemotron_very_low_1007). ultra_low (0.32 s) was ytru 13.4 at 2x the cost. low_pal6 was the 2026-10-06 shipped asset («работает очень хорошо») (rule: nemotron_diar_low_pal6)",
     "rulePick": "nemotron_diar_low_pal6",
     "sources": [
+     "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)"
     ]
@@ -791,34 +806,18 @@
    "condition": "lowPower",
    "choices": [
     {
-     "model": "nemotron_diar_low_pal6",
+     "model": "nemotron_diar_very_low_pal6",
      "engine": "nemotron_diar",
-     "variant": "low_pal6",
+     "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.aimodel"
      }
-    }
-   ],
-   "evidence": {
-    "objective": "latency",
-    "summary": "pinned: same as normal (rule: nemotron_diar_low_pal6)",
-    "rulePick": "nemotron_diar_low_pal6",
-    "sources": [
-     "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
-     "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)"
-    ]
-   }
-  },
-  {
-   "task": "speakers.live",
-   "language": "auto",
-   "condition": "hot",
-   "choices": [
+    },
     {
      "model": "nemotron_diar_low_pal6",
      "engine": "nemotron_diar",
@@ -838,6 +837,50 @@
     "summary": "pinned: same as normal (rule: nemotron_diar_low_pal6)",
     "rulePick": "nemotron_diar_low_pal6",
     "sources": [
+     "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
+     "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)"
+    ]
+   }
+  },
+  {
+   "task": "speakers.live",
+   "language": "auto",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "nemotron_diar_very_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "very_low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_very_low_pal6.aimodel"
+     }
+    },
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "pinned: same as normal (rule: nemotron_diar_low_pal6)",
+    "rulePick": "nemotron_diar_low_pal6",
+    "sources": [
+     "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)"
     ]
@@ -848,6 +891,19 @@
    "language": "auto",
    "condition": "lowMemory",
    "choices": [
+    {
+     "model": "nemotron_diar_very_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "very_low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_very_low_pal6.aimodel"
+     }
+    },
     {
      "model": "nemotron_diar_low_pal6",
      "engine": "nemotron_diar",
@@ -864,9 +920,10 @@
    ],
    "evidence": {
     "objective": "size",
-    "summary": "lightest within δ 1.0 DER: ytru 13.1 (best 13.1), ami_fa 13.8 (best 13.8), latency 40.3, 79 MB",
+    "summary": "pinned: same 79 MB as low_pal6; one shipped asset (rule: nemotron_diar_low_pal6)",
     "rulePick": "nemotron_diar_low_pal6",
     "sources": [
+     "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)"
     ]
@@ -878,16 +935,16 @@
    "condition": "normal",
    "choices": [
     {
-     "model": "nemotron_diar_low_pal6",
+     "model": "nemotron_diar_very_low_pal6",
      "engine": "nemotron_diar",
-     "variant": "low_pal6",
+     "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.aimodel"
      }
     },
     {
@@ -903,13 +960,27 @@
       "file": "nemotron_diar_offline_fp16.aimodel",
       "bridge": "0.5"
      }
+    },
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
     }
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.7, same as low_pal6; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
+     "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
@@ -923,16 +994,16 @@
    "condition": "lowPower",
    "choices": [
     {
-     "model": "nemotron_diar_low_pal6",
+     "model": "nemotron_diar_very_low_pal6",
      "engine": "nemotron_diar",
-     "variant": "low_pal6",
+     "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.aimodel"
      }
     },
     {
@@ -948,13 +1019,27 @@
       "file": "nemotron_diar_offline_fp16.aimodel",
       "bridge": "0.5"
      }
+    },
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
     }
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.7, same as low_pal6; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
+     "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
@@ -968,16 +1053,16 @@
    "condition": "hot",
    "choices": [
     {
-     "model": "nemotron_diar_low_pal6",
+     "model": "nemotron_diar_very_low_pal6",
      "engine": "nemotron_diar",
-     "variant": "low_pal6",
+     "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.aimodel"
      }
     },
     {
@@ -993,13 +1078,27 @@
       "file": "nemotron_diar_offline_fp16.aimodel",
       "bridge": "0.5"
      }
+    },
+    {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
     }
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.7, same as low_pal6; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
+     "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
@@ -1012,6 +1111,19 @@
    "language": "auto",
    "condition": "lowMemory",
    "choices": [
+    {
+     "model": "nemotron_diar_very_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "very_low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_very_low_pal6.aimodel"
+     }
+    },
     {
      "model": "nemotron_diar_low_pal6",
      "engine": "nemotron_diar",
@@ -1042,9 +1154,10 @@
    ],
    "evidence": {
     "objective": "size",
-    "summary": "pinned: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_low_pal6)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.7, same as low_pal6; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_low_pal6)",
     "rulePick": "nemotron_diar_low_pal6",
     "sources": [
+     "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)",
      "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)",
@@ -1748,18 +1861,34 @@
     "ami_fa"
    ],
    "best": {
-    "ytru": 13.1,
+    "ytru": 13.0,
     "ami_fa": 13.8
    },
    "note": "Sets: YT-RU (real Russian conversations, closest to captions) and AMI with forced-alignment references (collar 0). RU synthetic splices and the AMI bench references are left out: they mark pauses as speech, which scores boundary style rather than who is talking (RESULTS.md §4).",
    "conditionMeasurements": null,
    "candidates": [
     {
-     "model": "nemotron_diar_low_pal6",
+     "model": "nemotron_diar_very_low_pal6",
      "parameters": {},
      "sizeMB": 79,
      "qualified": true,
      "gap": 0.0,
+     "latency": 45.2,
+     "latencyKind": "compute ms per audio second",
+     "measurements": {
+      "ytru": {
+       "value": 13.0,
+       "latency": 45.2,
+       "source": "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)"
+      }
+     }
+    },
+    {
+     "model": "nemotron_diar_low_pal6",
+     "parameters": {},
+     "sizeMB": 79,
+     "qualified": true,
+     "gap": 0.1,
      "latency": 40.3,
      "latencyKind": "compute ms per audio second",
      "measurements": {
@@ -1785,7 +1914,7 @@
     "ami_fa"
    ],
    "best": {
-    "ytru": 13.1,
+    "ytru": 13.0,
     "ami_fa": 13.2
    },
    "note": "pyannote community-1 (ytru 16.2, ami_fa 38.3) is bench-only since the stage-2 cleanup. offline_fp16 stays a candidate (used if a dev setup has it and the pin is lifted).",
@@ -1796,7 +1925,7 @@
      "parameters": {},
      "sizeMB": 190,
      "qualified": true,
-     "gap": 0.7,
+     "gap": 0.8,
      "latency": 1.0,
      "latencyKind": "compute ms per audio second",
      "measurements": {
@@ -1809,6 +1938,22 @@
        "value": 13.2,
        "latency": 1.03,
        "source": "Tools/convert/nemotron_diar/RESULTS.md §4"
+      }
+     }
+    },
+    {
+     "model": "nemotron_diar_very_low_pal6",
+     "parameters": {},
+     "sizeMB": 79,
+     "qualified": true,
+     "gap": 0.0,
+     "latency": 45.2,
+     "latencyKind": "compute ms per audio second",
+     "measurements": {
+      "ytru": {
+       "value": 13.0,
+       "latency": 45.2,
+       "source": "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)"
       }
      }
     },

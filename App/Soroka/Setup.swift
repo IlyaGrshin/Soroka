@@ -185,7 +185,7 @@ struct ModelPack: Identifiable, Sendable {
     /// All packs the app knows about, installed or not.
     static func all() -> [Self] {
         let rnnt = ModelLocator.gigaAMRNNT().map { [$0, ModelLocator.gigaAMRNNTFused] } ?? []
-        let nemotron = [ModelLocator.nemotronDiarization().map { $0.appending(path: "nemotron_diar_low_pal6.aimodel") },
+        let nemotron = [ModelLocator.nemotronDiarizationStep(),
                         ModelLocator.nemotronOfflineDiarization().map { $0.appending(path: ModelLocator.nemotronOfflineFile) }]
             .compactMap(\.self)
         return [

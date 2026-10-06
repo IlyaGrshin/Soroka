@@ -46,7 +46,7 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
   RouterTests. `App/Soroka/Routing.swift` maps a route to engine files via `ModelLocator`/`ModelLayout`
   (`models/<path>` dev symlinks win over `models/<pack>/<path>` downloaded packs).
 - **Shipped models:** GigaAM v3 e2e_rnnt pal6_v2 (RU, ANE, Swift hybrid decoder), Parakeet Unified EN v3 (one shared
-  ANE asset: offline + 560 ms streaming), Nemotron 3 Diarization low_pal6 (live + post-call speakers), Silero VAD,
+  ANE asset: offline + 560 ms streaming), Nemotron 3 Diarization very_low_pal6 (0.64 s; live + post-call speakers), Silero VAD,
   Smart Turn (off by default). Language ID comes from recognizer confidence. Reference-only models are in
   `SorokaReference` (bench, never in the app). Exporters and parity checks: `Tools/convert/<model>/` (uv).
 - **Inference.** `CoreAIRunner` loads/specializes models (shared runner per asset, serialized `run`, output buffer

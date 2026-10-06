@@ -257,12 +257,12 @@ final class CallController {
             ? UserDefaults.standard.double(forKey: "captionsHop") : Routing.route(.captions, .ru)?.choice.double("hop") ?? 0.32
     }
 
-    /// Live speaker labels: the `speakers.live` route — Nemotron 3 Diarization (streaming, ~20 ms per 0.72 s step on
+    /// Live speaker labels: the `speakers.live` route — Nemotron 3 Diarization (streaming, 0.64 s labels, ~20 ms per 0.48 s step on
     /// the ANE; best on Russian conversations). nil when not installed (captions then have no speaker labels).
     private func makeSpeakerLabeller() async -> (any LiveSpeakerLabeller)? {
         guard let route = Routing.route(.speakersLive), route.choice.engine == "nemotron_diar" else { return nil }
         do {
-            let file = route.choice.string("file") ?? "nemotron_diar_low_pal6.aimodel"
+            let file = route.choice.string("file") ?? ModelLocator.nemotronStepFiles[0]
             if nemotron == nil || nemotronFile != file {
                 nemotron = try await NemotronDiarizer(directory: Routing.directory(route.choice), file: file,
                                                       computeUnit: Routing.computeUnit(route.choice))
@@ -638,7 +638,7 @@ final class CallController {
     }
 
     /// Speaker turns for the post-call pass by the `speakers.offline` route: Nemotron 3 Diarization offline
-    /// (`nemotron_diar_low_pal6`, 79 MB, pinned in Bench/cells.json; `offline_fp16` if routed); nil when not installed
+    /// (`nemotron_diar_very_low_pal6`, 79 MB, pinned in Bench/cells.json; `offline_fp16` if routed); nil when not installed
     /// (the live "Собеседники" segments are kept).
     private func finalPassTurns(_ audio: [Float]) async throws -> [SpeakerTurn]? {
         guard let route = Routing.route(.speakersOffline), route.choice.engine == "nemotron_diar" else { return nil }

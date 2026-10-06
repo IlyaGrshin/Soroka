@@ -463,7 +463,7 @@ private func samplePreparation(bridged: Bool = false) -> ModelPreparation {
     if bridged {
         prep.apply(ModelLoadEvent(load: load(2, "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"), kind: .cpuBridged, date: now.addingTimeInterval(-38)))
     }
-    prep.apply(ModelLoadEvent(load: load(3, "nemotron_diar_low_pal6.aimodel"), kind: .queued, date: now.addingTimeInterval(-40)))
+    prep.apply(ModelLoadEvent(load: load(3, "nemotron_diar_very_low_pal6.aimodel"), kind: .queued, date: now.addingTimeInterval(-40)))
     prep.apply(ModelLoadEvent(load: load(4, "parakeet_unified_en_ane_pal6.aimodel"), kind: .queued, date: now.addingTimeInterval(-40)))
     return prep
 }

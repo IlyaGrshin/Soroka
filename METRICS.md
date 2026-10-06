@@ -87,11 +87,11 @@
 |---|---|---|---|---|
 | WER после звонка RU / EN (8 смешанных звонков, auto + Nemotron offline_fp16) | 7.24 / 2.19; язык верен 99.6 % | — | `soroka-bench call-mix --manifest Bench/manifests/calls_mix.jsonl --asr auto --diarizer nemotron …` → `score_call_mix.py` | `plan.md` «Автоматический язык RU/EN», 2026-10-06 |
 | WER живой «Я» / «Собеседники», RU и EN | RU 6.16 / 9.05; EN 1.73 / 5.07 | — | то же | то же |
-| DER после звонка, YT‑RU 16 × 5 мин (режим приложения), Nemotron low_pal6 (в продукте) | 10.7 % | — | `soroka-bench diarize --engine nemotron --file nemotron_diar_low_pal6.aimodel --bridge 0.5 --normalize --exclusive --manifest Bench/manifests/diar_ytru.jsonl` | `Bench/results/nemotron_offline_vs_low`, 2026-10-06 |
+| DER после звонка, YT‑RU 16 × 5 мин (режим приложения), Nemotron very_low_pal6 (в продукте) | 10.7 % (miss 4.6 / FA 2.4 / conf 3.8) | — | `soroka-bench diarize --engine nemotron --file nemotron_diar_very_low_pal6.aimodel --bridge 0.5 --normalize --exclusive --manifest Bench/manifests/diar_ytru.jsonl` | `Bench/results/nemotron_very_low_1007`, 2026-10-07 |
 | DER после звонка, YT‑RU: offline_fp16 / pyannote (эталоны) | 10.6 (miss 4.4 / FA 2.4 / conf 3.8) / 16.2 | — | то же | то же; `plan.md` «Автоматический язык RU/EN» |
-| Живые метки, Nemotron low_pal6 (поток 1.04 с), DER YT‑RU / AMI (FA-эталоны) | 13.1 / 13.8 % | — | `Tools/convert/nemotron_diar/run_swift.sh` + `der.py` | `Tools/convert/nemotron_diar/RESULTS.md` §4 |
-| Живые метки: задержка метки / счёт | 1.04 с буфер + шаг ≈ 22 мс (P95 29) на 0.72 с; 40 мс на 1 с звука | смена метки ≤ 1 с | то же, §5 | `RESULTS.md` §5; `Bench/cells.json` |
-| Диаризация после звонка, время на 1 ч звука (low_pal6) | ≈ 97 с (26.9 мс на 1 с) | весь проход ≤ 30 с/ч | `diarize` выше, `ms_per_audio_s` | `Bench/results/nemotron_offline_vs_low`, 2026-10-06 |
+| Живые метки, Nemotron very_low_pal6 (поток 0.64 с), DER YT‑RU | 13.0 % (путаница 1.9) | — | `zsh Tools/convert/nemotron_diar/run_swift.sh nemotron_diar_very_low_pal6.aimodel ane ytru` + `postproc.py --bridge 0.5` + `der.py` / `score.sh` | `Bench/results/nemotron_very_low_1007`, 2026-10-07 |
+| Живые метки: задержка метки / счёт | 0.66 с (0.64 с буфер + шаг 18.9 мс, P95 21.7, на 0.48 с); 45 мс на 1 с звука по P95; 8.3 смены метки/мин | смена метки ≤ 1 с | `score.sh ytru <run>` (lat50, flips/min) | `Bench/results/nemotron_very_low_1007`, 2026-10-07 |
+| Диаризация после звонка, время на 1 ч звука (very_low_pal6) | ≈ 151 с (42.0 мс на 1 с) | весь проход ≤ 30 с/ч | `diarize` выше, `ms_per_audio_s` | `Bench/results/nemotron_very_low_1007`, 2026-10-07 |
 | Распознавание после звонка, время на 1 ч | 36 с | — | `call-mix` | `plan.md` «Автоматический язык RU/EN», 2026-10-06 |
 | Поиск FTS5 по 1000 звонкам × 300 реплик | P50 0.43 / P95 1.70 мс | ≤ 50 мс P95 | `soroka-bench search` | `plan.md` «Поиск по звонкам», 2026-10-05 |
 | Список 1000 звонков | 14 мс вне главного потока | холодный запуск окна истории ≤ 400 мс | `soroka-bench calls-list --calls 1000 --segments 300` | `plan.md` «Тихие собеседники и список звонков», 2026-10-05 |
@@ -124,7 +124,7 @@
 |---|---|---|---|---|---|
 | GigaAM v3 e2e_rnnt | pal6_v2 (6-бит LUT, корзины 5–30 с) + шаг decoder/joint fp16 + веса Swift-декодера | 169.4 + 3.2 + 3.2 МБ (`cells.json`, `plan.md` «Чистка моделей, этап 2») | FLEURS‑ru 4.41 / farfield 5.88 (pal6 v1, полные); pal6_v2 FLEURS 100 4.95 | ANE (энкодер), CPU (декодер) | диктовка, субтитры, звонки RU |
 | Parakeet Unified EN v3 | один ANE-ассет pal6: корзины 5/15/30 с + поток 560 мс; step fp16 | 576 МБ с шагом (`RESULTS_split.md` v3) | офлайн FLEURS‑en 4.13 / LS clean 1.56 / other 3.35; поток 5.94 / 2.26 / 4.22 | ANE, CPU (шаг) | диктовка, субтитры, звонки EN |
-| Nemotron 3 Diarization | low_pal6 (1.04 с) для живых меток и после звонка (решение пользователя 2026-10-06) | 79 МБ | DER YT‑RU 13.1 поток / 10.7 после звонка | ANE | спикеры |
+| Nemotron 3 Diarization | very_low_pal6 (0.64 с) для живых меток и после звонка (решение пользователя 2026-10-07; до этого low_pal6, 1.04 с) | 79 МБ | DER YT‑RU 13.0 поток / 10.7 после звонка | ANE | спикеры |
 | Silero VAD v6 | fp32 explicit | 1.2 МБ | бенча точности нет; 0 ложной речи на шумах | CPU, 66 мкс на окно | паузы, нарезка |
 | Smart Turn v3.2 | fp16 | 15 МБ | конец речи → сегмент P50 352 → 232 мс | ANE, 10.5 мс на решение | конец фразы (по умолчанию выкл.) |
 | Определение языка | без модели: уверенность декодеров GigaAM и Parakeet + логистическая регрессия | 0 | 97.9 % на 1 с | — | субтитры, звонки |
@@ -139,7 +139,7 @@
 | WER pal6_v2 на полных наборах RU и CER на Golos | pal6_v2 мерили только на FLEURS‑ru 100 | `soroka-bench asr --engine gigaam-rnnt --model <rnnt> --step-dir <fused> --compute ane --manifest Bench/manifests/{fleurs_ru_test,golos_crowd_test_1k,golos_farfield_test}.jsonl` → `score.py` |
 | WER на своих диктовках | набора нет | включить «Данные для бенча» в Soroka Dev, затем `soroka-bench asr --manifest dev --engine gigaam-rnnt …` |
 | Задержки EN-диктовки (слово видно, конец речи → сегмент) | perf-dictation мерили только для RU | `soroka-bench perf-dictation --engine parakeet --model <parakeet_unified_en_ane_pal6.aimodel> --vad <silero> --manifest Bench/manifests/fleurs_en_test_100.jsonl --streaming-partials 1` |
-| WER и время после звонка с моделями продукта (Nemotron low_pal6, Parakeet v3) | `call-mix` мерили с offline_fp16 и старым Parakeet; по умолчанию бенч берёт offline_fp16 | `soroka-bench call-mix … --diarizer nemotron --nemotron-dir <models>/nemotron_diar --nemotron-file nemotron_diar_low_pal6.aimodel` → `score_call_mix.py` |
+| WER и время после звонка с моделями продукта (Nemotron very_low_pal6, Parakeet v3) | `call-mix` мерили с offline_fp16 и старым Parakeet; по умолчанию бенч берёт offline_fp16 | `soroka-bench call-mix … --diarizer nemotron --nemotron-dir <models>/nemotron_diar --nemotron-file nemotron_diar_very_low_pal6.aimodel` → `score_call_mix.py` |
 | Живые метки Nemotron: смены/мин, точность и полнота смен, задержка метки в субтитрах | `live-diarize` умеет только `lseend` / `embedding` | добавить `--labeller nemotron` в `LiveDiarizeSuite`, затем `zsh Bench/scripts/run_live_diar.sh ytru <run> …` → `score_live_diar.sh`; в приложении — `live.speaker_label_ms` в журнале Debug |
 | Пиковая RAM (диктовка ≤ 300 МБ, звонок ≤ 500 МБ), CPU в покое и во время звонка, энергия | не мерили | `/usr/bin/time -l .build/release/soroka-bench perf-dictation …` (max RSS); вкладка «Ресурсы» Инструментов разработчика; `sudo powermetrics --samplers cpu_power,ane_power,tasks -i 1000` |
 | Дрейф и память за 60 мин субтитров | долгого прогона не было | `soroka-bench asr-stream` на часовом файле; `soroka-bench leak --calls 100000` |

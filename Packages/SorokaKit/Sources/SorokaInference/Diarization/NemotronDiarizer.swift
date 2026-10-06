@@ -11,7 +11,7 @@ import SorokaMetrics
 /// bookkeeping (FIFO pops, score-based cache compression) in Swift.
 ///
 /// The step asset fixes the streaming config by its static length N = cache + fifo + chunk + rc
-/// (`nemotron_diar_low_*`: 264 + 264 + 9 + 4, 1.04 s input latency; `nemotron_diar_offline_*`: 264 + 40 + 340 + 40).
+/// (`nemotron_diar_low_*`: 264 + 264 + 9 + 4, 1.04 s input latency; `nemotron_diar_very_low_*`: 264 + 264 + 6 + 2, 0.64 s; `nemotron_diar_offline_*`: 264 + 40 + 340 + 40).
 /// Output: speaker probabilities per 10 ms frame, 8 slots.
 public final class NemotronDiarizer: @unchecked Sendable {
     public struct Config: Sendable, Equatable {

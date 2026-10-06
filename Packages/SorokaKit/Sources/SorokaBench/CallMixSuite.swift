@@ -95,7 +95,7 @@ enum CallMixSuite {
         let captions = args.flag("captions") && ru != nil && en != nil
         var liveLabelModel: NemotronDiarizer?
         if captions, let dir = args.string("nemotron-dir") {
-            liveLabelModel = try await NemotronDiarizer(directory: URL(filePath: dir), file: "nemotron_diar_low_pal6.aimodel")
+            liveLabelModel = try await NemotronDiarizer(directory: URL(filePath: dir), file: "nemotron_diar_very_low_pal6.aimodel")
         }
         let lidWindow = args.double("lid-window", default: 30)
         let only = args.string("only").map { Set($0.split(separator: ",").map(String.init)) }

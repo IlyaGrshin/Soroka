@@ -17,7 +17,7 @@
                "~/Library/Application Support/Soroka/models/parakeet_unified_en/window.f32",
                "~/Library/Application Support/Soroka/models/parakeet_unified_en/vocab.json"]},
     {"name": "speakers", "release": true,
-     "files": ["~/Library/Application Support/Soroka/models/nemotron_diar/nemotron_diar_low_pal6.aimodel",
+     "files": ["~/Library/Application Support/Soroka/models/nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
                "~/Library/Application Support/Soroka/models/nemotron_diar/nemotron_diar_offline_fp16.aimodel",
                "~/Library/Application Support/Soroka/models/nemotron_diar/mel_filters.f32",
                "~/Library/Application Support/Soroka/models/nemotron_diar/window.f32",

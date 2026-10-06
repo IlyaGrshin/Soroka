@@ -16,7 +16,7 @@
         "silero_vad/silero_vad_v6_fp32_explicit.aimodel",
         "smart_turn/smart_turn_v3_2_fp16.aimodel",
         "smart_turn/mel_filters.f32",
-        "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+        "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
         "nemotron_diar/mel_filters.f32",
         "nemotron_diar/window.f32",
         "nemotron_diar/pre_encode.f32",

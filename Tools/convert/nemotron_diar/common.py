@@ -12,7 +12,7 @@ OUT = MAIN / "out"
 NEMO_FILE = OUT / "hf" / "Nemotron-3-Diarization.nemo"
 HF_DIR = OUT / "hf"
 # Diarization test sets prepared by the bench agent (read only).
-BENCH = Path("/Users/grshn/Documents/GitHub/Soroka/.claude/worktrees/agent-a25cc8632362222e2/Bench")
+BENCH = Path("/Users/grshn/Documents/GitHub/Soroka/Bench")
 
 SAMPLE_RATE = 16_000
 HOP = 160          # 10 ms mel hop
