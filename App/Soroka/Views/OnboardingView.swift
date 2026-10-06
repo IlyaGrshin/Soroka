@@ -37,9 +37,6 @@ struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var step: OnboardingStep?
-    /// Direction of the last step change: pages slide in from the side they come from.
-    @State private var forward = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SettingsKey.onboardingCompleted) private var completed = false
     @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
 
@@ -75,7 +72,6 @@ struct OnboardingView: View {
                     content(for: current)
                 }
                 .id(current)
-                .transition(pageTransition)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
                 navigation(current)
@@ -105,27 +101,10 @@ struct OnboardingView: View {
     /// Sidebar status icons: a grant shows up with a cross-fade, not a cut.
     private var states: [SetupState?] { OnboardingStep.allCases.map(state(of:)) }
 
-    private var pageTransition: AnyTransition {
-        guard !reduceMotion else { return .opacity }
-        return .asymmetric(insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
-                           removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
-    }
-
+    /// Steps switch instantly: a page transition here only slows setup down.
     private func go(to new: OnboardingStep) {
-        let current = step ?? .welcome
-        guard new != current else { return }
-        let animation: Animation = reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.3)
-        let isForward = new.rawValue > current.rawValue
-        if isForward == forward {
-            withAnimation(animation) { step = new }
-            return
-        }
-        // The leaving page takes its transition from its last render: show the new direction first, then move.
-        forward = isForward
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(10))
-            withAnimation(animation) { step = new }
-        }
+        guard new != (step ?? .welcome) else { return }
+        step = new
     }
 
     private var firstUnfinishedStep: OnboardingStep {
