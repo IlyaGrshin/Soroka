@@ -691,22 +691,22 @@
         }
       }
     },
+    "Готовлю диктовку…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting dictation ready…"
+          }
+        }
+      }
+    },
     "Готовлю модели для этого Mac" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preparing models for this Mac"
-          }
-        }
-      }
-    },
-    "Готовлю модели для этого Mac…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparing models for this Mac…"
           }
         }
       }
@@ -718,6 +718,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preparing models…"
+          }
+        }
+      }
+    },
+    "Готовлю распознавание для этого Mac…" : {
+      "comment" : "Setup stage",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing recognition for this Mac…"
           }
         }
       }
@@ -810,12 +821,34 @@
         }
       }
     },
+    "Диктовка готова" : {
+      "comment" : "Setup stage",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation is ready"
+          }
+        }
+      }
+    },
     "Диктовка и расшифровка звонков на этом Mac" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dictation and call transcripts on this Mac"
+          }
+        }
+      }
+    },
+    "Диктовка не запустилась" : {
+      "comment" : "Setup stage",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation didn’t start"
           }
         }
       }
@@ -837,6 +870,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dictation already works: on the CPU for now, faster soon"
+          }
+        }
+      }
+    },
+    "Диктовка ускорится через %@" : {
+      "comment" : "Background preparation, e.g. «≈ 1 min»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation will speed up in %@"
+          }
+        }
+      }
+    },
+    "Диктовка ускорится чуть позже: подготовка идёт дольше обычного" : {
+      "comment" : "Background preparation",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation will speed up a bit later: preparation is taking longer than usual"
           }
         }
       }
@@ -971,16 +1026,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loading recognition ·"
-          }
-        }
-      }
-    },
-    "Загружаю распознавание…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading recognition…"
           }
         }
       }
@@ -1495,6 +1540,28 @@
         }
       }
     },
+    "Модели для звонков и субтитров готовятся в фоне дольше обычного" : {
+      "comment" : "Background preparation",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models for calls and captions are taking longer than usual to get ready in the background"
+          }
+        }
+      }
+    },
+    "Модели для звонков и субтитров готовятся в фоне, осталось %@" : {
+      "comment" : "Background preparation, e.g. «≈ 3 min left»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models for calls and captions are getting ready in the background, %@ left"
+          }
+        }
+      }
+    },
     "Модели не установлены" : {
       "localizations" : {
         "en" : {
@@ -1521,6 +1588,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Development models"
+          }
+        }
+      }
+    },
+    "Модели установлены. Диктовке нужны разрешения из предыдущих шагов." : {
+      "comment" : "Setup stage",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models are installed. Dictation needs the permissions from the previous steps."
           }
         }
       }
@@ -1582,6 +1660,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Input Monitoring for Fn"
+          }
+        }
+      }
+    },
+    "На паузе" : {
+      "comment" : "Setup stage: downloads paused",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused"
+          }
+        }
+      }
+    },
+    "На паузе · %lld из %lld" : {
+      "comment" : "Setup stage: downloads paused, pack number of the total",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused · %1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "На паузе · %1$lld из %2$lld"
           }
         }
       }
@@ -1780,6 +1886,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t move Soroka"
+          }
+        }
+      }
+    },
+    "Не удалось скачать модели" : {
+      "comment" : "Setup stage",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t download the models"
           }
         }
       }
@@ -2129,12 +2246,12 @@
         }
       }
     },
-    "Первая подготовка моделей под этот Mac (после установки или обновления macOS). Диктовка работает уже сейчас, если модель запущена на CPU." : {
+    "Первая подготовка моделей под этот Mac. Диктовка уже работает. Если начать звонок раньше, субтитры могут появиться не сразу." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "First-time model preparation for this Mac (after installing models or updating macOS). Dictation already works if the model runs on the CPU."
+            "value" : "First-time preparation of models for this Mac. Dictation already works. If you start a call before it finishes, captions may take a moment to appear."
           }
         }
       }
@@ -2156,16 +2273,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "First audio after key press"
-          }
-        }
-      }
-    },
-    "Первый раз это занимает до 2 минут. Диктовка заработает раньше." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The first time takes up to 2 minutes. Dictation starts working sooner."
           }
         }
       }
@@ -2564,6 +2671,34 @@
         }
       }
     },
+    "Проверяю и распаковываю · %lld из %lld" : {
+      "comment" : "Setup stage: pack number of the total",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifying and unpacking · %1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Проверяю и распаковываю · %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "Проверяю и распаковываю…" : {
+      "comment" : "Setup stage",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifying and unpacking…"
+          }
+        }
+      }
+    },
     "Прогрев модели" : {
       "comment" : "Latency metric",
       "localizations" : {
@@ -2931,6 +3066,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Download"
+          }
+        }
+      }
+    },
+    "Скачиваю модели · %lld из %lld" : {
+      "comment" : "Setup stage: pack number of the total",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading models · %1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Скачиваю модели · %1$lld из %2$lld"
+          }
+        }
+      }
+    },
+    "Скачиваю модели…" : {
+      "comment" : "Setup stage",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading models…"
           }
         }
       }
@@ -3418,16 +3581,6 @@
         }
       }
     },
-    "Ускоряю модели…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speeding up models…"
-          }
-        }
-      }
-    },
     "Условия" : {
       "localizations" : {
         "en" : {
@@ -3608,6 +3761,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You can’t undo this."
+          }
+        }
+      }
+    },
+    "Это происходит один раз после установки моделей или обновления macOS. Потом диктовка запускается за доли секунды." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This happens once after models are installed or macOS is updated. After that, dictation starts in a fraction of a second."
           }
         }
       }

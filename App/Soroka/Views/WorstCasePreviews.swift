@@ -1,6 +1,7 @@
 #if DEBUG
 import SorokaAudio
 import SorokaCalls
+import SorokaCore
 import SorokaDelivery
 import SwiftUI
 
@@ -233,14 +234,14 @@ private func worstMenu(_ phase: CallController.Phase, detected: CallDetector.Act
     let zero = PostCallStatus(stage: .identifying(done: 0, total: 0), audioSeconds: 0, startedAt: .now.addingTimeInterval(5),
                               fraction: -0.2, expectedTotal: 0)
     VStack(alignment: .leading, spacing: 16) {
-        ModelPreparationBadge(summary: .init(fraction: 0.999, remaining: 9_999_999, overdue: false,
-                                             readyCount: 9_999, total: 10_000, bridgedOnly: false))
+        SetupProgressBadge(reading: .init(stage: .downloading(current: 9_999, count: 10_000), fraction: 0.999,
+                                          remaining: 9_999_999, overdue: false))
             .frame(width: 298)
-        ModelPreparationBadge(summary: .init(fraction: -1, remaining: -30, overdue: false,
-                                             readyCount: 0, total: 0, bridgedOnly: true))
+        SetupProgressBadge(reading: .init(stage: .preparing, fraction: -1, remaining: -30, overdue: false))
             .frame(width: 298)
-        ModelPreparationBadge(summary: .init(fraction: 0.5, remaining: 0, overdue: true,
-                                             readyCount: 1, total: 2, bridgedOnly: false))
+        SetupProgressBadge(reading: .init(stage: .preparing, fraction: 1.5, remaining: 0, overdue: true))
+            .frame(width: 298)
+        BackgroundPreparationLine(background: .init(remaining: 86_400 * 3, overdue: false, onlyDictation: false))
             .frame(width: 298)
         Divider()
         PostCallProgressView(status: huge, compact: true).frame(width: 298)
@@ -291,10 +292,9 @@ private func worstMenu(_ phase: CallController.Phase, detected: CallDetector.Act
         PostCallProgressView(status: status, compact: true)
         PostCallProgressView(status: .init(stage: .diarizing, audioSeconds: 600, startedAt: .now.addingTimeInterval(-3),
                                            fraction: 0.05, expectedTotal: 12), compact: true)
-        ModelPreparationBadge(summary: .init(fraction: 0.6, remaining: 95, overdue: false,
-                                             readyCount: 2, total: 4, bridgedOnly: false))
-        ModelPreparationBadge(summary: .init(fraction: 0.9, remaining: 0, overdue: true,
-                                             readyCount: 3, total: 4, bridgedOnly: false))
+        SetupProgressBadge(reading: WorstCase.setup(.downloading(current: 2, count: 3), done: 0.4))
+        SetupProgressBadge(reading: WorstCase.setup(.preparing, done: 1, preparing: 30))
+        BackgroundPreparationLine(background: .init(remaining: 240, overdue: false, onlyDictation: false))
     }
     .frame(width: 298)
     .padding(16)
@@ -357,5 +357,71 @@ private var packIDs: [String] { ModelLocator.catalog.packs.map(\.id) }
             ?? [:],
         notice: "The request timed out. Повторная попытка 12 через 4 мин 59 с…",
         freeBytes: 123_456))
+}
+#endif
+
+#if DEBUG
+// MARK: Setup: one bar from the download to «Диктовка готова»
+
+extension WorstCase {
+    /// A reading computed by the real math: the first run measured on M4 (core 102 MB, ru 176 MB, en 621 MB at
+    /// ~22 MB/s, dictation on the CPU bridge after ≈ 8 s). `done` = share of the bytes downloaded.
+    static func setup(_ stage: SetupReading.Stage, done: Double, preparing elapsed: Double? = nil, ready: Bool = false,
+                      background: SetupReading.Background? = nil) -> SetupReading {
+        let total: Int64 = 899_000_000
+        let wait = SetupWait(downloadTotalBytes: total, downloadDoneBytes: Int64(Double(total) * done),
+                             bytesPerSecond: 22_000_000, preparationEstimate: 8, preparationElapsed: elapsed,
+                             dictationReady: ready)
+        var meter = SetupMeter()
+        return SetupReading(stage: stage, fraction: ready ? 1 : meter.show(wait), remaining: wait.remaining,
+                            overdue: stage == .preparing && wait.overdue, background: background)
+    }
+
+    static let setupStates: [(String, SetupReading)] = [
+        ("downloading", setup(.downloading(current: 1, count: 3), done: 0.08)),
+        ("unpacking", setup(.unpacking(current: 3, count: 3), done: 1)),
+        ("paused", setup(.paused(current: 2, count: 3), done: 0.31)),
+        ("preparing", setup(.preparing, done: 1, preparing: 3)),
+        ("overdue", setup(.preparing, done: 1, preparing: 95)),
+        ("ready + calls in background", setup(.ready, done: 1, ready: true,
+                                              background: .init(remaining: 230, overdue: false, onlyDictation: false))),
+        ("ready, only dictation speeding up", setup(.ready, done: 1, ready: true,
+                                                    background: .init(remaining: 50, overdue: false, onlyDictation: true))),
+        ("ready, background overdue", setup(.ready, done: 1, ready: true,
+                                            background: .init(remaining: 0, overdue: true, onlyDictation: false))),
+        ("download failed", setup(.downloadFailed("The network connection was lost."), done: 0.62)),
+        ("dictation failed", setup(.dictationFailed(
+            "The operation couldn’t be completed. (com.apple.CoreAI error 12: the Neural Engine compiler service exited)"),
+                                   done: 1, preparing: 40)),
+        ("needs permissions", setup(.waitingForSetup, done: 1)),
+    ]
+}
+
+#Preview("WC 20 · Установка: одна шкала (онбординг, 560)") {
+    Form {
+        ForEach(WorstCase.setupStates, id: \.0) { name, reading in
+            Section(name as String) { SetupProgressContent(reading: reading) }
+        }
+    }
+    .formStyle(.grouped)
+    .frame(width: 560, height: 1500)
+}
+
+#Preview("WC 21 · Установка: меню и «Попробуйте» (298)") {
+    VStack(alignment: .leading, spacing: 14) {
+        ForEach(WorstCase.setupStates, id: \.0) { _, reading in
+            if reading.isWaiting {
+                SetupProgressBadge(reading: reading)
+            } else if let background = reading.background {
+                BackgroundPreparationLine(background: background)
+            } else {
+                SetupStatusLabel(state: .missing, text: reading.stage.text).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
+        }
+    }
+    .frame(width: 298)
+    .padding(16)
 }
 #endif
