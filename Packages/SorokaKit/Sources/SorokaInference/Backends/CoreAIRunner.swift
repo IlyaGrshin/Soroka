@@ -362,7 +362,7 @@ public actor CoreAIRunner {
 
     /// Float32 copy of an output in logical (row-major) order. Runtime-allocated ANE outputs can be strided (rows padded
     /// for alignment, e.g. Parakeet's [1, 640, 77] window): reading them as contiguous scrambles every row after the first.
-    static func floats(from array: NDArray) -> [Float] {
+    public static func floats(from array: NDArray) -> [Float] {
         switch array.scalarType {
         case .float32:
             return array.view(as: Float.self).withUnsafePointer { pointer, shape, strides in

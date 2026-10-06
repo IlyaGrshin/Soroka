@@ -1,6 +1,7 @@
 import Accelerate
 import CoreAI
 import Foundation
+import SorokaInference
 import SorokaAudio
 import SorokaCore
 import SorokaMetrics

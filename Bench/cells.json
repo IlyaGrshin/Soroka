@@ -16,50 +16,13 @@
       "bench": [{"engine": "gigaam_v3_e2e_rnnt@coreai:fp16_ane", "sizeBytes": 169341471}],
       "about": "6-bit LUT encoder (5 static buckets, ANE) + 3 MB decoder/joint (CPU); the bench labels it fp16_ane (label from the file name), told apart by size"
     },
-    "gigaam_v3_e2e_ctc_fp16_ane": {
-      "engine": "gigaam_v3_e2e_ctc", "variant": "fp16_ane", "compute": "ane", "sizeMB": 422,
-      "files": ["gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_fp16_ane.aimodel"],
-      "bench": [{"engine": "gigaam_v3_e2e_ctc@coreai:fp16_ane"}]
-    },
-    "gigaam_v3_e2e_ctc_int8": {
-      "engine": "gigaam_v3_e2e_ctc", "variant": "int8", "compute": "cpu", "sizeMB": 213,
-      "files": ["gigaam_v3_e2e_ctc/gigaam_v3_e2e_ctc_int8.aimodel"],
-      "bench": [{"engine": "gigaam_v3_e2e_ctc@coreai:int8"}]
-    },
-    "parakeet_ultra_fp16": {
-      "engine": "parakeet_ultra", "variant": "fp16", "compute": "ane", "sizeMB": 1203,
-      "files": ["parakeet_ultra/parakeet_ultra_fp16.aimodel"],
-      "bench": [{"engine": "parakeet_ultra@coreai:fp16"}]
-    },
-    "parakeet_ultra_int8": {
-      "engine": "parakeet_ultra", "variant": "int8", "compute": "ane", "sizeMB": 613,
-      "files": ["parakeet_ultra/parakeet_ultra_int8.aimodel"],
-      "bench": [{"engine": "parakeet_ultra@coreai:int8"}]
-    },
-    "parakeet_ultra_int4": {
-      "engine": "parakeet_ultra", "variant": "int4", "compute": "ane", "sizeMB": 358,
-      "files": ["parakeet_ultra/parakeet_ultra_int4.aimodel"],
-      "bench": [{"engine": "parakeet_ultra@coreai:int4"}]
-    },
     "parakeet_unified_en_pal6": {
-      "engine": "parakeet_unified_en", "variant": "pal6", "compute": "ane", "sizeMB": 536,
-      "files": ["parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel"],
+      "engine": "parakeet_unified_en", "variant": "pal6", "compute": "ane", "sizeMB": 517,
+      "files": ["parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel", "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"],
       "bench": [{"engine": "parakeet_unified_en_pal6@coreai:pal6"},
                 {"engine": "parakeet_unified_en_pal6@coreai:unknown", "sizeBytes": 561507443},
                 {"engine": "parakeet_unified_en_pal6@coreai:pal6@stream560ms", "parameters": {"latency": "560ms"}}],
-      "about": "v4 palettization (15 outlier matrices kept fp16); the earlier 487 MB pal6 run (WER 100) is a broken export and is not matched"
-    },
-    "parakeet_unified_en_fp16": {
-      "engine": "parakeet_unified_en", "variant": "fp16", "compute": "ane", "sizeMB": 1189,
-      "files": ["parakeet_unified_en/parakeet_unified_en_fp16.aimodel"],
-      "bench": [{"engine": "parakeet_unified_en@coreai:fp16"},
-                {"engine": "parakeet_unified_en@coreai:fp16@stream560ms", "parameters": {"latency": "560ms"}},
-                {"engine": "parakeet_unified_en@coreai:fp16@stream160ms", "parameters": {"latency": "160ms"}}]
-    },
-    "parakeet_unified_en_int8": {
-      "engine": "parakeet_unified_en", "variant": "int8", "compute": "ane", "sizeMB": 607,
-      "files": ["parakeet_unified_en/parakeet_unified_en_int8.aimodel"],
-      "bench": [{"engine": "parakeet_unified_en@coreai:int8"}]
+      "about": "split assets (parakeet/RESULTS_split.md): 501 MB streaming window (ANE) + 16 MB decoder/joint (CPU); offline passes use the `_offline_` sibling (today the legacy 536 MB pal6 single asset, GPU). v4 palettization (15 outlier matrices kept fp16); the earlier 487 MB pal6 run (WER 100) is a broken export and is not matched"
     },
     "nemotron_diar_low_pal6": {
       "engine": "nemotron_diar", "variant": "low_pal6", "compute": "ane", "sizeMB": 79,
@@ -67,31 +30,11 @@
       "parameters": {"file": "nemotron_diar_low_pal6.aimodel"},
       "about": "Nemotron 3 Diarization, 1.04 s streaming config, 6-bit LUT"
     },
-    "nemotron_diar_low_fp16": {
-      "engine": "nemotron_diar", "variant": "low_fp16", "compute": "ane", "sizeMB": 190,
-      "files": ["nemotron_diar/nemotron_diar_low_fp16.aimodel", "nemotron_diar/mel_filters.f32"],
-      "parameters": {"file": "nemotron_diar_low_fp16.aimodel"}
-    },
     "nemotron_diar_offline_fp16": {
       "engine": "nemotron_diar", "variant": "offline_fp16", "compute": "ane", "sizeMB": 190,
       "files": ["nemotron_diar/nemotron_diar_offline_fp16.aimodel", "nemotron_diar/mel_filters.f32"],
       "parameters": {"file": "nemotron_diar_offline_fp16.aimodel", "bridge": "0.5"},
       "about": "30.4 s config: one step per 27.2 s of audio"
-    },
-    "pyannote_community_1": {
-      "engine": "pyannote_community_1", "variant": "fp16", "compute": "cpu", "sizeMB": 30,
-      "files": ["pyannote/pipeline.json"],
-      "about": "segmentation + WeSpeaker embeddings; live: EmbeddingLabeller (online clustering), offline: full pipeline"
-    },
-    "ls_eend_ami": {
-      "engine": "ls_eend", "variant": "ami_fp16", "compute": "cpu", "sizeMB": 21,
-      "files": ["ls_eend/ls_eend_ami_step_fp16.aimodel"],
-      "parameters": {"file": "ls_eend_ami_step_fp16.aimodel", "minTurn": "0.5"}
-    },
-    "ls_eend_dih3": {
-      "engine": "ls_eend", "variant": "dih3_fp16", "compute": "cpu", "sizeMB": 21,
-      "files": ["ls_eend/ls_eend_dih3_step_fp16.aimodel"],
-      "parameters": {"file": "ls_eend_dih3_step_fp16.aimodel", "minTurn": "0.5"}
     },
     "silero_vad_v6": {
       "engine": "silero_vad", "variant": "v6_fp32_explicit", "compute": "cpu", "sizeMB": 1.2,
@@ -120,39 +63,25 @@
      "source": "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)"},
     {"model": "nemotron_diar_low_pal6", "set": "ami_fa", "der": 13.8, "costMsPerSecond": 40.3,
      "source": "Tools/convert/nemotron_diar/RESULTS.md §4 (forced-alignment references, collar 0)"},
-    {"model": "nemotron_diar_low_fp16", "set": "ytru", "der": 13.4, "costMsPerSecond": 33.3,
-     "source": "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (step P95 24 ms / 0.72 s)"},
-    {"model": "nemotron_diar_low_fp16", "set": "ami_fa", "der": 13.6, "costMsPerSecond": 33.3,
-     "source": "Tools/convert/nemotron_diar/RESULTS.md §4"},
     {"model": "nemotron_diar_offline_fp16", "set": "ytru", "der": 13.8, "costMsPerSecond": 1.03,
      "source": "Tools/convert/nemotron_diar/RESULTS.md §4 + §5 (27.9 ms per 27.2 s step)"},
     {"model": "nemotron_diar_offline_fp16", "set": "ami_fa", "der": 13.2, "costMsPerSecond": 1.03,
-     "source": "Tools/convert/nemotron_diar/RESULTS.md §4"},
-    {"model": "pyannote_community_1", "parameters": {"labeller": "embedding"}, "set": "ytru", "der": 19.8, "costMsPerSecond": 48,
-     "source": "plan.md «Живые метки говорящих в субтитрах» (score_live_diar.py, emb_final)"},
-    {"model": "pyannote_community_1", "parameters": {"labeller": "offline"}, "set": "ytru", "der": 16.2,
-     "source": "Tools/convert/nemotron_diar/RESULTS.md §4 (pyannote community-1 post-call)"},
-    {"model": "pyannote_community_1", "parameters": {"labeller": "offline"}, "set": "ami_fa", "der": 38.3,
-     "source": "Tools/convert/nemotron_diar/RESULTS.md §4"},
-    {"model": "ls_eend_ami", "set": "ytru", "der": 30.9, "costMsPerSecond": 7,
-     "source": "plan.md «Живые метки говорящих» (LS-EEND ami + smoothing 0.5 s)"},
-    {"model": "ls_eend_ami", "set": "ami_fa", "der": 42.7, "costMsPerSecond": 7,
-     "source": "Tools/convert/nemotron_diar/RESULTS.md §4"},
-    {"model": "ls_eend_dih3", "set": "ytru", "der": 30.6, "costMsPerSecond": 7,
      "source": "Tools/convert/nemotron_diar/RESULTS.md §4"}
   ],
   "cells": [
     {"task": "dictation", "language": "ru", "metric": "wer", "latency": "asr",
      "sets": ["fleurs_ru_test", "golos_farfield_test"],
-     "candidates": [{"model": "gigaam_v3_e2e_rnnt_pal6"}, {"model": "gigaam_v3_e2e_ctc_fp16_ane"}, {"model": "gigaam_v3_e2e_ctc_int8"},
-                    {"model": "parakeet_ultra_fp16"}, {"model": "parakeet_ultra_int8"}, {"model": "parakeet_ultra_int4"}],
+     "candidates": [{"model": "gigaam_v3_e2e_rnnt_pal6"}],
      "parameters": {"streamingPartials": "true", "partialHop": "0.32"},
      "conditionParameters": {"lowPower": {"partialHop": "0.64"}, "hot": {"streamingPartials": "false"}},
-     "note": "Golos crowd is left out: its references spell brands and numbers in Cyrillic words and Parakeet Ultra likely saw it in training (plan.md «Важная оговорка по метрикам на Golos»). Partials: hop 0.32 s costs ~20 ms per update (plan.md «потоковые частичные гипотезы»); lowPower/hot values are manual (no bench)."},
+     "conditionMeasurements": [
+       {"condition": "normal", "parameters": {"streamingPartials": "true", "partialHop": "0.32"}, "runs": ["router_conditions_1006/dict_partials_on_0.32/2026-10-06T01-40-14Z-perf-dictation"], "computeMsPerSecond": 57.0, "aneMsPerSecond": 43.1, "cpuMsPerSecond": 13.9, "wer": {"fleurs_ru_test_30": 3.32}, "wordVisibleMs": {"p50": 59, "p95": 573}, "updatesPerSecond": 3.27, "rewritesPerMin": 58.7, "summary": "partials hop 0.32: ANE+CPU 57 ms per audio s (43 + 14), word visible P50/P95 59/573 ms, 3.3 updates/s, 59 rewritten words/min, WER 3.32 (FLEURS-ru 30)"},
+       {"condition": "lowPower", "parameters": {"streamingPartials": "true", "partialHop": "0.64"}, "runs": ["router_conditions_1006/dict_partials_on_0.64/2026-10-06T01-45-50Z-perf-dictation"], "computeMsPerSecond": 32.9, "aneMsPerSecond": 25.5, "cpuMsPerSecond": 7.4, "wer": {"fleurs_ru_test_30": 3.32}, "wordVisibleMs": {"p50": 162, "p95": 658}, "updatesPerSecond": 2.09, "rewritesPerMin": 36.4, "summary": "partials hop 0.64 (measured): compute −42% (32.9 ms/s), word visible P50/P95 162/658 ms (+103/+85), WER 3.32 (same final text)"},
+       {"condition": "hot", "parameters": {"streamingPartials": "false"}, "runs": ["router_conditions_1006/dict_partials_off_0.32/2026-10-06T01-51-28Z-perf-dictation"], "computeMsPerSecond": 13.4, "aneMsPerSecond": 11.0, "cpuMsPerSecond": 2.4, "wer": {"fleurs_ru_test_30": 3.32}, "wordVisibleMs": {"p50": 433, "p95": 1093}, "updatesPerSecond": 0.9, "rewritesPerMin": 19.5, "summary": "streaming partials off (measured): compute −76% (13.4 ms/s; 1 s speculative partials only), word visible P50/P95 433/1093 ms, WER 3.32 (same)"}],
+     "note": "Stage-2 cleanup (2026-10-06): GigaAM ctc (farfield 6.49 vs 5.88) and Parakeet Ultra are no longer candidates (bench-only). Golos crowd is left out: its references spell brands and numbers in Cyrillic words and Parakeet Ultra likely saw it in training (plan.md «Важная оговорка по метрикам на Golos»). Partials: hop 0.32 s costs ~20 ms per update (plan.md «потоковые частичные гипотезы»); lowPower/hot values measured 2026-10-06 (conditionMeasurements; machine shared with another bench run, timings noisy)."},
     {"task": "dictation", "language": "en", "metric": "wer", "latency": "asr",
      "sets": ["fleurs_en_test_100", "librispeech_other_test_500_100", "fleurs_en_test", "librispeech_other_test_500"],
-     "candidates": [{"model": "parakeet_unified_en_pal6"}, {"model": "parakeet_unified_en_fp16"}, {"model": "parakeet_unified_en_int8"},
-                    {"model": "parakeet_ultra_fp16"}, {"model": "parakeet_ultra_int8"}],
+     "candidates": [{"model": "parakeet_unified_en_pal6"}],
      "parameters": {"streamingPartials": "true", "partialHop": "0.32"},
      "conditionParameters": {"lowPower": {"partialHop": "0.64"}, "hot": {"streamingPartials": "false"}}},
     {"task": "captions", "language": "ru", "metric": "wer", "latency": "stream",
@@ -161,36 +90,35 @@
                      "bench": [{"engine": "gigaam_v3_e2e_rnnt@coreai:fp16_ane@stream320ms", "sizeBytes": 169341471}]},
                     {"model": "gigaam_v3_e2e_rnnt_pal6", "parameters": {"hop": "0.16"}}],
      "conditionParameters": {"lowPower": {"hop": "0.48"}, "hot": {"hop": "0.64"}},
-     "note": "Cost = encoder pass per hop: 0.16 s doubles compute for the same WER. lowPower/hot hops are manual (no bench beyond 0.16/0.32 s): fewer passes, words commit later."},
+     "conditionMeasurements": [
+       {"condition": "normal", "parameters": {"hop": "0.32"}, "runs": ["router_conditions_1006/captions_fleurs_ru_test_100_hop0.32/2026-10-06T01-37-47Z-asr", "router_conditions_1006/captions_golos_farfield_test_100_hop0.32/2026-10-06T01-39-54Z-asr"], "computeMsPerSecond": {"fleurs_ru_test_100": 45.7, "golos_farfield_test_100": 28.3}, "aneMsPerSecond": {"fleurs_ru_test_100": 34.7, "golos_farfield_test_100": 26.8}, "cpuMsPerSecond": {"fleurs_ru_test_100": 6.8, "golos_farfield_test_100": 2.2}, "wer": {"fleurs_ru_test_100": 5.89, "golos_farfield_test_100": 7.26}, "committedMs": {"p50": 961, "p95": 1172}, "shownMs": {"p50": 222, "p95": 811}, "flickerPerMin": 78.2, "summary": "hop 0.32: compute 45.7 / 28.3 ms per audio s (FLEURS / Golos farfield), WER 5.89 / 7.26, committed P95 1172 ms, flicker 78/min"},
+       {"condition": "lowPower", "parameters": {"hop": "0.48"}, "runs": ["router_conditions_1006/captions_fleurs_ru_test_100_hop0.48/2026-10-06T01-38-39Z-asr", "router_conditions_1006/captions_golos_farfield_test_100_hop0.48/2026-10-06T01-40-03Z-asr"], "computeMsPerSecond": {"fleurs_ru_test_100": 34.3, "golos_farfield_test_100": 21.6}, "aneMsPerSecond": {"fleurs_ru_test_100": 25.0, "golos_farfield_test_100": 20.1}, "cpuMsPerSecond": {"fleurs_ru_test_100": 5.3, "golos_farfield_test_100": 2.2}, "wer": {"fleurs_ru_test_100": 5.78, "golos_farfield_test_100": 7.26}, "committedMs": {"p50": 1061, "p95": 1459}, "shownMs": {"p50": 294, "p95": 896}, "flickerPerMin": 57.4, "summary": "hop 0.48 (measured): compute −25% / −24% (34.3 / 21.6 ms/s), WER 5.78 / 7.26 (same), committed P95 +287 ms (1459), flicker 57/min"},
+       {"condition": "hot", "parameters": {"hop": "0.64"}, "runs": ["router_conditions_1006/captions_fleurs_ru_test_100_hop0.64/2026-10-06T01-39-20Z-asr", "router_conditions_1006/captions_golos_farfield_test_100_hop0.64/2026-10-06T01-40-10Z-asr"], "computeMsPerSecond": {"fleurs_ru_test_100": 30.2, "golos_farfield_test_100": 12.9}, "aneMsPerSecond": {"fleurs_ru_test_100": 21.4, "golos_farfield_test_100": 12.9}, "cpuMsPerSecond": {"fleurs_ru_test_100": 4.8, "golos_farfield_test_100": 1.0}, "wer": {"fleurs_ru_test_100": 5.52, "golos_farfield_test_100": 7.73}, "committedMs": {"p50": 1172, "p95": 1798}, "shownMs": {"p50": 385, "p95": 1061}, "flickerPerMin": 45.3, "summary": "hop 0.64 (measured): compute −34% / −54% (30.2 / 12.9 ms/s), WER 5.52 / 7.73 (Golos +0.47, within δ 0.5), committed P95 +626 ms (1798), flicker 45/min"}],
+     "note": "Cost = encoder pass per hop: 0.16 s doubles compute for the same WER. lowPower/hot hops measured 2026-10-06 (conditionMeasurements): fewer passes, words commit later, WER within δ."},
     {"task": "captions", "language": "en", "metric": "wer", "latency": "stream",
      "sets": ["fleurs_en_test_100", "en30"],
-     "candidates": [{"model": "parakeet_unified_en_pal6", "parameters": {"latency": "560ms"}},
-                    {"model": "parakeet_unified_en_fp16", "parameters": {"latency": "560ms"}},
-                    {"model": "parakeet_unified_en_fp16", "parameters": {"latency": "160ms"}}],
-     "hopSeconds": {"560ms": 0.56, "160ms": 0.16}},
+     "candidates": [{"model": "parakeet_unified_en_pal6", "parameters": {"latency": "560ms"}}],
+     "hopSeconds": {"560ms": 0.56, "160ms": 0.16},
+     "note": "560 ms: the 160 ms window gave WER 8.0 vs 5.4 (fp16 runs, duel_en_live; fp16/int8 removed from the catalog in the stage-2 cleanup)."},
     {"task": "postCall", "language": "ru", "metric": "wer", "latency": "asr",
      "sets": ["golos_farfield_test", "fleurs_ru_test"],
-     "candidates": [{"model": "gigaam_v3_e2e_rnnt_pal6"}, {"model": "gigaam_v3_e2e_ctc_fp16_ane"}, {"model": "gigaam_v3_e2e_ctc_int8"},
-                    {"model": "parakeet_ultra_fp16"}, {"model": "parakeet_ultra_int8"}, {"model": "parakeet_ultra_int4"}],
+     "candidates": [{"model": "gigaam_v3_e2e_rnnt_pal6"}],
      "note": "Calls are far-field/compressed audio: Golos farfield first."},
     {"task": "postCall", "language": "en", "metric": "wer", "latency": "asr",
      "sets": ["librispeech_other_test_500_100", "fleurs_en_test_100", "librispeech_other_test_500", "fleurs_en_test"],
-     "candidates": [{"model": "parakeet_unified_en_pal6"}, {"model": "parakeet_unified_en_fp16"}, {"model": "parakeet_unified_en_int8"},
-                    {"model": "parakeet_ultra_fp16"}, {"model": "parakeet_ultra_int8"}]},
+     "candidates": [{"model": "parakeet_unified_en_pal6"}]},
     {"task": "speakers.live", "language": "auto", "metric": "der", "latency": "cost",
      "sets": ["ytru", "ami_fa"],
-     "candidates": [{"model": "nemotron_diar_low_pal6"}, {"model": "nemotron_diar_low_fp16"},
-                    {"model": "pyannote_community_1", "parameters": {"labeller": "embedding"}},
-                    {"model": "ls_eend_ami"}, {"model": "ls_eend_dih3"}],
+     "candidates": [{"model": "nemotron_diar_low_pal6"}],
      "pins": {"normal": {"model": "nemotron_diar_low_pal6",
-                         "reason": "fp16 is 7 ms/s cheaper by P95 (33 vs 40 ms per audio second, both ≤ 4% of real time) but 2.4× heavier for the same DER; pal6 is the shipped asset (live test 2026-10-06: «работает очень хорошо»)"},
+                         "reason": "the shipped asset (live test 2026-10-06: «работает очень хорошо»); low_fp16 (removed from the catalog, stage-2 cleanup) was 7 ms/s cheaper by P95 (33 vs 40 ms per audio second, both ≤ 4% of real time) but 2.4× heavier for the same DER (ytru 13.4 vs 13.1, ami_fa 13.6 vs 13.8)"},
               "lowPower": {"model": "nemotron_diar_low_pal6", "reason": "same as normal"},
               "hot": {"model": "nemotron_diar_low_pal6", "reason": "same as normal"}},
      "note": "Sets: YT-RU (real Russian conversations, closest to captions) and AMI with forced-alignment references (collar 0). RU synthetic splices and the AMI bench references are left out: they mark pauses as speech, which scores boundary style rather than who is talking (RESULTS.md §4)."},
     {"task": "speakers.offline", "language": "auto", "metric": "der", "latency": "cost",
      "sets": ["ytru", "ami_fa"],
-     "candidates": [{"model": "nemotron_diar_offline_fp16"}, {"model": "nemotron_diar_low_pal6"},
-                    {"model": "pyannote_community_1", "parameters": {"labeller": "offline"}}]},
+     "candidates": [{"model": "nemotron_diar_offline_fp16"}, {"model": "nemotron_diar_low_pal6"}],
+     "note": "pyannote community-1 (ytru 16.2, ami_fa 38.3) is bench-only since the stage-2 cleanup."},
     {"task": "vad", "language": "auto",
      "candidates": [{"model": "silero_vad_v6"}, {"model": "energy_vad"}],
      "pins": {"*": {"model": "silero_vad_v6", "reason": "no accuracy bench; Silero is the VAD every bench run used; CPU 66 µs vs ANE 661 µs per window (Bench/README.md Core AI findings)"}}},

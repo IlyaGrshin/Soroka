@@ -86,7 +86,7 @@ public final class LogMelFrontend: Sendable {
         }
     }
 
-    static func readFloats(_ url: URL) throws -> [Float] {
+    public static func readFloats(_ url: URL) throws -> [Float] {
         try Data(contentsOf: url).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     }
 

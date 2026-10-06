@@ -1,6 +1,7 @@
 import CoreAI
 import Foundation
 import SorokaInference
+import SorokaReference
 
 /// Builds an engine from `--engine` / `--model` / `--compute` options.
 enum EngineFactory {

@@ -73,7 +73,7 @@ final class CallController {
     private var startedAt = Date()
     private var appName = ""
     private var detectTimer: Timer?
-    /// Per-language recognizers of calls (RU: GigaAM e2e_rnnt, EN: Parakeet Unified; Ultra only if neither).
+    /// Per-language recognizers of calls (RU: GigaAM e2e_rnnt, EN: Parakeet Unified).
     private var recognizers: CallRecognizers?
     /// RU engine (captions + calls), kept loaded between calls.
     private var captionEngine: GigaAMRNNTEngine?
@@ -81,11 +81,13 @@ final class CallController {
     private var englishEngine: ParakeetEngine?
     /// The running captions (auto mode receives speaker labels).
     private var liveCaptions: LiveCaptions?
-    /// pyannote models for live speaker labels, kept loaded between calls.
-    private var labellerModel: PyannoteDiarizer?
     private var nemotron: NemotronDiarizer?
     /// Asset file of the loaded `nemotron` (the route can switch it, e.g. under memory pressure).
     private var nemotronFile: String?
+    #if DEBUG
+    /// Developer tools session of the running captions / call (nil when the tools are off).
+    private var dev: DevCallCapture?
+    #endif
 
     init() {
         reload()
@@ -161,17 +163,11 @@ final class CallController {
     }
 
     /// Calls: GigaAM e2e_rnnt for Russian, Parakeet Unified for English, the language decided per channel / speaker
-    /// (`LanguageIdentifier`); when neither is installed, the `postCall` route's fallback (Parakeet Ultra — RU+EN in
-    /// one model — or GigaAM ctc).
+    /// (`LanguageIdentifier`); one of them is enough.
     private func makeRecognizers() async throws -> CallRecognizers {
         let ru = try await russianEngine(), en = try await englishRecognizer()
-        if ru != nil || en != nil { return CallRecognizers(ru: ru, en: en) }
-        guard let route = Routing.route(.postCall, .ru) ?? Routing.route(.postCall, .en) else {
-            throw SorokaError.modelNotFound("модель распознавания")
-        }
-        let fallback = try Routing.makeASR(route.choice)
-        try await fallback.prepare()
-        return CallRecognizers(ru: nil, en: nil, fallback: fallback)
+        guard ru != nil || en != nil else { throw SorokaError.modelNotFound("модель распознавания") }
+        return CallRecognizers(ru: ru, en: en)
     }
 
     /// Live captions by the `captionsLanguage` user default: "auto" (default) — language ID on the first speech and
@@ -180,9 +176,8 @@ final class CallController {
     /// (`captionsHop` user default overrides the hop). Falls back to the installed one if a model is missing.
     private func makeCaptions() async throws -> LiveCaptions? {
         let language = captionsLanguage
-        let ruRoute = Routing.route(.captions, .ru), enRoute = Routing.route(.captions, .en)
-        let hop = UserDefaults.standard.object(forKey: "captionsHop") != nil
-            ? UserDefaults.standard.double(forKey: "captionsHop") : ruRoute?.choice.double("hop") ?? 0.32
+        let enRoute = Routing.route(.captions, .en)
+        let hop = captionsHop
         let latency = enRoute?.choice.string("latency").flatMap(ParakeetEngine.StreamingLatency.init(rawValue:)) ?? .ms560
         let ru = language == "en" && enRoute != nil ? nil : try await russianEngine()
         let en = language == "ru" && ru != nil ? nil : try await englishRecognizer()
@@ -197,38 +192,30 @@ final class CallController {
         return nil
     }
 
-    /// Live speaker labeller by the `liveDiarizer` user default: "nemotron" (default, Nemotron 3 Diarization), "embedding" ( pyannote segmentation +
-    /// WeSpeaker embeddings clustered online — separates similar voices on one channel) or "lseend" (LS-EEND,
-    /// smoothed: cheaper, but merges hosts recorded together). Falls back to the other one if models are missing.
+    /// RU captions hop: the `captions/ru` route under the current conditions (`captionsHop` user default overrides).
+    private var captionsHop: Double {
+        UserDefaults.standard.object(forKey: "captionsHop") != nil
+            ? UserDefaults.standard.double(forKey: "captionsHop") : Routing.route(.captions, .ru)?.choice.double("hop") ?? 0.32
+    }
+
+    /// Live speaker labels: the `speakers.live` route — Nemotron 3 Diarization (streaming, ~20 ms per 0.72 s step on
+    /// the ANE; best on Russian conversations). nil when not installed (captions then have no speaker labels).
     private func makeSpeakerLabeller() async -> (any LiveSpeakerLabeller)? {
-        let choice = UserDefaults.standard.string(forKey: SettingsKey.liveDiarizer) ?? "nemotron"
-        let preferLSEEND = choice == "lseend"
+        guard let route = Routing.route(.speakersLive), route.choice.engine == "nemotron_diar" else { return nil }
         do {
-            // Default: the `speakers.live` route — Nemotron 3 Diarization (best on Russian conversations; ~20 ms per
-            // 0.72 s step on the ANE), its fallbacks embedding / LS-EEND below.
-            if choice == "nemotron", let route = Routing.route(.speakersLive), route.choice.engine == "nemotron_diar" {
-                let file = route.choice.string("file") ?? "nemotron_diar_low_pal6.aimodel"
-                if nemotron == nil || nemotronFile != file {
-                    nemotron = try await NemotronDiarizer(directory: Routing.directory(route.choice), file: file,
-                                                          computeUnit: Routing.computeUnit(route.choice))
-                    nemotronFile = file
-                }
-                if let nemotron {
-                    callLog.info("live speakers: Nemotron (\(nemotron.config.latencySeconds, format: .fixed(precision: 2)) s latency)")
-                    return try NemotronLabeller(diarizer: nemotron)
-                }
+            let file = route.choice.string("file") ?? "nemotron_diar_low_pal6.aimodel"
+            if nemotron == nil || nemotronFile != file {
+                nemotron = try await NemotronDiarizer(directory: Routing.directory(route.choice), file: file,
+                                                      computeUnit: Routing.computeUnit(route.choice))
+                nemotronFile = file
             }
-            if !preferLSEEND || ModelLocator.lsEEND() == nil, let dir = ModelLocator.pyannoteDirectory() {
-                if labellerModel == nil { labellerModel = try await PyannoteDiarizer(directory: dir) }
-                if let model = labellerModel { return EmbeddingLabeller(model: model) }
-            }
-            if let ls = ModelLocator.lsEEND() {
-                return try LSEENDLabeller(diarizer: try await LSEENDDiarizer(directory: ls.directory, file: ls.file))
-            }
+            guard let nemotron else { return nil }
+            callLog.info("live speakers: Nemotron (\(nemotron.config.latencySeconds, format: .fixed(precision: 2)) s latency)")
+            return try NemotronLabeller(diarizer: nemotron)
         } catch {
             callLog.error("live speaker labels unavailable: \(String(describing: error), privacy: .public)")
+            return nil
         }
-        return nil
     }
 
     /// Feeds `chunks` to the labeller off the main actor; confirmed labels go to the captions panel and to the
@@ -236,8 +223,9 @@ final class CallController {
     private func labelSpeakers(_ labeller: any LiveSpeakerLabeller, _ chunks: AsyncStream<AudioChunk>) -> Task<Void, Never> {
         let panel = captions
         let live = liveCaptions
+        let probe = devProbe
         return Task.detached(priority: .userInitiated) {
-            await LiveSpeakerLabelling.run(labeller, chunks) { labels in
+            await LiveSpeakerLabelling.run(labeller, chunks, probe: probe) { labels in
                 await live?.addSpeakerLabels(labels)
                 await MainActor.run { panel.addSpeakerLabels(labels) }
             }
@@ -246,6 +234,50 @@ final class CallController {
 
     private func makeVAD() async throws -> any VoiceActivityDetector {
         try await Routing.makeVAD()
+    }
+
+    // MARK: Developer tools (Debug only)
+
+    /// Metrics sink of the dev session (nil in Release or with the tools off).
+    private var devProbe: LiveProbe? {
+        #if DEBUG
+        dev?.probe
+        #else
+        nil
+        #endif
+    }
+
+    /// Starts the dev session: metrics → journal; with capture on also audio and committed captions with speakers.
+    private func startDevSession(kind: String) {
+        #if DEBUG
+        let dev = DevCapture.captionsSession(kind: kind, language: captionsLanguage)
+        self.dev = dev
+        dev?.label("captions_ru_hop", String(captionsHop))
+        if let route = Routing.route(.speakersLive) { dev?.label("speakers_live", route.choice.model) }
+        captions.onCommitted = dev.map { dev in
+            { piece in
+                dev.caption(piece.text.trimmingCharacters(in: .whitespaces), speaker: piece.speaker.map { "S\($0 + 1)" },
+                            start: piece.start ?? -1, end: piece.end ?? -1)
+            }
+        }
+        #endif
+    }
+
+    /// `chunks`, also written to the dev session as `<source>.wav` (capture on).
+    private func devRecording(_ chunks: AsyncStream<AudioChunk>, source: String) -> AsyncStream<AudioChunk> {
+        #if DEBUG
+        dev?.recording(chunks, source: source) ?? chunks
+        #else
+        chunks
+        #endif
+    }
+
+    private func finishDevSession() {
+        #if DEBUG
+        captions.onCommitted = nil
+        dev?.finish()
+        dev = nil
+        #endif
     }
 
     func start(_ call: CallDetector.ActiveCall) async {
@@ -265,8 +297,9 @@ final class CallController {
             let tap = CallDetector.isBrowser(call.bundleID)
                 ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: call.bundleID))
                 : ProcessTapCapture(processIDs: [call.pid])
-            let micStream = try await mic.startCapture()
-            let tapStreams = AudioTee.split(try await tap.startCapture(), into: 4)
+            startDevSession(kind: "call")
+            let micStream = devRecording(try await mic.startCapture(), source: "mic")
+            let tapStreams = AudioTee.split(devRecording(try await tap.startCapture(), source: "remote"), into: 4)
             let spool = try TemporaryAudioSpool()
             // Each channel decides its language from its own speech (the mic "Я" separately from the app).
             let me = CallTranscriber(speaker: .me, engine: LanguageRoutedEngine(recognizers), vad: try await makeVAD(), language: nil)
@@ -276,6 +309,7 @@ final class CallController {
             spoolTask = Task { await spool.consume(tapStreams[1]) }
             if captionsEnabled, let live = try await makeCaptions() {
                 liveCaptions = live
+                await live.setProbe(devProbe)
                 let panel = captions
                 panel.show()
                 captionTask = Task {
@@ -297,6 +331,7 @@ final class CallController {
             self.spool = spool
             phase = .recording(app: appName)
         } catch {
+            finishDevSession()
             phase = .failed(String(describing: error))
         }
     }
@@ -311,13 +346,15 @@ final class CallController {
         do {
             guard let live = try await makeCaptions() else { throw SorokaError.modelNotFound("модель субтитров") }
             liveCaptions = live
+            startDevSession(kind: "captions")
+            await live.setProbe(devProbe)
             let name = NSRunningApplication(processIdentifier: app.pid)?.localizedName ?? app.bundleID
             // Diagnostic: all system audio except Soroka (the bundle-ID tap on Safari delivered no IO callbacks).
             let tap = UserDefaults.standard.bool(forKey: "captionsBundleTap") && CallDetector.isBrowser(app.bundleID)
                 ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: app.bundleID))
                 : CallDetector.isBrowser(app.bundleID) ? ProcessTapCapture(processIDs: []) : ProcessTapCapture(processIDs: [app.pid])
             callLog.info("captions: tapping \(app.bundleID, privacy: .public) → \(tap.bundleIDs.joined(separator: ","), privacy: .public) pids \(tap.processIDs, privacy: .public)")
-            let streams = AudioTee.split(try await tap.startCapture(), into: 3)
+            let streams = AudioTee.split(devRecording(try await tap.startCapture(), source: "remote"), into: 3)
             Task {
                 try? await Task.sleep(for: .seconds(2))
                 callLog.info("captions: IO callbacks after 2 s: \(tap.ioCallbacks.count)")
@@ -349,6 +386,7 @@ final class CallController {
             self.tap = tap
             phase = .captioning(app: name)
         } catch {
+            finishDevSession()
             phase = .failed(String(describing: error))
         }
     }
@@ -360,6 +398,7 @@ final class CallController {
         await diarizationTask?.value
         captions.flush()
         captions.hide()
+        finishDevSession()
         tap = nil
         captionTask = nil
         diarizationTask = nil
@@ -383,11 +422,23 @@ final class CallController {
             let duration = Date().timeIntervalSince(startedAt)
             var transcript = CallTranscript(startedAt: startedAt, duration: duration, app: appName, language: nil,
                                             engine: recognizers?.variantKey ?? "unknown", segments: segments)
-            // Final pass: speaker turns of the app channel (Nemotron offline, else pyannote), each speaker's language,
+            // Final pass: speaker turns of the app channel (Nemotron offline), each speaker's language,
             // per-turn recognition (falls back to the live "Собеседники" segments).
+            captions.flush()
             let audio = try spool?.samples() ?? []
+            let postStarted = Timestamp.now()
+            let probe = devProbe
             if let recognizers, !audio.isEmpty, let turns = try await finalPassTurns(audio) {
-                let remote = try await CallFinalPass.transcribeByTurns(audio, turns: turns, recognizers: recognizers)
+                probe?.metric("post.diarize_ms", postStarted.milliseconds(to: .now()))
+                var stats = CallFinalPass.Stats()
+                let remote = try await CallFinalPass.transcribeByTurns(audio, turns: turns, recognizers: recognizers, stats: &stats)
+                if let probe {
+                    probe.metric("post.lid_ms", stats.lidMs)
+                    for (language, ms) in stats.asrMs { probe.metric("post.asr_ms[\(language)]", ms) }
+                    for (language, n) in stats.turns { probe.metric("post.turns[\(language)]", Double(n)) }
+                    probe.metric("post.audio_s", Double(audio.count) / 16_000)
+                    probe.metric("post.total_ms", postStarted.milliseconds(to: .now()))
+                }
                 if !remote.isEmpty {
                     transcript = CallTranscript(id: transcript.id, startedAt: startedAt, duration: duration, app: appName,
                                                 language: nil, engine: transcript.engine,
@@ -395,6 +446,7 @@ final class CallController {
                 }
             }
             spool?.delete()
+            finishDevSession()
             _ = try store.save(transcript)
             try? index?.index(transcript, fileDate: store.fileDate(transcript.id))
             transcripts.insert(CallMetadata(transcript).placeholder, at: 0)
@@ -403,6 +455,7 @@ final class CallController {
         } catch {
             spool?.delete()
             captions.hide()
+            finishDevSession()
             phase = .failed(String(describing: error))
         }
         tasks = []
@@ -413,22 +466,15 @@ final class CallController {
     }
 
     /// Speaker turns for the post-call pass by the `speakers.offline` route: Nemotron 3 Diarization offline
-    /// (`nemotron_diar_offline_fp16`; the 79 MB streaming asset under memory pressure), else pyannote; nil when
-    /// neither is installed.
+    /// (`nemotron_diar_offline_fp16`; the 79 MB streaming asset under memory pressure); nil when not installed
+    /// (the live "Собеседники" segments are kept).
     private func finalPassTurns(_ audio: [Float]) async throws -> [SpeakerTurn]? {
-        guard let route = Routing.route(.speakersOffline) else { return nil }
+        guard let route = Routing.route(.speakersOffline), route.choice.engine == "nemotron_diar" else { return nil }
         callLog.info("post-call speakers: \(route.label, privacy: .public)")
-        switch route.choice.engine {
-        case "nemotron_diar":
-            let diarizer = try await NemotronDiarizer(directory: Routing.directory(route.choice),
-                                                      file: route.choice.string("file") ?? ModelLocator.nemotronOfflineFile,
-                                                      computeUnit: Routing.computeUnit(route.choice))
-            return try await CallFinalPass.diarize(audio, nemotron: diarizer, bridge: route.choice.double("bridge") ?? 0.5)
-        case "pyannote_community_1":
-            return try await PyannoteDiarizer(directory: Routing.directory(route.choice)).diarize(CallFinalPass.diarizationInput(audio))
-        default:
-            return nil
-        }
+        let diarizer = try await NemotronDiarizer(directory: Routing.directory(route.choice),
+                                                  file: route.choice.string("file") ?? ModelLocator.nemotronOfflineFile,
+                                                  computeUnit: Routing.computeUnit(route.choice))
+        return try await CallFinalPass.diarize(audio, nemotron: diarizer, bridge: route.choice.double("bridge") ?? 0.5)
     }
 
     func search(_ query: String) {

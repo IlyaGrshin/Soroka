@@ -58,10 +58,19 @@ public actor LiveCaptions {
         public var words: [StreamWord] = []
         /// Language of the text (nil: fixed-language source).
         public var language: Language?
+        /// The volatile tail's words with stream-relative times (RU captions).
+        public var volatileWords: [StreamWord] = []
     }
 
     let source: Source
     private var labels: [LiveSpeakerLabels] = []
+    /// Developer metrics (Debug tools); nil = off.
+    private var probe: LiveProbe?
+    /// Real time of the first chunk: the audio clock's origin for word latencies.
+    private var anchor: Timestamp?
+    private var consumedSamples = 0
+    private var computeMs = 0.0
+    private var meter = CaptionWordMeter()
     /// Chunks processed so far (benches feed in lockstep).
     public private(set) var consumedChunks = 0
 
@@ -87,6 +96,42 @@ public actor LiveCaptions {
         return labels
     }
 
+    /// Developer metrics for the next `run` (Debug tools): `live.hop_ms` (compute of each push that ran a model pass),
+    /// `live.word_first_seen_ms` / `live.word_committed_ms` (RU: word end → first shown at its position / committed,
+    /// on the audio clock since the first chunk, so queueing counts), `live.en_commit_lag_ms` (EN: chunk due →
+    /// text committed), `live.compute_ms_per_audio_s`, language ID (`live.lid_*`, label `lid_language`).
+    public func setProbe(_ probe: LiveProbe?) { self.probe = probe }
+
+    /// Seconds of real time since the first chunk (0 before it).
+    private func clock() -> Double { anchor.map { $0.milliseconds(to: .now()) / 1000 } ?? 0 }
+
+    /// Per-chunk bookkeeping for the probe: compute of the push, word latencies of its updates.
+    private func measure(_ samples: Int, received: Timestamp, _ updates: [Update]) {
+        consumedSamples += samples
+        guard let probe else { return }
+        let ms = received.milliseconds(to: .now())
+        computeMs += ms
+        if ms >= 1 { probe.metric("live.hop_ms", ms) }
+        let now = clock()
+        for update in updates {
+            if update.words.isEmpty, update.volatileWords.isEmpty {
+                if !update.committed.isEmpty {
+                    probe.metric("live.en_commit_lag_ms", max(0, now - Double(consumedSamples) / 16_000) * 1000)
+                }
+                continue
+            }
+            let latencies = meter.apply(committed: update.words, volatile: update.volatileWords, now: now)
+            for v in latencies.firstSeen { probe.metric("live.word_first_seen_ms", v) }
+            for v in latencies.committed { probe.metric("live.word_committed_ms", v) }
+        }
+    }
+
+    private func finishProbe() {
+        guard let probe, consumedSamples > 0 else { return }
+        probe.metric("live.compute_ms_per_audio_s", computeMs / (Double(consumedSamples) / 16_000))
+        probe.metric("live.audio_s", Double(consumedSamples) / 16_000)
+    }
+
     /// Consumes audio until the source finishes. `onUpdate` receives newly committed text and the volatile tail.
     public func run(_ chunks: AsyncStream<AudioChunk>, onUpdate: @Sendable (Update) async -> Void) async throws {
         switch source {
@@ -96,13 +141,17 @@ public actor LiveCaptions {
             for await chunk in chunks {
                 defer { consumedChunks += 1 }
                 let received = Timestamp.now()
+                if anchor == nil { anchor = received }
                 let piece = try await stream.feed(chunk.samples)
+                let update = Update(committed: piece, volatile: "")
+                measure(chunk.samples.count, received: received, piece.isEmpty ? [] : [update])
                 if !piece.isEmpty {
                     PerfRecorder.shared.record("live.chunk_to_caption_ms", received.milliseconds(to: .now()))
-                    await onUpdate(Update(committed: piece, volatile: ""))
+                    await onUpdate(update)
                 }
             }
             let tail = try await stream.finish()
+            finishProbe()
             if !tail.isEmpty { await onUpdate(Update(committed: tail, volatile: "")) }
         case .gigaAM(let engine, let hop, let vad):
             await vad.reset()
@@ -112,25 +161,33 @@ public actor LiveCaptions {
             for await chunk in chunks {
                 defer { consumedChunks += 1 }
                 let received = Timestamp.now()
+                if anchor == nil { anchor = received }
                 let update = try await stream.push(chunk.samples)
                 let tail = text(update.volatile)
-                guard !update.committed.isEmpty || tail != shownTail else { continue }
+                let changed = !update.committed.isEmpty || tail != shownTail
+                let out = Update(committed: text(update.committed), volatile: tail, words: update.committed,
+                                 volatileWords: update.volatile)
+                measure(chunk.samples.count, received: received, changed ? [out] : [])
+                guard changed else { continue }
                 if !update.committed.isEmpty {
                     PerfRecorder.shared.record("live.chunk_to_caption_ms", received.milliseconds(to: .now()))
                 }
                 shownTail = tail
-                await onUpdate(Update(committed: text(update.committed), volatile: tail, words: update.committed))
+                await onUpdate(out)
             }
             let last = try await stream.finish()
+            finishProbe()
             await onUpdate(Update(committed: text(last.committed), volatile: "", words: last.committed))
         case .auto(let config):
             try await config.en.prepareStreaming(config.latency)
-            let auto = AutoLanguageCaptions(config)
+            let auto = AutoLanguageCaptions(config, probe: probe)
             await auto.reset()
             for await chunk in chunks {
                 defer { consumedChunks += 1 }
                 let received = Timestamp.now()
+                if anchor == nil { anchor = received }
                 let updates = try await auto.push(chunk.samples, labels: takeLabels())
+                measure(chunk.samples.count, received: received, updates)
                 for update in updates {
                     if !update.committed.isEmpty {
                         PerfRecorder.shared.record("live.chunk_to_caption_ms", received.milliseconds(to: .now()))
@@ -138,7 +195,9 @@ public actor LiveCaptions {
                     await onUpdate(update)
                 }
             }
-            for update in try await auto.finish() { await onUpdate(update) }
+            let last = try await auto.finish()
+            finishProbe()
+            for update in last { await onUpdate(update) }
         }
     }
 }
@@ -154,6 +213,7 @@ actor AutoLanguageCaptions {
 
     let config: LiveCaptions.AutoLanguage
     let identifier: LanguageIdentifier
+    let probe: LiveProbe?
     static let rate = 16_000
     /// Audio kept for replays (seconds).
     static let historySeconds = 30.0
@@ -184,8 +244,9 @@ actor AutoLanguageCaptions {
     /// Decisions made (benches).
     private(set) var switches = 0
 
-    init(_ config: LiveCaptions.AutoLanguage) {
+    init(_ config: LiveCaptions.AutoLanguage, probe: LiveProbe? = nil) {
         self.config = config
+        self.probe = probe
         identifier = LanguageIdentifier(ru: config.ru, en: config.en)
     }
 
@@ -252,9 +313,17 @@ actor AutoLanguageCaptions {
         lastAttempt = speech
         let started = Timestamp.now()
         let decision = try await identifier.identify(audio(from: max(historyStart, onset - 1_600)))
-        PerfRecorder.shared.record("live.lid_ms", started.milliseconds(to: .now()))
+        let lidMs = started.milliseconds(to: .now())
+        PerfRecorder.shared.record("live.lid_ms", lidMs)
+        probe?.metric("live.lid_ms", lidMs)
         guard decision.confidence >= config.confident || speech >= config.maxDecisionSpeech else { return [] }
         PerfRecorder.shared.record("live.lid_speech_s", speech)
+        if let probe {
+            probe.metric("live.lid_speech_s", speech)
+            probe.metric("live.lid_decided_at_s", Double(total) / Double(Self.rate))
+            probe.metric("live.lid_confidence", decision.confidence)
+            probe.label("lid_language", decision.language.rawValue)
+        }
         captionsLog.info("captions language \(decision.language.rawValue, privacy: .public) (p \(decision.confidence, format: .fixed(precision: 3))) after \(speech, format: .fixed(precision: 2)) s of speech")
         return try await start(decision.language, from: max(historyStart, onset - Int(0.5 * Double(Self.rate))))
     }
@@ -284,7 +353,8 @@ actor AutoLanguageCaptions {
             guard !update.committed.isEmpty || tail != shownTail else { return [] }
             shownTail = tail
             let words = offset(update.committed)
-            return [LiveCaptions.Update(committed: text(words), volatile: tail, words: words, language: .ru)]
+            return [LiveCaptions.Update(committed: text(words), volatile: tail, words: words, language: .ru,
+                                        volatileWords: offset(update.volatile))]
         case .en(let stream):
             let piece = try await stream.feed(samples)
             return piece.isEmpty ? [] : [LiveCaptions.Update(committed: piece, volatile: "", language: .en)]
@@ -299,6 +369,8 @@ actor AutoLanguageCaptions {
         guard language != self.language else { return [] }
         switches += 1
         PerfRecorder.shared.record("live.lid_switches", 1)
+        probe?.metric("live.lid_switch_at_s", Double(total) / Double(Self.rate))
+        probe?.label("lid_language_last", language.rawValue)
         captionsLog.info("captions language → \(language.rawValue, privacy: .public) for a speaker")
         let from = min(total, max(historyStart, Int((turnStart - 0.3) * Double(Self.rate))))
         let clear = LiveCaptions.Update(committed: "", volatile: "", language: language)
@@ -331,6 +403,7 @@ actor AutoLanguageCaptions {
             let started = Timestamp.now()
             let decision = try await identifier.identify(clip)
             PerfRecorder.shared.record("live.lid_ms", started.milliseconds(to: .now()))
+            probe?.metric("live.lid_speaker_ms", started.milliseconds(to: .now()))
             var updated = e
             updated.add(decision)
             evidence[span.speaker] = updated
@@ -374,4 +447,39 @@ actor AutoLanguageCaptions {
     }
 
     private func text(_ words: [StreamWord]) -> String { words.map { " " + $0.text }.joined() }
+}
+
+/// Developer metrics sink (Debug tools: `DevCapture.captionsSession`); values are numbers and short labels only,
+/// never text or audio. Called from the captions / speaker tasks.
+public struct LiveProbe: Sendable {
+    public var metric: @Sendable (String, Double) -> Void
+    public var label: @Sendable (String, String) -> Void
+
+    public init(metric: @escaping @Sendable (String, Double) -> Void, label: @escaping @Sendable (String, String) -> Void = { _, _ in }) {
+        self.metric = metric
+        self.label = label
+    }
+}
+
+/// Word latencies of captions with word times (RU), as `soroka-bench asr-stream` measures them: per committed word,
+/// word end → a word first shown at its position (committed + volatile, by index) and word end → committed. `now` and
+/// the word times share the audio clock (seconds since the first chunk).
+public struct CaptionWordMeter: Sendable {
+    private var committedCount = 0
+    private var firstSeen: [Double] = []
+
+    public init() {}
+
+    /// Latencies (ms) of the words `committed` by this update.
+    public mutating func apply(committed: [StreamWord], volatile: [StreamWord], now: Double) -> (firstSeen: [Double], committed: [Double]) {
+        let shown = committedCount + committed.count + volatile.count
+        while firstSeen.count < shown { firstSeen.append(now) }
+        var seen: [Double] = [], done: [Double] = []
+        for (k, word) in committed.enumerated() {
+            seen.append(max(0, firstSeen[committedCount + k] - word.end) * 1000)
+            done.append(max(0, now - word.end) * 1000)
+        }
+        committedCount += committed.count
+        return (seen, done)
+    }
 }

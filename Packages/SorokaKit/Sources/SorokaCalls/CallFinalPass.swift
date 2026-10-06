@@ -66,6 +66,25 @@ public enum CallFinalPass {
     public static func transcribeByTurns(_ audio: [Float], turns: [SpeakerTurn], recognizers: CallRecognizers,
                                          mergeGap: Double = 0.5, pad: Double = 0.15, lidWindow: Double = 30,
                                          speakerSeconds: Double = 20, turnOverride: Double = 0.9) async throws -> [TranscriptSegment] {
+        var stats = Stats()
+        return try await transcribeByTurns(audio, turns: turns, recognizers: recognizers, mergeGap: mergeGap, pad: pad,
+                                           lidWindow: lidWindow, speakerSeconds: speakerSeconds, turnOverride: turnOverride,
+                                           stats: &stats)
+    }
+
+    /// Stage timings of `transcribeByTurns` (developer tools): language ID over the turns, recognition per language
+    /// (a turn inside the LID window reuses its LID text, so its time is in `lidMs`), turns per language.
+    public struct Stats: Sendable {
+        public var lidMs = 0.0
+        public var asrMs: [String: Double] = [:]
+        public var turns: [String: Int] = [:]
+        public init() {}
+    }
+
+    public static func transcribeByTurns(_ audio: [Float], turns: [SpeakerTurn], recognizers: CallRecognizers,
+                                         mergeGap: Double = 0.5, pad: Double = 0.15, lidWindow: Double = 30,
+                                         speakerSeconds: Double = 20, turnOverride: Double = 0.9,
+                                         stats: inout Stats) async throws -> [TranscriptSegment] {
         let merged = merge(turns, gap: mergeGap)
         var spans: [(turn: SpeakerTurn, from: Int, to: Int)] = []
         for (i, t) in merged.enumerated() {
@@ -78,6 +97,7 @@ public enum CallFinalPass {
         let window = Int(lidWindow * 16_000)
         var analyses: [LanguageIdentifier.Analysis?] = Array(repeating: nil, count: spans.count)
         var evidence: [Int: LanguageEvidence] = [:]
+        let lidStarted = Timestamp.now()
         if recognizers.identifier.canDecide {
             for (i, s) in spans.enumerated() {
                 let clip = Array(audio[s.from..<min(s.to, s.from + window)])
@@ -87,12 +107,14 @@ public enum CallFinalPass {
                 if e.seconds < speakerSeconds, analysis.decision.seconds >= 1 { e.add(analysis.decision) }
                 evidence[s.turn.speaker] = e
             }
+            stats.lidMs += lidStarted.milliseconds(to: .now())
         }
         var order: [Int: Int] = [:]
         var out: [TranscriptSegment] = []
         for (i, s) in spans.enumerated() {
             var text = ""
             var language: Language?
+            let started = Timestamp.now()
             if let analysis = analyses[i] {
                 let chosen = (evidence[s.turn.speaker] ?? LanguageEvidence()).choose(analysis.decision, override: turnOverride,
                                                                                      minSeconds: 1)
@@ -106,6 +128,9 @@ public enum CallFinalPass {
                 language = recognizers.ru != nil ? .ru : recognizers.en != nil ? .en : nil
                 text = try await engine.transcribe(Array(audio[s.from..<s.to]), language: language).text
             }
+            let key = language?.rawValue ?? "none"
+            stats.asrMs[key, default: 0] += started.milliseconds(to: .now())
+            stats.turns[key, default: 0] += 1
             text = text.trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { continue }
             let index = order[s.turn.speaker] ?? { order[s.turn.speaker] = order.count; return order.count - 1 }()

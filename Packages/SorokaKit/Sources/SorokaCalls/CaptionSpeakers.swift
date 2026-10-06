@@ -1,6 +1,7 @@
 import os
 import Foundation
 import SorokaAudio
+import SorokaCore
 import SorokaInference
 
 /// Attributes committed caption words to live speaker labels by time.
@@ -15,6 +16,18 @@ public struct CaptionSpeakerAligner: Sendable {
     public struct Piece: Sendable, Equatable {
         public var speaker: Int?
         public var text: String
+        /// Call-relative time of the piece's words (nil for untimed text); not part of equality.
+        public var start: Double?
+        public var end: Double?
+
+        public init(speaker: Int?, text: String, start: Double? = nil, end: Double? = nil) {
+            self.speaker = speaker
+            self.text = text
+            self.start = start
+            self.end = end
+        }
+
+        public static func == (a: Piece, b: Piece) -> Bool { a.speaker == b.speaker && a.text == b.text }
     }
 
     public var maxHold: Double
@@ -76,8 +89,9 @@ public struct CaptionSpeakerAligner: Sendable {
             speaker = s
             if let last = out.last, last.speaker == s {
                 out[out.count - 1].text += " " + word.text
+                out[out.count - 1].end = word.end
             } else {
-                out.append(Piece(speaker: s, text: " " + word.text))
+                out.append(Piece(speaker: s, text: " " + word.text, start: word.start, end: word.end))
             }
         }
         return out
@@ -116,14 +130,25 @@ public struct CaptionSpeakerAligner: Sendable {
 
 /// Runs a live speaker labeller over a tap stream until it ends.
 public enum LiveSpeakerLabelling {
-    public static func run(_ labeller: any LiveSpeakerLabeller, _ chunks: AsyncStream<AudioChunk>,
+    /// `probe` (Debug tools): `live.speaker_label_ms` — span end → label confirmed, on the audio clock since the first
+    /// chunk (queueing counts); `live.speaker_step_ms` — labeller compute per chunk that ran a step.
+    public static func run(_ labeller: any LiveSpeakerLabeller, _ chunks: AsyncStream<AudioChunk>, probe: LiveProbe? = nil,
                            onLabels: @Sendable (LiveSpeakerLabels) async -> Void) async {
         var reported = 0.0
+        var anchor: Timestamp?
         for await chunk in chunks {
             let labels: LiveSpeakerLabels
+            let received = Timestamp.now()
+            if anchor == nil { anchor = received }
             do { labels = try await labeller.feed(chunk.samples) } catch {
                 speakerLog.error("speaker labeller failed: \(String(describing: error), privacy: .public)")
                 continue
+            }
+            if let probe, let anchor {
+                let ms = received.milliseconds(to: .now())
+                if ms >= 1 { probe.metric("live.speaker_step_ms", ms) }
+                let now = anchor.milliseconds(to: .now()) / 1000
+                for span in labels.spans { probe.metric("live.speaker_label_ms", max(0, now - span.end) * 1000) }
             }
             if !labels.spans.isEmpty {
                 speakerLog.debug("labels: \(labels.spans.count) spans, speakers \(Set(labels.spans.map(\.speaker)).sorted(), privacy: .public), decided \(labels.decidedUntil, format: .fixed(precision: 1)) s")

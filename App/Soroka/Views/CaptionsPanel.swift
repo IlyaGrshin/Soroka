@@ -75,6 +75,8 @@ final class CaptionsPanel {
     /// Committed words → speakers by time (live labels arrive ≈ 1–1.5 s after the speech).
     private var aligner = CaptionSpeakerAligner()
     private var volatileTail = ""
+    /// Every committed piece with its speaker and times (developer tools: `DevCallCapture.caption`).
+    var onCommitted: ((CaptionSpeakerAligner.Piece) -> Void)?
 
     /// Committed caption text (with word times for RU captions) plus the current volatile tail. Words whose
     /// speaker is not known yet stay in the secondary-styled tail until the labels catch up.
@@ -103,6 +105,7 @@ final class CaptionsPanel {
     /// A new labelled line only on a confirmed change of speaker; text before the first label gets the first label.
     private func apply(_ pieces: [CaptionSpeakerAligner.Piece]) {
         for piece in pieces {
+            onCommitted?(piece)
             if let speaker = piece.speaker, speaker != model.lines.last?.speaker {
                 model.startLine(speaker: speaker)
             }

@@ -4,6 +4,7 @@ import SorokaCalls
 import SorokaCore
 import SorokaInference
 import SorokaMetrics
+import SorokaReference
 
 /// Simulated RU/EN calls (`Bench/scripts/make_mixed_calls.py`): the live per-channel path (`CallTranscriber`), the
 /// post-call pass (diarization → per-speaker language → per-turn recognition) and, with `--captions true`, auto-language

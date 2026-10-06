@@ -2,14 +2,8 @@ import Accelerate
 import CoreAI
 import Foundation
 import SorokaCore
+import SorokaInference
 import SorokaMetrics
-
-/// One diarized turn: [start, end) seconds, speaker cluster index.
-public struct SpeakerTurn: Sendable, Hashable {
-    public var start: Double
-    public var end: Double
-    public var speaker: Int
-}
 
 /// pyannote speaker-diarization-community-1 (CC-BY-4.0) on Core AI — a port of
 /// `Tools/convert/diarization/reference_pipeline.py` (itself verified against the original pipeline: DER 18.86 vs 18.76 on AMI).

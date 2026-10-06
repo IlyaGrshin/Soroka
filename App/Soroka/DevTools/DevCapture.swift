@@ -3,6 +3,7 @@ import AVFoundation
 import Foundation
 import Observation
 import SorokaAudio
+import SorokaCalls
 import SorokaInput
 import SorokaMetrics
 import SorokaText
@@ -166,7 +167,10 @@ final class DevCallCapture: Sendable {
     private struct State {
         var writers: [String: StreamingWAV] = [:]
         var captions: [Caption] = []
+        var captionCount = 0
+        var speakers: Set<String> = []
         var samples: [String: [Double]] = [:]
+        var labels: [String: String] = [:]
         var finished = false
     }
 
@@ -190,6 +194,9 @@ final class DevCallCapture: Sendable {
 
     private var sessionDirectory: URL? { directory }
 
+    /// Audio and caption text are saved (capture on); otherwise only metrics go to the journal.
+    var capturesAudio: Bool { directory != nil }
+
     /// 16 kHz mono audio of one source ("mic", "remote", …). Ignored unless capture is on.
     func audio(_ samples: [Float], source: String) {
         guard let dir = sessionDirectory, !samples.isEmpty else { return }
@@ -202,10 +209,14 @@ final class DevCallCapture: Sendable {
         }
     }
 
-    /// A committed caption (text kept only when capture is on).
+    /// A committed caption (text kept only when capture is on; the journal gets counts only).
     func caption(_ text: String, speaker: String?, start: Double, end: Double) {
-        guard sessionDirectory != nil else { return }
-        state.withLock { $0.captions.append(Caption(text: text, speaker: speaker, start: start, end: end)) }
+        let keep = sessionDirectory != nil
+        state.withLock { s in
+            s.captionCount += 1
+            if let speaker { s.speakers.insert(speaker) }
+            if keep { s.captions.append(Caption(text: text, speaker: speaker, start: start, end: end)) }
+        }
     }
 
     /// Any per-event value (ms), pooled into the journal's P50/P95.
@@ -213,16 +224,42 @@ final class DevCallCapture: Sendable {
         state.withLock { $0.samples[key, default: []].append(value) }
     }
 
-    func finish() {
-        let (captions, samples) = state.withLock { s -> ([Caption], [String: [Double]]) in
-            guard !s.finished else { return ([], [:]) }
-            s.finished = true
-            return (s.captions, s.samples)
+    /// A short label of the session (language decided, route, …) — never text.
+    func label(_ key: String, _ value: String) {
+        state.withLock { $0.labels[key] = value }
+    }
+
+    /// Feeds `metric` / `label` from the captions, speaker and post-call code (`SorokaCalls.LiveProbe`).
+    var probe: LiveProbe {
+        LiveProbe(metric: { [self] in metric($0, $1) }, label: { [self] in label($0, $1) })
+    }
+
+    /// Passes `chunks` through, writing them to `<source>.wav` (capture on; otherwise `chunks` itself).
+    func recording(_ chunks: AsyncStream<AudioChunk>, source: String) -> AsyncStream<AudioChunk> {
+        guard capturesAudio else { return chunks }
+        let (out, continuation) = AsyncStream<AudioChunk>.makeStream(bufferingPolicy: .unbounded)
+        Task.detached(priority: .userInitiated) { [self] in
+            for await chunk in chunks {
+                audio(chunk.samples, source: source)
+                continuation.yield(chunk)
+            }
+            continuation.finish()
         }
+        return out
+    }
+
+    func finish() {
+        let (captions, samples, labels, count, speakers, wasFinished) = state.withLock { s in
+            defer { s.finished = true }
+            return (s.captions, s.samples, s.labels, s.captionCount, s.speakers.count, s.finished)
+        }
+        guard !wasFinished else { return }
         let duration = Date().timeIntervalSince(started)
-        var record = DevSessionRecord(kind: kind, date: started, labels: ["lang": language], samples: samples)
+        var record = DevSessionRecord(kind: kind, date: started, labels: labels.merging(["lang": language]) { a, _ in a },
+                                      samples: samples)
         record.metrics["duration_s"] = duration
-        record.metrics["captions"] = Double(captions.count)
+        record.metrics["captions"] = Double(count)
+        record.metrics["speakers"] = Double(speakers)
         Task { @MainActor in DevTools.shared.add(record) }
         guard let dir = sessionDirectory else { return }
         let id = id, language = language, kind = kind

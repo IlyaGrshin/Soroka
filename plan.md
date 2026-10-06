@@ -895,7 +895,7 @@ YouTube-бесед (2–3 говорящих, `leshinsky/ru-youtube-diarization`
 4. Parakeet EN с общими весами.
    - Делать после агента автоопределения языка.
 4. ~~Parakeet EN с общими весами~~ — сделано (субтитры EN на ANE, см. выше); офлайн-бакеты под ANE — открыто.
-5. Убрать из комплекта LS-EEND, embedding-лейблер и Parakeet Ultra, если их заменили Nemotron и маршрутизация по языку.
+5. ~~Убрать из комплекта LS-EEND, embedding-лейблер и Parakeet Ultra~~ — сделано, см. «Чистка моделей, этап 2».
 ### Диктовка: потоковые частичные гипотезы (2026-10-06)
 
 `DictationOptions.streamingPartials` (по умолчанию вкл., `defaults write com.soroka.app streamingPartials -bool NO` → старые
@@ -1040,3 +1040,66 @@ IOKit (батарея), `NSProcessInfoPowerStateDidChange`, `thermalStateDidChan
 отпускания Fn. `SOROKA_CONDITIONS=hot,lowMemory` и `SOROKA_ROUTING=<path>` — для проверки.
 Приложение: `DictationEngineChoice.auto` (по умолчанию), CallController (RU/EN движки для `CallRecognizers`, hop/latency
 субтитров, спикеры live/offline, VAD), Настройки → Диагностика → «Маршрутизация моделей».
+
+### Чистка моделей, этап 2 (2026-10-06)
+
+Комплект поставки — только то, что приложение загружает:
+
+| задача | модель | файлы, МБ |
+|---|---|---|
+| диктовка / субтитры / звонки RU | GigaAM v3 e2e_rnnt pal6 (энкодер ANE) + шаг decoder/joint (CPU) + веса Swift-декодера | 169.3 + 3.2 + 3.2 = 175.8 |
+| диктовка / субтитры / звонки EN | Parakeet Unified: stream pal6 (ANE) + step fp16 (CPU) + офлайн-сосед (пока старый pal6, GPU) | 525.5 + 16.6 + 561.5 = 1 103.7 |
+| спикеры live / после звонка | Nemotron 3 Diarization low_pal6 / offline_fp16 (+ mel, pre_encode) | 82.4 + 199.3 + 2.3 = 284.0 |
+| VAD / конец фразы | Silero v6 fp32 explicit (CPU) / Smart Turn v3.2 fp16 (ANE) | 1.2 + 16.1 = 17.3 |
+| **всего** | | **1 580.8 МБ = 1.47 ГиБ** (лимит 1.5 ГиБ, `check_budget.py` PASS) |
+
+- Запас — 30 МБ. Почти половина бюджета — старый офлайн-ассет Parakeet (561.5 МБ). Когда появится офлайн-ассет
+  с общими весами/на ANE, комплект станет ≈ 1.02 ГБ. AOT `.aimodelc` под h16g — ещё +757 МБ на архитектуру
+  (отдельные пакеты Background Assets, в бюджет не входят).
+- Убрано из приложения, роутера (`cells.json` → `routing.json`), Настроек, онбординга и `install_dev_models.sh`:
+  Parakeet Ultra, GigaAM ctc (все варианты), Parakeet Unified fp16/int8/int4, pyannote (живой embedding-лейблер и
+  финальный проход — теперь только Nemotron), LS-EEND, Nemotron low_fp16 (закреплён pal6), Whisper.
+  Ключ `liveDiarizer` удалён; выбор «GigaAM v3 CTC» / «Parakeet Ultra» в Настройках удалён (старое значение → «Авто»).
+  `ModelLocator.gigaAM()/parakeetUltra()` — заглушки `nil`, пока `AppModel.makeEngine` не уберёт старые ветки.
+- Код эталонов для бенча — отдельный таргет `SorokaReference` (не входит в продукт SorokaKit, в приложение не
+  линкуется): `PyannoteDiarizer`, `LSEENDDiarizer`, `LSEENDLabeller`, `EmbeddingLabeller`, `WhisperEngine`.
+  Исторические прогоны (`live-diarize`, `diarize --engine pyannote|lseend`, `asr --engine whisper|gigaam|parakeet`
+  с Ultra, `call-mix --asr ultra`) работают, пока файлы моделей на диске. GigaAM ctc (`GigaAMEngine`) остался в
+  SorokaInference: его front-end использует rnnt.
+- `Bench/model_packs.json` перечисляет ровно загружаемые файлы (пакеты speech-ru, speech-en, speakers, vad-turn;
+  AOT отдельно, optional).
+
+### Инструменты разработчика: субтитры и звонки (2026-10-06, только Debug)
+`DevCapture.captionsSession` подключён в CallController (режим «только субтитры» — kind `captions`, запись звонка —
+`call`). В журнал (только числа и короткие метки): `live.word_first_seen_ms` / `live.word_committed_ms` (RU: конец
+слова → впервые видно на своей позиции / зафиксировано, по звуковым часам от первого чанка — очередь учитывается),
+`live.en_commit_lag_ms` (EN), `live.hop_ms`, `live.compute_ms_per_audio_s`, `live.speaker_label_ms` (конец span →
+метка Nemotron), `live.speaker_step_ms`, `live.lid_ms` / `lid_speech_s` / `lid_decided_at_s` / `lid_confidence` /
+`lid_switch_at_s`, метка `lid_language`; после звонка `post.diarize_ms` (с загрузкой), `post.lid_ms`,
+`post.asr_ms[ru|en]`, `post.turns[ru|en]`, `post.total_ms`. С «Сохранять звук и текст» — `mic.wav` / `remote.wav` и
+`captions.jsonl` (строки с говорящим S1…, start/end). Источник — `LiveProbe` (SorokaCalls: LiveCaptions.setProbe,
+LiveSpeakerLabelling.run(probe:), CallFinalPass.Stats). Окно: вкладка «Субтитры и звонки» — строка на сессию
+(язык, длительность, слово → видно P50/P95, → зафиксировано P95, счёт мс/с, метка P95, после звонка), детали и P50/P95
+по всем сессиям.
+
+### Условия роутера: что дают lowPower/hot (2026-10-06) — `Bench/results/router_conditions_1006`
+GigaAM rnnt pal6 + Silero, M4; машина делила ANE с прогоном другого агента — тайминги шумные. Счёт = энкодер (ANE) +
+декодер (CPU) на секунду звука. Субтитры: `asr-stream`, FLEURS‑ru 100 / Golos farfield 100, виртуальное реальное время.
+
+| субтитры RU | счёт, мс/с FLEURS / Golos (ANE+CPU) | WER FLEURS / Golos | слово видно P50/P95, мс | зафиксировано P50/P95, мс | перерисовок/мин |
+|---|---|---|---|---|---|
+| hop 0.32 (normal) | 45.7 / 28.3 | 5.89 / 7.26 | 222 / 811 | 961 / 1172 | 78 |
+| hop 0.48 (lowPower) | 34.3 / 21.6 (−25%) | 5.78 / 7.26 | 294 / 896 | 1061 / 1459 | 57 |
+| hop 0.64 (hot) | 30.2 / 12.9 (−34…54%) | 5.52 / 7.73 | 385 / 1061 | 1172 / 1798 | 45 |
+
+Диктовка: `perf-dictation`, FLEURS‑ru 30 (326 с звука), реальное время:
+
+| диктовка RU | счёт, мс/с (ANE + CPU) | слово видно P50/P95, мс | обновлений/с | переписанных слов/мин | WER |
+|---|---|---|---|---|---|
+| partials hop 0.32 (normal) | 57.0 (43.1 + 13.9) | 59 / 573 | 3.27 | 59 | 3.32 |
+| partials hop 0.64 (lowPower) | 32.9 (−42%) | 162 / 658 | 2.09 | 36 | 3.32 |
+| без потоковых partials (hot) | 13.4 (−76%) | 433 / 1093 | 0.90 | 20 | 3.32 |
+
+Вывод: выбор вручную подтверждён — WER в пределах δ (Golos hop 0.64 +0.47 п.п.), конец речи → сегмент не меняется
+(352 мс). Ценой экономии становится задержка слов. Значения остаются прежними. Цифры записаны в `cells.json`
+(`conditionMeasurements` с id прогонов). `make_routing.py` добавляет их в evidence ячеек lowPower/hot.

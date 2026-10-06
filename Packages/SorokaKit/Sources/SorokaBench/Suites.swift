@@ -6,6 +6,7 @@ import SorokaInference
 import SorokaMetrics
 import SorokaPipelines
 import SorokaCalls
+import SorokaReference
 
 enum Output {
     static func directory(_ args: Arguments, suite: String) throws -> URL {

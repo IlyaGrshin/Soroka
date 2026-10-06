@@ -13,9 +13,8 @@
 # or mismatching one (other chip, damaged, built from an older .aimodel) falls back to JIT automatically.
 #
 # Not compiled here, on purpose:
-#   - CPU runners (Silero VAD, LS-EEND, pyannote, RNN-T decoder/joint steps): coreai-build has no CPU target
-#     (`--preferred-compute none` puts Silero on the GPU); they stay JIT (0.06–0.25 s; pyannote segmentation 90 s →
-#     CoreAIRunner.prewarm in the background).
+#   - CPU runners (Silero VAD, GigaAM / Parakeet decoder+joint steps): coreai-build has no CPU target
+#     (`--preferred-compute none` puts Silero on the GPU); they stay JIT (0.06–0.25 s).
 #   - the legacy Parakeet Unified pal6 single asset: its LUT encoder never compiled for the ANE (GPU fallback with dense
 #     weights per function → 9.6 GB .aimodelc, ~25 s load every launch). Its replacement, the split streaming asset
 #     (parakeet_unified_en_v2, linears as 1×1 convs), is compiled below (parakeet/RESULTS_split.md).
