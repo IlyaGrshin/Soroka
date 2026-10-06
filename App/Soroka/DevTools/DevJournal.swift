@@ -55,6 +55,16 @@ final class DevJournal: Sendable {
 
     /// Exports all journal days as one JSONL file chosen in a save panel.
     @MainActor func export() {
+        // Lines are written only for dictations finished while the developer tools are on: no journal yet means
+        // nothing to export (an empty file would look like a broken journal).
+        guard !files.isEmpty else {
+            let alert = NSAlert()
+            alert.messageText = "Журнал пуст"
+            alert.informativeText = "Строка журнала пишется после каждой диктовки, пока включены инструменты разработчика."
+                + " Продиктуйте что-нибудь и повторите экспорт."
+            alert.runModal()
+            return
+        }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "soroka-journal-\(Self.fileName(for: Date()))"
         panel.allowedContentTypes = [UTType(filenameExtension: "jsonl") ?? .json]

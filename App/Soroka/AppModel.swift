@@ -602,6 +602,7 @@ final class AppModel {
                 lastLatencyMs = trace.milliseconds(.endToEnd)
                 metrics = PerfRecorder.shared.snapshot()
                 #if DEBUG
+                PerfSnapshotSharing.persist()
                 DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,
                                                   labels: devLabels())
                 #endif

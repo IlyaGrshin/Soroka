@@ -217,12 +217,51 @@
         }
       }
     },
+    "%lld из %lld · %@" : {
+      "comment" : "Share metric, e.g. «4 из 4 · 100 %»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld · %3$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld из %2$lld · %3$@"
+          }
+        }
+      }
+    },
+    "Neural Engine не подготовился" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Engine preparation failed"
+          }
+        }
+      }
+    },
     "P50: медиана, P95: 95-й перцентиль, в миллисекундах. Красным отмечены значения выше бюджета. Замеры остаются на этом Mac." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "P50 is the median, P95 the 95th percentile, in milliseconds. Values over budget are red. Measurements stay on this Mac."
+          }
+        }
+      },
+      "extractionState" : "stale"
+    },
+    "P50: медиана, P95: 95-й перцентиль. Красным отмечены значения выше бюджета. Замеры остаются на этом Mac: экспорт сохраняет только числа, без текста и звука." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P50 is the median, P95 the 95th percentile. Values over budget are red. Measurements stay on this Mac: an export saves only numbers, no text or audio."
           }
         }
       }
@@ -527,6 +566,17 @@
         }
       }
     },
+    "Временная модель на процессоре" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporary CPU model"
+          }
+        }
+      }
+    },
     "Все модели распознавания работают на этом Mac: на Neural Engine, CPU и GPU." : {
       "localizations" : {
         "en" : {
@@ -790,6 +840,17 @@
         }
       }
     },
+    "Декодер" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decoder"
+          }
+        }
+      }
+    },
     "Держать включённым 1 минуту" : {
       "comment" : "Microphone between dictations",
       "localizations" : {
@@ -1030,6 +1091,17 @@
         }
       }
     },
+    "Загрузка заранее скомпилированной модели" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precompiled model loads"
+          }
+        }
+      }
+    },
     "Загрузка модели" : {
       "comment" : "Latency metric",
       "localizations" : {
@@ -1253,6 +1325,28 @@
         }
       }
     },
+    "Запуск микрофона" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone start"
+          }
+        }
+      }
+    },
+    "Заранее скомпилированная модель не подошла" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precompiled model not usable"
+          }
+        }
+      }
+    },
     "Звонки" : {
       "localizations" : {
         "en" : {
@@ -1300,6 +1394,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No call detected"
+          }
+        }
+      }
+    },
+    "Звук до первого сэмпла (не записан)" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio before the first sample (not recorded)"
           }
         }
       }
@@ -1447,6 +1552,50 @@
         }
       }
     },
+    "Конец фразы распознан" : {
+      "comment" : "Share metric (Smart Turn)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End of phrase detected"
+          }
+        }
+      }
+    },
+    "Конец фразы: модель" : {
+      "comment" : "Latency metric (Smart Turn)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End of phrase: model"
+          }
+        }
+      }
+    },
+    "Конец фразы: признаки звука" : {
+      "comment" : "Latency metric (Smart Turn)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End of phrase: audio features"
+          }
+        }
+      }
+    },
+    "Конец фразы: решение" : {
+      "comment" : "Latency metric (Smart Turn)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End of phrase: decision"
+          }
+        }
+      }
+    },
     "Конфиденциальность" : {
       "localizations" : {
         "en" : {
@@ -1474,6 +1623,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Large"
+          }
+        }
+      }
+    },
+    "Кэш модели пересоздан" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model cache rebuilt"
           }
         }
       }
@@ -1709,6 +1869,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press 🌐 key to"
+          }
+        }
+      }
+    },
+    "Нажатие → первый звук (микрофон был выключен)" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key press → first audio (microphone was off)"
           }
         }
       }
@@ -2064,6 +2235,17 @@
         }
       }
     },
+    "Определение языка" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language detection"
+          }
+        }
+      }
+    },
     "Определять конец фразы по смыслу (Smart Turn)" : {
       "localizations" : {
         "en" : {
@@ -2137,6 +2319,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Debug builds don’t check for updates."
+          }
+        }
+      }
+    },
+    "Отложенные шаги декодера" : {
+      "comment" : "Count metric, per segment",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deferred decoder steps"
           }
         }
       }
@@ -2422,6 +2615,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retry %1$lld in %2$@…"
+          }
+        }
+      }
+    },
+    "Подготовка для Neural Engine" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Engine preparation"
           }
         }
       }
@@ -2938,6 +3142,28 @@
         }
       }
     },
+    "Расхождения вставки во время речи" : {
+      "comment" : "Count metric, per dictation",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live insertion mismatches"
+          }
+        }
+      }
+    },
+    "Расхождения исправлены на месте" : {
+      "comment" : "Share metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mismatches fixed in place"
+          }
+        }
+      }
+    },
     "Расшифровка" : {
       "localizations" : {
         "en" : {
@@ -3109,6 +3335,16 @@
         }
       }
     },
+    "Скопировать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
     "Скопировать реплику" : {
       "localizations" : {
         "en" : {
@@ -3252,6 +3488,17 @@
         }
       }
     },
+    "Собеседники: шаг разметки" : {
+      "comment" : "Latency metric (diarization)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speakers: labeling step"
+          }
+        }
+      }
+    },
     "Собираю для Neural Engine…" : {
       "localizations" : {
         "en" : {
@@ -3334,6 +3581,17 @@
         }
       }
     },
+    "Субтитры: декодер" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions: decoder"
+          }
+        }
+      }
+    },
     "Субтитры: задержка" : {
       "comment" : "Latency metric",
       "localizations" : {
@@ -3345,6 +3603,39 @@
         }
       }
     },
+    "Субтитры: звук → на экране" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions: audio → on screen"
+          }
+        }
+      }
+    },
+    "Субтитры: окно" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions: window"
+          }
+        }
+      }
+    },
+    "Субтитры: определение языка" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions: language detection"
+          }
+        }
+      }
+    },
     "Субтитры: расчёт фрагмента" : {
       "comment" : "Latency metric",
       "localizations" : {
@@ -3352,6 +3643,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Captions: fragment compute"
+          }
+        }
+      }
+    },
+    "Субтитры: речь до выбора языка" : {
+      "comment" : "Duration metric, seconds",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions: speech before the language is chosen"
+          }
+        }
+      }
+    },
+    "Субтитры: смена языка" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions: language switches"
+          }
+        }
+      }
+    },
+    "Субтитры: шаг" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions: step"
+          }
+        }
+      }
+    },
+    "Субтитры: энкодер" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions: encoder"
           }
         }
       }
@@ -3581,6 +3916,28 @@
         }
       }
     },
+    "Упреждающее распознавание хвоста" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Early tail recognition"
+          }
+        }
+      }
+    },
+    "Упреждающий хвост пригодился" : {
+      "comment" : "Share metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Early tail recognition used"
+          }
+        }
+      }
+    },
     "Условия" : {
       "localizations" : {
         "en" : {
@@ -3653,6 +4010,39 @@
         }
       }
     },
+    "Фоновая подготовка модели" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background model preparation"
+          }
+        }
+      }
+    },
+    "Фоновая подготовка не удалась" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background preparation failed"
+          }
+        }
+      }
+    },
+    "Фрагментов вставлено во время речи" : {
+      "comment" : "Count metric, per dictation",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chunks inserted while speaking"
+          }
+        }
+      }
+    },
     "Фраза вставляется сразу, как только по интонации понятно, что она закончена, а не после паузы. Чем выше порог, тем реже фраза обрывается раньше времени." : {
       "localizations" : {
         "en" : {
@@ -3700,6 +4090,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only transcript text is stored (compressed), never audio. The search index is in the same folder."
+          }
+        }
+      }
+    },
+    "Цикл декодера" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decoder loop"
+          }
+        }
+      }
+    },
+    "Частичная гипотеза: расчёт" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partial result: compute"
           }
         }
       }
@@ -3755,6 +4167,27 @@
         }
       }
     },
+    "Экспортировать…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export…"
+          }
+        }
+      }
+    },
+    "Энкодер" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encoder"
+          }
+        }
+      }
+    },
     "Это действие нельзя отменить." : {
       "localizations" : {
         "en" : {
@@ -3781,6 +4214,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This happens once after installing models or updating macOS: Core AI and the Neural Engine build the models for this Mac. Times are approximate. After that, models load in a fraction of a second."
+          }
+        }
+      }
+    },
+    "Язык определён по короткому отрывку" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language detected from a short clip"
           }
         }
       }

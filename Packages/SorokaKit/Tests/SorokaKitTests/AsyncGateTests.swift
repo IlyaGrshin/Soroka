@@ -56,6 +56,34 @@ import SorokaInference
         #expect(order.withLock { $0 } == ["userInitiated", "utility"])
     }
 
+    /// The Dev journal's word-alignment pass (utility priority, after the insertion) yields to the next dictation's
+    /// segments but still finishes once they are done: a burst of urgent passes does not leave it waiting forever.
+    @Test func backgroundPassCompletesAfterAnUrgentBurst() async throws {
+        let gate = AsyncGate()
+        try await gate.acquire()
+        let order = Mutex<[String]>([])
+        let alignment = Task(priority: .utility) {
+            try await gate.run { order.withLock { $0.append("alignment") } }
+        }
+        try await Self.eventually { gate.waiting == 1 }
+        var urgent: [Task<Void, any Error>] = []
+        for index in 0..<3 {
+            urgent.append(Task(priority: .userInitiated) {
+                try await gate.run { order.withLock { $0.append("segment\(index)") } }
+            })
+            try await Self.eventually { gate.waiting == index + 2 }
+        }
+        gate.release()
+        for task in urgent { try await task.value }
+        try await alignment.value
+        #expect(order.withLock { $0.last } == "alignment")
+        #expect(order.withLock { $0.count } == 4)
+        #expect(gate.waiting == 0)
+        // The gate is free again.
+        try await gate.acquire()
+        gate.release()
+    }
+
     @Test func runReleasesOnError() async throws {
         struct Failure: Error {}
         let gate = AsyncGate()

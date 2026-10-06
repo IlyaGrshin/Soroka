@@ -414,75 +414,81 @@ struct DiagnosticsSettings: View {
                     ContentUnavailableView("Замеров пока нет", systemImage: "gauge.with.dots.needle.0percent",
                                            description: Text("Продиктуйте что-нибудь, и здесь появятся задержки каждого этапа."))
                 }
-                ForEach(model.metrics.keys.sorted(), id: \.self) { key in
-                    if let summary = model.metrics[key] { MetricRow(key: key, summary: summary) }
+                ForEach(model.metrics.keys.map(MetricKey.init).sorted(), id: \.self) { key in
+                    if let summary = model.metrics[key.raw] { MetricRow(key: key, summary: summary) }
+                }
+                if !model.metrics.isEmpty {
+                    HStack {
+                        Spacer()
+                        Button("Скопировать") { PerfSnapshotSharing.copy() }
+                        Button("Экспортировать…") { PerfSnapshotSharing.export() }
+                    }
                 }
             } header: {
                 Text("Задержки за этот запуск")
             } footer: {
-                Text("P50: медиана, P95: 95-й перцентиль, в миллисекундах. Красным отмечены значения выше бюджета. Замеры остаются на этом Mac.")
+                Text("P50: медиана, P95: 95-й перцентиль. Красным отмечены значения выше бюджета. Замеры остаются на этом Mac: экспорт сохраняет только числа, без текста и звука.")
             }
             #if DEBUG
             DevToolsSettingsSection()
             #endif
         }
         .formStyle(.grouped)
+        .onAppear { model.metrics = PerfRecorder.shared.snapshot() }
     }
 }
 
 struct MetricRow: View {
-    let key: String
+    let key: MetricKey
     let summary: LatencyHistogram.Summary
 
-    private var metric: Metric? { Metric(rawValue: key) }
-    private var budget: Budget? { metric.flatMap { PerfBudgets.all[$0] } }
+    private var budget: Budget? { Metric(rawValue: key.raw).flatMap { PerfBudgets.all[$0] } }
 
     var body: some View {
         LabeledContent {
-            HStack(spacing: 12) {
-                value("P50", summary.p50, over: budget.map { summary.p50 > $0.p50 } ?? false)
-                value("P95", summary.p95, over: budget.map { summary.p95 > $0.p95 } ?? false)
+            switch key.unit {
+            case .share:
+                let percent = Double(summary.hits) / Double(max(summary.count, 1))
+                Text("\(summary.hits) из \(summary.count) · \(percent.formatted(.percent.precision(.fractionLength(0))))",
+                     comment: "Share metric, e.g. «4 из 4 · 100 %»")
+                    .numericValue(summary.hits)
+            case .events:
+                Text(summary.count.formatted()).numericValue(summary.count)
+            default:
+                HStack(spacing: 12) {
+                    value("P50", summary.p50, over: budget.map { summary.p50 > $0.p50 } ?? false)
+                    value("P95", summary.p95, over: budget.map { summary.p95 > $0.p95 } ?? false)
+                }
             }
         } label: {
-            Text(Self.title(key))
-            Text(budget.map { String(localized: "n = \(summary.count) · бюджет P95 \(format($0.p95, digits: 0))") } ?? "n = \(summary.count)")
-                .numericValue(summary.count)
+            Text(MetricLabels.title(key))
+            if let variant = key.variant { Text(verbatim: variant).lineLimit(1).truncationMode(.middle) }
+            if key.unit != .events {
+                Text(budget.map { String(localized: "n = \(summary.count) · бюджет P95 \(format($0.p95, digits: 0))") } ?? "n = \(summary.count)")
+                    .numericValue(summary.count)
+            }
         }
+        .help(key.raw)
     }
 
     private func value(_ name: String, _ v: Double, over: Bool) -> some View {
         HStack(spacing: 4) {
             Text(name).foregroundStyle(.secondary)
-            Text(format(v, digits: 1))
+            Text(format(v, digits: key.unit == .count ? 0 : 1))
                 .foregroundStyle(over ? .red : .primary)
                 .numericValue((v * 10).rounded())
         }
     }
 
-    /// Milliseconds as "12.5 ms" in the UI language; the recognition speed metric is a factor ("38.0×").
+    /// In the UI language: «12,5 мс», «1,2 с», «38,0×» (a factor), a plain number for counts.
     private func format(_ v: Double, digits: Int) -> String {
-        if metric == .asrRTFx { return v.formatted(.number.precision(.fractionLength(digits))) + "×" }
-        return Measurement(value: v, unit: UnitDuration.milliseconds)
-            .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(digits))))
-    }
-
-    static func title(_ key: String) -> String {
-        switch Metric(rawValue: key) {
-        case .hotkeyLatency: String(localized: "Нажатие клавиши → обработчик", comment: "Latency metric")
-        case .firstBufferLatency: String(localized: "Первый звук после нажатия", comment: "Latency metric")
-        case .captureTail: String(localized: "Хвост записи", comment: "Latency metric")
-        case .asrTail: String(localized: "Отпускание клавиши → распознано", comment: "Latency metric")
-        case .postProcess: String(localized: "Обработка текста", comment: "Latency metric")
-        case .insert: String(localized: "Вставка текста", comment: "Latency metric")
-        case .endToEnd: String(localized: "Отпускание клавиши → текст", comment: "Latency metric")
-        case .endToEndVisible: String(localized: "Отпускание клавиши → текст на экране", comment: "Latency metric")
-        case .asrSegment: String(localized: "Распознавание фрагмента", comment: "Latency metric")
-        case .asrRTFx: String(localized: "Скорость распознавания", comment: "Latency metric")
-        case .liveChunkCompute: String(localized: "Субтитры: расчёт фрагмента", comment: "Latency metric")
-        case .livePartialLatency: String(localized: "Субтитры: задержка", comment: "Latency metric")
-        case .modelLoad: String(localized: "Загрузка модели", comment: "Latency metric")
-        case .modelWarmup: String(localized: "Прогрев модели", comment: "Latency metric")
-        case nil: key == "dictation.segment_insert_ms" ? String(localized: "Вставка фрагмента при диктовке", comment: "Latency metric") : key
+        let number = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(digits))
+        let style = Measurement<UnitDuration>.FormatStyle(width: .abbreviated, usage: .asProvided, numberFormatStyle: number)
+        return switch key.unit {
+        case .milliseconds: Measurement(value: v, unit: UnitDuration.milliseconds).formatted(style)
+        case .seconds: Measurement(value: v, unit: UnitDuration.seconds).formatted(style)
+        case .ratio: v.formatted(number) + "×"
+        case .count, .share, .events: v.formatted(number)
         }
     }
 }

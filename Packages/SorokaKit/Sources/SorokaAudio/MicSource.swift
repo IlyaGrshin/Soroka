@@ -34,7 +34,9 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         case pause
     }
     /// M4, built-in mic (`soroka-bench mic-start`, 20 cycles): speech lost at a cold start P50/P95 59/65 ms with
-    /// `.stop`, 45/49 ms with `.stopPrepared` (≈ `.pause`); the IO buffer size (64…1024 frames) does not matter.
+    /// `.stop`, 45/49 ms with `.stopPrepared` (≈ `.pause`); 2026-10-07: 73/76, 59/60, 60/65 ms. The IO buffer size
+    /// (64…1024 frames) does not matter. Floor: the raw HAL (`AudioDeviceStart` + IOProc) delivers its first sample
+    /// ~48 ms after the start, so ~11 ms of the gap is AVAudioEngine; the rest is the device powering up.
     public var idleMode: IdleMode {
         get { control.withLock { $0.idleMode } }
         set { control.withLock { $0.idleMode = newValue } }

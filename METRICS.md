@@ -29,7 +29,8 @@
 | Расхождений вставки на диктовку | ≈ 0 (P95 1, исправляется на месте); итоговый текст 12/12 | — | то же, `live_divergences_per_item`, `live_identical` | `Bench/results/live_insert_1006`, 2026-10-06 |
 | Частичные гипотезы: частота / счёт / перерисовки | 3.65 обновл./с; P50 16 / P95 27 мс на обновление; 32 слова/мин | шаг 0.32 с, ≤ 25 % времени | perf-dictation `--streaming-partials 1 --partial-hop 0.32` | `Bench/results/live_insert_1006`, 2026-10-06 |
 | Счёт диктовки на 1 с звука (ANE + CPU), FLEURS‑ru 30 | 57 мс/с (43 + 14) | — | perf-dictation `--manifest fleurs_ru_test_100.jsonl` (30 фраз) | `Bench/results/router_conditions_1006`, 2026-10-06 (машина делилась) |
-| Потеря речи при холодном старте микрофона | P50 45 / P95 49 мс | 0 % слов (pre-roll) | `soroka-bench mic-start --idle stop-prepared --cycles 20` | `plan.md` «потоковые частичные гипотезы», 2026-10-06 |
+| Потеря речи при холодном старте микрофона (`mic.cold_lost_ms`, встроенный микрофон) | P50 59.2 / P95 60.4 мс (stop-prepared, по умолчанию); stop 73.0 / 76.0; pause 59.8 / 64.8; предел HAL `AudioDeviceStart` 48.3 / 50.1 | 0 % слов (pre-roll) | `soroka-bench mic-start --idle all --cycles 20` | `Bench/results/mic_start_1007`, 2026-10-07 (Soroka Dev был запущен); HAL: `plan.md` «потоковые частичные гипотезы» |
+| Запуск микрофона / первый звук доставлен (холодный старт, stop-prepared) | `mic.engine_start_ms` 63.5 / 66.1 мс; `mic.first_audio_ms` 70.2 / 72.7 мс | — | то же | то же |
 | WER / CER FLEURS‑ru (775) | 4.41 / 1.46 | — | `soroka-bench asr --engine gigaam-rnnt --compute ane --manifest Bench/manifests/fleurs_ru_test.jsonl` → `score.py` | `Bench/results/palettize/full_ru`, 2026-10-05 (pal6 v1) |
 | WER / CER Golos crowd (990) | 9.79 / 5.49 (эталоны пишут бренды и числа словами) | — | то же, `golos_crowd_test_1k.jsonl` | то же |
 | WER / CER Golos farfield (1915) | 5.88 / 2.13 | — | то же, `golos_farfield_test.jsonl` | то же |
