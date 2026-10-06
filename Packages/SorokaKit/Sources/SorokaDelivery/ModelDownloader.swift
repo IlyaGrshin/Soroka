@@ -111,8 +111,10 @@ public actor ModelDownloader {
         guard configuration.missing.isEmpty else { throw DeliveryError.notConfigured(configuration.missing.joined(separator: ", ")) }
         let manifest = try await data(configuration.manifestPath)
         let signature = try await data(configuration.manifestPath + ".sig")
-        return try ManifestSignature.verify(manifest: manifest, signature: signature,
-                                            publicKey: configuration.manifestPublicKey)
+        let verified = try ManifestSignature.verify(manifest: manifest, signature: signature,
+                                                    publicKey: configuration.manifestPublicKey)
+        try ManifestFreshness.accept(verified, in: models)
+        return verified
     }
 
     public func installedPacks() -> InstalledPacks { InstalledPacks.load(from: models) }
@@ -458,5 +460,26 @@ final class ProgressMeter: Sendable {
     func finish() {
         let rate = state.withLock { $0.rate }
         events(.progress(DownloadProgress(packID: packID, receivedBytes: total, totalBytes: total, bytesPerSecond: rate)))
+    }
+}
+
+/// Rollback protection: a validly signed but *older* manifest (replayed by a proxy or a stale cache) must not
+/// downgrade installed packs. The newest accepted `created` time is kept in `models/.manifest-seen`; an older
+/// manifest is rejected, an equal or newer one is accepted and recorded.
+enum ManifestFreshness {
+    static let fileName = ".manifest-seen"
+
+    static func accept(_ manifest: PackManifest, in models: URL) throws {
+        guard let created = ISO8601DateFormatter().date(from: manifest.created) else {
+            throw DeliveryError.invalidData("manifest: created")
+        }
+        let url = models.appending(path: fileName)
+        if let text = try? String(contentsOf: url, encoding: .utf8),
+           let seen = ISO8601DateFormatter().date(from: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+           created < seen {
+            throw DeliveryError.invalidData("манифест старее уже принятого (\(manifest.created))")
+        }
+        try? FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
+        try? manifest.created.write(to: url, atomically: true, encoding: .utf8)
     }
 }

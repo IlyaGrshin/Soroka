@@ -502,4 +502,14 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
         await #expect(throws: DeliveryError.self) { try await downloader.apply(plan) }
         #expect(!fixture.requests.contains { $0.url?.path().hasPrefix("/packs/") == true })
     }
+
+    @Test func olderSignedManifestIsRejected() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "manifest-seen-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let newer = PackManifest(created: "2026-10-06T12:00:00Z", packs: [])
+        let older = PackManifest(created: "2026-10-01T12:00:00Z", packs: [])
+        try ManifestFreshness.accept(newer, in: dir)
+        #expect(throws: DeliveryError.self) { try ManifestFreshness.accept(older, in: dir) }
+        try ManifestFreshness.accept(newer, in: dir) // same manifest again is fine
+    }
 }
