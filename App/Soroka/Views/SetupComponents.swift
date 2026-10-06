@@ -83,17 +83,17 @@ struct DictationKeySections: View {
             Section {
                 LabeledContent("Нажатие клавиши 🌐") {
                     SetupStatusLabel(state: model.fnKeyDoesNothing ? .done : .missing,
-                                     text: model.fnKeyDoesNothing ? "Ничего не делать" : "Нужно «Ничего не делать»")
+                                     text: model.fnKeyDoesNothing ? "Действие не требуется" : "Нужно «действие не требуется»")
                 }
                 if !model.fnKeyDoesNothing {
                     Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
                     // macOS 27 drops the preference key for "Do Nothing", so it can't always be read back.
                     if Permissions.fnKeyUsage == nil {
-                        Button("«Ничего не делать» уже выбрано") { fnKeyConfirmed = true; model.refreshSetup() }
+                        Button("«Действие не требуется» уже выбрано") { fnKeyConfirmed = true; model.refreshSetup() }
                     }
                 }
             } footer: {
-                Text("Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку. Откройте **Клавиатура** и в пункте «Нажатие клавиши 🌐» выберите «Ничего не делать».")
+                Text("Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку. Откройте **Клавиатура** и в пункте «Нажатие клавиши 🌐» (или «Нажатие клавиши Fn») выберите «действие не требуется».")
             }
         }
     }
