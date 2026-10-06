@@ -331,9 +331,14 @@ final class CallController {
             let mic = MicSource(preRollSeconds: 0)
             // Browsers: tap the browser's audio processes by bundle ID (helpers/WebKit play the call audio);
             // if none are found, fall back to all system audio except Soroka.
+            // Browsers: all system audio except Soroka — the bundle-ID tap (helpers/WebKit) delivers no audio on
+            // macOS 27 (Bench/README findings); `captionsBundleTap` re-enables it for experiments.
             let tap = CallDetector.isBrowser(call.bundleID)
-                ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: call.bundleID))
+                ? (UserDefaults.standard.bool(forKey: "captionsBundleTap")
+                    ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: call.bundleID))
+                    : ProcessTapCapture(processIDs: []))
                 : ProcessTapCapture(processIDs: [call.pid])
+            if captionsEnabled { captions.showPreparing() }
             startDevSession(kind: "call")
             let micStream = devRecording(try await mic.startCapture(), source: "mic")
             let tapStreams = AudioTee.split(devRecording(try await tap.startCapture(), source: "remote"), into: 4)
@@ -348,13 +353,14 @@ final class CallController {
                 liveCaptions = live
                 await live.setProbe(devProbe)
                 let panel = captions
-                panel.show()
+                panel.markReady()
                 captionTask = Task {
                     try? await live.run(tapStreams[2]) { update in
                         await MainActor.run { panel.update(update) }
                     }
                 }
             } else {
+                if captionsEnabled { captions.hide() } // no captions model: don't leave «Готовлю модели…» up
                 Task { for await _ in tapStreams[2] {} } // drain
             }
             // Live speaker labels for captions; the post-call pass re-labels precisely.
@@ -380,6 +386,7 @@ final class CallController {
         case .idle, .failed: break
         case .recording, .captioning, .processing: return
         }
+        captions.showPreparing()
         do {
             guard let live = try await makeCaptions() else { throw SorokaError.modelNotFound("модель субтитров") }
             liveCaptions = live
@@ -409,7 +416,6 @@ final class CallController {
                 }
             }
             let panel = captions
-            panel.show()
             captionTask = Task {
                 try? await live.run(streams[0]) { update in
                     await MainActor.run { panel.update(update) }
@@ -420,9 +426,11 @@ final class CallController {
             } else {
                 Task { for await _ in streams[1] {} }
             }
+            panel.markReady()
             self.tap = tap
             phase = .captioning(app: name)
         } catch {
+            captions.hide()
             finishDevSession()
             phase = .failed(String(describing: error))
         }

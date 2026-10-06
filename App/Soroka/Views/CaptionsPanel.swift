@@ -54,6 +54,14 @@ final class CaptionsPanel {
         }
     }
 
+    /// Shows the panel right away with «Готовлю модели…» while the captions engines load (`markReady()` after).
+    func showPreparing() {
+        show()
+        model.preparing = true
+    }
+
+    func markReady() { model.preparing = false }
+
     func show() {
         model.reset()
         aligner = CaptionSpeakerAligner()
@@ -174,12 +182,15 @@ final class CaptionsModel {
     var lines: [Line] = []
     var volatile = ""
     var clickThrough = true
+    /// Models are still loading / being prepared for this Mac (first run after install or an OS update).
+    var preparing = false
     var textSize = CaptionsTextSize.medium
     private var nextID = 0
 
     func reset() {
         lines = []
         volatile = ""
+        preparing = false
     }
 
     func startLine(speaker: Int?) {
@@ -237,7 +248,16 @@ struct CaptionsView: View {
 
     var body: some View {
         Group {
-            if model.lines.allSatisfy({ $0.text.isEmpty }) && model.volatile.isEmpty {
+            if model.preparing {
+                VStack(spacing: 4) {
+                    Label("Готовлю модели…", systemImage: "cpu")
+                        .symbolEffect(.pulse, options: .repeating)
+                    Text("Первый запуск на этом Mac может занять около минуты")
+                        .font(.callout)
+                }
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.lines.allSatisfy({ $0.text.isEmpty }) && model.volatile.isEmpty {
                 Label("Слушаю собеседников…", systemImage: "waveform")
                     .symbolEffect(.variableColor.iterative.dimInactiveLayers)
                     .foregroundStyle(.secondary)
