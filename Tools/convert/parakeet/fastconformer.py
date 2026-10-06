@@ -22,6 +22,12 @@ from torch import nn
 import torch.nn.functional as F
 
 NEG = -10000.0  # NeMo uses -10000 for masked scores (INF_VAL)
+# How a static bucket's `length` (valid mel frames of zero-padded features) becomes pad masks:
+#   "floor": n -> floor((n-1)/2)+1 per stride-2 stage, key bias [1,1,1,T] (original)
+#   "cmp":   frame i is valid after k stride-2 stages iff i*2^k < length (comparisons only, same result)
+#   "full":  "cmp" with the key bias materialized as [1,1,T,T]
+#   "none":  no masking (compile probes only)
+LENGTH_MASK = "floor"
 
 
 @dataclass
@@ -80,14 +86,19 @@ class Subsampling(nn.Module):
         frames past each stage's valid length are zeroed before the next strided conv, so a padded
         static input gives exactly the unpadded result (the conv then sees zeros like its own padding)."""
         x = feats.transpose(1, 2).unsqueeze(1)  # [1, 1, T, F]
-        n = None if length is None else length.to(x.dtype)
+        mode = "none" if length is None else LENGTH_MASK
+        n = None if mode == "none" else length.to(x.dtype)
+        stride = 1
         for layer in self.layers:
             x = layer(x)
             if isinstance(layer, nn.Conv2d) and layer.stride[0] == 2 and n is not None:
-                n = torch.floor((n - 1.0) / 2.0) + 1.0
+                stride *= 2
+                if mode == "floor":
+                    n = torch.floor((n - 1.0) / 2.0) + 1.0
             if isinstance(layer, nn.ReLU) and n is not None:
                 idx = torch.arange(x.shape[2], dtype=x.dtype, device=x.device)
-                x = x * (idx < n).to(x.dtype)[None, None, :, None]
+                ok = (idx < n) if mode == "floor" else (idx * float(stride) < n)
+                x = x * ok.to(x.dtype)[None, None, :, None]
         b, c, t, f = x.shape
         x = x.transpose(1, 2).reshape(b, t, c * f)
         return self.linear(x)
@@ -146,16 +157,42 @@ class RelPosAttention(nn.Module):
         q_v = ((q + self.bias_v) * self.scale).transpose(1, 2)
         ac = q_u @ k.transpose(-2, -1)  # [1,h,T,T]
         bd = q_v @ p.transpose(-2, -1)  # [1,h,T,2T-1]
-        # Transformer-XL relative shift: out[i, j] = bd[i, j + T - 1 - i]
-        # flat index of (i, j + t-1-i) in a row-major [t, 2t-1] block is (t-1) + i*(2t-2) + j
-        bd = bd.reshape(1, self.h, t * (2 * t - 1))[:, :, t - 1: t - 1 + t * (2 * t - 2)]
-        bd = bd.reshape(1, self.h, t, 2 * t - 2)[..., :t]
-        scores = ac + bd
+        scores = ac + rel_shift(bd, t)
         if mask_bias is not None:
             scores = scores + mask_bias
         attn = torch.softmax(scores, dim=-1)
         out = (attn @ v).transpose(1, 2).reshape(1, t, self.h * self.dk)
         return self.o_proj(out)
+
+
+# Largest flattened row block of the relative shift (elements per head). The Neural Engine compiler rejects the whole
+# encoder (`ANECCompileOffline` CompilationFailure → GPU fallback) once the flattened [T*(2T-1)] axis gets large:
+# 63 / 77 encoder frames (5 s bucket, streaming window) compile, 188 (15 s) does not. Static T only.
+REL_SHIFT_MAX = 16384
+
+
+def _shift_flat(bd: torch.Tensor, rows: int, cols: int) -> torch.Tensor:
+    """bd [1, h, rows, cols] -> out[a, j] = bd[a, j + rows - 1 - a], j < cols - rows + 1.
+    Flat index of (a, j + rows-1-a) in a row-major [rows, cols] block is (rows-1) + a*(cols-1) + j."""
+    h = bd.shape[1]
+    flat = bd.reshape(1, h, rows * cols)[:, :, rows - 1: rows - 1 + rows * (cols - 1)]
+    return flat.reshape(1, h, rows, cols - 1)[..., : cols - rows + 1]
+
+
+def rel_shift(bd: torch.Tensor, t: int | torch.SymInt) -> torch.Tensor:
+    """Transformer-XL relative shift: bd [1, h, T, 2T-1] -> out [1, h, T, T], out[i, j] = bd[i, j + T - 1 - i].
+    For a static T whose flattened block exceeds REL_SHIFT_MAX, the shift is done per block of r rows: rows i0..i0+r
+    only need columns [T-i0-r, 2T-1-i0) (width T+r-1), which is the same shift on an [r, T+r-1] block."""
+    if not isinstance(t, int) or t * (2 * t - 1) <= REL_SHIFT_MAX:
+        return _shift_flat(bd, t, 2 * t - 1)
+    r = 1
+    while (r + 1) * (t + r) <= REL_SHIFT_MAX:
+        r += 1
+    parts = []
+    for i0 in range(0, t, r):
+        n = min(r, t - i0)
+        parts.append(_shift_flat(bd[:, :, i0: i0 + n, t - i0 - n: 2 * t - 1 - i0], n, t + n - 1))
+    return torch.cat(parts, dim=2)
 
 
 class ConformerLayer(nn.Module):
@@ -226,13 +263,18 @@ class Encoder(nn.Module):
         else:
             mask = chunked_rc_mask(t, context, x)
         valid = None
-        if length is not None:
+        if length is not None and LENGTH_MASK != "none":
             n = length.to(x.dtype)
-            for _ in range(int(math.log2(self.cfg.sub_factor))):
-                n = torch.floor((n - 1.0) / 2.0) + 1.0
             idx = torch.arange(t, dtype=x.dtype, device=x.device)
-            valid = (idx < n).to(x.dtype)  # [T']
+            if LENGTH_MASK == "floor":
+                for _ in range(int(math.log2(self.cfg.sub_factor))):
+                    n = torch.floor((n - 1.0) / 2.0) + 1.0
+                valid = (idx < n).to(x.dtype)  # [T']
+            else:  # i < ceil(n / 8)  <=>  8 i < n
+                valid = (idx * float(self.cfg.sub_factor) < n).to(x.dtype)
             key_bias = ((valid - 1.0) * -NEG)[None, None, None, :]  # 0 valid, NEG padded
+            if LENGTH_MASK == "full":
+                key_bias = key_bias.expand(1, 1, t, t)
             mask = key_bias if mask is None else torch.minimum(mask, key_bias)
             valid = valid[None, None, :]
         for layer in self.layers:

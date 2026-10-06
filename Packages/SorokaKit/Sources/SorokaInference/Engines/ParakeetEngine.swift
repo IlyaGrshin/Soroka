@@ -145,8 +145,11 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
                                        with: features[m * frames..<(m + 1) * frames])
             }
             let input = padded
+            // An odd count rounded up gives the same masks (every stride-2 stage keeps ceil(n / 2) frames) and stays
+            // exact as an fp16 `length` input above 2048 (split offline asset: fp16 length).
+            let length = Float(frames + frames % 2)
             let out = try await encoderGate.run {
-                try await encoder.run(inputs: ["features": (input, [1, 128, bucket.frames]), "length": ([Float(frames)], [1])],
+                try await encoder.run(inputs: ["features": (input, [1, 128, bucket.frames]), "length": ([length], [1])],
                                       output: "encoded", function: bucket.function)
             }
             encoded = out.values
