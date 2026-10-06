@@ -50,8 +50,10 @@ public final class SpeechTranscriberEngine: ASREngine, @unchecked Sendable {
                 Task { do { for try await r in t.results where r.isFinal { c.yield(String(r.text.characters)) }; c.finish() } catch { c.finish(throwing: error) } }
             })
         case .dictation:
-            // Note: presets (.shortDictation) and the .shortForm hint returned empty finals in our batch setup;
-            // with this configuration text is returned but without punctuation (to investigate).
+            // = preset .longDictation. With the .shortForm hint (.phrase / .shortDictation) the whole text arrives as
+            // one result with isFinal == false, so a finals-only collector sees nothing; the text is the same.
+            // ru-RU gets casing but no punctuation with any preset or option (asset 3100.50009.81609, 2026-10-07);
+            // en-US is punctuated.
             let t = DictationTranscriber(locale: locale, contentHints: [], transcriptionOptions: [.punctuation],
                                          reportingOptions: [], attributeOptions: [])
             return (t, AsyncThrowingStream { c in

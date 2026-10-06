@@ -44,9 +44,22 @@ enum ASRSuite {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         for (index, item) in items.enumerated() {
-            let audio = try AudioFileLoader.load(item.audioURL(relativeTo: manifestURL))
+            var audio = try AudioFileLoader.load(item.audioURL(relativeTo: manifestURL))
+            // --pad <s>: silence before and after each clip (system recognizers drop speech at clip edges).
+            let pad = [Float](repeating: 0, count: Int(args.double("pad", default: 0) * AudioFormat.sampleRate))
+            if !pad.isEmpty { audio = pad + audio + pad }
+            // --normalize <peak>: scale each clip to this peak (Golos farfield is ≈ -54 dBFS RMS).
+            if let target = args.string("normalize").flatMap(Float.init), let peak = audio.map(abs).max(), peak > 0 {
+                audio = audio.map { $0 * target / peak }
+            }
             let start = Timestamp.now()
-            let result = try await engine.transcribe(audio, language: item.lang)
+            // --empty-on-error: a failed item scores as an empty hypothesis instead of aborting the run
+            // (Apple DictationTranscriber throws RecogFailed on some Golos clips).
+            let result: Transcription
+            do { result = try await engine.transcribe(audio, language: item.lang) } catch where args.flag("empty-on-error") {
+                print("[\(item.id)] error: \(error)")
+                result = Transcription(text: "", language: item.lang, audioDuration: AudioFormat.duration(ofSamples: audio.count))
+            }
             let ms = start.milliseconds(to: .now())
             let record = HypothesisRecord(id: item.id, engine: engine.descriptor.variantKey, lang: item.lang,
                                           domain: item.domain, hyp: result.text, ref: item.refText,

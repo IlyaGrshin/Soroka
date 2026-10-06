@@ -31,11 +31,11 @@
 | Счёт диктовки на 1 с звука (ANE + CPU), FLEURS‑ru 30 | 57 мс/с (43 + 14) | — | perf-dictation `--manifest fleurs_ru_test_100.jsonl` (30 фраз) | `Bench/results/router_conditions_1006`, 2026-10-06 (машина делилась) |
 | Потеря речи при холодном старте микрофона (`mic.cold_lost_ms`, встроенный микрофон) | P50 59.2 / P95 60.4 мс (stop-prepared, по умолчанию); stop 73.0 / 76.0; pause 59.8 / 64.8; предел HAL `AudioDeviceStart` 48.3 / 50.1 | 0 % слов (pre-roll) | `soroka-bench mic-start --idle all --cycles 20` | `Bench/results/mic_start_1007`, 2026-10-07 (Soroka Dev был запущен); HAL: `plan.md` «потоковые частичные гипотезы» |
 | Запуск микрофона / первый звук доставлен (холодный старт, stop-prepared) | `mic.engine_start_ms` 63.5 / 66.1 мс; `mic.first_audio_ms` 70.2 / 72.7 мс | — | то же | то же |
-| WER / CER FLEURS‑ru (775) | 4.41 / 1.46 | — | `soroka-bench asr --engine gigaam-rnnt --compute ane --manifest Bench/manifests/fleurs_ru_test.jsonl` → `score.py` | `Bench/results/palettize/full_ru`, 2026-10-05 (pal6 v1) |
-| WER / CER Golos crowd (990) | 9.79 / 5.49 (эталоны пишут бренды и числа словами) | — | то же, `golos_crowd_test_1k.jsonl` | то же |
+| WER / CER FLEURS‑ru (775) | 4.41 / 1.46 | — | `soroka-bench asr --engine gigaam-rnnt --compute ane --model <rnnt> --step-dir <fused> --manifest Bench/manifests/fleurs_ru_test.jsonl` → `score.py` | `Bench/results/apple_dictation_1007/gigaam_pal6_v2`, 2026-10-07 (pal6_v2; машина делилась с другим агентом) |
+| WER / CER Golos crowd (990) | 9.81 / 5.49 (эталоны пишут бренды и числа словами) | — | то же, `golos_crowd_test_1k.jsonl` | то же |
 | WER / CER Golos farfield (1915) | 5.88 / 2.13 | — | то же, `golos_farfield_test.jsonl` | то же |
 | WER / CER / пунктуация F1, FLEURS‑ru 100, pal6_v2 | 4.95 / 1.67 / 84.7 | — | то же, `fleurs_ru_test_100.jsonl` | `Bench/results/gigaam_v2_1006`, 2026-10-06 |
-| Пунктуация F1, FLEURS‑ru (775) | 86.5 | — | `score.py` | `Bench/results/palettize/full_ru`, 2026-10-05 (pal6 v1) |
+| Пунктуация F1, FLEURS‑ru (775) | 86.5 | — | `score.py` | `Bench/results/apple_dictation_1007/gigaam_pal6_v2`, 2026-10-07 (pal6_v2; машина делилась с другим агентом) |
 | Определение языка RU/EN (каскад, ~1300 фраз, 9 наборов) | 92.7 / 97.9 / 99.7 / 99.9 % на 0.5 / 1 / 2 / 3 с; счёт P50 18.5 / P95 70 мс | — | `soroka-bench lid …` → `lid_eval.py` | `plan.md` «Автоматический язык RU/EN», 2026-10-06 |
 | LID, русский с английскими терминами | 65 % на 1 с, 100 % на 2 с | — | то же, `tts_codeswitch_ru.jsonl` | то же |
 
@@ -62,6 +62,19 @@
 | Декодер GigaAM | 8.0 / 13.1 мс (n 26) | — | Диагностика | то же |
 | Smart Turn: фронтенд / модель | 60.4 / 66.4 и 5.7 / 7.2 мс (n 5); весь шаг 67.4 / 72.2 | — | Диагностика | то же |
 | Загрузка модели (из кэша) | 1.9 / 341.8 мс (n 4) | 300 мс, превышен | Диагностика | то же |
+
+### 1b. Конкурент: системная диктовка Apple (`DictationTranscriber`, 0 МБ)
+
+Движок `apple-dictation` (ru-RU ассет `com.apple.siri.asr.assistant.ru_RU` 3100.50009.81609, en-US 3100.50017.81609),
+batch: весь клип одним буфером, пресет `.longDictation` (= `[.punctuation]`). Сравнение с GigaAM / Parakeet в тех же
+строках выше и в `plan.md` «Системная диктовка Apple на macOS 27: перемер». Машина делилась с другим агентом (load 2–4).
+
+| Метрика | Сейчас | Цель/бюджет | Как мерить | Источник, дата |
+|---|---|---|---|---|
+| WER / CER / пунктуация F1, FLEURS‑ru (775) | 11.98 / 3.46 / 1.1 (пунктуации нет); 222 мс P50 на фразу | — | `soroka-bench asr --engine apple-dictation --lang ru --manifest Bench/manifests/fleurs_ru_test.jsonl` → `score.py` | `Bench/results/apple_dictation_1007`, 2026-10-07 |
+| WER / CER Golos crowd (990) | 19.73 / 10.48; с 0.5 с тишины по краям и нормировкой пика 16.70 / 7.46 | — | то же + `--empty-on-error` (1 клип даёт `RecogFailed`); `--pad 0.5 --normalize 0.5` | `apple_dictation_1007`, `apple_dictation_1007/pad05_norm`, 2026-10-07 |
+| WER / CER Golos farfield (1915) | 31.52 / 23.63 (250 пустых ответов на тихих клипах); с `--pad 0.5 --normalize 0.5` 15.78 / 8.61 (GigaAM на том же входе 5.87 / 2.04) | — | то же | то же |
+| WER / CER / пунктуация F1, FLEURS‑en 100 | `DictationTranscriber` 11.41 / 5.22 / 33.9; `SpeechTranscriber` 6.77 / 2.96 / 74.0 | — | `asr --engine apple-dictation --lang en` / `--engine apple --lang en`, `fleurs_en_test_100.jsonl` | `apple_dictation_1007`, 2026-10-07 |
 
 ## 2. Субтитры
 
@@ -122,7 +135,7 @@
 
 | Модель | Вариант, файлы | Размер | Качество | Вычислитель | Где |
 |---|---|---|---|---|---|
-| GigaAM v3 e2e_rnnt | pal6_v2 (6-бит LUT, корзины 5–30 с) + шаг decoder/joint fp16 + веса Swift-декодера | 169.4 + 3.2 + 3.2 МБ (`cells.json`, `plan.md` «Чистка моделей, этап 2») | FLEURS‑ru 4.41 / farfield 5.88 (pal6 v1, полные); pal6_v2 FLEURS 100 4.95 | ANE (энкодер), CPU (декодер) | диктовка, субтитры, звонки RU |
+| GigaAM v3 e2e_rnnt | pal6_v2 (6-бит LUT, корзины 5–30 с) + шаг decoder/joint fp16 + веса Swift-декодера | 169.4 + 3.2 + 3.2 МБ (`cells.json`, `plan.md` «Чистка моделей, этап 2») | FLEURS‑ru 4.41 / crowd 9.81 / farfield 5.88 (полные наборы); FLEURS 100 4.95 | ANE (энкодер), CPU (декодер) | диктовка, субтитры, звонки RU |
 | Parakeet Unified EN v3 | один ANE-ассет pal6: корзины 5/15/30 с + поток 560 мс; step fp16 | 576 МБ с шагом (`RESULTS_split.md` v3) | офлайн FLEURS‑en 4.13 / LS clean 1.56 / other 3.35; поток 5.94 / 2.26 / 4.22 | ANE, CPU (шаг) | диктовка, субтитры, звонки EN |
 | Nemotron 3 Diarization | very_low_pal6 (0.64 с) для живых меток и после звонка (решение пользователя 2026-10-07; до этого low_pal6, 1.04 с) | 79 МБ | DER YT‑RU 12.3 живые метки / 10.1 после звонка | ANE | спикеры |
 | Silero VAD v6 | fp32 explicit | 1.2 МБ | бенча точности нет; 0 ложной речи на шумах | CPU, 66 мкс на окно | паузы, нарезка |
@@ -136,7 +149,6 @@
 | Fn↑ → текст **виден в настоящем приложении** (главный KPI, ≤ 150 / 300 мс) | бенч вставляет в симулированное поле; стенда `SorokaTestHost` в `soroka-bench` нет | Soroka Dev → Настройки → Диагностика → «Инструменты разработчика», надиктовать, затем `python3 Bench/scripts/journal_report.py` |
 | Доля успешных вставок по приложениям (≥ 99 %) | не мерили | то же, по TextEdit / Notes / Safari / Chrome / VS Code / Slack / Telegram |
 | Задержка клавиши (CGEvent → callback, ≤ 2 / 5 мс) | в бенче нажатие синтетическое (0.001 мс) | `journal_report.py` по журналу Debug |
-| WER pal6_v2 на полных наборах RU и CER на Golos | pal6_v2 мерили только на FLEURS‑ru 100 | `soroka-bench asr --engine gigaam-rnnt --model <rnnt> --step-dir <fused> --compute ane --manifest Bench/manifests/{fleurs_ru_test,golos_crowd_test_1k,golos_farfield_test}.jsonl` → `score.py` |
 | WER на своих диктовках | набора нет | включить «Данные для бенча» в Soroka Dev, затем `soroka-bench asr --manifest dev --engine gigaam-rnnt …` |
 | Задержки EN-диктовки (слово видно, конец речи → сегмент) | perf-dictation мерили только для RU | `soroka-bench perf-dictation --engine parakeet --model <parakeet_unified_en_ane_pal6.aimodel> --vad <silero> --manifest Bench/manifests/fleurs_en_test_100.jsonl --streaming-partials 1` |
 | WER и время после звонка с моделями продукта (Nemotron very_low_pal6, Parakeet v3) | `call-mix` мерили с offline_fp16 и старым Parakeet; по умолчанию бенч берёт offline_fp16 | `soroka-bench call-mix … --diarizer nemotron --nemotron-dir <models>/nemotron_diar --nemotron-file nemotron_diar_very_low_pal6.aimodel` → `score_call_mix.py` |
