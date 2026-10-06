@@ -45,14 +45,14 @@ struct LanguagePacksSection: View {
         LabeledContent("Скачать") {
             HStack(spacing: 6) {
                 if delivery.manifestState == .loading { ProgressView().controlSize(.small) }
-                Text(download == 0 ? "ничего" : approx(download)).monospacedDigit()
+                Text(download == 0 ? "ничего" : approx(download)).numericValue(download)
             }
         }
         LabeledContent("Займёт на диске") {
-            Text(approx(delivery.totalSize(delivery.selection))).monospacedDigit()
+            Text(approx(delivery.totalSize(delivery.selection))).numericValue(delivery.totalSize(delivery.selection))
         }
         if let free = delivery.freeBytes {
-            LabeledContent("Свободно") { Text(free.fileSize).monospacedDigit().foregroundStyle(.secondary) }
+            LabeledContent("Свободно") { Text(free.fileSize).numericValue(free.fileSize).foregroundStyle(.secondary) }
         }
     }
 
@@ -166,7 +166,7 @@ private struct PackStatus: View {
                 }
             }
         }
-        .monospacedDigit()
+        .numericValue(size)
         .labelStyle(.titleAndIcon)
     }
 }
@@ -184,7 +184,8 @@ private struct PackProgress: View {
                     Text("Распаковка и проверка…").font(.caption).foregroundStyle(.secondary)
                 } else {
                     ProgressView(value: progress?.fraction ?? 0).progressViewStyle(.linear)
-                    Text(detail(progress, waiting: stage == .waiting)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Text(detail(progress, waiting: stage == .waiting)).font(.caption).foregroundStyle(.secondary)
+                        .numericValue(progress.flatMap(\.eta).map { Int($0.rounded(.up)) }, countsDown: true)
                 }
             }
             .padding(.leading, 20)

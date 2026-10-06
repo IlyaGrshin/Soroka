@@ -87,7 +87,7 @@ struct DictationSettings: View {
                             }
                             .labelsHidden()
                             Text(turnThreshold, format: .number.precision(.fractionLength(2)))
-                                .monospacedDigit().frame(width: 36, alignment: .trailing)
+                                .numericValue(Int((turnThreshold * 100).rounded())).frame(width: 36, alignment: .trailing)
                         }
                     }
                 }
@@ -247,8 +247,8 @@ struct StorageSettings: View {
                         .textSelection(.enabled)
                         .foregroundStyle(.secondary)
                 }
-                LabeledContent("Звонков") { Text(usage.map { "\($0.count)" } ?? "—").monospacedDigit() }
-                LabeledContent("Занимают") { Text(usage.map { $0.bytes.fileSize } ?? "—").monospacedDigit() }
+                LabeledContent("Звонков") { Text(usage.map { "\($0.count)" } ?? "—").numericValue(usage?.count) }
+                LabeledContent("Занимают") { Text(usage.map { $0.bytes.fileSize } ?? "—").numericValue(usage?.bytes.fileSize) }
                 Button("Показать в Finder", systemImage: "folder") { Finder.reveal(calls.store.directory) }
             } header: {
                 Text("Расшифровки звонков")
@@ -299,6 +299,7 @@ struct ModelSettings: View {
     var body: some View {
         Form {
             LanguagePacksSection(showsManagement: true)
+            ModelPreparationSection(dictationWorks: model.dictationWorks, title: "Подготовка для этого Mac")
             ModelPacksSection(refreshID: refresh)
             Section {
                 ModelsLocationRow()
@@ -350,7 +351,7 @@ struct DiagnosticsSettings: View {
                 LabeledContent("Модель диктовки", value: model.modelDescription)
                 LabeledContent("Последняя диктовка") {
                     if let ms = model.lastLatencyMs {
-                        Text("\(ms, format: .number.precision(.fractionLength(0))) мс").monospacedDigit()
+                        Text("\(ms, format: .number.precision(.fractionLength(0))) мс").numericValue(Int(ms))
                     } else {
                         Text("—")
                     }
@@ -397,7 +398,7 @@ struct MetricRow: View {
         } label: {
             Text(Self.title(key))
             Text(budget.map { "n = \(summary.count) · бюджет P95 \($0.p95.formatted()) \(unit)" } ?? "n = \(summary.count)")
-                .monospacedDigit()
+                .numericValue(summary.count)
         }
     }
 
@@ -406,8 +407,8 @@ struct MetricRow: View {
             Text(name).foregroundStyle(.secondary)
             Text("\(v, format: .number.precision(.fractionLength(1))) \(unit)")
                 .foregroundStyle(over ? .red : .primary)
+                .numericValue((v * 10).rounded())
         }
-        .monospacedDigit()
     }
 
     static func title(_ key: String) -> String {

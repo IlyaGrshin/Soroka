@@ -8,6 +8,18 @@ struct CallsView: View {
 
     var body: some View {
         CallsBrowser(library: .live(calls))
+            .safeAreaInset(edge: .bottom) {
+                if let status = calls.postCall {
+                    PostCallProgressView(status: status)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                        .frame(maxWidth: 520)
+                        .padding(12)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.smooth, value: calls.postCall == nil)
     }
 }
 
@@ -225,7 +237,7 @@ struct CallRow: View {
                 Text(call.displayTitle).font(.headline).lineLimit(1)
                 Spacer(minLength: 4)
                 Text(call.startedAt, format: .dateTime.hour().minute())
-                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.subheadline).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
             }
             HStack(spacing: 6) {
                 if call.title?.isEmpty == false, let app = call.app {
@@ -251,7 +263,7 @@ struct SearchHitRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(hit.speaker) · \(TranscriptExport.clock(hit.start))")
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
             Text(Self.highlighted(hit.snippet)).font(.subheadline).lineLimit(3)
         }
         .padding(.vertical, 2)

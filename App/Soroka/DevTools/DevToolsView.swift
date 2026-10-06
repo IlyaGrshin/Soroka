@@ -180,7 +180,7 @@ private struct SessionDetail: View {
                 ForEach(record.metrics.keys.sorted(), id: \.self) { key in
                     GridRow {
                         Text(DevMetricTitle.title(key)).foregroundStyle(.secondary)
-                        Text(record.metrics[key]!, format: .number.precision(.fractionLength(0...1))).monospacedDigit()
+                        Text(record.metrics[key]!, format: .number.precision(.fractionLength(0...1))).monospacedDigit().contentTransition(.numericText())
                     }
                 }
                 ForEach(record.samples.keys.sorted(), id: \.self) { key in
@@ -387,7 +387,7 @@ private struct MetricsGrid: View {
             ForEach(record.metrics.keys.sorted(), id: \.self) { key in
                 GridRow {
                     Text(DevMetricTitle.title(key)).foregroundStyle(.secondary)
-                    Text(record.metrics[key]!, format: .number.precision(.fractionLength(0...1))).monospacedDigit()
+                    Text(record.metrics[key]!, format: .number.precision(.fractionLength(0...1))).monospacedDigit().contentTransition(.numericText())
                 }
             }
             ForEach(record.samples.keys.sorted(), id: \.self) { key in
@@ -459,7 +459,7 @@ private struct ResourcesTab: View {
                         ForEach((monitor.latest?.cpuPercentByGroup ?? [:]).sorted { $0.value > $1.value }, id: \.key) { group, cpu in
                             GridRow {
                                 Text(group)
-                                Text("\(cpu, format: .number.precision(.fractionLength(1))) %").monospacedDigit()
+                                Text("\(cpu, format: .number.precision(.fractionLength(1))) %").numericValue(Int(cpu * 10))
                             }
                         }
                     }
@@ -479,7 +479,7 @@ private struct ResourcesTab: View {
                                 Text(key).lineLimit(1).truncationMode(.middle)
                                 Text("\(s.count)"); Text(fmt(s.p50)); Text(fmt(s.p95)); Text(fmt(s.max))
                             }
-                            .monospacedDigit()
+                            .numericValue(s.count)
                         }
                     }
                     .font(.callout)
@@ -492,7 +492,7 @@ private struct ResourcesTab: View {
                                 Text(load.model).lineLimit(1).truncationMode(.middle)
                                 Text(load.computeUnit)
                                 Text(load.source).bold()
-                                Text("\(fmt(load.milliseconds)) мс").monospacedDigit()
+                                Text("\(fmt(load.milliseconds)) мс").monospacedDigit().contentTransition(.numericText())
                             }
                         }
                     }
@@ -517,7 +517,7 @@ private struct ResourcesTab: View {
     private func stat(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title3.monospacedDigit())
+            Text(value).font(.title3).numericValue(value)
         }
     }
 }
@@ -543,7 +543,7 @@ private struct DataTab: View {
                     HStack {
                         let c = store.counts
                         Text("\(c.total) записей, с эталоном \(c.labeled), исправлено \(c.corrected), плохих \(c.bad)")
-                            .monospacedDigit().foregroundStyle(.secondary)
+                            .numericValue([c.total, c.labeled, c.corrected, c.bad]).foregroundStyle(.secondary)
                         Button("Показать в Finder") { Finder.reveal(DevTools.root.appending(path: "dataset")) }
                         Button("Обновить") { Task { await tools.capture.sync(); store.reload() } }
                     }

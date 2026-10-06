@@ -25,7 +25,15 @@ final class AppModel {
         case failed(String)
     }
 
-    var phase: Phase = .starting { didSet { if phase != oldValue { log.info("phase → \(String(describing: self.phase), privacy: .public)") } } }
+    var phase: Phase = .starting {
+        didSet {
+            guard phase != oldValue else { return }
+            log.info("phase → \(String(describing: self.phase), privacy: .public)")
+            startingSince = phase == .starting ? .now : nil
+        }
+    }
+    /// When the recognizer started loading (`phase == .starting`): the menu shows the elapsed time / ETA.
+    private(set) var startingSince: Date? = .now
     var micStatus = Permissions.Microphone.notDetermined
     var micGranted: Bool { micStatus == .granted }
     var inputMonitoringGranted = false
@@ -84,6 +92,9 @@ final class AppModel {
         default: "waveform"
         }
     }
+
+    /// Dictation can be used now (possibly on the CPU bridge while the Neural Engine model is still being prepared).
+    var dictationWorks: Bool { phase == .ready || phase == .listening || phase == .processing }
 
     /// Required setup (permissions, a recognizer) is incomplete: dictation cannot start.
     var setupMissing: Bool { !micGranted || !inputMonitoringGranted || !accessibilityGranted || !hasDictationModel }

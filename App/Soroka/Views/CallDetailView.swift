@@ -399,7 +399,7 @@ struct TurnView: View {
                     SpeakerRenameForm(speaker: row.speaker, name: name, renamed: name != row.speaker.label, onRename: onRename)
                 }
                 Text(TimeFormat.clock(row.start))
-                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    .font(.caption).monospacedDigit().contentTransition(.numericText()).foregroundStyle(.secondary)
                 Spacer()
                 Button("Скопировать реплику", systemImage: "doc.on.doc") { Self.copy(row.text) }
                     .labelStyle(.iconOnly)
@@ -483,7 +483,7 @@ struct FindBar: View {
                 .onExitCommand(perform: onClose)
             if !query.isEmpty {
                 Text(count == 0 ? "Нет совпадений" : "\(current + 1) из \(count)")
-                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    .font(.callout).numericValue(count * 100_000 + current).foregroundStyle(.secondary)
                     .fixedSize()
             }
             Button("Предыдущее", systemImage: "chevron.up", action: onPrevious)

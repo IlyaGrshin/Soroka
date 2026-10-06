@@ -328,9 +328,12 @@ struct OnboardingPageText: View {
 }
 
 private struct LanguagesStep: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         Form {
             LanguagePacksSection()
+            ModelPreparationSection(dictationWorks: model.dictationWorks)
         }
         .formStyle(.grouped)
         .contentMargins(.horizontal, 0, for: .scrollContent)
@@ -363,6 +366,10 @@ private struct TryItStep: View {
         HStack {
             DictationStatus(phase: model.phase)
             Spacer()
+            if let summary = ModelPreparation.shared.summary, model.phase != .starting {
+                // Dictation already works (CPU bridge); the faster Neural Engine models are still being prepared.
+                ModelPreparationBadge(summary: summary).frame(maxWidth: 280)
+            }
             if !model.tryItText.isEmpty {
                 Button("Очистить") { model.tryItText = "" }.controlSize(.small)
             }
@@ -389,7 +396,12 @@ struct DictationStatus: View {
             Label {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Готовлю модели для этого Mac…")
-                    Text("В первый раз — до минуты; диктовка заработает раньше").font(.caption).foregroundStyle(.secondary)
+                    if let summary = ModelPreparation.shared.summary {
+                        PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Text("В первый раз — до пары минут; диктовка заработает раньше").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             } icon: { ProgressView().controlSize(.small) }
         case .needsSetup: SetupStatusLabel(state: .missing, text: "Настройка не завершена")

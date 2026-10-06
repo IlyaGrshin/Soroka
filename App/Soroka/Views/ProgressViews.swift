@@ -1,0 +1,296 @@
+import SorokaInference
+import SwiftUI
+
+// MARK: - Model preparation
+
+/// «Готовлю модели для этого Mac»: per-model rows and the overall bar (onboarding, Settings → Модели).
+/// Shows nothing when no model took noticeable time to prepare.
+struct ModelPreparationSection: View {
+    var preparation = ModelPreparation.shared
+    /// Dictation already runs (CPU bridge) while the Neural Engine models are being prepared.
+    var dictationWorks = false
+    var title = "Готовлю модели для этого Mac"
+
+    var body: some View {
+        let rows = preparation.rows
+        if !rows.isEmpty {
+            Section {
+                if let summary = preparation.summary {
+                    ModelPreparationOverall(summary: summary, dictationWorks: dictationWorks)
+                } else {
+                    SetupStatusLabel(state: .done, text: rows.contains { if case .failed = $0.state { true } else { false } }
+                                     ? "Подготовка завершена с ошибками" : "Модели готовы")
+                }
+                ForEach(rows) { row in
+                    ModelPreparationRowView(row: row, now: preparation.now)
+                }
+            } header: {
+                Text(title)
+            } footer: {
+                Text("Один раз после установки моделей или обновления macOS: Core AI и Neural Engine собирают модели под этот Mac. Время — примерное; потом модели загружаются за доли секунды.")
+            }
+        }
+    }
+}
+
+/// Overall progress weighted by the estimates, with the time left.
+struct ModelPreparationOverall: View {
+    let summary: ModelPreparation.Summary
+    var dictationWorks = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ProgressView(value: summary.fraction)
+                .progressViewStyle(.linear)
+                .animation(.smooth, value: summary.fraction)
+            HStack(alignment: .firstTextBaseline) {
+                Text("Готово \(summary.readyCount) из \(summary.total)")
+                    .contentTransition(.numericText())
+                Spacer()
+                PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            .animation(.snappy, value: summary.readyCount)
+            if dictationWorks {
+                SetupStatusLabel(state: .done, text: "Диктовка уже работает — пока на CPU, затем быстрее")
+                    .font(.callout)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// «осталось ≈ 40 с» or «дольше обычного, продолжаю…». Animates only when the rounded text changes.
+struct PreparationETAText: View {
+    let remaining: Double
+    let overdue: Bool
+
+    var body: some View {
+        let text = overdue ? "дольше обычного, продолжаю…" : "осталось " + ApproxDuration.text(remaining)
+        Text(text)
+            .monospacedDigit()
+            .contentTransition(.numericText(countsDown: true))
+            .animation(.snappy, value: text)
+    }
+}
+
+/// One model: name, state, elapsed and its own estimate.
+struct ModelPreparationRowView: View {
+    let row: ModelPreparation.Row
+    let now: Date
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 6) {
+                Text(detail)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: detail)
+                    .foregroundStyle(.secondary)
+                stateIcon
+            }
+        } label: {
+            Label {
+                Text(row.family.title)
+                Text(subtitle)
+            } icon: {
+                Image(systemName: row.family.symbol).foregroundStyle(.tint)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var stateIcon: some View {
+        switch row.state {
+        case .waiting: Image(systemName: "clock").foregroundStyle(.secondary)
+        case .preparing, .bridged: ProgressView().controlSize(.small)
+        case .ready: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        case .failed: Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
+        }
+    }
+
+    private var subtitle: String {
+        switch row.state {
+        case .waiting: "В очереди"
+        case .preparing: row.unit == "neuralEngine" ? "Собираю для Neural Engine" : "Собираю для этого Mac"
+        case .bridged: "Уже работает на CPU, Neural Engine готовится"
+        case .ready: "Готово"
+        case .failed(let message): "Не удалось: \(message)"
+        }
+    }
+
+    private var detail: String {
+        switch row.state {
+        case .waiting:
+            return ApproxDuration.text(row.estimate)
+        case .preparing, .bridged:
+            let elapsed = ApproxDuration.elapsed(row.elapsed(at: now) ?? 0)
+            if row.isOverdue(at: now) { return "\(elapsed) · дольше обычного, продолжаю…" }
+            return "\(elapsed) · осталось \(ApproxDuration.text(row.remaining(at: now) ?? 0))"
+        case .ready(let seconds):
+            return "за " + ApproxDuration.spent(seconds)
+        case .failed:
+            return ""
+        }
+    }
+}
+
+/// Compact line for the menu: «Готовлю модели · ≈ 40 с» with a thin bar.
+struct ModelPreparationBadge: View {
+    let summary: ModelPreparation.Summary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "cpu").foregroundStyle(.secondary).frame(width: 20)
+                Text(summary.bridgedOnly ? "Ускоряю модели" : "Готовлю модели")
+                Spacer(minLength: 4)
+                PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: summary.fraction)
+                .progressViewStyle(.linear)
+                .controlSize(.small)
+                .animation(.smooth, value: summary.fraction)
+        }
+        .font(.callout)
+        .help("Первая подготовка моделей под этот Mac (после установки или обновления macOS). Диктовка работает уже сейчас, если модель запущена на CPU.")
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Post-call processing
+
+/// «Обрабатываю звонок…»: stage, bar and time left (menu: compact; calls window: full).
+struct PostCallProgressView: View {
+    let status: PostCallStatus
+    var compact = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let remaining = status.remaining(at: context.date)
+            let elapsed = ApproxDuration.elapsed(context.date.timeIntervalSince(status.startedAt))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    if compact { ProgressView().controlSize(.small).frame(width: 20) }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Обрабатываю звонок…")
+                        Text(status.stage.title)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .animation(.snappy, value: status.stage.title)
+                    }
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        if let remaining {
+                            let text = "осталось " + ApproxDuration.text(remaining)
+                            Text(text)
+                                .contentTransition(.numericText(countsDown: true))
+                                .animation(.snappy, value: text)
+                        }
+                        Text(elapsed)
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .contentTransition(.numericText())
+                    }
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                }
+                if let fraction = status.fraction {
+                    ProgressView(value: fraction)
+                        .progressViewStyle(.linear)
+                        .controlSize(compact ? .small : .regular)
+                        .animation(.smooth, value: fraction)
+                } else {
+                    ProgressView().progressViewStyle(.linear).controlSize(compact ? .small : .regular)
+                }
+                if !compact {
+                    Text("\(ApproxDuration.spent(status.audioSeconds)) звука · обычно \(ApproxDuration.text(status.expectedTotal)) на этом Mac")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .monospacedDigit()
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+// MARK: - Changing numbers
+
+extension View {
+    /// A number that changes on screen: monospaced digits, digits roll (`numericText`) when the *displayed* value
+    /// changes — pass the rounded/formatted value, so high-frequency updates of the same text don't animate.
+    func numericValue<V: Equatable>(_ value: V, countsDown: Bool = false) -> some View {
+        monospacedDigit()
+            .contentTransition(.numericText(countsDown: countsDown))
+            .animation(.snappy, value: value)
+    }
+}
+
+// MARK: - Elapsed
+
+/// «0:12» since `since`, ticking once a second (waits without an estimate).
+struct ElapsedText: View {
+    let since: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let text = ApproxDuration.elapsed(context.date.timeIntervalSince(since))
+            Text(text)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(.snappy, value: text)
+        }
+    }
+}
+
+// MARK: - Previews
+
+#if DEBUG
+@MainActor
+private func samplePreparation(bridged: Bool = false) -> ModelPreparation {
+    let prep = ModelPreparation(listen: false)
+    let now = Date()
+    func load(_ id: UInt64, _ file: String, _ unit: String = "neuralEngine") -> ModelLoad {
+        ModelLoad(id: id, url: URL(filePath: "/models/\(file)"), unit: unit)
+    }
+    prep.apply(ModelLoadEvent(load: load(1, "silero_vad_v6_fp32_explicit.aimodel", "cpu"), kind: .ready(source: .jit, milliseconds: 1400),
+                              date: now.addingTimeInterval(-50)))
+    prep.apply(ModelLoadEvent(load: load(2, "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"), kind: .started, date: now.addingTimeInterval(-42)))
+    if bridged {
+        prep.apply(ModelLoadEvent(load: load(2, "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"), kind: .cpuBridged, date: now.addingTimeInterval(-38)))
+    }
+    prep.apply(ModelLoadEvent(load: load(3, "nemotron_diar_low_pal6.aimodel"), kind: .queued, date: now.addingTimeInterval(-40)))
+    prep.apply(ModelLoadEvent(load: load(4, "parakeet_unified_en_ane_pal6.aimodel"), kind: .queued, date: now.addingTimeInterval(-40)))
+    return prep
+}
+
+#Preview("Подготовка моделей") {
+    Form { ModelPreparationSection(preparation: samplePreparation(bridged: true), dictationWorks: true) }
+        .formStyle(.grouped)
+        .frame(width: 560, height: 420)
+}
+
+#Preview("Подготовка — меню") {
+    if let summary = samplePreparation().summary {
+        ModelPreparationBadge(summary: summary).padding().frame(width: 330)
+    }
+}
+
+#Preview("Обработка звонка") {
+    let status = PostCallStatus(stage: .recognizing(.ru, done: 14, total: 52), audioSeconds: 2400,
+                                startedAt: .now.addingTimeInterval(-9), fraction: 0.4, passFraction: 0.3,
+                                passStartedAt: .now.addingTimeInterval(-6), expectedTotal: 29)
+    VStack(spacing: 20) {
+        PostCallProgressView(status: status, compact: true).frame(width: 300)
+        Divider()
+        PostCallProgressView(status: status).frame(width: 460)
+    }
+    .padding()
+}
+#endif

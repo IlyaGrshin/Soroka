@@ -40,6 +40,7 @@ struct SorokaApp: App {
         #if DEBUG
         _ = DevTools.shared  // arms the developer probe before the first model load / dictation
         #endif
+        _ = ModelPreparation.shared // listens to model loads from the first one
         let model = AppModel()
         let calls = CallController()
         calls.captionsEnabled = UserDefaults.standard.bool(forKey: SettingsKey.captionsEnabled)

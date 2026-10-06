@@ -10,6 +10,11 @@ struct MenuBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             StatusHeader(phase: model.phase)
+            if let summary = ModelPreparation.shared.summary {
+                ModelPreparationBadge(summary: summary)
+            } else if model.phase == .starting, let since = model.startingSince {
+                StartingLine(since: since)
+            }
             if model.phase == .needsSetup {
                 SetupSummary()
             } else if !model.lastText.isEmpty {
@@ -140,6 +145,8 @@ struct LastDictation: View {
             if let latencyMs {
                 Text("Отпускание Fn → текст: \(latencyMs, format: .number.precision(.fractionLength(0))) мс")
                     .font(.caption).monospacedDigit().foregroundStyle(.tertiary)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: Int(latencyMs))
             }
         }
         .padding(12)
@@ -238,6 +245,13 @@ struct CallSection: View {
                     .buttonStyle(.glassProminent)
                     .tint(.red)
                     .controlSize(.large)
+                } else if let since = calls.startingSince {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small).frame(width: 20)
+                        Text("Готовлю распознавание…")
+                        Spacer()
+                        ElapsedText(since: since).foregroundStyle(.secondary)
+                    }
                 } else {
                     HStack(spacing: 8) {
                         Image(systemName: "phone.badge.waveform").frame(width: 20)
@@ -282,7 +296,10 @@ struct CallSection: View {
                         .symbolEffect(.pulse, options: .repeating)
                         .frame(width: 20)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Идёт запись")
+                        HStack(spacing: 6) {
+                            Text("Идёт запись")
+                            ElapsedText(since: calls.startedAt).foregroundStyle(.secondary)
+                        }
                         Text(app).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -304,11 +321,42 @@ struct CallSection: View {
                 }
                 CaptionsClickThroughToggle()
             case .processing:
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small).frame(width: 20)
-                    Text("Обрабатываю звонок…")
+                if let status = calls.postCall {
+                    PostCallProgressView(status: status, compact: true)
+                } else {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small).frame(width: 20)
+                        Text("Обрабатываю звонок…")
+                    }
                 }
             }
+        }
+    }
+}
+
+/// The recognizer is loading but nothing is visibly being prepared (warm load, engine restart): elapsed time.
+struct StartingLine: View {
+    let since: Date
+    @State private var shown = false
+
+    var body: some View {
+        ZStack {
+            if shown {
+                HStack(spacing: 6) {
+                    Image(systemName: "hourglass").foregroundStyle(.secondary).frame(width: 20)
+                    Text("Загружаю распознавание")
+                    Spacer()
+                    ElapsedText(since: since).foregroundStyle(.secondary)
+                }
+                .font(.callout)
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        // Warm loads take a fraction of a second: show the line only if it lasts.
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            withAnimation(.easeOut(duration: 0.2)) { shown = true }
         }
     }
 }
