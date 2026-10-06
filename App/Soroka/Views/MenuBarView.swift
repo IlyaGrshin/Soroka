@@ -248,17 +248,23 @@ struct CallSection: View {
                     // Anything that plays audio (a video, a webinar in the browser…): live captions only, or a recording.
                     HStack {
                         Menu("Субтитры к…", systemImage: "captions.bubble") {
-                            let apps = CallDetector.playingApps()
-                            if apps.isEmpty { Text("Сейчас ничего не играет") }
-                            ForEach(apps, id: \.self) { app in
-                                Button(Self.appName(app)) { Task { await calls.startCaptions(app) } }
+                            let apps = Self.captureCandidates()
+                            if apps.isEmpty { Text("Нет подходящих приложений") }
+                            ForEach(apps, id: \.app) { item in
+                                Button(Self.appName(item.app) + (item.playing ? "" : " — сейчас тихо")) {
+                                    let app = item.app
+                                    Task { await calls.startCaptions(app) }
+                                }
                             }
                         }
                         Menu("Записать…", systemImage: "record.circle") {
-                            let apps = CallDetector.playingApps()
-                            if apps.isEmpty { Text("Сейчас ничего не играет") }
-                            ForEach(apps, id: \.self) { app in
-                                Button(Self.appName(app)) { Task { await calls.start(app) } }
+                            let apps = Self.captureCandidates()
+                            if apps.isEmpty { Text("Нет подходящих приложений") }
+                            ForEach(apps, id: \.app) { item in
+                                Button(Self.appName(item.app) + (item.playing ? "" : " — сейчас тихо")) {
+                                    let app = item.app
+                                    Task { await calls.start(app) }
+                                }
                             }
                         }
                     }
@@ -361,5 +367,24 @@ extension CallSection {
         NSRunningApplication(processIdentifier: app.pid)?.localizedName
             ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID).map { FileManager.default.displayName(atPath: $0.path) }
             ?? app.bundleID
+    }
+}
+
+extension CallSection {
+    /// Apps to caption or record: those playing audio now, then running browsers and call apps that are silent at
+    /// the moment (a paused video still has to be selectable — the tap starts capturing as soon as sound plays).
+    static func captureCandidates() -> [(app: CallDetector.ActiveCall, playing: Bool)] {
+        let playing = CallDetector.playingApps()
+        var seen = Set(playing.map(\.bundleID))
+        var result = playing.map { (app: $0, playing: true) }
+        let me = Bundle.main.bundleIdentifier
+        for running in NSWorkspace.shared.runningApplications where running.activationPolicy == .regular {
+            guard let id = running.bundleIdentifier, id != me,
+                  CallDetector.isBrowser(id) || CallDetector.knownApps.contains(where: { id.hasPrefix($0) }) else { continue }
+            let key = CallDetector.browsers.first { id.hasPrefix($0) } ?? id
+            guard seen.insert(key).inserted else { continue }
+            result.append((app: CallDetector.ActiveCall(bundleID: key, pid: running.processIdentifier), playing: false))
+        }
+        return result
     }
 }

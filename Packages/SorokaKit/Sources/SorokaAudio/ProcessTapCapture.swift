@@ -197,6 +197,11 @@ public enum CallDetector {
     public struct ActiveCall: Sendable, Hashable {
         public var bundleID: String
         public var pid: pid_t
+
+        public init(bundleID: String, pid: pid_t) {
+            self.bundleID = bundleID
+            self.pid = pid
+        }
     }
 
     /// Browsers: call audio comes from helper processes → capture all system audio (except Soroka) instead of one PID.
