@@ -55,6 +55,29 @@ public final class AudioRingBuffer: @unchecked Sendable {
         return out
     }
 
+    /// Consumer side without allocation: moves up to `buffer.count` unread samples into `buffer`, rounded down to a
+    /// multiple of `multiple` (whole interleaved frames); the rest stays unread. Returns the number copied.
+    public func read(into buffer: UnsafeMutableBufferPointer<Float>, multiple: Int = 1) -> Int {
+        guard let base = buffer.baseAddress else { return 0 }
+        let w = written.load(ordering: .acquiring)
+        var r = read.load(ordering: .relaxed)
+        if w - r > capacity { r = w - capacity }
+        var count = min(w - r, buffer.count)
+        count -= count % max(multiple, 1)
+        guard count > 0 else { return 0 }
+        var copied = 0
+        var p = r
+        while copied < count {
+            let index = p % capacity
+            let n = min(count - copied, capacity - index)
+            (base + copied).update(from: storage + index, count: n)
+            copied += n
+            p += n
+        }
+        read.store(r + count, ordering: .releasing)
+        return count
+    }
+
     /// Copies the most recent `count` samples without consuming them (used for pre-roll).
     public func latest(_ count: Int) -> [Float] {
         let w = written.load(ordering: .acquiring)

@@ -17,49 +17,62 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
     /// macOS 26+: capture by bundle IDs (all matching processes, re-attached if they restart) — used for browsers,
     /// whose call audio comes from helper / WebKit processes.
     public let bundleIDs: [String]
-    private var tapID = AudioObjectID(kAudioObjectUnknown)
-    private var aggregateID = AudioObjectID(kAudioObjectUnknown)
-    private var ioProc: AudioDeviceIOProcID?
-    private var ring: AudioRingBuffer?
-    private var resampler: StreamingResampler?
-    private var channels = 2
+    /// The tap, its aggregate device and IO proc (Core Audio objects to destroy), under one lock.
+    private let device = Mutex(Device())
+    private struct Device {
+        var tapID = AudioObjectID(kAudioObjectUnknown)
+        var aggregateID = AudioObjectID(kAudioObjectUnknown)
+        var ioProc: AudioDeviceIOProcID?
+        var drainer: RingDrainer?
+    }
     /// IO callbacks so far (diagnostics: zero means the aggregate device never ran).
     public let ioCallbacks = CallbackCounter()
-    private let capture = Mutex<(continuation: AsyncStream<AudioChunk>.Continuation, task: Task<Void, Never>, delivered: Int)?>(nil)
+    private let capture = Mutex<RingCapture?>(nil)
 
     public init(processIDs: [pid_t], bundleIDs: [String] = []) {
         self.processIDs = processIDs
         self.bundleIDs = bundleIDs
     }
 
+    /// A tap left running (a capture that failed half-way, an owner that never stopped it) would keep the system
+    /// audio capture indicator on.
+    deinit {
+        device.withLock { Self.stopTap(&$0) }
+    }
+
     public func startCapture() async throws -> AsyncStream<AudioChunk> {
-        try startTap()
-        guard let ring, let resampler else { throw SorokaError.audio("process tap not started") }
-        let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
-        let channels = channels
-        let task = Task.detached(priority: .userInitiated) { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(20))
-                self?.drain(ring: ring, resampler: resampler, channels: channels)
+        let drainer = try device.withLock { d in
+            if d.drainer == nil {
+                do {
+                    try startTap(&d)
+                } catch {
+                    Self.stopTap(&d) // whatever was created before the failure
+                    throw error
+                }
             }
+            guard let drainer = d.drainer else { throw SorokaError.audio("process tap not started") }
+            return drainer
         }
-        capture.withLock { $0 = (continuation, task, 0) }
+        let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
+        let running = RingCapture(drainer: drainer, continuation: continuation)
+        capture.withLock { $0 = running }
+        running.start(pollInterval: .milliseconds(20))
         return stream
     }
 
+    /// Stops delivery (after a final drain) and destroys the tap; also cleans up a tap whose capture never started.
     public func stopCapture() async {
-        guard let state = capture.withLock({ $0 }) else { return }
-        state.task.cancel()
-        if let ring, let resampler { drain(ring: ring, resampler: resampler, channels: channels) }
-        capture.withLock { $0 = nil }
-        state.continuation.finish()
-        stopTap()
+        if let running = capture.withLock({ $0 }), await running.stop() {
+            capture.withLock { if $0 === running { $0 = nil } }
+        }
+        device.withLock { Self.stopTap(&$0) }
     }
 
     // MARK: - Core Audio plumbing
 
-    private func startTap() throws {
-        guard tapID == kAudioObjectUnknown else { return }
+    /// Caller holds `device`; on a throw the caller destroys what was created (`stopTap`).
+    private func startTap(_ d: inout Device) throws {
+        guard d.tapID == kAudioObjectUnknown else { return }
         let description: CATapDescription
         if !bundleIDs.isEmpty {
             description = CATapDescription(stereoMixdownOfProcesses: [])
@@ -76,7 +89,7 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
         description.isPrivate = true
         var tap = AudioObjectID(kAudioObjectUnknown)
         try check(AudioHardwareCreateProcessTap(description, &tap), "create process tap")
-        tapID = tap
+        d.tapID = tap
 
         let outputUID = try Self.defaultOutputUID()
         let aggregate: [String: Any] = [
@@ -92,18 +105,17 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
         ]
         var device = AudioObjectID(kAudioObjectUnknown)
         try check(AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &device), "create aggregate device")
-        aggregateID = device
+        d.aggregateID = device
 
         var format = AudioStreamBasicDescription()
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         var address = AudioObjectPropertyAddress(mSelector: kAudioTapPropertyFormat, mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
-        try check(AudioObjectGetPropertyData(tapID, &address, 0, nil, &size, &format), "read tap format")
-        channels = max(Int(format.mChannelsPerFrame), 1)
+        try check(AudioObjectGetPropertyData(tap, &address, 0, nil, &size, &format), "read tap format")
+        let channels = max(Int(format.mChannelsPerFrame), 1)
         tapLog.info("tap format \(format.mSampleRate) Hz × \(format.mChannelsPerFrame) ch, output \(outputUID, privacy: .public)")
         let ring = AudioRingBuffer(capacity: Int(format.mSampleRate) * 30 * channels)
-        self.ring = ring
-        self.resampler = try StreamingResampler(inputRate: format.mSampleRate)
+        let drainer = RingDrainer(ring: ring, resampler: try StreamingResampler(inputRate: format.mSampleRate), channels: channels)
 
         var proc: AudioDeviceIOProcID?
         let callbacks = ioCallbacks
@@ -117,42 +129,25 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
                 ring.write(UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count))
             }
         }, "create IO proc")
-        ioProc = proc
+        d.ioProc = proc
         try check(AudioDeviceStart(device, proc), "start aggregate device")
+        d.drainer = drainer
     }
 
-    private func stopTap() {
-        if aggregateID != kAudioObjectUnknown {
-            if let ioProc {
-                AudioDeviceStop(aggregateID, ioProc)
-                AudioDeviceDestroyIOProcID(aggregateID, ioProc)
+    /// Destroys the IO proc, aggregate device and tap (whichever exist). Caller holds `device`.
+    private static func stopTap(_ d: inout Device) {
+        if d.aggregateID != kAudioObjectUnknown {
+            if let ioProc = d.ioProc {
+                AudioDeviceStop(d.aggregateID, ioProc)
+                AudioDeviceDestroyIOProcID(d.aggregateID, ioProc)
             }
-            AudioHardwareDestroyAggregateDevice(aggregateID)
+            AudioHardwareDestroyAggregateDevice(d.aggregateID)
         }
-        if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
-        ioProc = nil
-        aggregateID = AudioObjectID(kAudioObjectUnknown)
-        tapID = AudioObjectID(kAudioObjectUnknown)
-    }
-
-    /// Interleaved device-rate frames → mono → 16 kHz chunk.
-    private func drain(ring: AudioRingBuffer, resampler: StreamingResampler, channels: Int) {
-        let raw = ring.readAvailable()
-        guard raw.count >= channels else { return }
-        let frames = raw.count / channels
-        var mono = [Float](repeating: 0, count: frames)
-        for f in 0..<frames {
-            var sum: Float = 0
-            for c in 0..<channels { sum += raw[f * channels + c] }
-            mono[f] = sum / Float(channels)
-        }
-        let samples = resampler.process(mono)
-        guard !samples.isEmpty else { return }
-        capture.withLock { state in
-            guard let s = state else { return }
-            s.continuation.yield(AudioChunk(samples: samples, startSample: s.delivered))
-            state?.delivered += samples.count
-        }
+        if d.tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(d.tapID) }
+        d.ioProc = nil
+        d.drainer = nil
+        d.aggregateID = AudioObjectID(kAudioObjectUnknown)
+        d.tapID = AudioObjectID(kAudioObjectUnknown)
     }
 
     private func check(_ status: OSStatus, _ what: String) throws {
