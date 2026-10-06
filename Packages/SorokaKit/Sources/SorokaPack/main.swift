@@ -211,7 +211,10 @@ func build() throws {
         let listing = try list.map { "\($0) \(try contentHash(models.appending(path: $0)))" }.joined(separator: "\n")
         let version = String(SHA256.hash(data: Data(listing.utf8)).map { String(format: "%02x", $0) }.joined().prefix(16))
         var aot = aotFiles(for: list, in: models)
-        if let architectures { aot = aot.filter { architectures.contains($0.key) } }
+        // AOT add-ons are opt-in (deferred: on-device specialization + the CPU bridge cover the first launch, and
+        // per-architecture add-ons multiply download and R2 size). `--arch all` or `--arch h16g,…` to include them.
+        if let architectures, !architectures.contains("all") { aot = aot.filter { architectures.contains($0.key) } }
+        else if architectures == nil { aot = [:] }
 
         let old = previous?.pack(spec.id)
         let base: (files: [PackManifest.File], archive: PackManifest.Archive)

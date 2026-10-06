@@ -8,7 +8,7 @@
 #   zsh Tools/pack_models.sh build [opts]         → dist/models/{packs/<version>/…, manifest/latest.json(.sig)}
 #        opts: --models DIR (default ~/Library/Application Support/Soroka/models, symlinks followed)
 #              --compression none|lzfse (default none: weights don't compress) --part-mib N (default 256, ≤ 300)
-#              --arch h16g,h15g (AOT add-ons, default: all found) --force (re-archive unchanged packs)
+#              --arch h16g,h15g|all (AOT add-ons; default: none — deferred) --force (re-archive unchanged packs)
 #              --catalog F --prefix P (tests: another pack list, object keys under P)
 #   zsh Tools/pack_models.sh publish [--dry-run] [--prefix P]   upload missing parts, then the manifest
 #   zsh Tools/pack_models.sh verify [--prefix P]  check the built manifest against SOROKA_MANIFEST_PUBLIC_KEY

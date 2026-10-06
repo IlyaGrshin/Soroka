@@ -1,0 +1,45 @@
+== tts_paused_ru baseline
+  dictation.segments_per_item n=   4  p50=    3.00  p95=    3.00  max=    3.00
+  dictation.speech_end_to_segment_ms n=  12  p50=  351.63  p95=  360.38  max=  360.38
+== tts_paused_ru t0.5i0.7
+  dictation.segments_per_item n=   4  p50=    3.00  p95=    3.00  max=    3.00
+  dictation.speech_end_to_segment_ms n=  12  p50=  226.96  p95=  273.09  max=  273.09
+  dictation.turn_ms n=  12  p50=    3.84  p95=   43.00  max=   43.00
+== tts_paused_ru t0.7i0.7
+  dictation.segments_per_item n=   4  p50=    3.00  p95=    3.00  max=    3.00
+  dictation.speech_end_to_segment_ms n=  12  p50=  229.23  p95=  710.52  max=  710.52
+  dictation.turn_ms n=  12  p50=    4.97  p95=   10.73  max=   10.73
+== tts_paused_ru t0.9i0.7
+  dictation.segments_per_item n=   4  p50=    3.00  p95=    3.00  max=    3.00
+  dictation.speech_end_to_segment_ms n=  12  p50=  226.96  p95=  710.63  max=  710.63
+  dictation.turn_ms n=  12  p50=    3.99  p95=    5.24  max=    5.24
+== turn_hesitant_ru baseline
+  dictation.segments_per_item n=   8  p50=    4.00  p95=    4.00  max=    4.00
+  dictation.speech_end_to_segment_ms n=  29  p50=  355.15  p95=  961.82  max=  961.82
+== turn_hesitant_ru t0.5i0.7
+  dictation.segments_per_item n=   8  p50=    2.00  p95=    2.00  max=    2.00
+  dictation.speech_end_to_segment_ms n=  16  p50=  236.17  p95=  707.18  max=  707.18
+  dictation.turn_ms n=  33  p50=    4.24  p95=    4.83  max=    7.50
+== turn_hesitant_ru t0.7i0.7
+  dictation.segments_per_item n=   8  p50=    2.00  p95=    2.00  max=    2.00
+  dictation.speech_end_to_segment_ms n=  16  p50=  233.83  p95=  711.20  max=  711.20
+  dictation.turn_ms n=  33  p50=    4.16  p95=    6.44  max=   10.17
+== turn_hesitant_ru t0.9i0.7
+  dictation.segments_per_item n=   8  p50=    2.00  p95=    2.00  max=    2.00
+  dictation.speech_end_to_segment_ms n=  16  p50=  238.53  p95=  714.23  max=  714.23
+  dictation.turn_ms n=  33  p50=    4.20  p95=    4.64  max=    4.67
+== turn_golos_ru baseline
+  dictation.segments_per_item n=  15  p50=    4.03  p95=    5.00  max=    5.00
+  dictation.speech_end_to_segment_ms n=  54  p50=  351.63  p95=  362.28  max= 1223.89
+== turn_golos_ru t0.5i0.7
+  dictation.segments_per_item n=  15  p50=    4.03  p95=    5.00  max=    5.00
+  dictation.speech_end_to_segment_ms n=  54  p50=  231.52  p95=  712.69  max= 1216.59
+  dictation.turn_ms n=  58  p50=    2.71  p95=   80.63  max=  162.56
+== turn_golos_ru t0.7i0.7
+  dictation.segments_per_item n=  15  p50=    4.03  p95=    5.00  max=    5.00
+  dictation.speech_end_to_segment_ms n=  54  p50=  226.96  p95=  712.69  max= 1215.77
+  dictation.turn_ms n=  58  p50=    4.24  p95=    4.83  max=    6.91
+== turn_golos_ru t0.9i0.7
+  dictation.segments_per_item n=  15  p50=    4.03  p95=    5.00  max=    5.00
+  dictation.speech_end_to_segment_ms n=  54  p50=  233.83  p95=  712.69  max= 1215.64
+  dictation.turn_ms n=  58  p50=    4.46  p95=   10.18  max=   10.22

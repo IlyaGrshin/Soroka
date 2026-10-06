@@ -1,0 +1,140 @@
+{
+  "date" : "2026-10-05T06:22:08Z",
+  "environment" : {
+    "appVersion" : "dev",
+    "chip" : "Apple M4",
+    "gitSHA" : "unknown",
+    "osBuild" : "Version 27.0 (Build 26A428)",
+    "powerSource" : "normal",
+    "thermalState" : "nominal"
+  },
+  "labels" : {
+    "engine" : "gigaam_v3_e2e_ctc@coreai:fp16_ane",
+    "incremental" : "true",
+    "manifest" : "turn_hesitant_ru.jsonl",
+    "release_delay_ms" : "250",
+    "smart_turn" : "off",
+    "speculative" : "true",
+    "vad" : "\/Users\/grshn\/Documents\/GitHub\/Soroka\/Tools\/convert\/silero_vad\/out\/silero_vad_v6_fp32_explicit.aimodel"
+  },
+  "metrics" : {
+    "asr.rtfx[gigaam_v3_e2e_ctc@coreai:fp16_ane]" : {
+      "count" : 73,
+      "max" : 409.88398192392486,
+      "mean" : 199.19993028211755,
+      "min" : 13.967128145672783,
+      "p50" : 187.8618829731957,
+      "p95" : 384.5719314042645,
+      "p99" : 409.88398192392486
+    },
+    "asr.segment_ms[gigaam_v3_e2e_ctc@coreai:fp16_ane]" : {
+      "count" : 73,
+      "max" : 73.315,
+      "mean" : 10.240961757990867,
+      "min" : 8.074708333333334,
+      "p50" : 8.594345296326903,
+      "p95" : 13.718839215193926,
+      "p99" : 73.315
+    },
+    "dictation.asr_tail_ms" : {
+      "count" : 8,
+      "max" : 0.026125,
+      "mean" : 0.014328125,
+      "min" : 0.008708333333333332,
+      "p50" : 0.013082088781170804,
+      "p95" : 0.026125,
+      "p99" : 0.026125
+    },
+    "dictation.capture_tail_ms" : {
+      "count" : 8,
+      "max" : 0.009125,
+      "mean" : 0.007161458333333334,
+      "min" : 0.005208333333333333,
+      "p50" : 0.009125,
+      "p95" : 0.009125,
+      "p99" : 0.009125
+    },
+    "dictation.e2e_ms" : {
+      "count" : 8,
+      "max" : 2.5079166666666666,
+      "mean" : 0.762171875,
+      "min" : 0.161125,
+      "p50" : 0.3630913774096189,
+      "p95" : 2.5079166666666666,
+      "p99" : 2.5079166666666666
+    },
+    "dictation.first_buffer_ms" : {
+      "count" : 8,
+      "max" : 0.2514166666666667,
+      "mean" : 0.18723437499999998,
+      "min" : 0.1353333333333333,
+      "p50" : 0.17044785022367712,
+      "p95" : 0.2514166666666667,
+      "p99" : 0.2514166666666667
+    },
+    "dictation.hotkey_latency_ms" : {
+      "count" : 8,
+      "max" : 0.0003333333333333333,
+      "mean" : 0.000203125,
+      "min" : 8.333333333333333e-05,
+      "p50" : 0.0003333333333333333,
+      "p95" : 0.0003333333333333333,
+      "p99" : 0.0003333333333333333
+    },
+    "dictation.insert_ms" : {
+      "count" : 8,
+      "max" : 2.372875,
+      "mean" : 0.590203125,
+      "min" : 0.05420833333333333,
+      "p50" : 0.12520709541434974,
+      "p95" : 2.372875,
+      "p99" : 2.372875
+    },
+    "dictation.post_ms" : {
+      "count" : 8,
+      "max" : 0.23904166666666665,
+      "mean" : 0.15764062499999998,
+      "min" : 0.09820833333333333,
+      "p50" : 0.14536155076810936,
+      "p95" : 0.23904166666666665,
+      "p99" : 0.23904166666666665
+    },
+    "dictation.segment_ready_ms" : {
+      "count" : 29,
+      "max" : 0.1660833333333333,
+      "mean" : 0.10534195402298849,
+      "min" : 0.06745833333333333,
+      "p50" : 0.10572205262223004,
+      "p95" : 0.12900099561249995,
+      "p99" : 0.1660833333333333
+    },
+    "dictation.segments_per_item" : {
+      "count" : 8,
+      "max" : 4,
+      "mean" : 3.625,
+      "min" : 3,
+      "p50" : 4,
+      "p95" : 4,
+      "p99" : 4
+    },
+    "dictation.speculative_hit" : {
+      "count" : 8,
+      "max" : 1,
+      "mean" : 1,
+      "min" : 1,
+      "p50" : 1,
+      "p95" : 1,
+      "p99" : 1
+    },
+    "dictation.speech_end_to_segment_ms" : {
+      "count" : 29,
+      "max" : 192.51554166666665,
+      "mean" : 78.32272270114944,
+      "min" : 18.849833333333333,
+      "p50" : 70.85068285899072,
+      "p95" : 192.51554166666665,
+      "p99" : 192.51554166666665
+    }
+  },
+  "suite" : "perf-dictation"
+}

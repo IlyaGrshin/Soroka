@@ -1,0 +1,306 @@
+{
+ "inner.encoder.conv1.weight": [
+  384,
+  80,
+  3
+ ],
+ "inner.encoder.conv1.bias": [
+  384
+ ],
+ "inner.encoder.conv2.weight": [
+  384,
+  384,
+  3
+ ],
+ "inner.encoder.conv2.bias": [
+  384
+ ],
+ "inner.encoder.embed_positions.weight": [
+  400,
+  384
+ ],
+ "inner.encoder.layers.0.self_attn.v_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.0.self_attn.q_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.0.self_attn.out_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.0.self_attn_layer_norm.weight": [
+  384
+ ],
+ "inner.encoder.layers.0.self_attn_layer_norm.bias": [
+  384
+ ],
+ "inner.encoder.layers.0.fc1.bias": [
+  1536
+ ],
+ "inner.encoder.layers.0.fc2.bias": [
+  384
+ ],
+ "inner.encoder.layers.0.final_layer_norm.weight": [
+  384
+ ],
+ "inner.encoder.layers.0.final_layer_norm.bias": [
+  384
+ ],
+ "inner.encoder.layers.1.self_attn.v_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.1.self_attn.q_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.1.self_attn.out_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.1.self_attn_layer_norm.weight": [
+  384
+ ],
+ "inner.encoder.layers.1.self_attn_layer_norm.bias": [
+  384
+ ],
+ "inner.encoder.layers.1.fc1.bias": [
+  1536
+ ],
+ "inner.encoder.layers.1.fc2.bias": [
+  384
+ ],
+ "inner.encoder.layers.1.final_layer_norm.weight": [
+  384
+ ],
+ "inner.encoder.layers.1.final_layer_norm.bias": [
+  384
+ ],
+ "inner.encoder.layers.2.self_attn.v_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.2.self_attn.q_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.2.self_attn.out_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.2.self_attn_layer_norm.weight": [
+  384
+ ],
+ "inner.encoder.layers.2.self_attn_layer_norm.bias": [
+  384
+ ],
+ "inner.encoder.layers.2.fc1.bias": [
+  1536
+ ],
+ "inner.encoder.layers.2.fc2.bias": [
+  384
+ ],
+ "inner.encoder.layers.2.final_layer_norm.weight": [
+  384
+ ],
+ "inner.encoder.layers.2.final_layer_norm.bias": [
+  384
+ ],
+ "inner.encoder.layers.3.self_attn.v_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.3.self_attn.q_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.3.self_attn.out_proj.bias": [
+  384
+ ],
+ "inner.encoder.layers.3.self_attn_layer_norm.weight": [
+  384
+ ],
+ "inner.encoder.layers.3.self_attn_layer_norm.bias": [
+  384
+ ],
+ "inner.encoder.layers.3.fc1.bias": [
+  1536
+ ],
+ "inner.encoder.layers.3.fc2.bias": [
+  384
+ ],
+ "inner.encoder.layers.3.final_layer_norm.weight": [
+  384
+ ],
+ "inner.encoder.layers.3.final_layer_norm.bias": [
+  384
+ ],
+ "inner.encoder.layer_norm.weight": [
+  384
+ ],
+ "inner.encoder.layer_norm.bias": [
+  384
+ ],
+ "inner.pool_attention.0.bias": [
+  256
+ ],
+ "inner.pool_attention.2.bias": [
+  1
+ ],
+ "inner.classifier.0.weight": [
+  256,
+  384
+ ],
+ "inner.classifier.0.bias": [
+  256
+ ],
+ "inner.classifier.1.weight": [
+  256
+ ],
+ "inner.classifier.1.bias": [
+  256
+ ],
+ "inner.classifier.4.weight": [
+  64,
+  256
+ ],
+ "inner.classifier.4.bias": [
+  64
+ ],
+ "inner.classifier.6.weight": [
+  1,
+  64
+ ],
+ "inner.classifier.6.bias": [
+  1
+ ],
+ "val_17": [
+  384,
+  384
+ ],
+ "val_25": [
+  384,
+  384
+ ],
+ "val_32": [
+  384,
+  384
+ ],
+ "val_63": [
+  1
+ ],
+ "val_75": [
+  384,
+  384
+ ],
+ "val_79": [
+  384,
+  1536
+ ],
+ "val_88": [
+  1536,
+  384
+ ],
+ "val_92": [
+  384,
+  384
+ ],
+ "val_100": [
+  384,
+  384
+ ],
+ "val_107": [
+  384,
+  384
+ ],
+ "val_148": [
+  384,
+  384
+ ],
+ "val_152": [
+  384,
+  1536
+ ],
+ "val_161": [
+  1536,
+  384
+ ],
+ "val_165": [
+  384,
+  384
+ ],
+ "val_173": [
+  384,
+  384
+ ],
+ "val_180": [
+  384,
+  384
+ ],
+ "val_221": [
+  384,
+  384
+ ],
+ "val_225": [
+  384,
+  1536
+ ],
+ "val_234": [
+  1536,
+  384
+ ],
+ "val_238": [
+  384,
+  384
+ ],
+ "val_246": [
+  384,
+  384
+ ],
+ "val_253": [
+  384,
+  384
+ ],
+ "val_294": [
+  384,
+  384
+ ],
+ "val_298": [
+  384,
+  1536
+ ],
+ "val_307": [
+  1536,
+  384
+ ],
+ "val_311": [
+  384,
+  256
+ ],
+ "val_313": [
+  256,
+  1
+ ],
+ "val_318": [
+  1
+ ],
+ "val_1": [],
+ "val_4": [],
+ "val_6": [],
+ "val_21": [
+  1
+ ],
+ "val_22": [
+  1
+ ],
+ "val_23": [
+  1
+ ],
+ "val_28": [
+  1
+ ],
+ "val_50": [
+  1
+ ],
+ "val_53": [
+  1
+ ],
+ "val_55": [
+  1
+ ],
+ "val_73": [
+  1
+ ]
+}

@@ -1,0 +1,37 @@
+{
+  "model": "Smart Turn v3.2",
+  "source": "https://huggingface.co/pipecat-ai/smart-turn-v3",
+  "code": "https://github.com/pipecat-ai/smart-turn",
+  "license": "BSD-2-Clause",
+  "files": {
+    "fp16": "smart_turn_v3_2_fp16.aimodel",
+    "fp32": "smart_turn_v3_2_fp32.aimodel"
+  },
+  "function": "main",
+  "inputs": {
+    "input_features": {
+      "shape": [
+        1,
+        80,
+        800
+      ],
+      "dtype": "float16 (fp16) / float32 (fp32)"
+    }
+  },
+  "outputs": {
+    "prob": {
+      "shape": [
+        1,
+        1
+      ],
+      "meaning": "sigmoid P(turn complete)"
+    }
+  },
+  "frontend": {
+    "window": "last 8 s (128000 samples); shorter audio zero-padded at the START",
+    "normalize": "x = (x - mean) / sqrt(var + 1e-7) over the padded window",
+    "stft": "n_fft 400, hop 160, periodic Hann, center reflect pad 200, power 2, last frame dropped",
+    "mel": "80 slaney mel filters (mel_filters.f32, [80, 201] row-major)",
+    "log": "log10(max(m, 1e-10)); floor = max - 8; (x + 4) / 4"
+  }
+}

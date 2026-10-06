@@ -1,0 +1,62 @@
+{
+ "source": "ai-sage/GigaAM-v3 revision e2e_rnnt (MIT)",
+ "dtype": "float16",
+ "hidden": 320,
+ "vocab": 1025,
+ "blank_id": 1024,
+ "tensors": {
+  "joint_w": {
+   "offset": 0,
+   "shape": [
+    1025,
+    320
+   ]
+  },
+  "joint_b": {
+   "offset": 328000,
+   "shape": [
+    1025
+   ]
+  },
+  "embed": {
+   "offset": 329025,
+   "shape": [
+    1025,
+    320
+   ]
+  },
+  "w_ih": {
+   "offset": 657025,
+   "shape": [
+    1280,
+    320
+   ]
+  },
+  "w_hh": {
+   "offset": 1066625,
+   "shape": [
+    1280,
+    320
+   ]
+  },
+  "b": {
+   "offset": 1476225,
+   "shape": [
+    1280
+   ]
+  },
+  "pred_w": {
+   "offset": 1477505,
+   "shape": [
+    320,
+    320
+   ]
+  },
+  "pred_b": {
+   "offset": 1579905,
+   "shape": [
+    320
+   ]
+  }
+ }
+}

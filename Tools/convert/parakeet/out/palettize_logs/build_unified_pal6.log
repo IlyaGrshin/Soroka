@@ -1,0 +1,92 @@
+W1005 16:01:32.176000 63319 .venv/lib/python3.13/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+W1005 16:01:32.194000 63319 .venv/lib/python3.13/site-packages/torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+/opt/homebrew/Cellar/python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/lib/python3.13/copyreg.py:99: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+[parakeet_unified_en] ignored checkpoint tensors: ['preprocessor.featurizer']
+[parakeet_unified_en] ignored checkpoint tensors: ['preprocessor.featurizer']
+  [fp16] exported encoder in 10s
+/opt/homebrew/Cellar/python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/lib/python3.13/copyreg.py:99: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+  [fp16] exported encoder_5s in 5s
+/opt/homebrew/Cellar/python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/lib/python3.13/copyreg.py:99: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+  [fp16] exported encoder_15s in 5s
+/opt/homebrew/Cellar/python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/lib/python3.13/copyreg.py:99: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+  [fp16] exported encoder_30s in 5s
+/opt/homebrew/Cellar/python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/lib/python3.13/copyreg.py:99: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+  [fp16] exported encoder_stream in 10s
+/opt/homebrew/Cellar/python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/lib/python3.13/copyreg.py:99: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+  [fp16] exported encoder_stream_560ms in 5s
+/opt/homebrew/Cellar/python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/lib/python3.13/copyreg.py:99: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+  [fp16] exported encoder_stream_160ms in 5s
+/opt/homebrew/Cellar/python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/lib/python3.13/copyreg.py:99: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+  [fp16] exported encoder_stream_1120ms in 5s
+/opt/homebrew/Cellar/python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/lib/python3.13/copyreg.py:99: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+  [fp16] exported decoder in 0s
+/opt/homebrew/Cellar/python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/lib/python3.13/copyreg.py:99: FutureWarning: `isinstance(treespec, LeafSpec)` is deprecated, use `isinstance(treespec, TreeSpec) and treespec.is_leaf()` instead.
+  return cls.__new__(cls, *args)
+  [fp16] exported joint in 0s
+coreai-torch 0.4.3: converting 10 program(s) to Core AI
+  [fp16] to_coreai in 18s
+/Users/grshn/Documents/GitHub/Soroka/Tools/convert/parakeet/.venv/lib/python3.13/site-packages/numpy/_core/fromnumeric.py:54: RuntimeWarning: overflow encountered in multiply
+  return bound(*args, **kwds)
+W1005 16:02:40.558000 63527 .venv/lib/python3.13/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+W1005 16:02:40.558000 63526 .venv/lib/python3.13/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+W1005 16:02:40.558000 63529 .venv/lib/python3.13/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+W1005 16:02:40.558000 63528 .venv/lib/python3.13/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+W1005 16:02:40.580000 63528 .venv/lib/python3.13/site-packages/torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1005 16:02:40.580000 63526 .venv/lib/python3.13/site-packages/torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1005 16:02:40.580000 63527 .venv/lib/python3.13/site-packages/torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+W1005 16:02:40.580000 63529 .venv/lib/python3.13/site-packages/torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Can't perform palettization: The number of channels at 0th axis (125) is not divisible by channel_group_size (16).
+Cannot perform palettization on coreai.constant. Skipped this op.
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Can't perform palettization: The number of channels at 0th axis (375) is not divisible by channel_group_size (16).
+Cannot perform palettization on coreai.constant. Skipped this op.
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Can't perform palettization: The number of channels at 0th axis (749) is not divisible by channel_group_size (16).
+Cannot perform palettization on coreai.constant. Skipped this op.
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Can't perform palettization: The number of channels at 0th axis (153) is not divisible by channel_group_size (16).
+Cannot perform palettization on coreai.constant. Skipped this op.
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Can't perform palettization: The number of channels at 0th axis (143) is not divisible by channel_group_size (16).
+Cannot perform palettization on coreai.constant. Skipped this op.
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Failed to palettize op coreai.constant. Skipped this op. Detailed reason about palettization failure:
+Input X contains infinity or a value too large for dtype('float64'). 
+Can't perform palettization: The number of channels at 0th axis (167) is not divisible by channel_group_size (16).
+Cannot perform palettization on coreai.constant. Skipped this op.
+  [pal6] palettize_weights {'n_bits': 6, 'granularity': <CompressionGranularity.PER_GROUPED_CHANNEL: 'per_grouped_channel'>, 'group_size': 16} in 432s; {'skipped': 6, 'hits': 2051, 'kmeans': 316}
+[parakeet_unified_en/pal6] saved /Users/grshn/Documents/GitHub/Soroka/Tools/convert/parakeet/out/parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel in 503s
