@@ -28,14 +28,16 @@ final class OverlayTextModel {
     var font: NSFont { .systemFont(ofSize: fontSize, weight: .medium) }
     var lineHeight: CGFloat { ceil(font.ascender - font.descender + font.leading) }
 
-    /// Replaces the shown text; the last `volatileCount` words are drawn dimmed. Returns true if anything changed.
+    /// Replaces the shown text; the last `volatileCount` words are drawn dimmed. `firstIndex`: position of the first
+    /// word in the dictation's word sequence (words before it are already in the field), so the words left after a
+    /// live insertion keep their identity. Returns true if anything changed.
     @discardableResult
-    func setText(_ text: String, volatileCount: Int = 0) -> Bool {
+    func setText(_ text: String, volatileCount: Int = 0, firstIndex: Int = 0) -> Bool {
         let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
         let firstVolatile = tokens.count - min(max(0, volatileCount), tokens.count)
         var fresh = 0
         let next = tokens.enumerated().map { index, token -> Word in
-            let id = "\(index)\u{1F}\(token)"
+            let id = "\(firstIndex + index)\u{1F}\(token)"
             if var kept = words.first(where: { $0.id == id }) {
                 kept.volatile = index >= firstVolatile
                 return kept

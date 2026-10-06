@@ -4,7 +4,8 @@ import SorokaMetrics
 
 /// What the user saw while dictating, word by word (developer tools; mirrors the bench's `WordTiming.Display`):
 /// inserted segments followed by the live partial. A word counts as visible from the first moment it appeared at its
-/// position with its final spelling (case and punctuation ignored), and as inserted when its segment landed.
+/// position with its final spelling (case and punctuation ignored), and as inserted when the chunk (live insertion)
+/// or the segment holding it landed.
 public struct DictationWordTimeline: Sendable {
     private var segmentWords: [String] = []
     private var partialWords: [String] = []
@@ -12,6 +13,8 @@ public struct DictationWordTimeline: Sendable {
     /// Word position range of each delivered segment (by segment index).
     private var segmentPositions: [Int: Range<Int>] = [:]
     private var insertedAt: [Int: Timestamp] = [:]
+    /// Live insertion: segment index → (words of the segment in the field, when), in order.
+    private var chunksAt: [Int: [(words: Int, at: Timestamp)]] = [:]
     public private(set) var partialUpdates = 0
     public private(set) var rewrites = 0
 
@@ -51,6 +54,11 @@ public struct DictationWordTimeline: Sendable {
         insertedAt[index] = time
     }
 
+    /// Live insertion: the first `words` words of segment `index` are in the field (before its final text).
+    public mutating func inserted(segment index: Int, words: Int, at time: Timestamp = .now()) {
+        chunksAt[index, default: []].append((words, time))
+    }
+
     private mutating func refresh(at time: Timestamp, cleared: Bool) {
         let now = segmentWords + partialWords
         for (i, w) in now.enumerated() where shown[i]?.key != w { shown[i] = (w, time) }
@@ -64,7 +72,14 @@ public struct DictationWordTimeline: Sendable {
         let final = segmentWords
         let reference = alignment.map { Self.key($0.word) }
         var insertedByPosition: [Int: Timestamp] = [:]
-        for (index, range) in segmentPositions { if let t = insertedAt[index] { for i in range { insertedByPosition[i] = t } } }
+        for (index, range) in segmentPositions {
+            if let t = insertedAt[index] { for i in range { insertedByPosition[i] = t } }
+            for chunk in chunksAt[index] ?? [] {
+                for i in range.lowerBound..<range.lowerBound + min(chunk.words, range.count) {
+                    insertedByPosition[i] = min(insertedByPosition[i] ?? chunk.at, chunk.at)
+                }
+            }
+        }
         var visible: [Double] = [], inserted: [Double] = []
         for (i, j) in Self.lcs(final, reference) {
             let spokenMs = alignment[j].end * 1000
@@ -216,7 +231,8 @@ public enum DictationWaterfall {
             }
             if let s = insertStarts[cut.a], let e = insertEnds[cut.a] {
                 let a = ms(s.time), b = ms(e.time)
-                spans.append(DevSpan(lane: Lane.insert, label: e.b == 1 ? "вставка №\(cut.a) (буфер обмена)" : "вставка №\(cut.a)",
+                spans.append(DevSpan(lane: Lane.insert, label: e.b == 1 ? "вставка №\(cut.a) (буфер обмена)"
+                                        : e.b == 3 ? "№\(cut.a) уже в поле" : "вставка №\(cut.a)",
                                      start: a, end: b))
                 add("insert_ms", b - a)
                 if let ready { add("text_to_insert_start_ms", a - max(t, ready)) }
@@ -224,6 +240,25 @@ public enum DictationWaterfall {
                 if !atRelease { add("speech_end_to_inserted_ms", b - speechEnd) }
             }
         }
+        // Live insertion: stable words inserted while speaking, before their segment's final text.
+        let chunkStarts = events.filter { $0.kind == .chunkInsertStart }
+        let chunkEnds = events.filter { $0.kind == .chunkInsertEnd }
+        for (s, e) in zip(chunkStarts, chunkEnds) {
+            let a = ms(s.time), b = ms(e.time)
+            spans.append(DevSpan(lane: Lane.insert, label: e.b == 1 ? "кусок №\(e.a) → \(e.c) сл. (буфер обмена)" : "кусок №\(e.a) → \(e.c) сл.",
+                                 start: a, end: b))
+            add("chunk_insert_ms", b - a)
+        }
+        metrics["live_chunks"] = Double(chunkEnds.count)
+        let divergences = events.filter { $0.kind == .liveDivergence }
+        metrics["live_divergences"] = Double(divergences.count)
+        metrics["live_corrected"] = Double(divergences.filter { $0.b == 1 }.count)
+        for d in divergences {
+            points.append(DevPoint(lane: Lane.insert, label: d.b == 1 ? "расхождение №\(d.a): исправлено" : "расхождение №\(d.a): оставлено",
+                                   t: ms(d.time)))
+        }
+        // Method 3: the segment's text was already in the field (no call).
+        metrics["insert_calls"] = Double(chunkEnds.count + events.filter { $0.kind == .insertEnd && $0.b != 3 }.count)
         metrics["segments"] = Double(cuts.count)
         metrics["turn_commits"] = Double(cuts.filter { $0.c & 2 != 0 }.count)
         for e in events where e.kind == .turnCheck {

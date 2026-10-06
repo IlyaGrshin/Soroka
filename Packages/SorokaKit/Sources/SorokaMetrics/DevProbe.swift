@@ -32,9 +32,15 @@ public enum DevEventKind: UInt8, Sendable, Codable, CaseIterable {
     case postProcessed
     /// Partial shown in the overlay/HUD: `a` = stable words, `b` = volatile words, `c` = characters.
     case partialShown
-    /// Segment insertion into the field: `a` = segment index, `b` = method (0 AX, 1 pasteboard, 2 in-app).
+    /// Segment insertion into the field: `a` = segment index, `b` = method (0 AX, 1 pasteboard, 2 in-app,
+    /// 3 nothing left: live insertion already put the whole segment in).
     case insertStart, insertEnd
     case captureStopped
+    /// Live insertion of stable words while speaking: `a` = segment index, `b` = method (as `insertEnd`),
+    /// `c` = words of the segment in the field after this chunk.
+    case chunkInsertStart, chunkInsertEnd
+    /// A segment's final text did not continue its live-inserted chunks: `a` = segment, `b` = 1 corrected in place.
+    case liveDivergence
 }
 
 public struct DevEvent: Sendable, Codable, Equatable {

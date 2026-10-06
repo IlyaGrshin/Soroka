@@ -69,6 +69,8 @@ final class AppModel {
     private(set) var dictationRoute: Route?
     /// Follows the routing conditions: a different model restarts the engine at the next safe point (between dictations).
     private var routeWatch: Task<Void, Never>?
+    /// Live insertion pacing per app (measured insertion cost; pasteboard apps get bigger, rarer chunks).
+    private var livePacing = LiveInsertionPacing()
     #if DEBUG
     /// Developer tools: text inserted in the current dictation (dataset capture only; never logged).
     private var devInserted = ""
@@ -301,49 +303,146 @@ final class AppModel {
                 let overlay = overlay
                 let useOverlay = useOverlay
                 if useOverlay { overlay.begin() }
+                // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
+                // field while the key is held; each segment's commit inserts only the rest (same final text).
+                let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials
+                let replacements = vocabulary.replacements
+                let pipelineOptions = options
                 insertionTask = Task { @MainActor in
                     var lastInserted: Timestamp?
+                    var cursor = LiveInsertionCursor(policy: liveEnabled ? .fine : .off,
+                                                     fillers: { pipelineOptions.postProcess($0) },
+                                                     replacements: { replacements.apply($0) },
+                                                     replacementKeys: replacements.entries.map(\.from),
+                                                     fillerPhrases: pipelineOptions.removedFillerPhrases)
+                    /// The newest partial (overlay text for a chunk that goes in after the previous segment's commit).
+                    var lastPartial: DictationPartial?
+                    // Onboarding "try it": Soroka itself is the field.
+                    @MainActor func tryIt() -> Bool { self.tryItActive && NSApp.isActive }
+                    @MainActor func preceding() -> String? { tryIt() ? String(self.tryItText.suffix(64)) : inserter.precedingText() }
+                    /// `method`: 0 Accessibility, 1 pasteboard, 2 in-app.
+                    @MainActor func put(_ text: String) async -> (method: Int, at: Timestamp) {
+                        if tryIt() {
+                            self.tryItText += text
+                            return (2, .now())
+                        }
+                        let start = Timestamp.now()
+                        let result = await inserter.insert(text)
+                        self.livePacing.record(app: result.bundleID, ms: start.milliseconds(to: result.completedAt))
+                        #if DEBUG
+                        if DevTools.shared.captureEnabled { self.devInserted += text }
+                        #endif
+                        return (result.method == .pasteboard ? 1 : 0, result.completedAt)
+                    }
+                    @MainActor func perform(_ steps: [LiveInsertionStep], segment: Int) async -> (method: Int, at: Timestamp)? {
+                        var last: (method: Int, at: Timestamp)?
+                        for step in steps {
+                            switch step {
+                            case .insert(let text):
+                                last = await put(text)
+                            case let .correct(inserted, final, fallback):
+                                var fixed = false
+                                if tryIt() {
+                                    if self.tryItText.hasSuffix(inserted) {
+                                        self.tryItText = String(self.tryItText.dropLast(inserted.count)) + final
+                                        fixed = true
+                                    }
+                                } else {
+                                    fixed = inserter.replaceBeforeCaret(inserted, with: final)
+                                }
+                                #if DEBUG
+                                if fixed, DevTools.shared.captureEnabled, self.devInserted.hasSuffix(inserted) {
+                                    self.devInserted = String(self.devInserted.dropLast(inserted.count)) + final
+                                }
+                                DevTools.shared.liveDivergence(segment, corrected: fixed)
+                                #endif
+                                PerfRecorder.shared.record("dictation.live_divergence_corrected", fixed ? 1 : 0)
+                                if fixed { last = (0, .now()) } else if !fallback.isEmpty { last = await put(fallback) }
+                            }
+                        }
+                        return last
+                    }
+                    /// A live chunk: its words pour from the overlay into the caret as they go into the field.
+                    @MainActor func insertChunk(_ text: String, before: Int, show: Bool = true) async {
+                        let segment = cursor.segment, after = cursor.insertedWords
+                        if show, let partial = lastPartial, partial.segment == segment {
+                            if useOverlay {
+                                overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before, pouring: after - before)
+                            } else {
+                                hud.show(partial.text.split(whereSeparator: \.isWhitespace).dropFirst(after).joined(separator: " "))
+                            }
+                        }
+                        #if DEBUG
+                        DevTools.shared.chunkStarted(segment)
+                        #endif
+                        let (method, at) = await put(text)
+                        #if DEBUG
+                        DevTools.shared.chunkEnded(segment, words: after, method: method, at: at)
+                        #endif
+                        lastInserted = at
+                    }
                     for await event in events {
                         switch event {
                         case .partial(let partial):
-                            if useOverlay {
-                                overlay.update(stable: partial.stable, volatile: partial.volatile)
-                            } else {
-                                hud.show(partial.text)
-                            }
+                            if !partial.isEmpty { lastPartial = partial }
                             #if DEBUG
                             DevTools.shared.shown(event)
                             #endif
+                            if liveEnabled {
+                                cursor.policy = tryIt() ? .fine : self.livePacing.policy(
+                                    app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                                    pasteboard: inserter.frontmostUsesPasteboard())
+                            }
+                            let before = partial.segment == cursor.segment ? cursor.insertedWords : 0
+                            if !partial.isEmpty,
+                               let chunk = cursor.partial(segment: partial.segment, words: partial.words, agreed: partial.agreed,
+                                                          now: Timestamp.now().seconds, preceding: preceding) {
+                                await insertChunk(chunk, before: before)
+                            } else if useOverlay {
+                                overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before)
+                            } else {
+                                hud.show(partial.text.split(whereSeparator: \.isWhitespace).dropFirst(before).joined(separator: " "))
+                            }
                         case .segment(let segment):
                             if !useOverlay { hud.hide() }
                             #if DEBUG
                             DevTools.shared.shown(event)
                             DevTools.shared.insertionStarted(segment.index)
                             #endif
-                            if self.tryItActive, NSApp.isActive {
-                                let text = InsertionFormatter.format(vocabulary.replacements.apply(segment.text),
-                                                                     precedingText: String(self.tryItText.suffix(64)))
-                                self.tryItText += text
-                                lastInserted = .now()
-                                #if DEBUG
-                                DevTools.shared.insertionEnded(segment.index, method: 2, at: lastInserted!)
-                                #endif
-                                continue
-                            }
                             // Context left of the cursor already includes earlier segments (spacing, capitalization).
-                            let text = InsertionFormatter.format(vocabulary.replacements.apply(segment.text),
-                                                                 precedingText: inserter.precedingText())
-                            if useOverlay { overlay.update(text: text, final: true) }
-                            let result = await inserter.insert(text)
+                            let before = segment.index == cursor.segment ? cursor.insertedWords : 0
+                            let steps = cursor.final(segment: segment.index, text: segment.text, preceding: preceding)
+                            if useOverlay, !tryIt() {
+                                var shown = "", first = before
+                                for step in steps {
+                                    switch step {
+                                    case .insert(let text): shown += text
+                                    case .correct(_, let final, _):
+                                        shown = final
+                                        first = 0
+                                    }
+                                }
+                                overlay.update(text: shown, final: true, firstIndex: first)
+                            }
+                            let result = await perform(steps, segment: segment.index)
+                            let landed = result?.at ?? .now()
                             #if DEBUG
-                            DevTools.shared.insertionEnded(segment.index, method: result.method == .pasteboard ? 1 : 0,
-                                                           at: result.completedAt)
-                            if DevTools.shared.captureEnabled { self.devInserted += text }
+                            DevTools.shared.insertionEnded(segment.index, method: result?.method ?? 3, at: landed)
                             #endif
-                            PerfRecorder.shared.record("dictation.segment_insert_ms",
-                                                       segment.cutAt.milliseconds(to: result.completedAt))
-                            lastInserted = result.completedAt
+                            if result != nil {
+                                PerfRecorder.shared.record("dictation.segment_insert_ms", segment.cutAt.milliseconds(to: landed))
+                                lastInserted = landed
+                            }
+                            // A partial of the next segment that arrived before this commit.
+                            if let chunk = cursor.resume(now: Timestamp.now().seconds, preceding: preceding) {
+                                await insertChunk(chunk, before: 0, show: false) // the previous text is still pouring
+                            }
                         }
+                    }
+                    if let landed = await perform(cursor.finish(), segment: cursor.segment) { lastInserted = landed.at }
+                    if liveEnabled {
+                        PerfRecorder.shared.record("dictation.live_chunks", Double(cursor.chunks))
+                        PerfRecorder.shared.record("dictation.live_divergences", Double(cursor.divergences))
                     }
                     hud.hide()
                     return lastInserted
@@ -424,6 +523,7 @@ final class AppModel {
             "mic_keep_warm": MicKeepWarm.current.rawValue,
             "overlay": String(useOverlay),
             "remove_fillers": String(removeFillers),
+            "live_insertion": String(defaults.bool(forKey: SettingsKey.liveInsertion)),
             "app": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "",
         ]
     }

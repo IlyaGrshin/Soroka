@@ -7,6 +7,7 @@ import SorokaMetrics
 import SorokaPipelines
 import SorokaCalls
 import SorokaReference
+import SorokaText
 
 enum Output {
     static func directory(_ args: Arguments, suite: String) throws -> URL {
@@ -111,6 +112,9 @@ enum DictationPerfSuite {
         let devProbe = args.flag("dev-probe")
         if devProbe { DevProbe.setEnabled(true) }
         var devRecords: [String] = []
+        // Live insertion into a simulated field (--live-insert 0|1, --insert-target ax|pasteboard, …): stable words go
+        // in while speaking; a shadow field gets today's segment-wise insertion, and the two must end up identical.
+        let liveBench = try LiveInsertionBench(args)
 
         for round in 0..<(warmup + repeats) {
             if round == warmup { PerfRecorder.shared.reset() }
@@ -143,25 +147,78 @@ enum DictationPerfSuite {
                 let events = try await pipeline.begin(trace: trace)
                 let started = Timestamp.now()  // ≈ first sample played
                 // Streaming insertion KPI: segment cut (pause detected) → final text ready to insert.
-                let consumer = Task { () -> (segments: [DictationSegment], display: WordTiming.Display, timeline: DictationWordTimeline) in
+                let liveOptions = options
+                let verbose = args.flag("verbose")
+                let consumer = Task { () -> (segments: [DictationSegment], display: WordTiming.Display, timeline: DictationWordTimeline,
+                                             live: LiveInsertionCursor, field: SimulatedField, shadow: String) in
                     var segments: [DictationSegment] = []
                     var display = WordTiming.Display()
                     var timeline = DictationWordTimeline()
+                    let replacements = liveBench.replacements
+                    var live = LiveInsertionCursor(policy: liveBench.policy, fillers: { liveOptions.postProcess($0) },
+                                                   replacements: { replacements.apply($0) },
+                                                   replacementKeys: replacements.entries.map(\.from),
+                                                   fillerPhrases: liveOptions.removedFillerPhrases)
+                    var field = SimulatedField(text: liveBench.fieldPrefix, target: liveBench.target)
+                    var shadow = liveBench.fieldPrefix
+                    func ms(_ t: Timestamp) -> Double { started.milliseconds(to: t) }
+                    /// A live chunk of segment `index` into the field.
+                    func insertChunk(_ chunk: String, segment index: Int) async {
+                        if probing { DevProbe.mark(.chunkInsertStart, a: index) }
+                        let (landed, method) = await field.insert(chunk)
+                        let words = WordTiming.words(live.inserted).count
+                        display.chunkInserted(segment: index, words: words, at: ms(landed))
+                        if probing {
+                            DevProbe.mark(.chunkInsertEnd, at: landed, a: index, b: method, c: words)
+                            timeline.inserted(segment: index, words: words, at: landed)
+                        }
+                    }
+                    func perform(_ steps: [LiveInsertionStep], segment index: Int) async -> Timestamp? {
+                        var landed: Timestamp?
+                        for step in steps {
+                            switch step {
+                            case .insert(let text):
+                                landed = await field.insert(text).landed
+                            case let .correct(inserted, final, fallback):
+                                let fixed = await field.replaceBeforeCaret(inserted, with: final)
+                                if verbose { print("  divergence #\(index): «\(inserted)» → «\(final)»") }
+                                if !fixed, !fallback.isEmpty { _ = await field.insert(fallback) }
+                                landed = .now()
+                                PerfRecorder.shared.record("dictation.live_corrected", fixed ? 1 : 0)
+                                if probing { DevProbe.mark(.liveDivergence, a: index, b: fixed ? 1 : 0) }
+                            }
+                        }
+                        return landed
+                    }
                     for await event in events {
                         let now = Timestamp.now()
                         display.apply(event, at: started.milliseconds(to: now))
                         if probing {
-                            // As the app's overlay hook: partial shown; segment "inserted" immediately (no target field).
+                            // As the app's overlay hook: partial shown.
                             if case .partial(let partial) = event, !partial.isEmpty {
                                 DevProbe.mark(.partialShown, at: now, a: partial.stable.split(whereSeparator: \.isWhitespace).count,
                                               b: partial.volatile.split(whereSeparator: \.isWhitespace).count, c: partial.text.count)
                             }
                             timeline.apply(event, at: now)
-                            if case .segment(let segment) = event {
-                                DevProbe.mark(.insertStart, a: segment.index)
-                                let done = Timestamp.now()
-                                DevProbe.mark(.insertEnd, at: done, a: segment.index, b: 2)
-                                timeline.inserted(segment: segment.index, at: done)
+                        }
+                        if case .partial(let partial) = event,
+                           let chunk = live.partial(segment: partial.segment, words: partial.words, agreed: partial.agreed,
+                                                    now: ms(now) / 1000, preceding: { field.preceding }) {
+                            await insertChunk(chunk, segment: partial.segment)
+                        }
+                        if case .segment(let segment) = event {
+                            // Today's behaviour, for the identity check.
+                            shadow += InsertionFormatter.format(replacements.apply(segment.text), precedingText: String(shadow.suffix(64)))
+                            if probing { DevProbe.mark(.insertStart, a: segment.index) }
+                            let steps = live.final(segment: segment.index, text: segment.text, preceding: { field.preceding })
+                            let landed = await perform(steps, segment: segment.index) ?? .now()
+                            display.landed(segment: segment.index, at: ms(landed))
+                            if probing {
+                                DevProbe.mark(.insertEnd, at: landed, a: segment.index, b: steps.isEmpty ? 3 : field.target == .ax ? 0 : 1)
+                                timeline.inserted(segment: segment.index, at: landed)
+                            }
+                            if let chunk = live.resume(now: ms(.now()) / 1000, preceding: { field.preceding }) {
+                                await insertChunk(chunk, segment: live.segment)
                             }
                         }
                         if case .segment(let segment) = event {
@@ -174,7 +231,8 @@ enum DictationPerfSuite {
                             segments.append(segment)
                         }
                     }
-                    return (segments, display, timeline)
+                    _ = await perform(live.finish(), segment: live.segment)
+                    return (segments, display, timeline, live, field, shadow)
                 }
                 // Wait until the file has been fully replayed, then "release" the key.
                 // Users release the key some time after they stop talking: --release-delay (ms, default 0)
@@ -186,7 +244,12 @@ enum DictationPerfSuite {
                 release.mark(.hotkeyUp)
                 if probing { DevProbe.mark(.fnUp, at: release.time(of: .hotkeyUp) ?? .now()) }
                 let result = try await pipeline.end(trace: release)
-                let (segments, display, timeline) = await consumer.value
+                let (segments, display, timeline, live, field, shadow) = await consumer.value
+                PerfRecorder.shared.record("dictation.insert_calls_per_item", Double(field.calls))
+                PerfRecorder.shared.record("dictation.live_chunks_per_item", Double(live.chunks))
+                PerfRecorder.shared.record("dictation.live_divergences_per_item", Double(live.divergences))
+                PerfRecorder.shared.record("dictation.live_identical", field.text == shadow ? 1 : 0)
+                if field.text != shadow, args.flag("verbose") { print("[\(item.id)] DIVERGED\n  live:   \(field.text)\n  shadow: \(shadow)") }
                 let devLog = probing ? DevProbe.endSession() : nil
                 PerfRecorder.shared.record("dictation.segments_per_item", Double(result.segments))
                 display.record(alignment: alignment[item.id] ?? [], speed: speed,
@@ -254,7 +317,8 @@ enum DictationPerfSuite {
                                          "streaming_partials": args.string("streaming-partials", default: "1"),
                                          "partial_hop": args.string("partial-hop", default: "0.32"),
                                          "lead_in": args.string("lead-in", default: "file"),
-                                         "drop_start_ms": args.string("drop-start-ms", default: "0")],
+                                         "drop_start_ms": args.string("drop-start-ms", default: "0")]
+                                    .merging(liveBench.labels) { a, _ in a },
                                 metrics: PerfRecorder.shared.snapshot())
         try report.write(to: dir.appending(path: "perf.json"))
         Output.printSummary(report.metrics)

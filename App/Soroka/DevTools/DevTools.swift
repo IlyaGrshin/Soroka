@@ -100,11 +100,27 @@ final class DevTools {
         DevProbe.mark(.insertStart, a: index)
     }
 
-    /// `method`: 0 Accessibility, 1 pasteboard, 2 in-app (onboarding).
+    /// `method`: 0 Accessibility, 1 pasteboard, 2 in-app (onboarding), 3 nothing left (live insertion put it all in).
     func insertionEnded(_ index: Int, method: Int, at time: Timestamp) {
         guard DevProbe.isRecording else { return }
         DevProbe.mark(.insertEnd, at: time, a: index, b: method)
         timeline.inserted(segment: index, at: time)
+    }
+
+    /// Live insertion: a chunk of stable words of segment `index` goes in; `words` = the segment's words in the field after it.
+    func chunkStarted(_ index: Int) {
+        DevProbe.mark(.chunkInsertStart, a: index)
+    }
+
+    func chunkEnded(_ index: Int, words: Int, method: Int, at time: Timestamp) {
+        guard DevProbe.isRecording else { return }
+        DevProbe.mark(.chunkInsertEnd, at: time, a: index, b: method, c: words)
+        timeline.inserted(segment: index, words: words, at: time)
+    }
+
+    /// A segment's final text did not continue its live chunks; `corrected`: replaced in place (AX read-back).
+    func liveDivergence(_ index: Int, corrected: Bool) {
+        DevProbe.mark(.liveDivergence, a: index, b: corrected ? 1 : 0)
     }
 
     /// After the last insertion: builds the waterfall (word alignment runs at utility priority off the main thread),

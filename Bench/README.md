@@ -35,6 +35,10 @@ soroka-bench perf-dictation --engine … --manifest … [--no-incremental] [--no
                             # → dictation.speech_end_to_segment_ms, dictation.turn_ms, segments.jsonl, hypotheses.jsonl
                             #   dictation.word_visible_ms: word end (offline gigaam-rnnt pass) → first shown with its final
                             #   spelling (partial or segment); partial_updates_per_s, partial_ms, first_word_ok
+                            [--live-insert 0|1 --insert-target ax|pasteboard --live-hold 1 --live-punct-hold 2
+                             --live-min-words 1 --live-min-interval 0 --field-prefix "…" --replacements map.txt]
+                            #   live insertion into a simulated field: word_inserted_ms, insert_calls_per_item,
+                            #   live_chunks/divergences_per_item, live_identical (vs a shadow field with segment-wise insertion)
 # microphone cold start (on-demand input): AVAudioEngine start, speech lost before the first captured sample, device idle
 soroka-bench mic-start [--idle stop|stop-prepared|pause|all] [--cycles 20] [--io 256]   # needs mic permission
                             #   (score with Tools/convert/smart_turn/analyze.py; sets: manifests/turn_*_ru.jsonl)
