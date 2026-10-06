@@ -38,6 +38,12 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     private let hidden = 320
     private let maxSymbolsPerStep = 10
     private var encoder: CoreAIRunner?
+    /// Buckets above `aneMaxFrames` run on this CPU specialization of the same asset. Workaround (2026-10-06):
+    /// after a forced reboot the freshly compiled ANE programs of the 10–30 s buckets return garbage (empty text,
+    /// WER 100) while the 5 s bucket and every bucket on the CPU are correct (FLEURS-ru 20: CPU WER 4.37).
+    private var cpuEncoder: CoreAIRunner?
+    /// Largest input (frames) sent to the ANE encoder; `SOROKA_ANE_MAX_FRAMES` overrides (2999 = all buckets on the ANE).
+    public var aneMaxFrames = ProcessInfo.processInfo.environment["SOROKA_ANE_MAX_FRAMES"].flatMap(Int.init) ?? 499
     private var stepper: CoreAIRunner?
     /// One encoder call at a time (captions, both call channels and language ID share the engine).
     private let encoderGate = AsyncGate()
@@ -128,6 +134,10 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                                              only: Set(Self.buckets.map(\.function)), cpuBridgeAfter: cpuBridgeAfter)
         }
         if stepper == nil { stepper = try await CoreAIRunner(url: stepURL, computeUnit: .cpu, only: ["decoder", "joint"]) }
+        if cpuEncoder == nil, encoderUnit == .neuralEngine, aneMaxFrames < Self.buckets.last!.frames {
+            let long = Set(Self.buckets.filter { $0.frames > aneMaxFrames }.map(\.function))
+            cpuEncoder = try await CoreAIRunner(url: encoderURL, computeUnit: .cpu, only: long)
+        }
         let start = Timestamp.now()
         _ = try await transcribe([Float](repeating: 0, count: 16_000), language: .ru)
         PerfRecorder.shared.record(.modelWarmup, start.milliseconds(to: .now()))
@@ -183,8 +193,9 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
             padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames, with: features[m * frames..<(m + 1) * frames])
         }
         let input = padded
+        let runner = bucket.frames > aneMaxFrames ? (cpuEncoder ?? encoder) : encoder
         let encoded = try await encoderGate.run {
-            try await encoder.run(inputs: ["features": (input, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
+            try await runner.run(inputs: ["features": (input, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
                                   output: "encoded", function: bucket.function)
         }
         let stride = encoded.shape[2]
