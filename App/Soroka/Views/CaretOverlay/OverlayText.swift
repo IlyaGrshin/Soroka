@@ -128,26 +128,31 @@ private struct WordEffect: ViewModifier {
     }
 }
 
-/// Left-to-right word wrapping. Reports the width actually used (longest line), not the proposal, so the bubble
-/// hugs short text and wraps at `maxWidth`.
+/// Left-to-right wrapping of words or chips. Wraps at `maxWidth`, or at the proposed width when it is nil. Reports the
+/// width actually used (longest line), not the proposal, so a bubble hugs short text. An item wider than a line is
+/// offered the line's width (a chip truncates, a word wraps).
 struct WordFlow: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
-    var maxWidth: CGFloat
+    var maxWidth: CGFloat?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let lines = arrange(subviews)
+        let lines = arrange(subviews, limit: limit(proposal))
         guard let last = lines.last else { return .zero }
         return CGSize(width: lines.map(\.width).max() ?? 0, height: last.y + last.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for line in arrange(subviews) {
+        for line in arrange(subviews, limit: limit(proposal)) {
             for item in line.items {
                 subviews[item.index].place(at: CGPoint(x: bounds.minX + item.x, y: bounds.minY + line.y + (line.height - item.size.height)),
                                            anchor: .topLeading, proposal: ProposedViewSize(item.size))
             }
         }
+    }
+
+    private func limit(_ proposal: ProposedViewSize) -> CGFloat {
+        maxWidth ?? proposal.width ?? .infinity
     }
 
     private struct Line {
@@ -157,7 +162,7 @@ struct WordFlow: Layout {
         var y: CGFloat = 0
     }
 
-    private func arrange(_ subviews: Subviews) -> [Line] {
+    private func arrange(_ subviews: Subviews, limit maxWidth: CGFloat) -> [Line] {
         var lines: [Line] = []
         var line = Line()
         for index in subviews.indices {

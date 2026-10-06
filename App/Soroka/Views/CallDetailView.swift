@@ -39,6 +39,7 @@ struct CallDetailView: View {
     @State private var matches: [FindMatch] = []
     @State private var current = 0
     @FocusState private var findFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var shown: CallTranscript { transcript ?? call }
     private var activeQuery: String? {
@@ -48,7 +49,8 @@ struct CallDetailView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                CallHeader(call: shown, titleDraft: $titleDraft, titleFocused: $titleFocused, onRename: rename)
+                CallHeader(call: shown, titleDraft: $titleDraft, titleFocused: $titleFocused, onRename: rename,
+                           nameTaken: nameTaken)
                     .padding(.bottom, 20)
                 SummarySection(slot: SummarySlot(shown))
                     .padding(.bottom, 28)
@@ -63,7 +65,7 @@ struct CallDetailView: View {
                 ForEach(rows) { row in
                     TurnView(row: row, name: shown.name(of: row.speaker), query: activeQuery,
                              currentOccurrence: currentOccurrence(in: row.id), flashed: flashRow == row.id,
-                             onRename: { rename(row.speaker, $0) })
+                             onRename: { rename(row.speaker, $0) }, nameTaken: { nameTaken($0, row.speaker) })
                 }
             }
             .scrollTargetLayout()
@@ -79,10 +81,10 @@ struct CallDetailView: View {
                         onNext: { step(1) }, onPrevious: { step(-1) }, onClose: closeFind)
                     .padding(.top, 8)
                     .padding(.horizontal, 16)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
-        .animation(.snappy(duration: 0.2), value: findVisible)
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : .snappy(duration: 0.2), value: findVisible)
         .scrollEdgeEffectStyle(.soft, for: .top)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -153,12 +155,16 @@ struct CallDetailView: View {
         if t.speakerNames != transcript?.speakerNames { persist(t) }
     }
 
+    /// Name of the other participant already called `name`, if renaming `speaker` would duplicate it.
+    private func nameTaken(_ name: String, _ speaker: Speaker) -> String? {
+        shown.speaker(named: name, other: speaker).map(shown.name(of:))
+    }
+
     private func commitTitle() {
         guard var t = transcript else { return }
-        let trimmed = titleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = trimmed.isEmpty ? nil : trimmed
-        guard title != t.title else { return }
-        t.title = title
+        let old = t.title
+        t.retitle(titleDraft)
+        guard t.title != old else { return }
         persist(t)
     }
 
@@ -207,7 +213,9 @@ struct CallDetailView: View {
         guard let t = transcript else { return }
         let panel = NSSavePanel()
         let date = t.startedAt.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits))
-        panel.nameFieldStringValue = "\(t.displayTitle) \(date).\(format.rawValue)"
+        // File names are limited to 255 bytes: a long title is cut (Cyrillic takes 2 bytes per letter).
+        let title = t.displayTitle.count > 100 ? t.displayTitle.prefix(99) + "…" : t.displayTitle
+        panel.nameFieldStringValue = "\(title) \(date).\(format.rawValue)"
             .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         if let type = UTType(filenameExtension: format.rawValue) { panel.allowedContentTypes = [type] }
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -226,14 +234,22 @@ struct CallHeader: View {
     @Binding var titleDraft: String
     var titleFocused: FocusState<Bool>.Binding
     let onRename: (Speaker, String?) -> Void
+    /// The other participant's name when a new name would duplicate it.
+    let nameTaken: (String, Speaker) -> String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Название", text: $titleDraft, prompt: Text(call.app ?? String(localized: "Звонок", comment: "Default call title")))
+            // Wraps up to four lines (Return still commits); a longer title scrolls inside the field.
+            TextField("Название", text: $titleDraft, prompt: Text(call.app ?? String(localized: "Звонок", comment: "Default call title")),
+                      axis: .vertical)
+                .lineLimit(1...4)
                 .textFieldStyle(.plain)
                 .font(.largeTitle.weight(.bold))
                 .focused(titleFocused)
                 .help("Нажмите, чтобы переименовать звонок")
+                .onChange(of: titleDraft) { _, new in
+                    if new.count > CallTranscript.maxTitleLength { titleDraft = String(new.prefix(CallTranscript.maxTitleLength)) }
+                }
             HStack(spacing: 14) {
                 if let app = call.app { Label(app, systemImage: "app.badge") }
                 Label(call.startedAt.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute()),
@@ -244,10 +260,12 @@ struct CallHeader: View {
             .foregroundStyle(.secondary)
             .labelStyle(.titleAndIcon)
             if !call.speakers.isEmpty {
-                HStack(spacing: 8) {
+                // Chips wrap onto more lines; a long name is cut with «…» (the full name is in the tooltip).
+                WordFlow(spacing: 8, lineSpacing: 6) {
                     ForEach(call.speakers, id: \.self) { speaker in
                         SpeakerChip(speaker: speaker, name: call.name(of: speaker),
-                                    renamed: call.speakerNames[speaker.key] != nil) { onRename(speaker, $0) }
+                                    renamed: call.speakerNames[speaker.key] != nil,
+                                    onRename: { onRename(speaker, $0) }, nameTaken: { nameTaken($0, speaker) })
                     }
                 }
                 .padding(.top, 2)
@@ -262,6 +280,7 @@ struct SpeakerChip: View {
     let name: String
     let renamed: Bool
     let onRename: (String?) -> Void
+    let nameTaken: (String) -> String?
     @State private var renaming = false
 
     var body: some View {
@@ -269,15 +288,19 @@ struct SpeakerChip: View {
             HStack(spacing: 6) {
                 Circle().fill(speaker.tint).frame(width: 8, height: 8)
                 Text(name)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
+            .frame(maxWidth: 220, alignment: .leading)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(speaker.tint.opacity(0.14), in: .capsule)
+            .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .help("Переименовать участника")
+        .help(Text("Переименовать «\(name)»"))
         .popover(isPresented: $renaming, arrowEdge: .bottom) {
-            SpeakerRenameForm(speaker: speaker, name: name, renamed: renamed, onRename: onRename)
+            SpeakerRenameForm(speaker: speaker, name: name, renamed: renamed, onRename: onRename, nameTaken: nameTaken)
         }
     }
 }
@@ -287,23 +310,41 @@ struct SpeakerRenameForm: View {
     let name: String
     let renamed: Bool
     let onRename: (String?) -> Void
+    /// The other participant's name when `draft` would duplicate it.
+    let nameTaken: (String) -> String?
     @State private var draft = ""
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let taken = nameTaken(draft)
         VStack(alignment: .leading, spacing: 10) {
             Text("Имя участника").font(.headline)
             TextField(speaker.label, text: $draft)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(save)
-            Text("Изменится во всех репликах этого звонка, в поиске и в экспорте.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .onChange(of: draft) { _, new in
+                    if new.count > CallTranscript.maxSpeakerNameLength {
+                        draft = String(new.prefix(CallTranscript.maxSpeakerNameLength))
+                    }
+                }
+            Group {
+                if let taken {
+                    Label("Так уже зовут участника «\(taken)». Введите другое имя.", systemImage: "exclamationmark.circle.fill")
+                        .foregroundStyle(.orange)
+                } else {
+                    Text("Изменится во всех репликах этого звонка, в поиске и в экспорте.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.caption)
+            .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Вернуть «\(speaker.label)»") { onRename(nil); dismiss() }
                     .disabled(!renamed)
                 Spacer()
-                Button("Готово", action: save).keyboardShortcut(.defaultAction)
+                Button("Готово", action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(taken != nil)
             }
         }
         .padding(14)
@@ -312,6 +353,7 @@ struct SpeakerRenameForm: View {
     }
 
     private func save() {
+        guard nameTaken(draft) == nil else { return }
         onRename(draft)
         dismiss()
     }
@@ -380,32 +422,33 @@ struct TurnView: View {
     let currentOccurrence: Int?
     let flashed: Bool
     let onRename: (String?) -> Void
+    let nameTaken: (String) -> String?
     @State private var hovering = false
     @State private var renaming = false
+    @State private var copied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Button { renaming = true } label: {
                     HStack(spacing: 6) {
+                        // Colour only on the dot: names in palette colours fail contrast.
                         Circle().fill(row.speaker.tint).frame(width: 8, height: 8)
-                        Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(row.speaker.tint)
+                        Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     }
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .help("Переименовать участника")
                 .popover(isPresented: $renaming, arrowEdge: .bottom) {
-                    SpeakerRenameForm(speaker: row.speaker, name: name, renamed: name != row.speaker.label, onRename: onRename)
+                    SpeakerRenameForm(speaker: row.speaker, name: name, renamed: name != row.speaker.label, onRename: onRename,
+                                      nameTaken: nameTaken)
                 }
                 Text(TimeFormat.clock(row.start))
                     .font(.caption).monospacedDigit().contentTransition(.numericText()).foregroundStyle(.secondary)
                 Spacer()
-                Button("Скопировать реплику", systemImage: "doc.on.doc") { Self.copy(row.text) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .help("Скопировать реплику")
-                    .opacity(hovering ? 1 : 0)
+                CopyButton(title: "Скопировать реплику", copied: $copied) { Self.copy(row.text) }
+                    .opacity(hovering || copied ? 1 : 0)
             }
             Text(attributed)
                 .textSelection(.enabled)
@@ -420,8 +463,11 @@ struct TurnView: View {
         .padding(.horizontal, -8)
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("Скопировать реплику", systemImage: "doc.on.doc") { Self.copy(row.text) }
-            Button("Скопировать с именем и временем") { Self.copy("[\(TimeFormat.clock(row.start))] \(name): \(row.text)") }
+            Button("Скопировать реплику", systemImage: "doc.on.doc") { Self.copy(row.text); copied = true }
+            Button("Скопировать с именем и временем") {
+                Self.copy("[\(TimeFormat.clock(row.start))] \(name): \(row.text)")
+                copied = true
+            }
             Divider()
             Button("Переименовать «\(name)»…", systemImage: "pencil") { renaming = true }
         }
@@ -507,13 +553,42 @@ struct FindBar: View {
     }
 }
 
+/// Copy button whose icon turns into a checkmark for a moment after copying. `copied` is shared with the caller, so a
+/// context-menu copy shows the same feedback.
+struct CopyButton: View {
+    let title: LocalizedStringKey
+    @Binding var copied: Bool
+    let copy: () -> Void
+
+    var body: some View {
+        Button(title, systemImage: copied ? "checkmark" : "doc.on.doc") {
+            copy()
+            copied = true
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .contentTransition(.symbolEffect(.replace))
+        .help(copied ? Text("Скопировано") : Text(title))
+        .task(id: copied) {
+            guard copied else { return }
+            AccessibilityNotification.Announcement(String(localized: "Скопировано")).post()
+            try? await Task.sleep(for: .seconds(1.2))
+            copied = false
+        }
+    }
+}
+
 extension Speaker {
-    /// Stable per-speaker color: "Я" is blue, remote speakers cycle through a palette.
+    /// Stable per-speaker color: "Я" is blue, the first remote speakers take the palette, the rest step around the
+    /// hue circle by the golden angle, so a call with 9+ speakers doesn't repeat a colour.
     var tint: Color {
         switch self {
         case .me: .blue
         case .others: .gray
-        case .remote(let n): Self.palette[n % Self.palette.count]
+        case .remote(let n) where n < Self.palette.count: Self.palette[n]
+        case .remote(let n):
+            Color(hue: (Double(n - Self.palette.count) * 0.381_966 + 0.05).truncatingRemainder(dividingBy: 1),
+                  saturation: 0.6, brightness: 0.75)
         }
     }
 

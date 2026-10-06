@@ -5,6 +5,7 @@ import SwiftUI
 /// Stored calls (text only): the "Звонки" tab. Adapts `CallController` to the browser.
 struct CallsView: View {
     @Environment(CallController.self) private var calls
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         CallsBrowser(library: .live(calls))
@@ -16,10 +17,10 @@ struct CallsView: View {
                         .glassEffect(.regular, in: .rect(cornerRadius: 18))
                         .frame(maxWidth: 520)
                         .padding(12)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.smooth, value: calls.postCall == nil)
+            .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth, value: calls.postCall == nil)
     }
 }
 
@@ -173,9 +174,14 @@ struct CallsBrowser: View {
     }
 
     private func delete(_ t: CallTranscript) {
+        // Like Mail: the detail moves to the next call in the list (the previous one at the end), not to an empty pane.
+        let list = library.transcripts
+        let neighbor = list.firstIndex { $0.id == t.id }.flatMap { i in
+            i + 1 < list.count ? list[i + 1] : i > 0 ? list[i - 1] : nil
+        }
         do {
             try library.delete(t.id)
-            if selection?.id == t.id { selection = nil }
+            if selection?.id == t.id { selection = neighbor.map { CallSelection(id: $0.id) } }
         } catch {
             failure = (String(localized: "Не удалось удалить звонок"), error.localizedDescription)
         }
@@ -234,20 +240,24 @@ struct CallRow: View {
                 Text(call.startedAt, format: .dateTime.hour().minute())
                     .font(.subheadline).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
             }
-            HStack(spacing: 6) {
-                if call.title?.isEmpty == false, let app = call.app {
-                    Text(app)
-                    Text(verbatim: "·")
-                }
-                Text(TimeFormat.duration(call.duration))
-                Text(verbatim: "·")
-                Text(call.speakers.map(call.name(of:)).joined(separator: ", ")).lineLimit(1)
-            }
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
+            Text(verbatim: details)
+                .lineLimit(1)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
+    }
+
+    /// «Zoom · 12 мин · Я, Анна»: only the parts that exist, so no separator dangles.
+    private var details: String {
+        var parts: [String] = []
+        if call.title?.isEmpty == false, let app = call.app { parts.append(app) }
+        parts.append(TimeFormat.duration(call.duration))
+        let speakers = call.speakers.map(call.name(of:)).joined(separator: ", ")
+        if !speakers.isEmpty { parts.append(speakers) }
+        // Each part isolated (FSI…PDI): an Arabic app name doesn't flip the order of the whole line.
+        return parts.map { "\u{2068}\($0)\u{2069}" }.joined(separator: " · ")
     }
 }
 
@@ -257,8 +267,13 @@ struct SearchHitRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: "\(hit.speaker) · \(TranscriptExport.clock(hit.start))")
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
+            HStack(spacing: 4) {
+                Text(verbatim: hit.speaker).lineLimit(1)
+                Text(verbatim: "· \(TranscriptExport.clock(hit.start))")
+                    .monospacedDigit()
+                    .fixedSize()
+            }
+            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text(Self.highlighted(hit.snippet)).font(.subheadline).lineLimit(3)
         }
         .padding(.vertical, 2)
