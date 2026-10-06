@@ -20,8 +20,9 @@ final class DevJournal: Sendable {
     }
 
     func append(_ record: DevSessionRecord) {
-        guard var line = try? DevSessionRecord.encoder().encode(record) else { return }
-        line.append(0x0A)
+        guard var encoded = try? DevSessionRecord.encoder().encode(record) else { return }
+        encoded.append(0x0A)
+        let line = encoded
         let url = directory.appending(path: Self.fileName(for: record.date))
         let directory = directory
         queue.async {

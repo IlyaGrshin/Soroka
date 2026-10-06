@@ -25,10 +25,11 @@ final class DevResourceMonitor {
         let running = Running()
         running.flag.store(true, ordering: .relaxed)
         self.running = running
+        let interval = 1 / Self.hz
         let thread = Thread { [weak self] in
             var previous = ProcessSampler.sample()
             while running.flag.load(ordering: .relaxed) {
-                Thread.sleep(forTimeInterval: 1 / DevResourceMonitor.hz)
+                Thread.sleep(forTimeInterval: interval)
                 let next = ProcessSampler.sample()
                 let load = ProcessSampler.delta(from: previous, to: next)
                 previous = next

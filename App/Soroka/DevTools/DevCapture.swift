@@ -116,8 +116,9 @@ final class DevCapture {
     }
 
     private func append(_ item: DevDatasetItem, to dir: URL) {
-        guard var line = try? DevDatasetItem.encoder.encode(item) else { return }
-        line.append(0x0A)
+        guard var encoded = try? DevDatasetItem.encoder.encode(item) else { return }
+        encoded.append(0x0A)
+        let line = encoded
         let url = dir.appending(path: "manifest.jsonl")
         io.async {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
