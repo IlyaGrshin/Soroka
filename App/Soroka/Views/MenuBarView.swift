@@ -1,4 +1,5 @@
 import SorokaAudio
+import SorokaInput
 import SwiftUI
 
 /// Menu bar window: dictation status, the last dictation, quick toggles, call recording and navigation.
@@ -94,7 +95,7 @@ extension AppModel.Phase {
         switch self {
         case .starting: "Готовлю модели…"
         case .needsSetup: "Нужна настройка"
-        case .ready: "Удерживайте Fn и говорите"
+        case .ready: "Удерживайте \(DictationKey.current.name) и говорите"
         case .listening: "Слушаю…"
         case .processing: "Распознаю…"
         case .failed(let message): "Ошибка: \(message)"
@@ -143,7 +144,7 @@ struct LastDictation: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let latencyMs {
-                Text("Отпускание Fn → текст: \(latencyMs, format: .number.precision(.fractionLength(0))) мс")
+                Text("Отпускание клавиши → текст:\(latencyMs, format: .number.precision(.fractionLength(0))) мс")
                     .font(.caption).monospacedDigit().foregroundStyle(.tertiary)
                     .contentTransition(.numericText())
                     .animation(.snappy, value: Int(latencyMs))
@@ -218,7 +219,7 @@ struct SetupSummary: View {
     private var missing: [String] {
         var items: [String] = []
         if !model.micGranted { items.append("Микрофон") }
-        if !model.inputMonitoringGranted { items.append("Мониторинг ввода (Fn)") }
+        if model.dictationKey.needsInputMonitoring, !model.inputMonitoringGranted { items.append("Мониторинг ввода (Fn)") }
         if !model.accessibilityGranted { items.append("Универсальный доступ") }
         if !model.hasDictationModel { items.append("Модели не установлены") }
         return items
@@ -307,6 +308,7 @@ struct CallSection: View {
                         .buttonStyle(.glassProminent)
                         .tint(.red)
                 }
+                if calls.systemAudioSilent { SystemAudioSilentNotice() }
                 if calls.captionsEnabled { CaptionsClickThroughToggle() }
             case .captioning(let app):
                 HStack(spacing: 8) {
@@ -319,6 +321,7 @@ struct CallSection: View {
                     Button("Стоп", systemImage: "stop.fill") { Task { await calls.stopCaptions() } }
                         .buttonStyle(.glass)
                 }
+                if calls.systemAudioSilent { SystemAudioSilentNotice() }
                 CaptionsClickThroughToggle()
             case .processing:
                 if let status = calls.postCall {
@@ -331,6 +334,26 @@ struct CallSection: View {
                 }
             }
         }
+    }
+}
+
+/// The app channel has stayed silent: most likely system audio recording is not allowed.
+struct SystemAudioSilentNotice: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Soroka не слышит звук приложения", systemImage: "speaker.slash.fill")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.orange)
+            Text("Если в приложении уже говорят, разрешите Soroka запись системного звука и начните запись заново.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Открыть Системные настройки") { SystemSettingsPane.systemAudio.open() }
+                .controlSize(.small)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.orange.opacity(0.12), in: .rect(cornerRadius: 12))
     }
 }
 

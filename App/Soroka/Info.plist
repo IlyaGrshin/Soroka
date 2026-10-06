@@ -29,9 +29,9 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Soroka расшифровывает звук звонков локально, на этом Mac.</string>
+	<string>Soroka слышит собеседников через звук выбранного приложения, только пока идёт запись или субтитры, и не сохраняет звук.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Soroka распознаёт вашу речь на этом Mac. Звук никуда не отправляется.</string>
+	<string>Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук.</string>
 	<key>SUAllowsAutomaticUpdates</key>
 	<false/>
 	<key>SUEnableAutomaticChecks</key>

@@ -63,6 +63,15 @@ final class CallController {
     private(set) var isLoadingList = false
     private var listGeneration = 0
 
+    /// The running capture has delivered only silence for `SystemAudioAccess.silenceLimit`: system audio access
+    /// was probably denied (the menu offers System Settings). Cleared as soon as sound arrives.
+    private(set) var systemAudioSilent = false
+    private var silenceWatch: Task<Void, Never>?
+    /// The first-use explanation is on screen (auto-start polling must not ask twice).
+    private var askingSystemAudio = false
+    /// Auto-start was declined at the explanation for this call app process: don't ask again for it.
+    private var declinedPID: pid_t?
+
     let store = CallStore()
     let index = try? CallIndex()
     var searchResults: [CallIndex.Hit] = []
@@ -132,7 +141,9 @@ final class CallController {
 
     private func poll() {
         detected = CallDetector.activeCalls().first
-        if autoStart, phase == .idle, let call = detected { Task { await start(call) } }
+        if autoStart, phase == .idle, let call = detected, call.pid != declinedPID, !askingSystemAudio {
+            Task { await start(call) }
+        }
         // Auto-stop only in auto mode and only after the app has not used the mic for a while
         // (muting in the call app can briefly release the input).
         if autoStart, case .recording = phase {
@@ -321,7 +332,39 @@ final class CallController {
         #endif
     }
 
+    /// Just-in-time system audio access: the first captions or recording explain why and let macOS ask.
+    private func allowSystemAudio(_ purpose: SystemAudioAccess.Purpose, pid: pid_t) async -> Bool {
+        guard !SystemAudioAccess.wasRequested else { return true }
+        guard !askingSystemAudio else { return false }
+        askingSystemAudio = true
+        defer { askingSystemAudio = false }
+        let allowed = await SystemAudioAccess.ensureRequested(for: purpose)
+        if !allowed { declinedPID = pid }
+        return allowed
+    }
+
+    /// Watches the app channel for sound: none for 20 s → `systemAudioSilent` (probably no access).
+    private func watchSilence(_ chunks: AsyncStream<AudioChunk>) {
+        silenceWatch?.cancel()
+        systemAudioSilent = false
+        silenceWatch = SystemAudioAccess.watch(chunks) { [weak self] silent in
+            callLog.info("system audio: \(silent ? "silent" : "sound", privacy: .public)")
+            self?.systemAudioSilent = silent
+        }
+    }
+
+    private func endSilenceWatch() {
+        silenceWatch?.cancel()
+        silenceWatch = nil
+        systemAudioSilent = false
+    }
+
     func start(_ call: CallDetector.ActiveCall) async {
+        switch phase {
+        case .idle, .failed: break
+        case .recording, .captioning, .processing: return
+        }
+        guard await allowSystemAudio(.recording, pid: call.pid) else { return }
         switch phase {
         case .idle, .failed: break
         case .recording, .captioning, .processing: return
@@ -347,7 +390,8 @@ final class CallController {
             if captionsEnabled { captions.showPreparing() }
             startDevSession(kind: "call")
             let micStream = devRecording(try await mic.startCapture(), source: "mic")
-            let tapStreams = AudioTee.split(devRecording(try await tap.startCapture(), source: "remote"), into: 4)
+            let tapStreams = AudioTee.split(devRecording(try await tap.startCapture(), source: "remote"), into: 5)
+            watchSilence(tapStreams[4])
             let spool = try TemporaryAudioSpool()
             // Each channel decides its language from its own speech (the mic "Я" separately from the app).
             let me = CallTranscriber(speaker: .me, engine: LanguageRoutedEngine(recognizers), vad: try await makeVAD(), language: nil)
@@ -380,6 +424,7 @@ final class CallController {
             self.spool = spool
             phase = .recording(app: appName)
         } catch {
+            endSilenceWatch()
             finishDevSession()
             phase = .failed(String(describing: error))
         }
@@ -388,6 +433,11 @@ final class CallController {
     /// Live captions for whatever `app` plays (a video, a stream): only the app's audio is tapped, the microphone
     /// stays off, and no audio or text is kept after `stopCaptions()`.
     func startCaptions(_ app: CallDetector.ActiveCall) async {
+        switch phase {
+        case .idle, .failed: break
+        case .recording, .captioning, .processing: return
+        }
+        guard await allowSystemAudio(.captions, pid: app.pid) else { return }
         switch phase {
         case .idle, .failed: break
         case .recording, .captioning, .processing: return
@@ -411,18 +461,8 @@ final class CallController {
                 try? await Task.sleep(for: .seconds(2))
                 callLog.info("captions: IO callbacks after 2 s: \(tap.ioCallbacks.count)")
             }
-            // Input level, every ~2 s: silence here means the tap gets no audio (e.g. system audio access missing).
-            Task {
-                var sum: Float = 0, count = 0
-                for await chunk in streams[2] {
-                    for x in chunk.samples { sum += x * x }
-                    count += chunk.samples.count
-                    if count >= 32_000 {
-                        callLog.info("captions: input level \(10 * log10(max(sum / Float(count), 1e-12)), format: .fixed(precision: 1)) dBFS")
-                        sum = 0; count = 0
-                    }
-                }
-            }
+            // Silence here means the tap gets no audio (e.g. system audio access denied).
+            watchSilence(streams[2])
             let panel = captions
             captionTask = Task {
                 try? await live.run(streams[0]) { update in
@@ -438,6 +478,7 @@ final class CallController {
             self.tap = tap
             phase = .captioning(app: name)
         } catch {
+            endSilenceWatch()
             captions.hide()
             finishDevSession()
             phase = .failed(String(describing: error))
@@ -446,6 +487,7 @@ final class CallController {
 
     func stopCaptions() async {
         guard case .captioning = phase else { return }
+        endSilenceWatch()
         await tap?.stopCapture()
         await captionTask?.value
         await diarizationTask?.value
@@ -467,6 +509,7 @@ final class CallController {
         postCall = PostCallStatus(stage: .finishing, audioSeconds: callSeconds, startedAt: stoppedAt,
                                   expectedTotal: PostCallSpeed.expected(audioSeconds: callSeconds))
         phase = .processing
+        endSilenceWatch()
         defer { postCall = nil }
         await mic?.stopCapture()
         await tap?.stopCapture()

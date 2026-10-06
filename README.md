@@ -24,7 +24,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaPipelines        push-to-talk pipeline: incremental segments, speculative tail, live events
   SorokaCalls            per-role call transcription, post-call pass, live captions, storage, export
   SorokaText             filler removal, insertion formatting
-  SorokaInput            Fn monitor, text insertion (AX → pasteboard), caret locator
+  SorokaInput            dictation key monitor (Fn or right ⌥/⌘), text insertion (AX → pasteboard), caret locator
   SorokaRouter           routing.json (task × language × condition → model), ModelRouter, power/thermal/memory monitor
   SorokaDelivery         model packs: packs.json, signed manifest, install plan, AEA archives, ModelDownloader
   SorokaPack             soroka-pack CLI: builds / verifies / test-installs packs (Tools/pack_models.sh)

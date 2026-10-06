@@ -1,4 +1,5 @@
 import AppKit
+import SorokaInput
 import SwiftUI
 
 /// Granted / missing / optional status, shown in onboarding and Settings.
@@ -34,6 +35,67 @@ struct SetupStatusLabel: View {
             Image(systemName: state.symbol).foregroundStyle(state.color)
         }
         .contentTransition(.symbolEffect(.replace))
+    }
+}
+
+/// The dictation key picker and, for Fn, its Input Monitoring permission and the 🌐 key setting.
+/// Shared by onboarding and Settings → Диктовка.
+struct DictationKeySections: View {
+    @Environment(AppModel.self) private var model
+    @Binding var fnKeyConfirmed: Bool
+
+    var body: some View {
+        @Bindable var model = model
+        Section {
+            Picker("Клавиша диктовки", selection: $model.dictationKey) {
+                ForEach(DictationKey.allCases) { Text($0.title).tag($0) }
+            }
+            LabeledContent("Удерживайте \(model.dictationKey.name)", value: "диктовка")
+            LabeledContent(model.dictationKey.name.prefix(1).uppercased() + model.dictationKey.name.dropFirst() + " + другая клавиша",
+                           value: "отмена")
+        } header: {
+            Text("Клавиша")
+        } footer: {
+            Text(model.dictationKey.detail)
+        }
+        if model.dictationKey.needsInputMonitoring {
+            Section {
+                LabeledContent("Мониторинг ввода") {
+                    SetupStatusLabel(state: model.inputMonitoringGranted ? .done : .missing,
+                                     text: model.inputMonitoringGranted ? "Разрешено" : "Не разрешено")
+                }
+                if !model.inputMonitoringGranted {
+                    Button("Разрешить…") { model.requestInputMonitoring() }
+                    Button("Открыть Системные настройки") { SystemSettingsPane.inputMonitoring.open() }
+                }
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(PermissionCopy.inputMonitoring)
+                    if !model.inputMonitoringGranted {
+                        HStack {
+                            Text("Если вы включили Soroka в списке, а статус не изменился, перезапустите Soroka.")
+                            Spacer()
+                            Button("Перезапустить") { model.relaunch() }.controlSize(.small)
+                        }
+                    }
+                }
+            }
+            Section {
+                LabeledContent("Нажатие клавиши 🌐") {
+                    SetupStatusLabel(state: model.fnKeyDoesNothing ? .done : .missing,
+                                     text: model.fnKeyDoesNothing ? "Ничего не делать" : "Нужно «Ничего не делать»")
+                }
+                if !model.fnKeyDoesNothing {
+                    Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
+                    // macOS 27 drops the preference key for "Do Nothing", so it can't always be read back.
+                    if Permissions.fnKeyUsage == nil {
+                        Button("Я выбрал «Ничего не делать»") { fnKeyConfirmed = true; model.refreshSetup() }
+                    }
+                }
+            } footer: {
+                Text("Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку. Откройте **Клавиатура**, в пункте «Нажатие клавиши 🌐» выберите «Ничего не делать».")
+            }
+        }
     }
 }
 
