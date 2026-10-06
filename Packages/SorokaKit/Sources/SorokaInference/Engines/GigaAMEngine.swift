@@ -110,7 +110,7 @@ public final class GigaAMEngine: ASREngine, @unchecked Sendable {
             window: FileManager.default.fileExists(atPath: window.path) ? LogMelFrontend.readFloats(window) : nil)
     }
 
-    static func directorySize(_ url: URL) -> Int64 {
+    public static func directorySize(_ url: URL) -> Int64 {
         guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else {
             return (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
         }

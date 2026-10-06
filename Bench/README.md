@@ -15,6 +15,9 @@ uv run --with pyarrow scripts/fetch_datasets.py [--only <set> …]
 zsh scripts/run_duel_ru.sh; zsh scripts/run_duel_wave2.sh
 uv run scripts/summarize_duel.py results/duel_ru --out results/summary_ru.md
 # engines: --engine gigaam|parakeet|whisper|apple  (--model <asset>, --compute ane|cpu|gpu, --lang for apple)
+#   shipped: gigaam-rnnt (pal6), parakeet (Unified EN split assets), Nemotron diarization, Silero, Smart Turn;
+#   reference only (historical comparisons, not in the app — target SorokaReference): gigaam ctc, Parakeet Ultra,
+#   Parakeet Unified fp16/int8, Whisper, pyannote, LS-EEND, embedding labeller (plan.md «Чистка моделей, этап 2»)
 # GigaAM rnnt: --engine gigaam-rnnt --model …/e2e_rnnt --step-dir …/e2e_rnnt_fused [--rnnt-decode coreai|hybrid|swift]
 #   contextual biasing: --bias manifests/bias_terms_ru.txt [--bias-weight 3 --bias-slack 2 --bias-over-blank 1]
 python3 scripts/make_bias_set.py                     # rare-term TTS set → manifests/tts_bias_ru.jsonl

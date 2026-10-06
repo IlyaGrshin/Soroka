@@ -17,9 +17,6 @@ enum SettingsKey {
     static let captionsClickThrough = "captionsClickThrough"
     /// Captions text size: `CaptionsTextSize` raw value.
     static let captionsTextSize = "captionsTextSize"
-    /// Live speaker labels in captions: "embedding" (pyannote segmentation + WeSpeaker online clustering, default)
-    /// | "lseend" (LS-EEND streaming EEND, smoothed).
-    static let liveDiarizer = "liveDiarizer"
     static let autoStartCallRecording = "autoStartCallRecording"
     /// Set once the user asked for system audio access (macOS reports no status for it).
     static let systemAudioRequested = "systemAudioRequested"
@@ -40,7 +37,6 @@ enum SettingsKey {
             captionsLanguage: "auto",
             captionsClickThrough: true,
             captionsTextSize: "medium",
-            liveDiarizer: "nemotron",
             micKeepWarm: MicKeepWarm.off.rawValue,
         ])
     }
@@ -79,8 +75,6 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
     /// The routing table (`routing.json`): best installed model for the current power, heat and memory.
     case auto
     case gigaAMRNNT = "gigaam-rnnt"
-    case gigaAMCTC = "gigaam"
-    case parakeet = "parakeet"
 
     var id: String { rawValue }
 
@@ -88,17 +82,13 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
         switch self {
         case .auto: "Авто"
         case .gigaAMRNNT: "GigaAM v3 RNN-T"
-        case .gigaAMCTC: "GigaAM v3 CTC"
-        case .parakeet: "Parakeet Ultra"
         }
     }
 
     var detail: String {
         switch self {
         case .auto: "По таблице маршрутизации: лучшая установленная модель с учётом питания, нагрева и памяти"
-        case .gigaAMRNNT: "Лучшее качество для русского, поддерживает словарь"
-        case .gigaAMCTC: "Быстрее, без словаря"
-        case .parakeet: "Русский и английский в одной модели"
+        case .gigaAMRNNT: "Русская модель без маршрутизации, поддерживает словарь"
         }
     }
 
@@ -106,8 +96,6 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
         switch self {
         case .auto: Routing.route(.dictation, .ru) != nil
         case .gigaAMRNNT: ModelLocator.gigaAMRNNT() != nil
-        case .gigaAMCTC: ModelLocator.gigaAM() != nil
-        case .parakeet: ModelLocator.parakeetUltra() != nil
         }
     }
 
@@ -140,25 +128,22 @@ struct ModelPack: Identifiable, Sendable {
 
     /// All packs the app knows about, installed or not.
     static func all() -> [ModelPack] {
-        let rnnt = ModelLocator.gigaAMRNNT().map { [$0, ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused")] } ?? []
+        let rnnt = ModelLocator.gigaAMRNNT().map { [$0, ModelLocator.gigaAMRNNTFused] } ?? []
+        let nemotron = [ModelLocator.nemotronDiarization().map { $0.appending(path: "nemotron_diar_low_pal6.aimodel") },
+                        ModelLocator.nemotronOfflineDiarization().map { $0.appending(path: ModelLocator.nemotronOfflineFile) }]
+            .compactMap(\.self)
         return [
-            ModelPack(id: "gigaam-rnnt", name: "GigaAM v3 RNN-T", purpose: "Диктовка по-русски (по умолчанию)",
+            ModelPack(id: "gigaam-rnnt", name: "GigaAM v3 RNN-T", purpose: "Русский: диктовка, субтитры, звонки",
                       urls: rnnt.filter { FileManager.default.fileExists(atPath: $0.path) }, isRecognizer: true),
-            ModelPack(id: "gigaam-ctc", name: "GigaAM v3 CTC", purpose: "Диктовка по-русски, быстрый вариант",
-                      urls: ModelLocator.gigaAM().map { [$0.url] } ?? [], isRecognizer: true),
-            ModelPack(id: "parakeet-ultra", name: "Parakeet Ultra", purpose: "Русский и английский, расшифровка звонков",
-                      urls: ModelLocator.parakeetUltra().map { [$0.url] } ?? [], isRecognizer: true),
-            ModelPack(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: "Живые субтитры звонков",
+            ModelPack(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: "Английский: диктовка, субтитры, звонки",
                       urls: ModelLocator.parakeetUnified().map { ParakeetEngine.Assets.resolve($0.url).all } ?? [],
                       isRecognizer: false),
+            ModelPack(id: "nemotron-diar", name: "Nemotron 3 Diarization", purpose: "Кто говорит: в субтитрах и после звонка",
+                      urls: nemotron, isRecognizer: false),
             ModelPack(id: "silero", name: "Silero VAD", purpose: "Определение речи и пауз",
                       urls: ModelLocator.sileroVAD().map { [$0] } ?? [], isRecognizer: false),
             ModelPack(id: "smart-turn", name: "Smart Turn v3.2", purpose: "Смысловой конец фразы",
                       urls: ModelLocator.smartTurn().map { [$0] } ?? [], isRecognizer: false),
-            ModelPack(id: "pyannote", name: "pyannote", purpose: "Разделение собеседников после звонка",
-                      urls: ModelLocator.pyannoteDirectory().map { [$0] } ?? [], isRecognizer: false),
-            ModelPack(id: "ls-eend", name: "LS-EEND", purpose: "Смена говорящего в субтитрах",
-                      urls: ModelLocator.lsEEND().map { [$0.directory] } ?? [], isRecognizer: false),
         ]
     }
 

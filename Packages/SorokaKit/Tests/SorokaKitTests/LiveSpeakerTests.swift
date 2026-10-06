@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import SorokaCalls
 @testable import SorokaInference
+@testable import SorokaReference
 
 @Suite struct LiveSpeakerTests {
     /// Frames of a speaker (scores one-hot over 2 speakers), nil = silence.

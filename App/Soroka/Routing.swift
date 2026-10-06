@@ -48,9 +48,7 @@ enum Routing {
         switch choice.engine {
         case "gigaam_v3_e2e_rnnt":
             return try makeRNNT(choice)
-        case "gigaam_v3_e2e_ctc":
-            return try GigaAMEngine(modelURL: url(choice), quantization: choice.variant, computeUnit: computeUnit(choice))
-        case "parakeet_ultra", "parakeet_unified_en":
+        case "parakeet_unified_en":
             return try ParakeetEngine(modelURL: url(choice), quantization: choice.variant, encoderUnit: computeUnit(choice))
         default:
             throw SorokaError.modelNotFound("движок \(choice.engine)")

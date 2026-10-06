@@ -3,6 +3,7 @@ import SorokaAudio
 import SorokaCore
 import SorokaInference
 import SorokaMetrics
+import SorokaReference
 
 /// Live speaker labelling for captions, simulated real time: the file is fed in `--chunk` second pieces (as the
 /// process tap delivers them) and every confirmed span is stamped with how much audio had been fed when it was

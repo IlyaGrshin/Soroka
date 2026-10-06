@@ -73,7 +73,7 @@ final class CallController {
     private var startedAt = Date()
     private var appName = ""
     private var detectTimer: Timer?
-    /// Per-language recognizers of calls (RU: GigaAM e2e_rnnt, EN: Parakeet Unified; Ultra only if neither).
+    /// Per-language recognizers of calls (RU: GigaAM e2e_rnnt, EN: Parakeet Unified).
     private var recognizers: CallRecognizers?
     /// RU engine (captions + calls), kept loaded between calls.
     private var captionEngine: GigaAMRNNTEngine?
@@ -81,8 +81,6 @@ final class CallController {
     private var englishEngine: ParakeetEngine?
     /// The running captions (auto mode receives speaker labels).
     private var liveCaptions: LiveCaptions?
-    /// pyannote models for live speaker labels, kept loaded between calls.
-    private var labellerModel: PyannoteDiarizer?
     private var nemotron: NemotronDiarizer?
     /// Asset file of the loaded `nemotron` (the route can switch it, e.g. under memory pressure).
     private var nemotronFile: String?
@@ -161,17 +159,11 @@ final class CallController {
     }
 
     /// Calls: GigaAM e2e_rnnt for Russian, Parakeet Unified for English, the language decided per channel / speaker
-    /// (`LanguageIdentifier`); when neither is installed, the `postCall` route's fallback (Parakeet Ultra — RU+EN in
-    /// one model — or GigaAM ctc).
+    /// (`LanguageIdentifier`); one of them is enough.
     private func makeRecognizers() async throws -> CallRecognizers {
         let ru = try await russianEngine(), en = try await englishRecognizer()
-        if ru != nil || en != nil { return CallRecognizers(ru: ru, en: en) }
-        guard let route = Routing.route(.postCall, .ru) ?? Routing.route(.postCall, .en) else {
-            throw SorokaError.modelNotFound("модель распознавания")
-        }
-        let fallback = try Routing.makeASR(route.choice)
-        try await fallback.prepare()
-        return CallRecognizers(ru: nil, en: nil, fallback: fallback)
+        guard ru != nil || en != nil else { throw SorokaError.modelNotFound("модель распознавания") }
+        return CallRecognizers(ru: ru, en: en)
     }
 
     /// Live captions by the `captionsLanguage` user default: "auto" (default) — language ID on the first speech and
@@ -197,38 +189,24 @@ final class CallController {
         return nil
     }
 
-    /// Live speaker labeller by the `liveDiarizer` user default: "nemotron" (default, Nemotron 3 Diarization), "embedding" ( pyannote segmentation +
-    /// WeSpeaker embeddings clustered online — separates similar voices on one channel) or "lseend" (LS-EEND,
-    /// smoothed: cheaper, but merges hosts recorded together). Falls back to the other one if models are missing.
+    /// Live speaker labels: the `speakers.live` route — Nemotron 3 Diarization (streaming, ~20 ms per 0.72 s step on
+    /// the ANE; best on Russian conversations). nil when not installed (captions then have no speaker labels).
     private func makeSpeakerLabeller() async -> (any LiveSpeakerLabeller)? {
-        let choice = UserDefaults.standard.string(forKey: SettingsKey.liveDiarizer) ?? "nemotron"
-        let preferLSEEND = choice == "lseend"
+        guard let route = Routing.route(.speakersLive), route.choice.engine == "nemotron_diar" else { return nil }
         do {
-            // Default: the `speakers.live` route — Nemotron 3 Diarization (best on Russian conversations; ~20 ms per
-            // 0.72 s step on the ANE), its fallbacks embedding / LS-EEND below.
-            if choice == "nemotron", let route = Routing.route(.speakersLive), route.choice.engine == "nemotron_diar" {
-                let file = route.choice.string("file") ?? "nemotron_diar_low_pal6.aimodel"
-                if nemotron == nil || nemotronFile != file {
-                    nemotron = try await NemotronDiarizer(directory: Routing.directory(route.choice), file: file,
-                                                          computeUnit: Routing.computeUnit(route.choice))
-                    nemotronFile = file
-                }
-                if let nemotron {
-                    callLog.info("live speakers: Nemotron (\(nemotron.config.latencySeconds, format: .fixed(precision: 2)) s latency)")
-                    return try NemotronLabeller(diarizer: nemotron)
-                }
+            let file = route.choice.string("file") ?? "nemotron_diar_low_pal6.aimodel"
+            if nemotron == nil || nemotronFile != file {
+                nemotron = try await NemotronDiarizer(directory: Routing.directory(route.choice), file: file,
+                                                      computeUnit: Routing.computeUnit(route.choice))
+                nemotronFile = file
             }
-            if !preferLSEEND || ModelLocator.lsEEND() == nil, let dir = ModelLocator.pyannoteDirectory() {
-                if labellerModel == nil { labellerModel = try await PyannoteDiarizer(directory: dir) }
-                if let model = labellerModel { return EmbeddingLabeller(model: model) }
-            }
-            if let ls = ModelLocator.lsEEND() {
-                return try LSEENDLabeller(diarizer: try await LSEENDDiarizer(directory: ls.directory, file: ls.file))
-            }
+            guard let nemotron else { return nil }
+            callLog.info("live speakers: Nemotron (\(nemotron.config.latencySeconds, format: .fixed(precision: 2)) s latency)")
+            return try NemotronLabeller(diarizer: nemotron)
         } catch {
             callLog.error("live speaker labels unavailable: \(String(describing: error), privacy: .public)")
+            return nil
         }
-        return nil
     }
 
     /// Feeds `chunks` to the labeller off the main actor; confirmed labels go to the captions panel and to the
@@ -383,7 +361,7 @@ final class CallController {
             let duration = Date().timeIntervalSince(startedAt)
             var transcript = CallTranscript(startedAt: startedAt, duration: duration, app: appName, language: nil,
                                             engine: recognizers?.variantKey ?? "unknown", segments: segments)
-            // Final pass: speaker turns of the app channel (Nemotron offline, else pyannote), each speaker's language,
+            // Final pass: speaker turns of the app channel (Nemotron offline), each speaker's language,
             // per-turn recognition (falls back to the live "Собеседники" segments).
             let audio = try spool?.samples() ?? []
             if let recognizers, !audio.isEmpty, let turns = try await finalPassTurns(audio) {
@@ -413,22 +391,15 @@ final class CallController {
     }
 
     /// Speaker turns for the post-call pass by the `speakers.offline` route: Nemotron 3 Diarization offline
-    /// (`nemotron_diar_offline_fp16`; the 79 MB streaming asset under memory pressure), else pyannote; nil when
-    /// neither is installed.
+    /// (`nemotron_diar_offline_fp16`; the 79 MB streaming asset under memory pressure); nil when not installed
+    /// (the live "Собеседники" segments are kept).
     private func finalPassTurns(_ audio: [Float]) async throws -> [SpeakerTurn]? {
-        guard let route = Routing.route(.speakersOffline) else { return nil }
+        guard let route = Routing.route(.speakersOffline), route.choice.engine == "nemotron_diar" else { return nil }
         callLog.info("post-call speakers: \(route.label, privacy: .public)")
-        switch route.choice.engine {
-        case "nemotron_diar":
-            let diarizer = try await NemotronDiarizer(directory: Routing.directory(route.choice),
-                                                      file: route.choice.string("file") ?? ModelLocator.nemotronOfflineFile,
-                                                      computeUnit: Routing.computeUnit(route.choice))
-            return try await CallFinalPass.diarize(audio, nemotron: diarizer, bridge: route.choice.double("bridge") ?? 0.5)
-        case "pyannote_community_1":
-            return try await PyannoteDiarizer(directory: Routing.directory(route.choice)).diarize(CallFinalPass.diarizationInput(audio))
-        default:
-            return nil
-        }
+        let diarizer = try await NemotronDiarizer(directory: Routing.directory(route.choice),
+                                                  file: route.choice.string("file") ?? ModelLocator.nemotronOfflineFile,
+                                                  computeUnit: Routing.computeUnit(route.choice))
+        return try await CallFinalPass.diarize(audio, nemotron: diarizer, bridge: route.choice.double("bridge") ?? 0.5)
     }
 
     func search(_ query: String) {
