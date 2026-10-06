@@ -94,6 +94,14 @@ final class AppModel {
         removeFillers = UserDefaults.standard.bool(forKey: SettingsKey.removeFillers)
         guard autoStart else { return }
         Task { await start() }
+        // A language pack was installed or removed: re-route and reload the recognizer (waits for the key release).
+        NotificationCenter.default.addObserver(forName: .modelPacksChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.refreshPermissions()
+                Task { await self.restartEngine() }
+            }
+        }
     }
 
     /// Re-reads permission state without prompting (cheap; polled by onboarding).
@@ -180,7 +188,8 @@ final class AppModel {
     private func makeEngine() throws -> any ASREngine {
         let preferred = DictationEngineChoice.effective.rawValue
         dictationRoute = nil
-        if preferred == "auto", let route = Routing.route(.dictation, .ru) {
+        // Russian first; with only the English pack installed, dictation runs in English.
+        if preferred == "auto", let route = Routing.route(.dictation, .ru) ?? Routing.route(.dictation, .en) {
             log.info("dictation route: \(route.label, privacy: .public)")
             dictationRoute = route
             return try Routing.makeASR(route.choice)
@@ -205,7 +214,8 @@ final class AppModel {
     /// dictation, a different model restarts the engine — `restartEngine` waits for the key release.
     private func watchRoute() {
         guard routeWatch == nil else { return }
-        let routes = Routing.router.watch(task: .dictation, language: .ru, conditions: Routing.monitor.updates())
+        let routes = Routing.router.watch(task: .dictation, language: dictationRoute?.language ?? .ru,
+                                          conditions: Routing.monitor.updates())
         routeWatch = Task { [weak self] in
             for await route in routes {
                 guard let self, DictationEngineChoice.effective == .auto, let route, let current = self.dictationRoute else { continue }

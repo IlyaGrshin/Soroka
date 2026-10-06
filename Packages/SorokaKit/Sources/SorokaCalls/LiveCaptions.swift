@@ -8,13 +8,16 @@ import SorokaMetrics
 /// Live captions for one channel:
 /// - EN: Parakeet Unified buffered streaming (160 ms hops, 560 ms lookahead) — finalized text only;
 /// - RU: GigaAM e2e_rnnt buffered streaming (`GigaAMRNNTEngine.Stream`) — committed text + a volatile tail;
-/// - auto: language ID on the first speech, then the matching stream; re-checked per speaker (`AutoLanguage`).
+/// - auto: language ID on the first speech, then the matching stream; re-checked per speaker (`AutoLanguage`);
+/// - apple: Apple SpeechTranscriber (system model) — English when the Parakeet pack is not installed.
 /// The caller shows the tail of the caption text in the captions panel.
 public actor LiveCaptions {
     public enum Source: Sendable {
         case parakeet(ParakeetEngine, ParakeetEngine.StreamingLatency)
         case gigaAM(GigaAMRNNTEngine, hop: Double, vad: any VoiceActivityDetector)
         case auto(AutoLanguage)
+        /// System SpeechTranscriber streaming (prepared `SpeechTranscriberEngine`: its system asset is installed).
+        case apple(SpeechTranscriberEngine)
     }
 
     /// Automatic RU/EN captions. Audio is buffered from the first speech frame; once `decisionSpeech` seconds of
@@ -84,6 +87,11 @@ public actor LiveCaptions {
 
     public init(auto: AutoLanguage) {
         source = .auto(auto)
+    }
+
+    /// Captions from Apple's SpeechTranscriber; `engine` must be prepared (`SpeechTranscriberEngine.prepare`).
+    public init(apple engine: SpeechTranscriberEngine) {
+        source = .apple(engine)
     }
 
     /// Confirmed live speaker labels (auto mode re-checks the language per speaker; ignored otherwise).
@@ -198,6 +206,19 @@ public actor LiveCaptions {
             let last = try await auto.finish()
             finishProbe()
             for update in last { await onUpdate(update) }
+        case .apple(let engine):
+            let stream = try await AppleCaptionStream(language: engine.language)
+            for await chunk in chunks {
+                defer { consumedChunks += 1 }
+                let received = Timestamp.now()
+                if anchor == nil { anchor = received }
+                let update = try stream.push(chunk.samples)
+                measure(chunk.samples.count, received: received, update.map { [$0] } ?? [])
+                if let update { await onUpdate(update) }
+            }
+            let last = try await stream.finish()
+            finishProbe()
+            if let last { await onUpdate(last) }
         }
     }
 }

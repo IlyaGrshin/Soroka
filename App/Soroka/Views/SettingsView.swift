@@ -298,6 +298,7 @@ struct ModelSettings: View {
 
     var body: some View {
         Form {
+            LanguagePacksSection(showsManagement: true)
             ModelPacksSection(refreshID: refresh)
             Section {
                 ModelsLocationRow()

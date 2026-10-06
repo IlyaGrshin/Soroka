@@ -52,7 +52,7 @@ struct ModelPacksSection: View {
                 ContentUnavailableView {
                     Label("Модели не установлены", systemImage: "shippingbox")
                 } description: {
-                    Text("Загрузка моделей появится в следующей версии. Для разработки соберите модели в Tools/convert и выполните `zsh Tools/install_dev_models.sh`.")
+                    Text("Выберите языки выше и нажмите «Скачать». Для разработки: модели из Tools/convert и `zsh Tools/install_dev_models.sh`.")
                 }
             }
             ForEach(showsMissing ? packs : installed) { pack in
@@ -77,7 +77,7 @@ struct ModelPacksSection: View {
                 }
             }
         } header: {
-            Text("Модели")
+            Text("Файлы моделей")
         } footer: {
             if !installed.isEmpty {
                 let total = installed.compactMap { sizes[$0.id] }.reduce(0, +)
@@ -87,6 +87,10 @@ struct ModelPacksSection: View {
         .task(id: refreshID) {
             packs = ModelPack.all()
             await measure()
+        }
+        .onChange(of: ModelDelivery.shared.installed) {
+            packs = ModelPack.all()
+            Task { await measure() }
         }
     }
 

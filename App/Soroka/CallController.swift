@@ -91,6 +91,10 @@ final class CallController {
 
     init() {
         reload()
+        // Packs changed: drop cached engines so the next call / captions load what is installed now.
+        NotificationCenter.default.addObserver(forName: .modelPacksChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.releaseEngines() }
+        }
         detectTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
         }
@@ -137,6 +141,33 @@ final class CallController {
         }
     }
 
+    /// Forgets loaded recognizers and speaker models when idle (a running call keeps its own).
+    private func releaseEngines() {
+        switch phase {
+        case .idle, .failed: break
+        case .recording, .captioning, .processing: return
+        }
+        recognizers = nil
+        captionEngine = nil
+        englishEngine = nil
+        nemotron = nil
+        nemotronFile = nil
+    }
+
+    /// Apple's SpeechTranscriber for English (system model, downloaded by macOS on first use): captions and calls
+    /// when the English pack is not installed. nil when the system does not offer English.
+    private func appleEnglish() async -> SpeechTranscriberEngine? {
+        let engine = SpeechTranscriberEngine(language: .en)
+        guard await engine.isSupported() else { return nil }
+        do {
+            try await engine.prepare()
+            return engine
+        } catch {
+            callLog.error("Apple SpeechTranscriber unavailable: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
     /// GigaAM e2e_rnnt (Russian: captions and calls, routed `captions/ru`), loaded once; nil if not installed.
     private func russianEngine() async throws -> GigaAMRNNTEngine? {
         if captionEngine == nil, let route = Routing.route(.captions, .ru), route.choice.engine == "gigaam_v3_e2e_rnnt" {
@@ -163,9 +194,11 @@ final class CallController {
     }
 
     /// Calls: GigaAM e2e_rnnt for Russian, Parakeet Unified for English, the language decided per channel / speaker
-    /// (`LanguageIdentifier`); one of them is enough.
+    /// (`LanguageIdentifier`, only between installed languages); one of them is enough. With neither pack installed,
+    /// Apple's SpeechTranscriber transcribes in English.
     private func makeRecognizers() async throws -> CallRecognizers {
         let ru = try await russianEngine(), en = try await englishRecognizer()
+        if ru == nil, en == nil, let apple = await appleEnglish() { return CallRecognizers(ru: nil, en: nil, fallback: apple) }
         guard ru != nil || en != nil else { throw SorokaError.modelNotFound("модель распознавания") }
         return CallRecognizers(ru: ru, en: en)
     }
@@ -173,14 +206,18 @@ final class CallController {
     /// Live captions by the `captionsLanguage` user default: "auto" (default) — language ID on the first speech and
     /// per new speaker, then GigaAM or Parakeet streaming (`LiveCaptions.AutoLanguage`); "ru" — GigaAM e2e_rnnt
     /// buffered streaming; "en" — Parakeet Unified. Models, the RU hop and the EN latency come from the routing table
-    /// (`captionsHop` user default overrides the hop). Falls back to the installed one if a model is missing.
+    /// (`captionsHop` user default overrides the hop). Falls back to the installed one if a model is missing; English
+    /// without the Parakeet pack ("en", or nothing installed) uses Apple's SpeechTranscriber; "auto" only switches
+    /// between installed languages.
     private func makeCaptions() async throws -> LiveCaptions? {
         let language = captionsLanguage
         let enRoute = Routing.route(.captions, .en)
         let hop = captionsHop
         let latency = enRoute?.choice.string("latency").flatMap(ParakeetEngine.StreamingLatency.init(rawValue:)) ?? .ms560
+        if language == "en", enRoute == nil, let apple = await appleEnglish() { return LiveCaptions(apple: apple) }
         let ru = language == "en" && enRoute != nil ? nil : try await russianEngine()
         let en = language == "ru" && ru != nil ? nil : try await englishRecognizer()
+        if ru == nil, en == nil, let apple = await appleEnglish() { return LiveCaptions(apple: apple) }
         if let ru, let en {
             var auto = LiveCaptions.AutoLanguage(ru: ru, en: en, streamVAD: try await makeVAD(), speechVAD: try await makeVAD())
             auto.hop = hop

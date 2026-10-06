@@ -7,9 +7,10 @@ let package = Package(
     products: [
         .library(name: "SorokaKit", targets: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
-            "SorokaRouter", "SorokaText", "SorokaInput", "SorokaPipelines", "SorokaCalls",
+            "SorokaRouter", "SorokaText", "SorokaInput", "SorokaPipelines", "SorokaCalls", "SorokaDelivery",
         ]),
         .executable(name: "soroka-bench", targets: ["SorokaBench"]),
+        .executable(name: "soroka-pack", targets: ["SorokaPack"]),
     ],
     targets: [
         .target(name: "SorokaCore"),
@@ -26,6 +27,10 @@ let package = Package(
                 swiftSettings: [.unsafeFlags(["-Xcc", "-DACCELERATE_NEW_LAPACK"])]),
         .target(name: "SorokaRouter", dependencies: ["SorokaCore"], resources: [.copy("Resources/routing.json")]),
         .target(name: "SorokaText", dependencies: ["SorokaCore"]),
+        // Model packs: catalog (packs.json), signed manifest, install plan, encrypted archives, ModelDownloader.
+        .target(name: "SorokaDelivery", resources: [.copy("Resources/packs.json")]),
+        // soroka-pack: builds encrypted packs + signed manifest (Tools/pack_models.sh), test installs.
+        .executableTarget(name: "SorokaPack", dependencies: ["SorokaDelivery"]),
         .target(name: "SorokaInput", dependencies: ["SorokaCore", "SorokaMetrics"]),
         .target(name: "SorokaPipelines", dependencies: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
@@ -40,6 +45,7 @@ let package = Package(
         .testTarget(name: "SorokaKitTests", dependencies: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
             "SorokaRouter", "SorokaText", "SorokaPipelines", "SorokaCalls", "SorokaInput", "SorokaReference",
+            "SorokaDelivery",
         ]),
     ],
     swiftLanguageModes: [.v6]
