@@ -5,7 +5,6 @@ import SorokaAudio
 import SorokaCalls
 import SorokaCore
 import SorokaInference
-import SorokaMetrics
 import SorokaRouter
 
 /// Records a call: mic = "Я", call app audio = "Собеседники" (process tap). Live: per-role transcription (language per
@@ -57,8 +56,6 @@ final class CallController {
     /// Calls list, newest first: placeholders built from `CallMetadata` (no segments, `isPlaceholder`), plus full
     /// transcripts the browser saved back after an edit. Load the full transcript with `loadTranscript(_:)`.
     var transcripts: [CallTranscript] = []
-    /// The list as metadata (title, app, date, duration, speakers).
-    var callList: [CallMetadata] { transcripts.map(CallMetadata.init) }
     /// True while the list is being (re)loaded off the main thread.
     private(set) var isLoadingList = false
     private var listGeneration = 0
@@ -129,12 +126,6 @@ final class CallController {
         guard generation == listGeneration else { return }
         transcripts = list
         isLoadingList = false
-    }
-
-    /// Full transcript of a stored call, decoded off the main thread.
-    func loadTranscript(_ id: UUID) async throws -> CallTranscript {
-        let store = store
-        return try await Task.detached(priority: .userInitiated) { try store.load(id) }.value
     }
 
     private var missingSince: Date?
@@ -620,14 +611,4 @@ final class CallController {
         searchResults = query.trimmingCharacters(in: .whitespaces).isEmpty ? [] : ((try? index?.search(query)) ?? [])
     }
 
-    /// Exports a call; a list placeholder is replaced by the stored transcript first.
-    func export(_ call: CallTranscript, as format: ExportFormat) {
-        guard let transcript = call.isPlaceholder ? try? store.load(call.id) : call else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = String(localized: "Звонок \(transcript.startedAt.formatted(date: .numeric, time: .shortened))", comment: "Export file name") + ".\(format.rawValue)"
-            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        guard panel.runModal() == .OK, let url = panel.url,
-              let text = try? TranscriptExport.render(transcript, as: format) else { return }
-        try? text.write(to: url, atomically: true, encoding: .utf8)
-    }
 }

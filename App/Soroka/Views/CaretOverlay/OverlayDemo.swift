@@ -57,19 +57,6 @@ final class OverlayDemo {
         }
     }
 
-    /// One scripted session without Fn: plays the whole script, then finishes.
-    func play() {
-        startSession()
-        let current = script
-        Task {
-            await current?.value
-            guard !(current?.isCancelled ?? true) else { return }
-            let rest = pending
-            pending = ""
-            await overlay.finish { await self.insert(rest) }
-        }
-    }
-
     private func startSession() {
         script?.cancel()
         pending = ""

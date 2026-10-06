@@ -581,6 +581,7 @@ enum GigaAMStreamSuite {
 
 /// Prints audio processes and which of them CallDetector considers an active call (no permissions needed).
 enum CallsSuite {
+    // periphery:ignore:parameters args - same signature as every suite
     static func run(_ args: Arguments) {
         let calls = CallDetector.activeCalls()
         print(calls.isEmpty ? "no active calls" : calls.map { "\($0.bundleID) pid=\($0.pid)" }.joined(separator: "\n"))

@@ -179,8 +179,6 @@ struct ModelPack: Identifiable, Sendable {
     let purpose: String
     /// Files/directories that make up the installed pack (empty = not installed).
     let urls: [URL]
-    /// Needed for dictation to work at all (at least one recognizer must be installed).
-    let isRecognizer: Bool
 
     var isInstalled: Bool { !urls.isEmpty }
 
@@ -192,16 +190,15 @@ struct ModelPack: Identifiable, Sendable {
             .compactMap(\.self)
         return [
             Self(id: "gigaam-rnnt", name: "GigaAM v3 RNN-T", purpose: String(localized: "Русский: диктовка, субтитры, звонки"),
-                      urls: rnnt.filter { FileManager.default.fileExists(atPath: $0.path) }, isRecognizer: true),
+                      urls: rnnt.filter { FileManager.default.fileExists(atPath: $0.path) }),
             Self(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: String(localized: "Английский: диктовка, субтитры, звонки"),
-                      urls: ModelLocator.parakeetUnified().map { ParakeetEngine.Assets.resolve($0.url).all } ?? [],
-                      isRecognizer: false),
+                      urls: ModelLocator.parakeetUnified().map { ParakeetEngine.Assets.resolve($0.url).all } ?? []),
             Self(id: "nemotron-diar", name: "Nemotron 3 Diarization", purpose: String(localized: "Собеседники в субтитрах и после звонка"),
-                      urls: nemotron, isRecognizer: false),
+                      urls: nemotron),
             Self(id: "silero", name: "Silero VAD", purpose: String(localized: "Определение речи и пауз"),
-                      urls: ModelLocator.sileroVAD().map { [$0] } ?? [], isRecognizer: false),
+                      urls: ModelLocator.sileroVAD().map { [$0] } ?? []),
             Self(id: "smart-turn", name: "Smart Turn v3.2", purpose: String(localized: "Смысловой конец фразы"),
-                      urls: ModelLocator.smartTurn().map { [$0] } ?? [], isRecognizer: false),
+                      urls: ModelLocator.smartTurn().map { [$0] } ?? []),
         ]
     }
 

@@ -4,7 +4,6 @@ import Foundation
 import os
 import Synchronization
 import SorokaCore
-import SorokaMetrics
 
 /// Push-to-talk events from the dictation key (Fn/🌐 or a right-hand modifier, `DictationKey`).
 public enum HotkeyEvent: Sendable {
@@ -68,6 +67,7 @@ public final class FnKeyMonitor: @unchecked Sendable {
     private let continuation: AsyncStream<HotkeyEvent>.Continuation
     public let events: AsyncStream<HotkeyEvent>
     private let state = Mutex(State())
+    // periphery:ignore - keeps a handle on the event thread for its lifetime
     private var thread: Thread?
     private var tap: CFMachPort?
     private var runLoop: CFRunLoop?
@@ -222,6 +222,7 @@ public final class FnKeyMonitor: @unchecked Sendable {
     }
 }
 
+// periphery:ignore:parameters result,sender - IOHIDValueCallback signature
 private func fnHIDCallback(context: UnsafeMutableRawPointer?, result: IOReturn, sender: UnsafeMutableRawPointer?,
                            value: IOHIDValue) {
     guard let context else { return }
@@ -230,6 +231,7 @@ private func fnHIDCallback(context: UnsafeMutableRawPointer?, result: IOReturn, 
 
 private let hotkeyLog = Logger(subsystem: "com.grshn.soroka", category: "hotkey")
 
+// periphery:ignore:parameters proxy - CGEventTapCallBack signature
 private func fnTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
                            refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
     if let refcon {

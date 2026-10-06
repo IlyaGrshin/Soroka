@@ -2,7 +2,6 @@ import CoreAI
 import Foundation
 import Testing
 import SorokaAudio
-import SorokaCore
 import SorokaInference
 import SorokaMetrics
 import SorokaPipelines

@@ -268,7 +268,6 @@ struct OnboardingPageText: View {
 
 /// The key choice; Fn adds Input Monitoring and the 🌐 setting.
 private struct DictationKeyStep: View {
-    @Environment(AppModel.self) private var model
     @Binding var fnKeyConfirmed: Bool
 
     var body: some View {

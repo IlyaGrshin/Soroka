@@ -55,7 +55,6 @@ struct DevDatasetItem: Codable, Identifiable, Hashable {
 final class DevCapture {
     let root: URL
     var dictationDirectory: URL { root.appending(path: "dictation", directoryHint: .isDirectory) }
-    var callsDirectory: URL { root.appending(path: "calls", directoryHint: .isDirectory) }
     /// Edits are read back this long after the insertion (or earlier, when the next dictation starts).
     static let readbackDelay: Duration = .seconds(10)
 

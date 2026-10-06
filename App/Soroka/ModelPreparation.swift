@@ -137,14 +137,10 @@ final class ModelPreparation {
     /// Rows / summary / state at the views' clock (`now`).
     var rows: [Row] { rows(at: now) }
     var summary: Summary? { summary(at: now) }
-    var isPreparing: Bool { isPreparing(at: now) }
 
     private static func key(_ load: ModelLoad) -> String { load.file + "|" + load.unit }
 
     private func estimate(_ load: ModelLoad) -> Double { estimates.seconds(file: load.file, unit: load.unit) }
-
-    /// Some load is unfinished (it may still turn out to be a warm load: see `isPreparing(at:)`).
-    var hasActiveLoads: Bool { !active.isEmpty }
 
     /// Rows worth showing at `now`: loads running ≥ `visibleAfter` (and those queued behind them), finished ones of
     /// the batch that took that long, failures. Ordered by model family.
@@ -171,9 +167,6 @@ final class ModelPreparation {
         }
         return byKey.values.sorted { ($0.family.order, $0.id) < ($1.family.order, $1.id) }
     }
-
-    /// Something is visibly being prepared at `now`.
-    func isPreparing(at now: Date) -> Bool { rows(at: now).contains(where: \.isActive) }
 
     /// Summary of the visible rows at `now`.
     struct Summary: Equatable {

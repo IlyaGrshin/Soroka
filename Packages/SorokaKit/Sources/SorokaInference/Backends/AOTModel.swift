@@ -112,7 +112,12 @@ public struct ModelPrewarmRequest: Sendable, Hashable {
 /// for it and then hits the cache, instead of running a second multi-GB specialization in parallel.
 actor SpecializationGate {
     static let shared = SpecializationGate()
-    struct Key: Hashable { let path: String; let options: SpecializationOptions }
+    struct Key: Hashable {
+        // periphery:ignore - read through Hashable
+        let path: String
+        // periphery:ignore - read through Hashable
+        let options: SpecializationOptions
+    }
     private var running: [Key: Task<Void, Never>] = [:]
 
     func serialized<T: Sendable>(_ key: Key, _ body: @Sendable () async throws -> T) async throws -> T {

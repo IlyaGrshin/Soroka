@@ -26,8 +26,6 @@ private struct Harness {
         history = [prefix]
     }
 
-    var preceding: String? { String(field.suffix(64)) }
-
     mutating func insert(_ text: String) {
         field += text
         calls += 1

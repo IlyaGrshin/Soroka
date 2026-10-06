@@ -1,5 +1,4 @@
 import Foundation
-import SorokaCore
 
 /// Rule-based removal of hesitations and filler words — the zero-latency first stage of post-processing.
 /// Pure hesitations ("э", "эээ", "мм", "uh") are always removed; discourse fillers ("ну", "типа", "как бы")

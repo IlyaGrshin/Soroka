@@ -531,7 +531,7 @@ final class AppModel {
                 metrics = PerfRecorder.shared.snapshot()
                 #if DEBUG
                 DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,
-                                                  labels: devLabels(), inserter: inserter)
+                                                  labels: devLabels())
                 #endif
             } catch {
                 overlay.cancel()

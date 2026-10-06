@@ -1197,17 +1197,6 @@
         }
       }
     },
-    "Звонок %@" : {
-      "comment" : "Export file name",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Call %@"
-          }
-        }
-      }
-    },
     "Звонок не обнаружен" : {
       "localizations" : {
         "en" : {

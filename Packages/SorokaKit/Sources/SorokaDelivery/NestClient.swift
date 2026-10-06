@@ -101,14 +101,12 @@ enum NestSession {
 final class PartReceiver: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     struct Outcome {
         var hasher: SHA256
-        var written: Int64
     }
 
     private let handle: FileHandle
     private let partStart: Int64
     private let resumeFrom: Int64
     private var hasher: SHA256
-    private var written: Int64 = 0
     private var failure: (any Error)?
     private let onBytes: @Sendable (Int64) -> Void
     private let continuation = Mutex<CheckedContinuation<Outcome, any Error>?>(nil)
@@ -159,7 +157,6 @@ final class PartReceiver: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         do {
             try handle.write(contentsOf: data)
             hasher.update(data: data)
-            written += Int64(data.count)
             onBytes(Int64(data.count))
         } catch {
             failure = DeliveryError.extraction(String(localized: "запись на диск: \(error.localizedDescription)", bundle: .module))
@@ -176,7 +173,7 @@ final class PartReceiver: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         } else if let error {
             result = .failure(NestSession.map(error))
         } else {
-            result = .success(Outcome(hasher: hasher, written: written))
+            result = .success(Outcome(hasher: hasher))
         }
         let c = continuation.withLock { c -> CheckedContinuation<Outcome, any Error>? in
             defer { c = nil }

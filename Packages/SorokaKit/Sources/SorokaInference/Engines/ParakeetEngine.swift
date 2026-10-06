@@ -282,12 +282,6 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         }
     }
 
-    static func argmax(_ values: [Float]) -> Int {
-        var best = 0
-        for i in values.indices where values[i] > values[best] { best = i }
-        return best
-    }
-
     // MARK: - Streaming (Parakeet Unified: NeMo buffered streaming with a static window)
 
     /// Streaming contexts exported as static functions: (left, chunk, right) in 80 ms encoder frames.

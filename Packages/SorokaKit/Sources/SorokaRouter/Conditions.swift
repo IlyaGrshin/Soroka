@@ -125,6 +125,7 @@ public final class ConditionMonitor: Sendable {
         var hysteresis: ConditionHysteresis
         var subscribers: [UUID: AsyncStream<Set<RouteCondition>>.Continuation] = [:]
         var expiryScheduled: TimeInterval?
+        // periphery:ignore - owns the system observers until deinit
         var registrations: Registrations?
     }
 

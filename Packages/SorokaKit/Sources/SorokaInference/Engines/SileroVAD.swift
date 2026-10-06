@@ -1,7 +1,6 @@
 import CoreAI
 import Foundation
 import SorokaAudio
-import SorokaCore
 
 /// Silero VAD v6 (MIT) via Core AI, explicit-state asset from `Tools/convert/silero_vad`.
 /// 512-sample windows (32 ms) with a 64-sample context; CPU-only (~66 µs/window, ANE/GPU are ~10× slower).

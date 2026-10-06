@@ -2,7 +2,6 @@ import Foundation
 import SorokaAudio
 import SorokaCore
 import SorokaInference
-import SorokaMetrics
 import SorokaText
 
 /// Live transcription of one call channel: VAD cuts at pauses (or at `maxSegment`), each segment is recognized

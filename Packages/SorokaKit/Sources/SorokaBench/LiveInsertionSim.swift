@@ -1,6 +1,5 @@
 import Foundation
 import SorokaCore
-import SorokaPipelines
 import SorokaText
 
 /// Simulated text field for perf-dictation: caret at the end, insertion costs modeled after `TextInserter`.

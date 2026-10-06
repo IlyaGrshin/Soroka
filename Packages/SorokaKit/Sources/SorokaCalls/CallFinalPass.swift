@@ -2,7 +2,6 @@ import Foundation
 import SorokaAudio
 import SorokaCore
 import SorokaInference
-import SorokaMetrics
 import SorokaText
 
 /// Post-call pass for the app channel: diarize first, then recognize each speaker turn separately, so a

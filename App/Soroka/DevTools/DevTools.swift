@@ -126,7 +126,7 @@ final class DevTools {
     /// After the last insertion: builds the waterfall (word alignment runs at utility priority off the main thread),
     /// appends the journal line and, if enabled, saves audio + text for the bench.
     func dictationFinished(pipeline: DictationPipeline, engine: (any ASREngine)?, result: DictationResult?,
-                           insertedText: String, labels: [String: String], inserter: TextInserter) {
+                           insertedText: String, labels: [String: String]) {
         guard enabled, let log = DevProbe.endSession() else { return }
         let timeline = timeline
         let startedAt = startedAt

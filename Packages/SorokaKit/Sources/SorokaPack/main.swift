@@ -164,7 +164,7 @@ func files() throws {
 }
 
 // swiftlint:disable:next function_parameter_count - one call site; a CLI step, every argument is a flag
-func archive(_ entries: [String], from models: URL, id: String, name: String, version: String, prefix: String,
+func archive(_ entries: [String], from models: URL, name: String, version: String, prefix: String,
              out: URL, stage: URL, key: SymmetricKey, compression: PackArchive.Compression, partSize: Int64) throws
     -> (files: [PackManifest.File], archive: PackManifest.Archive) {
     let root = stage.appending(path: "\(name)-root")
@@ -223,7 +223,7 @@ func build() throws {
             base = (old.files, old.archive)
         } else {
             stderr("\(spec.id): archiving \(version)…")
-            base = try archive(list, from: models, id: spec.id, name: spec.id, version: version, prefix: prefix, out: out,
+            base = try archive(list, from: models, name: spec.id, version: version, prefix: prefix, out: out,
                                stage: stage, key: key, compression: compression, partSize: partSize)
         }
         var addOns: [PackManifest.AddOn] = []
@@ -235,7 +235,7 @@ func build() throws {
                 continue
             }
             stderr("\(spec.id): archiving AOT \(arch) \(addOnVersion)…")
-            let built = try archive(extra, from: models, id: spec.id, name: "\(spec.id).\(arch).\(addOnVersion.prefix(8))",
+            let built = try archive(extra, from: models, name: "\(spec.id).\(arch).\(addOnVersion.prefix(8))",
                                     version: version, prefix: prefix, out: out, stage: stage, key: key,
                                     compression: compression, partSize: partSize)
             addOns.append(PackManifest.AddOn(architecture: arch, version: addOnVersion,
