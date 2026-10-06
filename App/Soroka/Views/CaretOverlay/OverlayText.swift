@@ -43,7 +43,8 @@ final class OverlayTextModel {
                 return kept
             }
             defer { fresh += 1 }
-            return Word(id: id, text: token, delay: reduceMotion ? 0 : Double(min(fresh, 6)) * 0.055,
+            // A short cascade: a word arriving with others never waits more than 90 ms.
+            return Word(id: id, text: token, delay: reduceMotion ? 0 : Double(min(fresh, 3)) * 0.03,
                         volatile: index >= firstVolatile)
         }
         guard next != words else { return false }
@@ -80,7 +81,7 @@ struct OverlayTextView: View {
         }
         let insertion = AnyTransition.modifier(active: WordEffect(opacity: 0, x: 0, y: model.fontSize * 0.45, scale: 0.96, blur: 3),
                                                identity: WordEffect())
-            .animation(.spring(duration: 0.42, bounce: 0.18).delay(word.delay))
+            .animation(.spring(duration: 0.42, bounce: 0).delay(word.delay))
         let removal: AnyTransition = switch model.exit {
         case .revise:
             AnyTransition.modifier(active: WordEffect(opacity: 0, x: 0, y: -model.fontSize * 0.3, scale: 1, blur: 2),

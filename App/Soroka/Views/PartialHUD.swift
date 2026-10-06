@@ -34,12 +34,31 @@ final class PartialHUD {
             origin = .zero
         }
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        guard !panel.isVisible || panel.alphaValue < 1 else { return }
+        if !panel.isVisible { panel.alphaValue = 0 }
         panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 1
+        }
     }
 
     func hide() {
-        panel.orderOut(nil)
-        model.text = ""
+        guard panel.isVisible else { model.text = ""; return }
+        let panel = panel, model = model
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 0
+        } completionHandler: {
+            MainActor.assumeIsolated {
+                // Shown again while fading out: keep it.
+                guard panel.alphaValue == 0 else { return }
+                panel.orderOut(nil)
+                model.text = ""
+            }
+        }
     }
 }
 
