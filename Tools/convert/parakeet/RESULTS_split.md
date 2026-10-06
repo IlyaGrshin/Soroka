@@ -40,7 +40,7 @@ Bisection (truncated encoders, `encoder_stream_560ms`, offline compile + ANE vs 
 |---|---|---|---|
 | `parakeet_unified_en_stream_pal6.aimodel` | `encoder_stream_560ms` (ANE) | 501 MB | 515 MB, ANE region |
 | `parakeet_unified_en_step_fp16.aimodel` | `decoder`, `joint` (CPU) | 16 MB | – (CPU, JIT 75 ms cold / 5 ms warm) |
-| offline buckets `encoder_5s/15s/30s` | – | – | **not shipped**: the ANE compiler still fails on `encoder_5s` (`CompilationFailure`, element-type notes on the `length` mask) → GPU fallback, 3.9 GB |
+| `parakeet_unified_en_offline_pal6.aimodel` | `encoder_5s/15s/30s` (ANE), weights shared | 553 MB | 632 MB, 3 ANE regions (v1 `_104602`; v2 `_115151` built, AOT pending — see below) |
 
 The app only needs the streaming window (captions); calls use Parakeet Ultra. `ParakeetEngine.Assets` resolves
 `<base>_{stream,offline}_<q>.aimodel` + `<base>_step_fp16.aimodel` next to the given URL (missing → the given asset).
@@ -64,8 +64,33 @@ The app only needs the streaming window (captions); calls use Parakeet Ultra. `P
   by itself after a few minutes; not reproduced afterwards (fresh process name: 1.4–2.6 s). The CPU bridge
   (`ParakeetEngine.cpuBridgeAfter`, 2 s) covers a slow first compile: CPU hop P50 69 ms per 160 ms.
 
+## Offline buckets on the ANE (2026-10-06, `probe_offline.py` 1–2-layer probes: compile 1–2 s, ANE vs CPU on real speech)
+
+| probe (1 layer unless noted) | ANE compile | ANE vs CPU, valid frames (corr min) |
+|---|---|---|
+| 5 s (63 frames), length masks as before | ok | **−0.02** (frames 16–21 of 29 wrong) |
+| 15 s / 30 s | **fails** (`CompilationFailure`, GPU fallback) | – |
+| 15 s / 30 s, blocked rel-shift | ok | – |
+| 5 s, masks: none / key only / conv only | ok | 0.9999 |
+| 5 s, subsampling mask only (`x * m[None,None,:,None]` on `[1,C,T,F]`) | ok | **−0.02** |
+| 5 s, floor-free comparisons; key bias `[1,1,T,T]`; int32 vs fp16 `length` | ok | −0.02 (no change) |
+| **5 s / 30 s, subsampling time-last `[1,C,F,T]`** | ok | **0.9999 / 1.0000**; 2 layers pal6: 0.9999 |
+
+1. The `[T·(2T−1)]` flattened reshape of the relative shift fails the ANE compiler from T = 188 → `rel_shift` per row
+   block (≤ 16 384 elements, bit-exact). With it the 3-bucket asset compiles: 632 MB `.aimodelc`, shared
+   `resources.bin` 579 MB, 3 ANE regions, no warnings.
+2. The ANE multiplies the subsampling's time pad mask into the wrong frames when time is axis 2 of `[1,C,T,F]`. v1
+   (`_104602`) on the ANE: WER 30.8 / 30.6 / 31.2 (FLEURS / LS clean / LS other) vs 3.35 on LS other on the CPU.
+   v2 (`_115151`, `SUB_LAYOUT = "ft"`): CPU LS other 3.35 (= legacy); its ANE compile + first load were not run
+   (machine-wide ANE hang that day, see Bench/README.md).
+3. int32 `length`: its cast is not an ANE op (runs outside the region) → fp16 `length`; Swift rounds odd counts up
+   (identical masks, exact in fp16 above 2048).
+4. v1 on the ANE (timing still valid, same graph size): warm load 22–54 ms (`aotCache`), encoder P50 25 ms (≤ 15 s),
+   P95 62 ms, max 186 ms (30 s bucket); cold first load (ANE compiler cold) 11 min, CPU bridge 24 s.
+5. The streaming window uses the same `[1,C,T,F]` subsampling mask: only ramp-up / final hops are padded, so it may
+   be wrong there too (steady-state WER is fine) — check with a padded window before relying on it.
+
 ## Open
 
-* Offline buckets on the ANE: apply the same constant-mask idea to the `length` key mask (precompute nothing — but
-  replace the `floor` chain by integer-free comparisons), then retry `encoder_5s` alone.
+* Parakeet offline v2: `coreai-build compile` + first ANE load on an idle machine, then WER / latency on the ANE.
 * GigaAM rnnt pal6 also palettizes linears behind `transpose`: check its ANE vs CPU outputs (it compiles; WER was fine).

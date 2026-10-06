@@ -25,9 +25,13 @@ link nemotron_diar       "$ROOT/Tools/convert/nemotron_diar/out/coreai"   # Nemo
 link silero_vad          "$ROOT/Tools/convert/silero_vad/out"
 link smart_turn          "$ROOT/Tools/convert/smart_turn/out"
 # AOT: zsh Tools/aot_compile.sh puts <name>.<arch>.aimodelc next to the ANE assets (first load 121 s → ~1 s)
-# Parakeet EN split assets have no ANE offline buckets: offline (dictation EN, post-call EN) uses the legacy single
-# pal6 asset as the `_offline_` sibling that ParakeetEngine.Assets.resolve looks for.
-if [[ -e "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel" ]]; then
-  ln -sfn ../parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel \
-    "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_v2/parakeet_unified_en_offline_pal6.aimodel"
+# Parakeet EN offline (dictation EN, post-call EN): the split ANE asset `parakeet_unified_en_offline_pal6.aimodel`
+# (static 5/15/30 s buckets, `split.py build offline …`). Only when it has not been built, the legacy single pal6 asset
+# (GPU fallback, ~25 s load) stands in as the `_offline_` sibling that ParakeetEngine.Assets.resolve looks for.
+offline="$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_v2/parakeet_unified_en_offline_pal6.aimodel"
+if [[ -d "$offline" && ! -L "$offline" ]]; then
+  echo "parakeet offline: $offline (ANE)"
+elif [[ -d "${offline:h}" && -e "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel" ]]; then
+  ln -sfn ../parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel "$offline"
+  echo "parakeet offline: legacy pal6 asset (GPU, ~25 s load) — build the ANE one: parakeet/split.py build offline"
 fi

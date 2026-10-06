@@ -107,6 +107,10 @@ class JointFn(nn.Module):
         return logits
 
 
+# dtype of the static buckets' `length` input. int32: its cast to fp16 is not an ANE op ("ANE I/O op can only do F16
+# MemRef <-> F32 Tensor cast") and runs outside the ANE region. float32 (-> fp16 input) keeps it on the ANE; lengths
+# above 2048 frames then round to even (at most one frame of the pad mask off).
+LENGTH_DTYPE = torch.int32
 OFFLINE_BUCKETS = {"encoder_5s": 500, "encoder_15s": 1500, "encoder_30s": 3000}  # static mel frames
 
 
@@ -139,7 +143,7 @@ def examples(spec: Spec, name: str):
     if name == "joint":
         return (torch.randn(1, spec.cfg.joint_hidden), torch.randn(1, spec.cfg.joint_hidden))
     t = static_frames(name)
-    return (torch.randn(1, N_MELS, t), torch.tensor([t - 37], dtype=torch.int32))
+    return (torch.randn(1, N_MELS, t), torch.tensor([t - 37], dtype=LENGTH_DTYPE))
 
 
 def io_names(spec: Spec, name: str):

@@ -2,7 +2,7 @@
 
     .venv/bin/python split.py build stream encoder_stream_560ms          # live captions (ANE)    -> 501 MB
     .venv/bin/python split.py build step decoder,joint --fp16            # decoder + joint (CPU)  -> 16 MB
-    .venv/bin/python split.py build offline encoder_5s,encoder_15s,encoder_30s   # NOT on the ANE yet (see RESULTS)
+    .venv/bin/python split.py build offline encoder_5s,encoder_15s,encoder_30s   # dictation / post-call (ANE) -> ~550 MB
     .venv/bin/python split.py ir <name> <fn,...>                          # IR census only (no save)
     options: --variant pal6|pal6c|pal8 (default pal6 = 6-bit LUT, per-grouped-channel g16), --suffix X
 
@@ -15,7 +15,12 @@ load on every launch):
     miscomputed on the ANE and, from ~4 layers, makes the ANE compiler fail;
   * the static streaming window's chunk mask is a precomputed constant (no floor/divide index math in the graph:
     from Swift that math gave wrong attention masks on the ANE);
-  * one function per asset for the streaming window, so captions load only what they use.
+  * one function per asset for the streaming window, so captions load only what they use;
+  * offline buckets: the Transformer-XL relative shift is done in row blocks for T > ~90 encoder frames
+    (fastconformer.rel_shift; the flattened [T*(2T-1)] reshape made the ANE compiler fail from the 15 s bucket on),
+    and their `length` input is fp16 (an int32 input's cast is not an ANE op). Weights are shared by the 3 functions.
+    The subsampling runs time-last ([1, C, F, T], fastconformer.SUB_LAYOUT = "ft"): in the [1, C, T, F] layout the
+    ANE applied the time pad mask (x * mask[None, None, :, None]) to the wrong frames (WER 31 % vs 3.35 % on the CPU).
 K-means results are cached on disk per weight content (.cache/kmeans/<variant>/).
 """
 
@@ -28,6 +33,7 @@ import time
 from collections import Counter
 
 from common import CACHE, OUT, SPECS, load_model
+import export
 from export import DecoderFn, JointFn, build_asset, metadata
 from palettize import LINKS, _fingerprint, palettize_program
 
@@ -60,6 +66,11 @@ def main():
     fp16 = "--fp16" in sys.argv
     variant = "fp16" if fp16 else (sys.argv[sys.argv.index("--variant") + 1] if "--variant" in sys.argv else "pal6")
     spec = SPECS["unified"]
+    if any(f in export.OFFLINE_BUCKETS for f in fns):
+        import torch
+        export.LENGTH_DTYPE = torch.float32  # fp16 `length` input: stays inside the ANE region
+        import fastconformer
+        fastconformer.SUB_LAYOUT = "ft"  # time-last subsampling: its pad mask was applied to wrong frames on the ANE
     t0 = time.time()
     program = build_asset(spec, "fp16", fns, conv_linears=not fp16, const_mask=True)
     if not fp16:
