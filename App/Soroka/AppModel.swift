@@ -62,7 +62,7 @@ final class AppModel {
     var metrics: [String: LatencyHistogram.Summary] = [:]
     let vocabulary = Vocabulary()
 
-    private let mic = MicSource()
+    private let mic = MicSource(backend: .configured)
     private let hotkey = FnKeyMonitor()
     private let inserter = TextInserter()
     private let hud = PartialHUD()

@@ -15,6 +15,8 @@ import SorokaDelivery
 //   soroka-pack get     --base URL --path P [--offset N]   one signed request (env SOROKA_NEST_HMAC)
 //   soroka-pack install --base URL --models DIR --languages ru,en --public-key B64 [--manifest-path P] [--arch A]
 //                       [--app-version V]     real download through ModelDownloader (env SOROKA_NEST_HMAC, SOROKA_PACK_KEY)
+//   soroka-pack probe   --base URL [--path P] [--slices 2,4,8] [--repeats 3]   download throughput: one request vs N
+//                       concurrent ranges of one part (read-only GETs; env SOROKA_NEST_HMAC)
 //
 // Secrets come only from the environment and are never printed (except by `keygen`, whose output is meant for a pipe).
 
@@ -340,8 +342,113 @@ func install() async throws {
     print(String(format: "done in %.1f s", Date().timeIntervalSince(started)))
 }
 
+/// Collects a task's protocol (`h3`, `h2`, `http/1.1`) from its metrics.
+final class ProtocolProbe: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var names: [String] = []
+    var protocols: [String] { lock.withLock { names } }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        let name = metrics.transactionMetrics.last?.networkProtocolName ?? "?"
+        lock.withLock { names.append(name) }
+    }
+}
+
+/// Read-only throughput probe of the model host: downloads one real archive part (the largest in the manifest, or
+/// `--path`) as one request, then as N concurrent Range requests of equal slices, in one URLSession and in a
+/// URLSession per slice; `--repeats` rounds, configurations interleaved within a round. Prints MB/s and protocol.
+///   soroka-pack probe --base URL [--path P] [--slices 2,4,8] [--repeats 3]      env SOROKA_NEST_HMAC
+func probe() async throws {
+    guard let base = URL(string: try required("base")) else { throw Failure("bad --base") }
+    guard let hmac = Data(hex: try env("SOROKA_NEST_HMAC")) else { throw Failure("SOROKA_NEST_HMAC must be hex") }
+    let signer = NestSigner(baseURL: base, hmacKey: hmac, appVersion: "0-pack")
+    func makeSession(_ delegate: ProtocolProbe) -> URLSession {
+        // Same configuration as the app's NestSession: ephemeral, no cache or cookies.
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        configuration.timeoutIntervalForRequest = 60
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    }
+    let path: String, size: Int64
+    if let given = option("path") {
+        let probeDelegate = ProtocolProbe()
+        let (_, response) = try await makeSession(probeDelegate).data(for: signer.request(given, method: "HEAD"))
+        path = given
+        size = (response as? HTTPURLResponse)?.expectedContentLength ?? 0
+    } else {
+        let (data, _) = try await makeSession(ProtocolProbe()).data(for: signer.request("manifest/latest.json"))
+        let manifest = try JSONDecoder().decode(PackManifest.self, from: data)
+        let parts = manifest.packs.flatMap { [$0.archive] + $0.addOns.map(\.archive) }.flatMap(\.parts)
+        guard let largest = parts.max(by: { $0.size < $1.size }) else { throw Failure("no parts in the manifest") }
+        path = largest.path
+        size = largest.size
+    }
+    guard size > 0 else { throw Failure("unknown size of \(path)") }
+    let slices = (option("slices") ?? "2,4,8").split(separator: ",").compactMap { Int($0) }
+    let repeats = Int(option("repeats") ?? "3") ?? 3
+    print("part \(path): \(human(size)); slices \(slices), \(repeats) repeats")
+
+    struct Config { var slices: Int; var separateSessions: Bool
+        var name: String { slices == 1 ? "1 request" : "\(slices) ranges, \(separateSessions ? "\(slices) sessions" : "1 session")" }
+    }
+    let configs = [Config(slices: 1, separateSessions: false)]
+        + slices.flatMap { [Config(slices: $0, separateSessions: false), Config(slices: $0, separateSessions: true)] }
+    var results: [String: [Double]] = [:]
+    var protocols: [String: Set<String>] = [:]
+    var total: Int64 = 0
+    for round in 0..<repeats {
+        // Rotate the order each round so a drift in the network does not favor one configuration.
+        let order = configs.indices.map { configs[($0 + round) % configs.count] }
+        for config in order {
+            let delegate = ProtocolProbe()
+            let shared = makeSession(delegate)
+            let bounds = (0..<config.slices).map { i in
+                (size * Int64(i) / Int64(config.slices), size * Int64(i + 1) / Int64(config.slices) - 1)
+            }
+            let started = Date()
+            let received = try await withThrowingTaskGroup(of: Int.self) { group in
+                for (from, to) in bounds {
+                    let session = config.separateSessions ? makeSession(delegate) : shared
+                    var request = try signer.request(path)
+                    if config.slices > 1 { request.setValue("bytes=\(from)-\(to)", forHTTPHeaderField: "Range") }
+                    group.addTask {
+                        let (data, response) = try await session.data(for: request)
+                        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                        guard status == (config.slices > 1 ? 206 : 200), Int64(data.count) == to - from + 1 else {
+                            throw Failure("HTTP \(status), \(data.count) bytes for \(from)-\(to)")
+                        }
+                        return data.count
+                    }
+                }
+                return try await group.reduce(0, +)
+            }
+            let seconds = Date().timeIntervalSince(started)
+            let rate = Double(received) / seconds / 1e6
+            total += Int64(received)
+            results[config.name, default: []].append(rate)
+            protocols[config.name, default: []].formUnion(delegate.protocols)
+            let name = config.name.padding(toLength: 26, withPad: " ", startingAt: 0)
+            print(String(format: "  round %d  %@ %6.1f MB/s  (%.2f s)  %@", round + 1, name, rate, seconds,
+                         delegate.protocols.sorted().joined(separator: ",")))
+            shared.finishTasksAndInvalidate()
+        }
+    }
+    print("median MB/s (MB = 10^6 bytes); traffic \(human(total))")
+    for config in configs {
+        let values = results[config.name, default: []].sorted()
+        let median = values.isEmpty ? 0 : values[values.count / 2]
+        let name = config.name.padding(toLength: 26, withPad: " ", startingAt: 0)
+        print(String(format: "  %@ median %6.1f  min %6.1f  max %6.1f  %@", name, median, values.first ?? 0,
+                     values.last ?? 0, (protocols[config.name] ?? []).sorted().joined(separator: ",")))
+    }
+}
+
 do {
     switch command {
+    case "probe": try await probe()
     case "files": try files()
     case "build": try build()
     case "keygen": try keygen()
@@ -351,7 +458,7 @@ do {
     case "install": try await install()
     case "get": try await get()
     default:
-        print("usage: soroka-pack files|build|keygen|public-key|verify|missing|install (see Sources/SorokaPack/main.swift)")
+        print("usage: soroka-pack files|build|keygen|public-key|verify|missing|install|probe (see Sources/SorokaPack/main.swift)")
     }
 } catch {
     stderr("error: \(error)")

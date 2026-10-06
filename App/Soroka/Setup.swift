@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import SorokaAudio
 import SorokaInference
 import SorokaInput
 
@@ -125,6 +126,14 @@ enum MicKeepWarm: String, CaseIterable, Identifiable {
 
     static var current: Self {
         UserDefaults.standard.string(forKey: SettingsKey.micKeepWarm).flatMap(Self.init(rawValue:)) ?? .off
+    }
+}
+
+extension MicSource.Backend {
+    /// The microphone backend: `MicSource.Backend.default`, or a hidden override for experiments
+    /// (`defaults write com.grshn.soroka.dev micBackend avengine|avengine-input|auhal`, read at launch).
+    static var configured: Self {
+        UserDefaults.standard.string(forKey: "micBackend").flatMap(Self.init(rawValue:)) ?? .default
     }
 }
 

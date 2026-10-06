@@ -388,7 +388,7 @@ final class CallController {
             self.recognizers = recognizers
             appName = NSRunningApplication(processIdentifier: call.pid)?.localizedName ?? call.bundleID
             startedAt = Date()
-            let mic = MicSource(preRollSeconds: 0)
+            let mic = MicSource(preRollSeconds: 0, backend: .configured)
             // Browsers: tap the browser's audio processes by bundle ID (helpers/WebKit play the call audio);
             // if none are found, fall back to all system audio except Soroka.
             // Browsers: all system audio except Soroka — the bundle-ID tap (helpers/WebKit) delivers no audio on

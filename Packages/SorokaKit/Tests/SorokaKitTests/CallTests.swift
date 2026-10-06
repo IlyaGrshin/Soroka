@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import SorokaCalls
 
@@ -196,6 +197,26 @@ import Testing
         #expect(store.listMetadata(index: nil) == after)
     }
 
+    /// Another process (Release / Dev / soroka-bench) holding the write lock briefly: indexing waits for it
+    /// (`sqlite3_busy_timeout`) instead of failing with SQLITE_BUSY.
+    @Test func indexWaitsForAnotherWriter() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "soroka-index-\(UUID().uuidString).sqlite")
+        defer { for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + suffix) } }
+        let index = try CallIndex(url: url)
+        var other: OpaquePointer?
+        #expect(sqlite3_open(url.path, &other) == SQLITE_OK)
+        defer { sqlite3_close(other) }
+        #expect(sqlite3_exec(other, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK)
+        let holder = UnsafeSendable(other)
+        let release = Thread {
+            Thread.sleep(forTimeInterval: 0.3)
+            sqlite3_exec(holder.value, "COMMIT", nil, nil, nil)
+        }
+        release.start()
+        try index.index(transcript)
+        #expect(try index.search("дела").count == 1)
+    }
+
     @Test func indexUsesRenamedSpeakers() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "soroka-index-\(UUID().uuidString).sqlite")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -207,4 +228,10 @@ import Testing
         try index.remove(t.id)
         #expect(try index.search("дела").isEmpty)
     }
+}
+
+/// A non-Sendable value handed to another thread that the test sequences by hand.
+private struct UnsafeSendable<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
 }

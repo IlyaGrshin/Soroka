@@ -173,6 +173,20 @@ public final class TextInserter: Sendable {
         return AXValueGetValue(value as! AXValue, .cfRange, &range) ? range : nil
     }
 
+    /// nspasteboard.org markers: clipboard managers (Paste, Raycast, Maccy, Alfred) skip items carrying them, so the
+    /// dictated text is never recorded in their history (recognized text must not persist anywhere).
+    static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    static let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+
+    /// The pasteboard item for one ⌘V: the text plus the transient and concealed markers (empty data, by convention).
+    static func transientItem(_ text: String) -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        item.setString(text, forType: .string)
+        item.setData(Data(), forType: transientType)
+        item.setData(Data(), forType: concealedType)
+        return item
+    }
+
     @MainActor
     func insertViaPasteboard(_ text: String) async {
         let pasteboard = NSPasteboard.general
@@ -180,7 +194,7 @@ public final class TextInserter: Sendable {
             item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
         } ?? []
         pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        pasteboard.writeObjects([Self.transientItem(text)])
         let changeCount = pasteboard.changeCount
 
         let source = CGEventSource(stateID: .combinedSessionState)

@@ -23,11 +23,20 @@ public final class CallIndex: @unchecked Sendable {
     private var db: OpaquePointer?
     private let lock = NSLock()
 
+    /// How long a statement waits for another connection's lock before failing with SQLITE_BUSY.
+    static let busyTimeoutMilliseconds: Int32 = 3_000
+
     public init(url: URL = URL.applicationSupportDirectory.appending(path: "Soroka/calls/index.sqlite")) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard sqlite3_open(url.path, &db) == SQLITE_OK else { throw IndexError.sqlite(message) }
+        // Release, Dev and soroka-bench can open the same file: wait for another writer's lock instead of failing with
+        // SQLITE_BUSY (set before the first statement: switching to WAL takes a lock too). `synchronous = NORMAL` is
+        // safe with WAL: a crash keeps every committed transaction, only a power loss may drop the last ones (the index
+        // is rebuilt from the call files anyway).
+        sqlite3_busy_timeout(db, Self.busyTimeoutMilliseconds)
         try exec("""
             PRAGMA journal_mode = WAL;
+            PRAGMA synchronous = NORMAL;
             CREATE VIRTUAL TABLE IF NOT EXISTS turns USING fts5(
                 text, speaker UNINDEXED, call_id UNINDEXED, start UNINDEXED,
                 tokenize = 'unicode61 remove_diacritics 2');

@@ -29,8 +29,8 @@
 | Расхождений вставки на диктовку | ≈ 0 (P95 1, исправляется на месте); итоговый текст 12/12 | — | то же, `live_divergences_per_item`, `live_identical` | `Bench/results/live_insert_1006`, 2026-10-06 |
 | Частичные гипотезы: частота / счёт / перерисовки | 3.65 обновл./с; P50 16 / P95 27 мс на обновление; 32 слова/мин | шаг 0.32 с, ≤ 25 % времени | perf-dictation `--streaming-partials 1 --partial-hop 0.32` | `Bench/results/live_insert_1006`, 2026-10-06 |
 | Счёт диктовки на 1 с звука (ANE + CPU), FLEURS‑ru 30 | 57 мс/с (43 + 14) | — | perf-dictation `--manifest fleurs_ru_test_100.jsonl` (30 фраз) | `Bench/results/router_conditions_1006`, 2026-10-06 (машина делилась) |
-| Потеря речи при холодном старте микрофона (`mic.cold_lost_ms`, встроенный микрофон) | P50 59.2 / P95 60.4 мс (stop-prepared, по умолчанию); stop 73.0 / 76.0; pause 59.8 / 64.8; предел HAL `AudioDeviceStart` 48.3 / 50.1 | 0 % слов (pre-roll) | `soroka-bench mic-start --idle all --cycles 20` | `Bench/results/mic_start_1007`, 2026-10-07 (Soroka Dev был запущен); HAL: `plan.md` «потоковые частичные гипотезы» |
-| Запуск микрофона / первый звук доставлен (холодный старт, stop-prepared) | `mic.engine_start_ms` 63.5 / 66.1 мс; `mic.first_audio_ms` 70.2 / 72.7 мс | — | то же | то же |
+| Потеря речи при холодном старте микрофона (`mic.cold_lost_ms`, встроенный микрофон) | P50 30.4 / P95 31.3 мс (бэкенд `avengine-input`, stop-prepared, по умолчанию); stop 31.0 / 31.3; pause 31.0 / 31.3. Для сравнения: `avengine` (прежний) 53.1 / 58.1, `auhal` 31.6 / 50.5 | 0 % слов (pre-roll) | `soroka-bench mic-start --backend all --idle all --cycles 20` (3 чередующихся круга, медианы) | `plan.md` «Микрофон: смена устройства, вход без выходного устройства…», 2026-10-07 (машина делилась, load 3–13) |
+| Запуск микрофона / первый звук доставлен (холодный старт, stop-prepared, `avengine-input`) | `mic.engine_start_ms` 31.6 / 32.9 мс; `mic.first_audio_ms` 38.2 / 39.0 мс | — | то же | то же |
 | WER / CER FLEURS‑ru (775) | 4.41 / 1.46 | — | `soroka-bench asr --engine gigaam-rnnt --compute ane --model <rnnt> --step-dir <fused> --manifest Bench/manifests/fleurs_ru_test.jsonl` → `score.py` | `Bench/results/apple_dictation_1007/gigaam_pal6_v2`, 2026-10-07 (pal6_v2; машина делилась с другим агентом) |
 | WER / CER Golos crowd (990) | 9.81 / 5.49 (эталоны пишут бренды и числа словами) | — | то же, `golos_crowd_test_1k.jsonl` | то же |
 | WER / CER Golos farfield (1915) | 5.88 / 2.13 | — | то же, `golos_farfield_test.jsonl` | то же |
@@ -106,7 +106,7 @@ batch: весь клип одним буфером, пресет `.longDictation
 | Живые метки: задержка метки / счёт | метка видна через 0.74 с (P50; P95 по файлам до 1.76 с: сглаживание держит спорную смену до 1.5 с); шаг 18.9 мс (P95 21.7) на 0.48 с; 39.9 мс на 1 с звука; 5.0 смены метки/мин (в эталоне 4.1) | смена метки ≤ 1 с | `live-diarize` выше, `score.sh` (lat50, lat95, flips/min, ms/s); шаг — `diarize` | `Bench/results/nemotron_postproc_1007/live_labeller`; шаг — `Bench/results/nemotron_very_low_1007`, 2026-10-07 |
 | Диаризация после звонка, время на 1 ч звука (very_low_pal6) | ≈ 151 с (42.0 мс на 1 с) | весь проход ≤ 30 с/ч | `diarize` выше, `ms_per_audio_s` | `Bench/results/nemotron_very_low_1007`, 2026-10-07 |
 | Распознавание после звонка, время на 1 ч | 36 с | — | `call-mix` | `plan.md` «Автоматический язык RU/EN», 2026-10-06 |
-| Поиск FTS5 по 1000 звонкам × 300 реплик | P50 0.43 / P95 1.70 мс | ≤ 50 мс P95 | `soroka-bench search` | `plan.md` «Поиск по звонкам», 2026-10-05 |
+| Поиск FTS5 по 1000 звонкам × 300 реплик | P50 0.34–0.36 / P95 1.43–1.55 мс (2 прогона); индекс строится за 20.0–20.5 с | ≤ 50 мс P95 | `soroka-bench search --manifest Bench/manifests/golos_farfield_test.jsonl` | `plan.md` «Микрофон: смена устройства…» (п. 3), 2026-10-07 |
 | Список 1000 звонков | 14 мс вне главного потока | холодный запуск окна истории ≤ 400 мс | `soroka-bench calls-list --calls 1000 --segments 300` | `plan.md` «Тихие собеседники и список звонков», 2026-10-05 |
 | Хранение текста | ~100–130 КБ на час плотного разговора | ≤ 100 КБ/ч | — | `plan.md` «M3 (звонки)», 2026-10-05 |
 | Ложная речь на тишине и шумах | 0 кадров, 0 слов | 0 | `soroka-bench call-vad --noise-only true …` | `plan.md` «Тихие собеседники», 2026-10-05 |
@@ -120,13 +120,14 @@ batch: весь клип одним буфером, пресет `.longDictation
 | Пакет `en` (Parakeet Unified v3) | 620.8 МБ | — | то же | release 0.2.0 |
 | Модели установлены, всего (core + ru + en) | 0.88 ГБ | ≤ 1.5 ГиБ | `uv run Bench/scripts/check_budget.py` | release 0.2.0 |
 | Полная установка с Worker'а | 899.7 МБ за 43.5 с | — | онбординг «Языки» / `soroka-pack install` | живой тест 2026-10-06 |
+| Скорость загрузки одной части пакета (95 МиБ, HTTP/3 через Worker) | один запрос: медиана 29.2 МБ/с; 2 / 4 / 8 параллельных Range в одной сессии 25.9 / 27.8 / 27.4 МБ/с, в отдельных сессиях 25.8 / 24.1 / 25.8 МБ/с | — | `soroka-pack probe --base https://soroka-nest.<домен> --repeats 3` (env `SOROKA_NEST_HMAC`) | `plan.md` «Микрофон: смена устройства…» (п. 4), 2026-10-07 |
 | Приложение (.app) | 10.0 МБ | ≤ 40 МБ | `check_budget.py --app <Soroka.app>` (шаг `Tools/release.sh`) | release 0.2.0 |
 | DMG | 5.0 МБ | ≤ 40 МБ | `Tools/release.sh` | release 0.2.0 |
 | Подготовка для Neural Engine при первом запуске (M4, 26A428) | GigaAM 69 с, Parakeet 75 с, Nemotron 35 с, Smart Turn 61 с | в фоне, не на критическом пути | первый запуск после установки; `soroka-bench runner-load --model <x.aimodel> --compute ane` под новым именем бинаря | живой тест 2026-10-06 |
 | Диктовка до готовности ANE (мост на CPU) | GigaAM на CPU 4.2 с с нуля, 27 мс на 5 с звука | готово ≤ 2 с | `runner-load --compute cpu` | `plan.md` «Первый запуск: AOT…», 2026-10-06 |
 | Загрузка из кэша: GigaAM / Parakeet v3 | GigaAM P50 1.6 / P95 188 мс; Parakeet поток 0.35 с, корзины 20–40 мс | ≤ 150 мс (ASR) | `soroka-bench model-load` / `runner-load` | `plan.md` «Замеры на свободной машине», 2026-10-05; `Tools/convert/parakeet/RESULTS_split.md` v3 |
 | Утечка памяти Core AI на ANE | 1.3 КБ на вызов (с переиспользованием выходов) | ≈ 0 | `soroka-bench leak --model <x> --compute ane --calls 3000` | `Bench/README.md` «Core AI findings» |
-| Тесты SorokaKit | 173 | все зелёные | `cd Packages/SorokaKit && swift test` | живой тест 2026-10-06 |
+| Тесты SorokaKit | 191 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-10-07 |
 
 ## 5. Модели в продукте
 

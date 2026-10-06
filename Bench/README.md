@@ -40,7 +40,9 @@ soroka-bench perf-dictation --engine … --manifest … [--no-incremental] [--no
                             #   live insertion into a simulated field: word_inserted_ms, insert_calls_per_item,
                             #   live_chunks/divergences_per_item, live_identical (vs a shadow field with segment-wise insertion)
 # microphone cold start (on-demand input): AVAudioEngine start, speech lost before the first captured sample, device idle
-soroka-bench mic-start [--idle stop|stop-prepared|pause|all] [--cycles 20] [--io 256]   # needs mic permission
+soroka-bench mic-start [--backend avengine|avengine-input|auhal|all] [--idle stop|stop-prepared|pause|all] [--cycles 20] [--io 256]
+                            #   needs mic permission; also mic.output_running (output device woken), level of a 3 s capture
+soroka-bench mic-start --compare avengine,auhal   # same audio through two backends at once: correlation, RMS
                             #   (score with Tools/convert/smart_turn/analyze.py; sets: manifests/turn_*_ru.jsonl)
 uv run scripts/perf_gate.py results/<run>/perf.json  # budgets + regression vs baselines/<suite>.json
 # calls: quiet speakers through the live path (CallTranscriber: Silero → ASR) and the post-call pass (pyannote → per turn)

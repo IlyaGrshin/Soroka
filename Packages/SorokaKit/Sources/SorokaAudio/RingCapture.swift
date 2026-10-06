@@ -2,8 +2,10 @@ import Accelerate
 import Synchronization
 
 /// One capture's delivery from a real-time ring into an `AsyncStream` (microphone, process tap): a poller drains the
-/// ring every `interval`; `stop` cancels the poller and waits for it before the final drain — the ring and the
-/// resampler have a single consumer, so the two drains must never overlap — then finishes the stream.
+/// ring every `interval`; `stop` cancels the poller and waits for it before the final drain, then finishes the stream.
+/// The ring and the resampler have a single consumer, so drains never overlap: each one runs under `source`, which
+/// also lets a device change swap the ring mid-capture (`switchSource`) and end the stream without awaiting
+/// (`finishNow`).
 public final class RingCapture: Sendable {
     private struct State {
         var continuation: AsyncStream<AudioChunk>.Continuation
@@ -13,13 +15,19 @@ public final class RingCapture: Sendable {
         var onFirstDelivery: (@Sendable () -> Void)?
     }
 
-    private let drainer: RingDrainer
+    /// The ring being drained and whether the stream is finished. Lock order: `source`, then `state`.
+    private struct Source {
+        var drainer: RingDrainer
+        var finished = false
+    }
+
+    private let source: Mutex<Source>
     private let state: Mutex<State>
 
     /// `preRoll` (16 kHz) goes into the stream first; `onFirstDelivery` runs once, when the first ring audio arrives.
     init(drainer: RingDrainer, continuation: AsyncStream<AudioChunk>.Continuation, preRoll: [Float] = [],
          onFirstDelivery: (@Sendable () -> Void)? = nil) {
-        self.drainer = drainer
+        source = Mutex(Source(drainer: drainer))
         if !preRoll.isEmpty { continuation.yield(AudioChunk(samples: preRoll, startSample: 0)) }
         state = Mutex(State(continuation: continuation, delivered: preRoll.count, onFirstDelivery: onFirstDelivery))
     }
@@ -55,21 +63,64 @@ public final class RingCapture: Sendable {
         guard let poller else { return false }
         poller?.cancel()
         await poller?.value
-        drainOnce()
-        state.withLock { $0.continuation.finish() }
+        finish()
         return true
     }
 
+    /// Ends the stream now, without waiting for the poller (a poll still running finds it finished): delivers what is
+    /// left and finishes. Returns false if a `stop` already did (or is doing) it.
+    @discardableResult
+    func finishNow() -> Bool {
+        let poller = state.withLock { s -> Task<Void, Never>?? in
+            guard !s.stopping else { return nil }
+            s.stopping = true
+            return .some(s.poller)
+        }
+        guard let poller else { return false }
+        poller?.cancel()
+        finish()
+        return true
+    }
+
+    /// A device change: delivers what is left in the current ring, then continues the same stream (sample positions
+    /// keep counting) from `drainer`'s ring.
+    func switchSource(to drainer: RingDrainer) {
+        let first = source.withLock { s -> (@Sendable () -> Void)? in
+            guard !s.finished else { return nil }
+            let first = deliver(s.drainer.drain())
+            s.drainer = drainer
+            return first
+        }
+        first?()
+    }
+
     private func drainOnce() {
-        let samples = drainer.drain()
-        guard !samples.isEmpty else { return }
-        let first = state.withLock { s -> (@Sendable () -> Void)? in
+        let first = source.withLock { s -> (@Sendable () -> Void)? in
+            s.finished ? nil : deliver(s.drainer.drain())
+        }
+        first?()
+    }
+
+    private func finish() {
+        let first = source.withLock { s -> (@Sendable () -> Void)? in
+            guard !s.finished else { return nil }
+            let first = deliver(s.drainer.drain())
+            s.finished = true
+            state.withLock { $0.continuation.finish() }
+            return first
+        }
+        first?()
+    }
+
+    /// Yields `samples`; returns the one-time first-delivery callback to run outside the locks. Caller holds `source`.
+    private func deliver(_ samples: [Float]) -> (@Sendable () -> Void)? {
+        guard !samples.isEmpty else { return nil }
+        return state.withLock { s -> (@Sendable () -> Void)? in
             s.continuation.yield(AudioChunk(samples: samples, startSample: s.delivered))
             s.delivered += samples.count
             defer { s.onFirstDelivery = nil }
             return s.onFirstDelivery
         }
-        first?()
     }
 }
 
