@@ -211,6 +211,17 @@ final class CaptionsModel {
 
     func appendCommitted(_ piece: String) {
         if lines.isEmpty { startLine(speaker: nil) }
+        // Punctuation that closes the previous speaker's sentence ("Yes" | ". We have…") stays on that line.
+        var piece = piece
+        if lines[lines.count - 1].text.isEmpty, lines.count > 1 {
+            let closing: Set<Character> = [".", ",", "!", "?", ";", ":", "…"]
+            let trimmed = piece.drop { $0 == " " }
+            let punctuation = trimmed.prefix { closing.contains($0) }
+            if !punctuation.isEmpty {
+                lines[lines.count - 2].text += punctuation
+                piece = String(trimmed.dropFirst(punctuation.count))
+            }
+        }
         var text = lines[lines.count - 1].text + piece
         if lines[lines.count - 1].text.isEmpty { text = Self.trimmingDialogueDash(text, leading: true) }
         // Long monologues: keep the tail (the panel shows the last lines anyway).
