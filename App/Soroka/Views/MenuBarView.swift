@@ -49,7 +49,8 @@ struct MenuBarView: View {
                     .keyboardShortcut("q")
                     .help("Выйти из \(AppInfo.name)")
             }
-            .buttonStyle(.glass)
+            // The menu window is glass already: only the primary action gets a glass button.
+            .buttonStyle(.bordered)
         }
         .padding(16)
         .frame(width: 330)
@@ -64,6 +65,7 @@ struct MenuBarView: View {
 /// App status: an animated symbol in a tinted circle, the phase and the hint.
 struct StatusHeader: View {
     let phase: AppModel.Phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 12) {
@@ -71,8 +73,9 @@ struct StatusHeader: View {
                 .font(.title2)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(phase.tint)
-                .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating, isActive: phase == .listening)
-                .symbolEffect(.pulse, options: .repeating, isActive: phase == .processing || phase == .starting)
+                .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating,
+                              isActive: phase == .listening && !reduceMotion)
+                .symbolEffect(.pulse, options: .repeating, isActive: (phase == .processing || phase == .starting) && !reduceMotion)
                 .contentTransition(.symbolEffect(.replace))
                 .frame(width: 40, height: 40)
                 .background(phase.tint.opacity(0.15), in: .circle)
@@ -91,12 +94,48 @@ struct StatusHeader: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .contentTransition(.opacity)
+                if case .failed(let message) = phase {
+                    ErrorDetailsButton(details: message)
+                }
             }
             Spacer(minLength: 0)
         }
-        .animation(.smooth, value: phase)
-        .accessibilityElement(children: .combine)
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth, value: phase)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// «Подробнее» next to a short error phrase: a popover with the full, selectable error text and a copy button.
+struct ErrorDetailsButton: View {
+    let details: String
+    @State private var shown = false
+    @State private var copied = false
+
+    var body: some View {
+        Button("Подробнее") { shown = true }
+            .buttonStyle(.link)
+            .font(.caption)
+            .popover(isPresented: $shown, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Текст ошибки").font(.headline)
+                        Spacer()
+                        CopyButton(title: "Скопировать текст ошибки", copied: $copied) { TurnView.copy(details) }
+                    }
+                    ScrollView {
+                        Text(details)
+                            .font(.callout)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: 220)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(14)
+                .frame(width: 320)
+            }
     }
 }
 
@@ -108,7 +147,8 @@ extension AppModel.Phase {
         case .ready: String(localized: "Удерживайте \(DictationKey.current.name) и говорите", comment: "Dictation status; the argument is the dictation key")
         case .listening: String(localized: "Слушаю…", comment: "Dictation status")
         case .processing: String(localized: "Распознаю…", comment: "Dictation status")
-        case .failed(let message): String(localized: "Ошибка: \(message)", comment: "Dictation status")
+        // The full error text is behind «Подробнее» (`ErrorDetailsButton`).
+        case .failed: String(localized: "Диктовка не сработала. Попробуйте ещё раз.", comment: "Dictation status after an error")
         }
     }
 
@@ -138,16 +178,14 @@ extension AppModel.Phase {
 struct LastDictation: View {
     let text: String
     let latencyMs: Double?
+    @State private var copied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Последняя диктовка").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
-                Button("Скопировать", systemImage: "doc.on.doc") { TurnView.copy(text) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .help("Скопировать текст")
+                CopyButton(title: "Скопировать текст", copied: $copied) { TurnView.copy(text) }
             }
             Text(text)
                 .lineLimit(4)
@@ -239,6 +277,7 @@ struct SetupSummary: View {
 /// Call recording controls in the menu bar window.
 struct CallSection: View {
     @Environment(CallController.self) private var calls
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -246,7 +285,7 @@ struct CallSection: View {
             switch calls.phase {
             case .idle, .failed:
                 if let call = calls.detected {
-                    let name = NSRunningApplication(processIdentifier: call.pid)?.localizedName ?? call.bundleID
+                    let name = Self.appName(call)
                     Button {
                         Task { await calls.start(call) }
                     } label: {
@@ -294,17 +333,24 @@ struct CallSection: View {
                         }
                     }
                     .menuStyle(.button)
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered)
                 }
                 if case .failed(let message) = calls.phase {
-                    Label(message, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(.red).lineLimit(3)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Запись или субтитры остановились с ошибкой. Попробуйте ещё раз.",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ErrorDetailsButton(details: message)
+                            .padding(.leading, 22)
+                    }
+                    .font(.caption)
                 }
             case .recording(let app):
                 HStack(spacing: 8) {
                     Image(systemName: "record.circle.fill")
                         .foregroundStyle(.red)
-                        .symbolEffect(.pulse, options: .repeating)
+                        .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
                         .frame(width: 20)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 6) {
@@ -329,7 +375,7 @@ struct CallSection: View {
                     }
                     Spacer()
                     Button("Стоп", systemImage: "stop.fill") { Task { await calls.stopCaptions() } }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.bordered)
                 }
                 if calls.systemAudioSilent { SystemAudioSilentNotice() }
                 CaptionsClickThroughToggle()
@@ -411,12 +457,15 @@ struct MenuBarIcon: View {
     /// `AppModel.menuBarSymbol`.
     let symbol: String
     @State private var tick = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var animated: Bool { phase == .listening || phase == .processing }
+    /// Reduce Motion: the symbol stays still (full value).
+    private var animated: Bool { (phase == .listening || phase == .processing) && !reduceMotion }
 
     /// Listening: the waveform bars fill up and back; recognizing: the dots fill one by one.
     private var value: Double? {
-        switch phase {
+        if reduceMotion { return nil }
+        return switch phase {
         case .listening: [0.25, 0.5, 0.75, 1, 0.75, 0.5][tick % 6]
         case .processing: [0.34, 0.67, 1][tick % 3]
         default: nil
@@ -425,15 +474,21 @@ struct MenuBarIcon: View {
 
     var body: some View {
         Image(systemName: symbol, variableValue: value)
-            .task(id: phase) {
+            .task(id: TaskKey(phase: phase, animated: animated)) {
                 tick = 0
                 guard animated else { return }
+                // Calm steps: a faster flicker reads as nervous in the corner of the eye.
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(phase == .listening ? 140 : 280))
+                    try? await Task.sleep(for: .milliseconds(phase == .listening ? 240 : 280))
                     tick += 1
                 }
             }
             .accessibilityLabel("\(AppInfo.name): \(phase.title)")
+    }
+
+    private struct TaskKey: Equatable {
+        let phase: AppModel.Phase
+        let animated: Bool
     }
 }
 

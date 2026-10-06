@@ -126,7 +126,11 @@ enum WorstCase {
 
 #Preview("WC 5 · Переименование, поиск") {
     VStack(alignment: .leading, spacing: 16) {
-        SpeakerRenameForm(speaker: .remote(11), name: WorstCase.speakerNames["remote1"]!, renamed: true, onRename: { _ in })
+        SpeakerRenameForm(speaker: .remote(11), name: WorstCase.speakerNames["remote1"]!, renamed: true, onRename: { _ in },
+                          nameTaken: { WorstCase.call.speaker(named: $0, other: .remote(11)).map(WorstCase.call.name(of:)) })
+        // Duplicate name: the hint replaces the footnote, «Готово» is disabled.
+        SpeakerRenameForm(speaker: .remote(11), name: "ольга", renamed: true, onRename: { _ in },
+                          nameTaken: { WorstCase.call.speaker(named: $0, other: .remote(11)).map(WorstCase.call.name(of:)) })
         Divider()
         SearchHitRow(hit: CallIndex.Hit(callID: UUID(), speaker: WorstCase.speakerNames["remote1"]!, start: 35_999,
                                         snippet: "…\(WorstCase.longWord) [\(WorstCase.longWord)] …"))
@@ -150,7 +154,7 @@ enum WorstCase {
             ForEach(Array(t.turns.prefix(14).enumerated()), id: \.offset) { i, s in
                 TurnView(row: TurnRow(id: i, speaker: s.speaker, start: s.start + 35_000 * Double(i % 2), text: s.text),
                          name: t.name(of: s.speaker), query: i == 2 ? "Донау" : nil, currentOccurrence: 0,
-                         flashed: false, onRename: { _ in })
+                         flashed: false, onRename: { _ in }, nameTaken: { _ in nil })
             }
         }
         .padding(.horizontal, 28)
@@ -228,13 +232,13 @@ private func worstMenu(_ phase: CallController.Phase, detected: CallDetector.Act
     let zero = PostCallStatus(stage: .identifying(done: 0, total: 0), audioSeconds: 0, startedAt: .now.addingTimeInterval(5),
                               fraction: -0.2, expectedTotal: 0)
     VStack(alignment: .leading, spacing: 16) {
-        ModelPreparationBadge(summary: .init(fraction: 0.999, remaining: 9_999_999, overdue: false, activeCount: 99,
+        ModelPreparationBadge(summary: .init(fraction: 0.999, remaining: 9_999_999, overdue: false,
                                              readyCount: 9_999, total: 10_000, bridgedOnly: false))
             .frame(width: 298)
-        ModelPreparationBadge(summary: .init(fraction: -1, remaining: -30, overdue: false, activeCount: 0,
+        ModelPreparationBadge(summary: .init(fraction: -1, remaining: -30, overdue: false,
                                              readyCount: 0, total: 0, bridgedOnly: true))
             .frame(width: 298)
-        ModelPreparationBadge(summary: .init(fraction: 0.5, remaining: 0, overdue: true, activeCount: 1,
+        ModelPreparationBadge(summary: .init(fraction: 0.5, remaining: 0, overdue: true,
                                              readyCount: 1, total: 2, bridgedOnly: false))
             .frame(width: 298)
         Divider()
@@ -242,7 +246,7 @@ private func worstMenu(_ phase: CallController.Phase, detected: CallDetector.Act
         PostCallProgressView(status: zero, compact: true).frame(width: 298)
         PostCallProgressView(status: huge).frame(width: 496)
         Divider()
-        ModelPreparationOverall(summary: .init(fraction: 0.3, remaining: 86_400 * 3, overdue: false, activeCount: 3,
+        ModelPreparationOverall(summary: .init(fraction: 0.3, remaining: 86_400 * 3, overdue: false,
                                                readyCount: 1_234, total: 98_765, bridgedOnly: false), dictationWorks: true)
             .frame(width: 520)
     }
@@ -286,9 +290,9 @@ private func worstMenu(_ phase: CallController.Phase, detected: CallDetector.Act
         PostCallProgressView(status: status, compact: true)
         PostCallProgressView(status: .init(stage: .diarizing, audioSeconds: 600, startedAt: .now.addingTimeInterval(-3),
                                            fraction: 0.05, expectedTotal: 12), compact: true)
-        ModelPreparationBadge(summary: .init(fraction: 0.6, remaining: 95, overdue: false, activeCount: 1,
+        ModelPreparationBadge(summary: .init(fraction: 0.6, remaining: 95, overdue: false,
                                              readyCount: 2, total: 4, bridgedOnly: false))
-        ModelPreparationBadge(summary: .init(fraction: 0.9, remaining: 0, overdue: true, activeCount: 1,
+        ModelPreparationBadge(summary: .init(fraction: 0.9, remaining: 0, overdue: true,
                                              readyCount: 3, total: 4, bridgedOnly: false))
     }
     .frame(width: 298)

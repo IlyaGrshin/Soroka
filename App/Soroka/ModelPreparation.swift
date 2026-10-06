@@ -176,7 +176,6 @@ final class ModelPreparation {
         var remaining: Double
         /// Every running model has passed its estimate.
         var overdue: Bool
-        var activeCount: Int
         var readyCount: Int
         var total: Int
         /// Some model is still bridged on the CPU and none is preparing from scratch.
@@ -193,7 +192,7 @@ final class ModelPreparation {
         let started = running.filter { $0.elapsed(at: now) != nil }
         return Summary(fraction: weight > 0 ? done / weight : 0, remaining: remaining,
                        overdue: remaining < 1 && !started.isEmpty && started.allSatisfy { $0.isOverdue(at: now) },
-                       activeCount: running.count, readyCount: rows.count - running.count, total: rows.count,
+                       readyCount: rows.count - running.count, total: rows.count,
                        bridgedOnly: running.allSatisfy { if case .bridged = $0.state { true } else { false } })
     }
 }
@@ -294,7 +293,7 @@ enum ApproxDuration {
         let step: Double = seconds > 120 ? 30 : seconds > 60 ? 10 : seconds > 10 ? 5 : 1
         let rounded = max(1, (seconds / step).rounded(.up) * step)
         return "≈\u{00A0}" + Duration.seconds(rounded).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated,
-                                                                 maximumUnitCount: 2))
+                                                                 maximumUnitCount: 2)).nonBreaking
     }
 
     /// «0:23» / «1:05:10».
@@ -304,7 +303,13 @@ enum ApproxDuration {
 
     /// «1 мин 12 с».
     static func spent(_ seconds: Double) -> String {
-        seconds < 1 ? "<\u{00A0}" + Duration.seconds(1).formatted(.units(allowed: [.seconds], width: .abbreviated)) : Duration.seconds(seconds.rounded()).formatted(
+        let text = seconds < 1 ? "<\u{00A0}" + Duration.seconds(1).formatted(.units(allowed: [.seconds], width: .abbreviated)) : Duration.seconds(seconds.rounded()).formatted(
             .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
+        return text.nonBreaking
     }
+}
+
+extension String {
+    /// Spaces → no-break spaces: a duration («1 мин 40 с») never splits across lines.
+    var nonBreaking: String { replacingOccurrences(of: " ", with: "\u{00A0}") }
 }

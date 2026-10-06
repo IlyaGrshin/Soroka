@@ -140,23 +140,35 @@ struct ModelPreparationRowView: View {
     }
 }
 
-/// Compact line for the menu: «Готовлю модели · ≈ 40 с» with a thin bar.
+/// Compact line for the menu: «Готовлю модели… осталось ≈ 40 с» with a thin bar. A preparation running past its
+/// estimate says so under the bar (the long phrase does not fit next to the title).
 struct ModelPreparationBadge: View {
     let summary: ModelPreparation.Summary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "cpu").foregroundStyle(.secondary).frame(width: 20)
                 Text(summary.bridgedOnly ? "Ускоряю модели…" : "Готовлю модели…")
+                    .lineLimit(1)
                 Spacer(minLength: 4)
-                PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
-                    .foregroundStyle(.secondary)
+                if !summary.overdue {
+                    PreparationETAText(remaining: summary.remaining, overdue: false)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                }
             }
-            ProgressView(value: summary.fraction)
+            ProgressView(value: min(max(summary.fraction, 0), 1))
                 .progressViewStyle(.linear)
                 .controlSize(.small)
                 .animation(.smooth, value: summary.fraction)
+            if summary.overdue {
+                Text("Дольше обычного, продолжаю…", comment: "Model preparation is past its estimate (own line in the menu)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 26)
+            }
         }
         .font(.callout)
         .help("Первая подготовка моделей под этот Mac (после установки или обновления macOS). Диктовка работает уже сейчас, если модель запущена на CPU.")
@@ -173,53 +185,102 @@ struct PostCallProgressView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let remaining = status.remaining(at: context.date)
-            let elapsed = ApproxDuration.elapsed(context.date.timeIntervalSince(status.startedAt))
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    if compact { ProgressView().controlSize(.small).frame(width: 20) }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Обрабатываю звонок…")
-                        Text(status.stage.title)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .animation(.snappy, value: status.stage.title)
-                    }
-                    Spacer(minLength: 4)
-                    VStack(alignment: .trailing, spacing: 1) {
-                        if let remaining {
-                            let text = String(localized: "осталось \(ApproxDuration.text(remaining))", comment: "Time left, e.g. «≈ 40 s left»")
-                            Text(text)
-                                .contentTransition(.numericText(countsDown: true))
-                                .animation(.snappy, value: text)
-                        }
-                        Text(elapsed)
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .contentTransition(.numericText())
-                    }
-                    .monospacedDigit()
+            if compact {
+                compactBody(at: context.date)
+            } else {
+                fullBody(at: context.date)
+            }
+        }
+    }
+
+    /// Menu (≈ 300 pt): title and elapsed time; the bar; the stage and the time left. Every line stays one line.
+    private func compactBody(at date: Date) -> some View {
+        let remaining = status.remaining(at: date)
+        let elapsed = ApproxDuration.elapsed(max(date.timeIntervalSince(status.startedAt), 0))
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                ProgressView().controlSize(.small).frame(width: 20)
+                Text("Обрабатываю звонок…").lineLimit(1)
+                Spacer(minLength: 4)
+                Text(elapsed)
                     .foregroundStyle(.secondary)
-                }
-                if let fraction = status.fraction {
-                    ProgressView(value: fraction)
-                        .progressViewStyle(.linear)
-                        .controlSize(compact ? .small : .regular)
-                        .animation(.smooth, value: fraction)
-                } else {
-                    ProgressView().progressViewStyle(.linear).controlSize(compact ? .small : .regular)
-                }
-                if !compact {
-                    Text("\(ApproxDuration.spent(status.audioSeconds)) звука · обычно \(ApproxDuration.text(status.expectedTotal)) на этом Mac")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .monospacedDigit()
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .fixedSize()
+            }
+            bar
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(status.stage.title)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(status.stage.title)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: status.stage.title)
+                Spacer(minLength: 4)
+                if let remaining {
+                    let text = String(localized: "осталось \(ApproxDuration.text(remaining))", comment: "Time left, e.g. «≈ 40 s left»")
+                    Text(text)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(.snappy, value: text)
                 }
             }
-            .accessibilityElement(children: .combine)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
         }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var bar: some View {
+        if let fraction = status.fraction {
+            ProgressView(value: min(max(fraction, 0), 1))
+                .progressViewStyle(.linear)
+                .controlSize(compact ? .small : .regular)
+                .animation(.smooth, value: fraction)
+        } else {
+            ProgressView().progressViewStyle(.linear).controlSize(compact ? .small : .regular)
+        }
+    }
+
+    private func fullBody(at date: Date) -> some View {
+        let remaining = status.remaining(at: date)
+        let elapsed = ApproxDuration.elapsed(max(date.timeIntervalSince(status.startedAt), 0))
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Обрабатываю звонок…")
+                    Text(status.stage.title)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: status.stage.title)
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 1) {
+                    if let remaining {
+                        let text = String(localized: "осталось \(ApproxDuration.text(remaining))", comment: "Time left, e.g. «≈ 40 s left»")
+                        Text(text)
+                            .contentTransition(.numericText(countsDown: true))
+                            .animation(.snappy, value: text)
+                    }
+                    Text(elapsed)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .contentTransition(.numericText())
+                }
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            }
+            bar
+            Text("\(ApproxDuration.spent(status.audioSeconds)) звука · обычно \(ApproxDuration.text(status.expectedTotal)) на этом Mac")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
