@@ -287,3 +287,15 @@ private struct Harness {
         #expect(LiveInsertionCursor.remainder(of: "один", after: "один два") == "")
     }
 }
+
+@Suite struct LiveInsertionPacingTests {
+    @Test func slowAndPasteboardAppsGetCoarseChunks() {
+        var pacing = LiveInsertionPacing()
+        #expect(pacing.policy(app: "a", pasteboard: false) == .fine)
+        #expect(pacing.policy(app: "a", pasteboard: true) == .coarse)
+        for _ in 0..<5 { pacing.record(app: "slow", ms: 90) }
+        pacing.record(app: "fast", ms: 6)
+        #expect(pacing.policy(app: "slow", pasteboard: false) == .coarse)
+        #expect(pacing.policy(app: "fast", pasteboard: false) == .fine)
+    }
+}

@@ -78,6 +78,43 @@ public final class TextInserter: Sendable {
         return InsertionResult(method: .pasteboard, bundleID: bundleID, completedAt: .now())
     }
 
+    /// The frontmost app is known to need Pasteboard + ⌘V (AX insertion failed there before).
+    public func frontmostUsesPasteboard() -> Bool {
+        guard let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return false }
+        return pasteboardApps.withLock { $0.contains(id) }
+    }
+
+    /// Live insertion correction: if the focused field holds `old` right before an empty selection, selects it and
+    /// replaces it with `new` (one AX set), verified by read-back. Never on pasteboard apps. On any failure the caret
+    /// is put back where it was and false is returned.
+    @MainActor
+    public func replaceBeforeCaret(_ old: String, with new: String) -> Bool {
+        guard !frontmostUsesPasteboard(), let element = focusedElement(),
+              let value = attribute(element, kAXValueAttribute) as? String,
+              let rangeValue = attribute(element, kAXSelectedTextRangeAttribute) else { return false }
+        var caret = CFRange()
+        guard AXValueGetValue(rangeValue as! AXValue, .cfRange, &caret), caret.length == 0 else { return false }
+        let utf16 = Array(value.utf16), oldUnits = Array(old.utf16), newUnits = Array(new.utf16)
+        let start = caret.location - oldUnits.count
+        guard start >= 0, caret.location <= utf16.count, Array(utf16[start..<caret.location]) == oldUnits else { return false }
+        func select(_ location: Int, _ length: Int) -> Bool {
+            var range = CFRange(location: location, length: length)
+            guard let axRange = AXValueCreate(.cfRange, &range) else { return false }
+            return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, axRange) == .success
+        }
+        guard select(start, oldUnits.count) else { return false }
+        guard AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, new as CFString) == .success,
+              let after = attribute(element, kAXValueAttribute) as? String else {
+            _ = select(caret.location, 0)
+            return false
+        }
+        let units = Array(after.utf16)
+        let landed = start + newUnits.count <= units.count && Array(units[start..<start + newUnits.count]) == newUnits
+            && units.count == utf16.count - oldUnits.count + newUnits.count
+        if !landed, Array(units) == utf16 { _ = select(caret.location, 0) } // nothing changed: drop the selection
+        return landed
+    }
+
     /// Sets the selected text and verifies it landed by reading the value back.
     func insertViaAccessibility(_ text: String) -> Bool {
         guard let element = focusedElement() else { return false }

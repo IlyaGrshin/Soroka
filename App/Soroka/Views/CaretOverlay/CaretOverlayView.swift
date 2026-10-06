@@ -92,10 +92,10 @@ final class CaretOverlayView: NSView {
 
     /// Shows the live (not yet inserted) text; the last `volatileCount` words are dimmed (may still change).
     /// Revised words cross-fade; new ones flow in.
-    func setText(_ string: String, volatileCount: Int = 0) {
+    func setText(_ string: String, volatileCount: Int = 0, firstIndex: Int = 0) {
         guard phase != .hidden else { return }
         text.exit = .revise
-        withAnimation(textAnimation) { _ = text.setText(string, volatileCount: volatileCount) }
+        withAnimation(textAnimation) { _ = text.setText(string, volatileCount: volatileCount, firstIndex: firstIndex) }
         if string.isEmpty {
             collapsed = true
             relayout(motion: .collapse(reduceMotion))
@@ -115,6 +115,22 @@ final class CaretOverlayView: NSView {
         // Removal transitions are read from the previous render, so clear on the next turn (after `exit` applied).
         Task { @MainActor in
             withAnimation(textAnimation) { _ = text.setText("") }
+        }
+    }
+
+    /// Live insertion: the first `count` shown words went into the field — they flow into the caret (the commit
+    /// exit) while the rest (`remaining`, starting at word `firstIndex`) stays in the bubble with its identity.
+    func pour(_ count: Int, remaining: String, volatileCount: Int, firstIndex: Int) {
+        guard phase != .hidden, count > 0 else { return }
+        text.exit = .commit
+        // Removal transitions are read from the previous render: drop the words on the next turn.
+        Task { @MainActor in
+            guard self.phase != .hidden else { return }
+            withAnimation(self.textAnimation) { _ = self.text.setText(remaining, volatileCount: volatileCount, firstIndex: firstIndex) }
+            if remaining.isEmpty {
+                self.collapsed = true
+                self.relayout(motion: .collapse(self.reduceMotion))
+            }
         }
     }
 

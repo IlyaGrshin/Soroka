@@ -268,3 +268,26 @@ public struct LiveInsertionCursor: Sendable {
         phrase.split(whereSeparator: \.isWhitespace).map(normalizedWord).filter { !$0.isEmpty }
     }
 }
+
+/// Per-app choice of `LiveInsertionPolicy`, adapted from measured insertion cost: Accessibility apps that answer
+/// quickly get every stable word; pasteboard apps (each ⌘V ~60 ms plus a clipboard restore) and slow AX apps get
+/// chunks of ≥ 3 words or ≥ 1 s.
+public struct LiveInsertionPacing: Sendable {
+    /// Smoothed insertion time per app (ms).
+    public private(set) var costMs: [String: Double] = [:]
+    /// AX insertions slower than this (smoothed) are paced like the pasteboard.
+    public var slowMs = 40.0
+
+    public init() {}
+
+    public mutating func record(app: String?, ms: Double) {
+        guard let app, ms.isFinite else { return }
+        costMs[app] = costMs[app].map { 0.7 * $0 + 0.3 * ms } ?? ms
+    }
+
+    public func policy(app: String?, pasteboard: Bool) -> LiveInsertionPolicy {
+        if pasteboard { return .coarse }
+        if let app, let cost = costMs[app], cost > slowMs { return .coarse }
+        return .fine
+    }
+}

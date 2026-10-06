@@ -12,6 +12,7 @@ import SorokaInput
 ///     overlay.begin()                                   // Fn down
 ///     overlay.update(text: partial, final: false)       // DictationEvent.partial (or update(stable:volatile:))
 ///     overlay.update(text: segmentText, final: true)    // DictationEvent.segment, right before inserting it
+///     overlay.update(stable:volatile:skipping:pouring:) // live insertion: stable words going into the field now
 ///     await overlay.finish { await insertTheRest() }    // Fn up
 ///     overlay.cancel()                                  // Fn chord / error
 @MainActor
@@ -78,12 +79,13 @@ final class CaretOverlay {
 
     /// Live text (`final: false`): shown in the bubble; empty text closes it shortly unless more arrives.
     /// Final text (`final: true`): it is being inserted now — it flows into the caret and the bubble closes.
-    func update(text: String, final: Bool) {
+    /// `firstIndex`: words of the dictation already in the field before `text` (live insertion).
+    func update(text: String, final: Bool, firstIndex: Int = 0) {
         guard active else { return }
         clearTask?.cancel()
         if location?.isSecure == true { return } // never echo dictation next to a password field
         if final {
-            if !text.isEmpty { view.setText(text) }
+            if !text.isEmpty { view.setText(text, firstIndex: firstIndex) }
             // Let the final wording land for a beat, then pour it into the caret.
             clearTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(140))
@@ -104,12 +106,23 @@ final class CaretOverlay {
     }
 
     /// Streaming partial: `stable` words in the primary color, the `volatile` tail dimmed (it may still change).
-    func update(stable: String, volatile: String) {
-        let text = [stable, volatile].filter { !$0.isEmpty }.joined(separator: " ")
-        guard active, !text.isEmpty else { return update(text: text, final: false) }
+    /// Live insertion: the first `skipping` words are already in the field (not shown); the next `pouring` words
+    /// are being inserted now and flow into the caret.
+    func update(stable: String, volatile: String, skipping: Int = 0, pouring: Int = 0) {
+        let all = [stable, volatile].filter { !$0.isEmpty }.joined(separator: " ").split(whereSeparator: \.isWhitespace)
+        let volatileCount = volatile.split(whereSeparator: \.isWhitespace).count
+        let shown = all.dropFirst(skipping)
+        let text = shown.joined(separator: " ")
+        guard active, !text.isEmpty else { return update(text: "", final: false) }
         clearTask?.cancel()
         if location?.isSecure == true { return }
-        view.setText(text, volatileCount: volatile.split(whereSeparator: \.isWhitespace).count)
+        let volatileShown = min(volatileCount, shown.count)
+        view.setText(text, volatileCount: volatileShown, firstIndex: skipping)
+        guard pouring > 0 else { return }
+        let rest = shown.dropFirst(pouring)
+        view.pour(pouring, remaining: rest.joined(separator: " "), volatileCount: min(volatileShown, rest.count),
+                  firstIndex: skipping + pouring)
+        caretMayHaveMoved()
     }
 
     /// Re-locate now (after an insertion) instead of waiting for the next tracking tick.

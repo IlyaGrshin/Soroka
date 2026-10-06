@@ -25,6 +25,7 @@ struct DictationSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage(SettingsKey.dictationEngine) private var engine = DictationEngineChoice.auto.rawValue
     @AppStorage(SettingsKey.turnDetection) private var turnDetection = false
+    @AppStorage(SettingsKey.liveInsertion) private var liveInsertion = true
     @AppStorage(SettingsKey.turnThreshold) private var turnThreshold = 0.7
     @AppStorage(SettingsKey.micKeepWarm) private var micKeepWarm = MicKeepWarm.off.rawValue
     private let smartTurnInstalled = ModelLocator.smartTurn() != nil
@@ -50,8 +51,13 @@ struct DictationSettings: View {
             }
             .onChange(of: engine) { Task { await model.restartEngine() } }
 
-            Section("Текст") {
+            Section {
                 Toggle("Убирать «эээ» и слова-паразиты", isOn: $model.removeFillers)
+                Toggle("Вставлять текст во время речи", isOn: $liveInsertion)
+            } header: {
+                Text("Текст")
+            } footer: {
+                Text("Устоявшиеся слова попадают в поле через полсекунды после того, как сказаны, а не после паузы. Итоговый текст тот же. В приложениях без Универсального доступа (Electron) вставка идёт реже, крупными кусками.")
             }
 
             Section {

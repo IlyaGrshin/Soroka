@@ -8,6 +8,8 @@ enum SettingsKey {
     static let onboardingCompleted = "onboardingCompleted"
     static let dictationEngine = "dictationEngine"
     static let removeFillers = "removeFillers"
+    /// Insert stable words while the user is still speaking (default on; off: each phrase goes in at its pause).
+    static let liveInsertion = "liveInsertion"
     static let turnDetection = "turnDetection"
     static let turnThreshold = "turnThreshold"
     static let captionsEnabled = "captionsEnabled"
@@ -34,6 +36,7 @@ enum SettingsKey {
         UserDefaults.standard.register(defaults: [
             dictationEngine: DictationEngineChoice.auto.rawValue,
             removeFillers: true,
+            liveInsertion: true,
             turnDetection: false,
             turnThreshold: Float(0.7),
             captionsEnabled: true,
