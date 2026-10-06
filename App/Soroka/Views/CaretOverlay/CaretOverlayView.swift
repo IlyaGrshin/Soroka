@@ -72,7 +72,6 @@ final class CaretOverlayView: NSView {
     /// The real caret thickens and lights up at `caret` (view coordinates).
     func show(caret: CGRect, lineHeight: CGFloat) {
         self.caret = caret
-        updateColors() // Reduce Transparency / Increase Contrast may have changed since the last dictation
         text.reduceMotion = reduceMotion
         text.fontSize = Self.fontSize(forCaretHeight: lineHeight)
         text.maxWidth = metrics.maxTextWidth
@@ -148,7 +147,7 @@ final class CaretOverlayView: NSView {
         CATransaction.setDisableActions(true)
         for layer in shapeLayers + fields {
             let current = (layer.presentation() ?? layer).position
-            removeAnimations(layer, "position")
+            layer.removeAnimation(forKey: "position")
             layer.position = CGPoint(x: current.x + delta.dx, y: current.y + delta.dy)
         }
         CATransaction.commit()
@@ -182,10 +181,7 @@ final class CaretOverlayView: NSView {
 
     private func textSizeChanged(_ size: CGSize) {
         textSize = size
-        guard !collapsed else { return }
-        // The first report opens the bubble (the stretch); later ones (every new word) resize the open bubble with a
-        // short, bounce-free additive spring that keeps the motion already under way.
-        relayout(motion: phase == .bubble ? .resize(reduceMotion) : .expand(reduceMotion))
+        if !collapsed { relayout(motion: .expand(reduceMotion)) }
     }
 
     private func relayout(motion: Motion) {
@@ -230,7 +226,7 @@ final class CaretOverlayView: NSView {
     private enum Style { case caret, bubble }
 
     enum Motion {
-        case appear(Bool), expand(Bool), resize(Bool), move(Bool), collapse(Bool), disappear(Bool)
+        case appear(Bool), expand(Bool), move(Bool), collapse(Bool), disappear(Bool)
         static let moveDuration = 0.45
         static let moveBounce = 0.12
 
@@ -239,19 +235,9 @@ final class CaretOverlayView: NSView {
             switch self {
             case .appear(let reduced): reduced ? nil : (0.35, 0.3)
             case .expand(let reduced): reduced ? nil : (0.5, 0.2) // the iPadOS-pointer stretch
-            case .resize(let reduced): reduced ? nil : (0.3, 0) // a new word: grow, no wobble
             case .move(let reduced): reduced ? nil : (Self.moveDuration, Self.moveBounce)
             case .collapse(let reduced): reduced ? nil : (0.38, 0) // no overshoot below the caret's width
             case .disappear(let reduced): reduced ? nil : (0.28, 0)
-            }
-        }
-
-        /// Geometry springs that stack instead of replacing each other (`isAdditive`): a resize arriving mid-expand
-        /// or mid-resize adds its own offset, so the bubble never restarts from zero velocity.
-        var isAdditive: Bool {
-            switch self {
-            case .expand, .resize: true
-            case .appear, .move, .collapse, .disappear: false
             }
         }
     }
@@ -297,17 +283,11 @@ final class CaretOverlayView: NSView {
 
     private func updateColors() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let workspace = NSWorkspace.shared
-        // Reduce Transparency: an opaque body. Increase Contrast: a 1 pt separator-coloured border.
-        let alpha: CGFloat = workspace.accessibilityDisplayShouldReduceTransparency ? 1 : dark ? 0.84 : 0.86
-        let highContrast = workspace.accessibilityDisplayShouldIncreaseContrast
-        var separator = CGColor(gray: dark ? 1 : 0, alpha: 0.5)
-        effectiveAppearance.performAsCurrentDrawingAppearance { separator = NSColor.separatorColor.cgColor }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        fill.backgroundColor = dark ? CGColor(gray: 0.09, alpha: alpha) : CGColor(gray: 1, alpha: alpha)
-        fill.borderColor = highContrast ? separator : dark ? CGColor(gray: 1, alpha: 0.08) : CGColor(gray: 0, alpha: 0.06)
-        fill.borderWidth = highContrast ? 1 : 0.5
+        fill.backgroundColor = dark ? CGColor(gray: 0.09, alpha: 0.84) : CGColor(gray: 1, alpha: 0.86)
+        fill.borderColor = dark ? CGColor(gray: 1, alpha: 0.08) : CGColor(gray: 0, alpha: 0.06)
+        fill.borderWidth = 0.5
         CATransaction.commit()
         glowStrength = dark ? 0.85 : 0.6
     }
@@ -342,35 +322,17 @@ final class CaretOverlayView: NSView {
     }
 
     /// Sets the model value and, unless `motion` is nil, animates from the on-screen (presentation) value — so an
-    /// interrupted spring continues from where it visibly is. Additive motions (`Motion.isAdditive`) stack instead.
+    /// interrupted spring continues from where it visibly is.
     private func animate(_ layer: CALayer, _ keyPath: String, _ value: Any, _ motion: Motion?, fade: Bool = false) {
-        let keyed = layer.animation(forKey: keyPath) != nil
-        let stacked = additiveKeys(layer, keyPath)
         // Mid-animation the screen shows the presentation value; otherwise the model value is what is (or is about
         // to be) on screen — presentation() would still hold the last committed frame, e.g. a previous session's.
         let model = layer.value(forKeyPath: keyPath)
-        let from = keyed || !stacked.isEmpty ? (layer.presentation()?.value(forKeyPath: keyPath) ?? model) : model
+        let from = layer.animation(forKey: keyPath) != nil ? (layer.presentation()?.value(forKeyPath: keyPath) ?? model) : model
         layer.setValue(value, forKeyPath: keyPath)
         guard let motion, let from else {
-            removeAnimations(layer, keyPath)
+            layer.removeAnimation(forKey: keyPath)
             return
         }
-        if !fade, motion.isAdditive, let (duration, bounce) = motion.spring,
-           // Running additive springs keep adding their own offsets to the model value, so the new one starts from
-           // the old model value; a keyed animation being replaced hands over what is on screen.
-           let base = keyed ? from : model, let delta = Self.difference(base, value) {
-            if keyed { removeAnimations(layer, keyPath) }
-            let spring = CASpringAnimation(perceptualDuration: duration, bounce: bounce)
-            spring.duration = spring.settlingDuration
-            spring.keyPath = keyPath
-            spring.isAdditive = true
-            spring.fromValue = delta
-            spring.toValue = Self.zero(like: delta)
-            additiveSerial &+= 1
-            layer.add(spring, forKey: "\(keyPath)\(Self.additiveTag)\(additiveSerial)")
-            return
-        }
-        for key in stacked { layer.removeAnimation(forKey: key) }
         let animation: CABasicAnimation
         if let (duration, bounce) = motion.spring {
             if fade {
@@ -392,40 +354,6 @@ final class CaretOverlayView: NSView {
         animation.fromValue = from
         animation.toValue = value
         layer.add(animation, forKey: keyPath)
-    }
-
-    private static let additiveTag = "+additive"
-    private var additiveSerial = 0
-
-    private func additiveKeys(_ layer: CALayer, _ keyPath: String) -> [String] {
-        (layer.animationKeys() ?? []).filter { $0.hasPrefix(keyPath + Self.additiveTag) }
-    }
-
-    /// Removes the keyed and the additive animations of `keyPath`.
-    private func removeAnimations(_ layer: CALayer, _ keyPath: String) {
-        layer.removeAnimation(forKey: keyPath)
-        for key in additiveKeys(layer, keyPath) { layer.removeAnimation(forKey: key) }
-    }
-
-    /// `a − b` for the animated value types (rect sizes, points, numbers); nil for anything else.
-    private static func difference(_ a: Any, _ b: Any) -> Any? {
-        if let a = a as? NSNumber, let b = b as? NSNumber { return NSNumber(value: a.doubleValue - b.doubleValue) }
-        guard let a = a as? NSValue, let b = b as? NSValue else { return nil }
-        let rect = NSValue(rect: .zero).objCType, point = NSValue(point: .zero).objCType
-        if strcmp(a.objCType, rect) == 0, strcmp(b.objCType, rect) == 0 {
-            let (r, s) = (a.rectValue, b.rectValue)
-            return NSValue(rect: CGRect(x: r.minX - s.minX, y: r.minY - s.minY, width: r.width - s.width, height: r.height - s.height))
-        }
-        if strcmp(a.objCType, point) == 0, strcmp(b.objCType, point) == 0 {
-            return NSValue(point: CGPoint(x: a.pointValue.x - b.pointValue.x, y: a.pointValue.y - b.pointValue.y))
-        }
-        return nil
-    }
-
-    private static func zero(like value: Any) -> Any {
-        if value is NSNumber { return NSNumber(value: 0) }
-        if let value = value as? NSValue, strcmp(value.objCType, NSValue(point: .zero).objCType) == 0 { return NSValue(point: .zero) }
-        return NSValue(rect: .zero)
     }
 
     /// The color field's rotation and the halo's breathing: render-server loops, started on show, removed on hide.
