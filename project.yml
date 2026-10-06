@@ -52,8 +52,8 @@ targets:
         CFBundleVersion: "1"
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.productivity
-        NSMicrophoneUsageDescription: "Soroka распознаёт вашу речь на этом Mac. Звук никуда не отправляется."
-        NSAudioCaptureUsageDescription: "Soroka расшифровывает звук звонков локально, на этом Mac."
+        NSMicrophoneUsageDescription: "Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук."
+        NSAudioCaptureUsageDescription: "Soroka слышит собеседников через звук выбранного приложения, только пока идёт запись или субтитры, и не сохраняет звук."
         # Sparkle. Feed and key come from build settings (below): the app starts the updater only when both are real.
         SUFeedURL: $(SPARKLE_FEED_URL)
         SUPublicEDKey: $(SPARKLE_PUBLIC_ED_KEY)

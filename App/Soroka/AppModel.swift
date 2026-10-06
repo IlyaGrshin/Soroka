@@ -40,6 +40,15 @@ final class AppModel {
     var accessibilityGranted = false
     var fnKeyDoesNothing = false
     var hasDictationModel = false
+    /// Push-to-talk key (Settings → Диктовка, onboarding). Fn needs Input Monitoring, the right-hand modifiers only
+    /// Accessibility.
+    var dictationKey = DictationKey.current {
+        didSet {
+            guard dictationKey != oldValue else { return }
+            UserDefaults.standard.set(dictationKey.rawValue, forKey: SettingsKey.dictationKey)
+            applyDictationKey()
+        }
+    }
     var modelDescription = "—"
     var lastText = ""
     var lastLatencyMs: Double?
@@ -97,7 +106,10 @@ final class AppModel {
     var dictationWorks: Bool { phase == .ready || phase == .listening || phase == .processing }
 
     /// Required setup (permissions, a recognizer) is incomplete: dictation cannot start.
-    var setupMissing: Bool { !micGranted || !inputMonitoringGranted || !accessibilityGranted || !hasDictationModel }
+    var setupMissing: Bool {
+        !micGranted || (dictationKey.needsInputMonitoring && !inputMonitoringGranted) || !accessibilityGranted
+            || !hasDictationModel
+    }
 
     /// `autoStart: false` for previews (no permission checks, no models).
     init(autoStart: Bool = true) {
@@ -127,10 +139,35 @@ final class AppModel {
     /// Polled while setup UI is visible: starts dictation as soon as the last requirement is granted.
     func refreshSetup() {
         refreshPermissions()
-        if phase == .needsSetup, !setupMissing { Task { await start() } }
+        guard phase == .needsSetup, !setupMissing else { return }
+        if pipeline != nil { resumeHotkey() } else { Task { await start() } }
     }
 
-    /// Loads the engine and starts listening for Fn. Never prompts: permissions are requested from onboarding.
+    /// The dictation key changed: listen to the new key, or wait for its permission (Fn: Input Monitoring).
+    private func applyDictationKey() {
+        refreshPermissions()
+        if setupMissing {
+            hotkey.stop()
+            if phase == .ready { phase = .needsSetup }
+        } else if pipeline != nil {
+            resumeHotkey()
+        } else if phase == .needsSetup {
+            Task { await start() }
+        }
+    }
+
+    /// Engine loaded, setup complete: (re)start the key listener and accept dictations.
+    private func resumeHotkey() {
+        do {
+            try hotkey.start(key: dictationKey)
+            if hotkeyTask == nil { listenForHotkey() }
+            if phase == .needsSetup { phase = .ready }
+        } catch {
+            phase = .failed(String(describing: error))
+        }
+    }
+
+    /// Loads the engine and starts listening for the key. Never prompts: permissions are requested from onboarding.
     func start() async {
         guard !starting else { return }
         starting = true
@@ -160,10 +197,8 @@ final class AppModel {
             let turnDetector = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection) ? try await Routing.makeTurnDetector() : nil
             pipeline = DictationPipeline(engine: engine, source: mic, vad: vad, turnDetector: turnDetector)
             // The hotkey listener survives engine restarts (its event stream has a single consumer).
-            if hotkeyTask == nil {
-                try hotkey.start()
-                listenForHotkey()
-            }
+            try hotkey.start(key: dictationKey) // no-op when already listening to this key
+            if hotkeyTask == nil { listenForHotkey() }
             phase = .ready
             watchRoute()
             // Specialize the models calls/captions need in the background, so starting captions doesn't wait for
@@ -250,15 +285,6 @@ final class AppModel {
         refreshSetup()
     }
 
-    /// macOS has no status API for system audio recording: a short process tap makes it ask (once).
-    func requestSystemAudio() async {
-        UserDefaults.standard.set(true, forKey: SettingsKey.systemAudioRequested)
-        let tap = ProcessTapCapture(processIDs: [])
-        guard (try? await tap.startCapture()) != nil else { return }
-        try? await Task.sleep(for: .milliseconds(300))
-        await tap.stopCapture()
-    }
-
     /// Input Monitoring granted while running sometimes takes effect only after a relaunch.
     func relaunch() {
         let configuration = NSWorkspace.OpenConfiguration()
@@ -298,7 +324,7 @@ final class AppModel {
         guard let pipeline else { return }
         switch event {
         case let .pressed(eventTime, callbackTime):
-            log.info("Fn down (phase \(String(describing: self.phase), privacy: .public))")
+            log.info("dictation key down (phase \(String(describing: self.phase), privacy: .public))")
             guard phase == .ready else { return }
             #if DEBUG
             DevTools.shared.dictationBegan(fnDown: eventTime)
@@ -519,7 +545,7 @@ final class AppModel {
             if restartPending { await restartEngine() }
         case .cancelled:
             guard phase == .listening else { return }
-            // Fn+key chord: stop capturing. Segments already inserted stay (the app's undo removes them).
+            // Dictation key + another key (chord): stop capturing. Segments already inserted stay (the app's undo removes them).
             _ = try? await pipeline.end(trace: TraceContext())
             _ = await insertionTask?.value
             overlay.cancel()

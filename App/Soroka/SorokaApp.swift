@@ -1,3 +1,4 @@
+import SorokaInput
 import SwiftUI
 
 /// Menu-bar apps (LSUIElement) are not activated at launch, so the onboarding window would open behind others.
@@ -46,7 +47,9 @@ struct SorokaApp: App {
         calls.captionsEnabled = UserDefaults.standard.bool(forKey: SettingsKey.captionsEnabled)
         _model = State(initialValue: model)
         _calls = State(initialValue: calls)
-        let setupMissing = Permissions.microphone != .granted || !Permissions.inputMonitoring
+        // Input Monitoring only for the Fn key; system audio is asked when captions or a recording first start.
+        let setupMissing = Permissions.microphone != .granted
+            || (DictationKey.current.needsInputMonitoring && !Permissions.inputMonitoring)
             || !Permissions.accessibility || !ModelPack.hasDictationModel
         showOnboarding = !UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) || setupMissing
         AppDelegate.needsOnboardingAtLaunch = showOnboarding

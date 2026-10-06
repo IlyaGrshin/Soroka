@@ -1,8 +1,10 @@
 import AppKit
+import SorokaInput
 import SwiftUI
 
 enum OnboardingStep: Int, CaseIterable, Identifiable {
-    case welcome, microphone, inputMonitoring, accessibility, systemAudio, fnKey, languages, tryIt
+    // System audio is not here: Soroka asks for it when captions or a call recording first start.
+    case welcome, microphone, dictationKey, accessibility, languages, tryIt
 
     var id: Int { rawValue }
 
@@ -10,10 +12,8 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
         switch self {
         case .welcome: "Добро пожаловать"
         case .microphone: "Микрофон"
-        case .inputMonitoring: "Клавиша Fn"
+        case .dictationKey: "Клавиша диктовки"
         case .accessibility: "Вставка текста"
-        case .systemAudio: "Звук звонков"
-        case .fnKey: "Клавиша 🌐"
         case .languages: "Языки"
         case .tryIt: "Попробуйте"
         }
@@ -23,25 +23,21 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
         switch self {
         case .welcome: "waveform"
         case .microphone: "mic"
-        case .inputMonitoring: "keyboard"
+        case .dictationKey: "keyboard"
         case .accessibility: "character.cursor.ibeam"
-        case .systemAudio: "speaker.wave.2"
-        case .fnKey: "globe"
         case .languages: "character.bubble"
         case .tryIt: "text.bubble"
         }
     }
 }
 
-/// First-run setup: what Soroka does, permissions with live status, the 🌐 key setting, models and a test field.
-/// Shown on launch until completed and whenever required setup goes missing.
+/// First-run setup: what Soroka does, the dictation key (Fn: Input Monitoring and the 🌐 setting), permissions with
+/// live status, models and a test field. Shown on launch until completed and whenever required setup goes missing.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var step: OnboardingStep?
     @AppStorage(SettingsKey.onboardingCompleted) private var completed = false
-    @AppStorage(SettingsKey.systemAudioRequested) private var systemAudioRequested = false
-    @AppStorage(SettingsKey.systemAudioConfirmed) private var systemAudioConfirmed = false
     @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
 
     /// Starts on the first unfinished required step when re-opened after setup went missing.
@@ -106,10 +102,9 @@ struct OnboardingView: View {
         switch step {
         case .welcome, .tryIt: nil
         case .microphone: model.micGranted ? .done : .missing
-        case .inputMonitoring: model.inputMonitoringGranted ? .done : .missing
+        case .dictationKey:
+            !model.dictationKey.needsInputMonitoring || (model.inputMonitoringGranted && model.fnKeyDoesNothing) ? .done : .missing
         case .accessibility: model.accessibilityGranted ? .done : .missing
-        case .systemAudio: systemAudioConfirmed ? .done : .optional
-        case .fnKey: model.fnKeyDoesNothing ? .done : .missing
         case .languages: model.hasDictationModel ? .done : .missing
         }
     }
@@ -143,12 +138,14 @@ struct OnboardingView: View {
     private func content(for step: OnboardingStep) -> some View {
         switch step {
         case .welcome:
-            OnboardingPageText("Удерживайте Fn и говорите — текст появится в любом поле, пока вы говорите. Soroka также расшифровывает звонки и показывает живые субтитры.")
+            OnboardingPageText("Удерживайте клавишу и говорите: текст появится в любом поле, пока вы говорите. Soroka также расшифровывает звонки и показывает живые субтитры.")
             Form {
                 Section {
                     feature("waveform", "Диктовка", "По-русски и по-английски, в любом приложении")
                     feature("phone", "Звонки", "Расшифровка по ролям, поиск и экспорт")
-                    feature("lock", "Всё остаётся на этом Mac", "Распознавание работает локально, без сети. Звук не сохраняется.")
+                    feature("lock", "Всё остаётся на этом Mac", "Распознавание работает без сети. Звук не сохраняется.")
+                    feature("hand.raised", "Только нужные разрешения",
+                            "Для диктовки: микрофон и вставка текста, для клавиши Fn ещё мониторинг ввода. Доступ к звуку звонков Soroka запросит при первой записи.")
                 }
             }
             .formStyle(.grouped)
@@ -156,7 +153,7 @@ struct OnboardingView: View {
             .scrollDisabled(true)
 
         case .microphone:
-            OnboardingPageText("Soroka слушает микрофон только пока вы держите Fn или идёт запись звонка. Звук обрабатывается на этом Mac и не сохраняется.")
+            OnboardingPageText(PermissionCopy.microphone)
             Form {
                 Section {
                     LabeledContent("Доступ к микрофону") {
@@ -172,33 +169,11 @@ struct OnboardingView: View {
             .formStyle(.grouped)
             .contentMargins(.horizontal, 0, for: .scrollContent)
 
-        case .inputMonitoring:
-            OnboardingPageText("Чтобы заметить нажатие Fn в любом приложении, нужен «Мониторинг ввода». Soroka реагирует только на клавишу Fn и не записывает, что вы печатаете.")
-            Form {
-                Section {
-                    LabeledContent("Мониторинг ввода") {
-                        SetupStatusLabel(state: model.inputMonitoringGranted ? .done : .missing,
-                                         text: model.inputMonitoringGranted ? "Разрешено" : "Не разрешено")
-                    }
-                    if !model.inputMonitoringGranted {
-                        Button("Разрешить…") { model.requestInputMonitoring() }
-                        Button("Открыть Системные настройки") { SystemSettingsPane.inputMonitoring.open() }
-                    }
-                } footer: {
-                    if !model.inputMonitoringGranted {
-                        HStack {
-                            Text("Включили Soroka в списке, а статус не меняется? Перезапустите приложение.")
-                            Spacer()
-                            Button("Перезапустить") { model.relaunch() }.controlSize(.small)
-                        }
-                    }
-                }
-            }
-            .formStyle(.grouped)
-            .contentMargins(.horizontal, 0, for: .scrollContent)
+        case .dictationKey:
+            DictationKeyStep(fnKeyConfirmed: $fnKeyConfirmed)
 
         case .accessibility:
-            OnboardingPageText("Универсальный доступ нужен, чтобы вставлять распознанный текст туда, где стоит курсор, и учитывать соседний текст (пробелы, заглавные буквы, имена из поля).")
+            OnboardingPageText(PermissionCopy.accessibility(model.dictationKey))
             Form {
                 Section {
                     LabeledContent("Универсальный доступ") {
@@ -209,46 +184,8 @@ struct OnboardingView: View {
                         Button("Разрешить…") { model.requestAccessibility() }
                         Button("Открыть Системные настройки") { SystemSettingsPane.accessibility.open() }
                     }
-                }
-            }
-            .formStyle(.grouped)
-            .contentMargins(.horizontal, 0, for: .scrollContent)
-
-        case .systemAudio:
-            OnboardingPageText("Необязательно. Для расшифровки звонков Soroka записывает звук приложения звонка (Zoom, Телемост, браузер) — так слышно собеседников. Для диктовки это не нужно.")
-            Form {
-                Section {
-                    LabeledContent("Запись системного звука") {
-                        SetupStatusLabel(state: systemAudioConfirmed ? .done : systemAudioRequested ? .unknown : .optional,
-                                         text: systemAudioConfirmed ? "Разрешено" : systemAudioRequested ? "Запрошено" : "Не запрашивалось")
-                    }
-                    if !systemAudioConfirmed {
-                        Button("Запросить доступ") { Task { await model.requestSystemAudio() } }
-                        Button("Открыть Системные настройки") { SystemSettingsPane.systemAudio.open() }
-                        Button("Я разрешил доступ") { systemAudioConfirmed = true }
-                    }
                 } footer: {
-                    Text("macOS не сообщает приложениям, выдан ли этот доступ. Проверить можно в Системных настройках → Конфиденциальность и безопасность → Запись экрана и системного звука → «Только запись системного звука». Если не дать доступ сейчас, macOS спросит при первой записи звонка.")
-                }
-            }
-            .formStyle(.grouped)
-            .contentMargins(.horizontal, 0, for: .scrollContent)
-
-        case .fnKey:
-            OnboardingPageText("Иначе при удержании Fn macOS будет открывать панель эмодзи, переключать язык или включать свою диктовку.")
-            Form {
-                Section {
-                    LabeledContent("Нажатие клавиши 🌐") {
-                        SetupStatusLabel(state: model.fnKeyDoesNothing ? .done : .missing,
-                                         text: model.fnKeyDoesNothing ? "Ничего не делать" : "Нужно «Ничего не делать»")
-                    }
-                    Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
-                    // macOS 27 drops the preference key for "Do Nothing", so it can't always be read back.
-                    if !model.fnKeyDoesNothing, Permissions.fnKeyUsage == nil {
-                        Button("Я выбрал «Ничего не делать»") { fnKeyConfirmed = true; model.refreshSetup() }
-                    }
-                } footer: {
-                    Text("Системные настройки → Клавиатура → «Нажатие клавиши 🌐» → «Ничего не делать».")
+                    Text("Системные настройки → Конфиденциальность и безопасность → Универсальный доступ → включите Soroka.")
                 }
             }
             .formStyle(.grouped)
@@ -327,6 +264,21 @@ struct OnboardingPageText: View {
     }
 }
 
+/// The key choice; Fn adds Input Monitoring and the 🌐 setting.
+private struct DictationKeyStep: View {
+    @Environment(AppModel.self) private var model
+    @Binding var fnKeyConfirmed: Bool
+
+    var body: some View {
+        OnboardingPageText("Выберите клавишу, которую будете удерживать во время диктовки. Изменить её можно в настройках.")
+        Form {
+            DictationKeySections(fnKeyConfirmed: $fnKeyConfirmed)
+        }
+        .formStyle(.grouped)
+        .contentMargins(.horizontal, 0, for: .scrollContent)
+    }
+}
+
 private struct LanguagesStep: View {
     @Environment(AppModel.self) private var model
 
@@ -346,7 +298,8 @@ private struct TryItStep: View {
 
     var body: some View {
         @Bindable var model = model
-        OnboardingPageText("Нажмите в поле, удерживайте Fn и скажите что-нибудь. Текст появится, пока вы говорите; отпустите Fn, чтобы закончить.")
+        let key = model.dictationKey.name
+        OnboardingPageText("Нажмите в поле, удерживайте \(key) и скажите что-нибудь. Текст появится, пока вы говорите. Отпустите \(key), чтобы закончить.")
         TextEditor(text: $model.tryItText)
             .font(.title3)
             .focused($focused)
@@ -386,10 +339,11 @@ private struct TryItStep: View {
 /// One-line dictation state for the "try it" step.
 struct DictationStatus: View {
     let phase: AppModel.Phase
+    @AppStorage(SettingsKey.dictationKey) private var key = DictationKey.fn.rawValue
 
     var body: some View {
         switch phase {
-        case .ready: SetupStatusLabel(state: .done, text: "Готово — удерживайте Fn")
+        case .ready: SetupStatusLabel(state: .done, text: "Готово, удерживайте \((DictationKey(rawValue: key) ?? .fn).name)")
         case .listening: Label("Слушаю…", systemImage: "waveform").symbolEffect(.variableColor.iterative).foregroundStyle(.red)
         case .processing: Label("Распознаю…", systemImage: "ellipsis")
         case .starting:
@@ -400,7 +354,7 @@ struct DictationStatus: View {
                         PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("В первый раз — до пары минут; диктовка заработает раньше").font(.caption).foregroundStyle(.secondary)
+                        Text("В первый раз до пары минут. Диктовка заработает раньше.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             } icon: { ProgressView().controlSize(.small) }
@@ -420,8 +374,8 @@ struct DictationStatus: View {
         .environment(AppModel(autoStart: false))
 }
 
-#Preview("Звук звонков") {
-    OnboardingView(initialStep: .systemAudio)
+#Preview("Клавиша диктовки") {
+    OnboardingView(initialStep: .dictationKey)
         .environment(AppModel(autoStart: false))
 }
 

@@ -22,8 +22,13 @@ enum SettingsKey {
     static let autoStartCallRecording = "autoStartCallRecording"
     /// Set once the user asked for system audio access (macOS reports no status for it).
     static let systemAudioRequested = "systemAudioRequested"
-    /// The user confirmed they granted system audio recording (macOS reports no status for it).
+    /// System audio recording is known to work: the user confirmed it, or a capture delivered sound
+    /// (macOS reports no status for it).
     static let systemAudioConfirmed = "systemAudioConfirmed"
+    /// The last capture delivered only silence for `SystemAudioCheck.silenceLimit`: access was probably denied.
+    static let systemAudioSilent = "systemAudioSilent"
+    /// Push-to-talk key: `DictationKey` raw value ("fn" default, "rightOption", "rightCommand").
+    static let dictationKey = "dictationKey"
     /// The user confirmed "Press 🌐 key to → Do Nothing" when the preference can't be read.
     static let fnKeyConfirmed = "fnKeyConfirmed"
     /// Microphone between dictations: `MicKeepWarm` raw value.
@@ -41,8 +46,58 @@ enum SettingsKey {
             captionsClickThrough: true,
             captionsTextSize: "medium",
             micKeepWarm: MicKeepWarm.off.rawValue,
+            dictationKey: DictationKey.fn.rawValue,
         ])
     }
+}
+
+extension DictationKey: Identifiable {
+    public var id: String { rawValue }
+
+    /// Picker title.
+    var title: String {
+        switch self {
+        case .fn: "Fn (🌐)"
+        case .rightOption: "Правый ⌥ (Option)"
+        case .rightCommand: "Правый ⌘ (Command)"
+        }
+    }
+
+    /// The key inside a sentence: «Удерживайте \(name) и говорите».
+    var name: String {
+        switch self {
+        case .fn: "Fn"
+        case .rightOption: "правый ⌥"
+        case .rightCommand: "правый ⌘"
+        }
+    }
+
+    /// What the choice costs in permissions.
+    var detail: String {
+        switch self {
+        case .fn: "Нужен доступ «Мониторинг ввода» и настройка клавиши 🌐."
+        case .rightOption, .rightCommand: "Хватает Универсального доступа, «Мониторинг ввода» не нужен."
+        }
+    }
+
+    static var current: DictationKey {
+        UserDefaults.standard.string(forKey: SettingsKey.dictationKey).flatMap(Self.init(rawValue:)) ?? .fn
+    }
+}
+
+/// One honest sentence per permission: what Soroka uses it for and what it never does. Shared by onboarding and
+/// Settings; the Info.plist usage descriptions in project.yml repeat the microphone and system audio lines.
+enum PermissionCopy {
+    static let microphone = "Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук."
+    static let inputMonitoring = "Soroka реагирует только на клавишу Fn и не видит, что вы печатаете."
+
+    static func accessibility(_ key: DictationKey) -> String {
+        let insert = "Soroka вставляет текст туда, где стоит курсор, и читает только поле, в которое вы диктуете."
+        return key.needsInputMonitoring ? insert
+            : insert + " Через этот же доступ Soroka замечает нажатие клавиши \(key.name) и не видит, что вы печатаете."
+    }
+
+    static let systemAudio = "Soroka слышит собеседников через звук выбранного приложения, только пока идёт запись или субтитры, и не сохраняет звук."
 }
 
 /// How long the microphone stays on after a dictation. A running input keeps the system's microphone indicator lit,
@@ -217,11 +272,36 @@ enum Permissions {
         return (value as? NSNumber)?.intValue
     }
 
+    /// System audio recording has no status API: what Soroka knows from its own requests and captures.
+    /// `.silent`: the last capture got only silence (`SettingsKey.systemAudioSilent`); `.granted`: a capture got
+    /// sound (`systemAudioConfirmed`); `.requested`: asked, answer unknown.
+    enum SystemAudio { case notRequested, requested, granted, silent }
+
     static var fnKeyDoesNothing: Bool {
         switch fnKeyUsage {
         case 0?: true
         case nil: UserDefaults.standard.bool(forKey: SettingsKey.fnKeyConfirmed)
         default: false // explicitly set to emoji / input source / dictation
+        }
+    }
+}
+
+extension Permissions.SystemAudio {
+    var state: SetupState {
+        switch self {
+        case .granted: .done
+        case .silent: .missing
+        case .requested: .unknown
+        case .notRequested: .optional
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .granted: "Разрешено"
+        case .silent: "Звук не поступает"
+        case .requested: "Запрошено"
+        case .notRequested: "Soroka спросит при первой записи"
         }
     }
 }

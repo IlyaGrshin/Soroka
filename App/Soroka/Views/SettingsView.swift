@@ -1,5 +1,6 @@
 import AppKit
 import SorokaCalls
+import SorokaInput
 import SorokaMetrics
 import SwiftUI
 
@@ -28,6 +29,7 @@ struct DictationSettings: View {
     @AppStorage(SettingsKey.liveInsertion) private var liveInsertion = true
     @AppStorage(SettingsKey.turnThreshold) private var turnThreshold = 0.7
     @AppStorage(SettingsKey.micKeepWarm) private var micKeepWarm = MicKeepWarm.off.rawValue
+    @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
     private let smartTurnInstalled = ModelLocator.smartTurn() != nil
 
     var body: some View {
@@ -68,7 +70,7 @@ struct DictationSettings: View {
             } header: {
                 Text("Микрофон")
             } footer: {
-                Text("Микрофон работает, только пока вы держите Fn. Включённый заранее микрофон начинает запись мгновенно и захватывает слово, сказанное чуть раньше нажатия, но macOS всё это время показывает индикатор записи.")
+                Text("Микрофон работает, только пока вы держите \(model.dictationKey.name). Включённый заранее микрофон начинает запись мгновенно и захватывает слово, сказанное чуть раньше нажатия, но macOS всё это время показывает индикатор записи.")
             }
 
             Section {
@@ -99,24 +101,41 @@ struct DictationSettings: View {
                      : "Модель Smart Turn не установлена.")
             }
 
+            DictationKeySections(fnKeyConfirmed: $fnKeyConfirmed)
+
             Section {
-                LabeledContent("Удерживайте Fn", value: "диктовка")
-                LabeledContent("Fn + другая клавиша", value: "отмена")
-                LabeledContent("Нажатие клавиши 🌐") {
-                    SetupStatusLabel(state: model.fnKeyDoesNothing ? .done : .missing,
-                                     text: model.fnKeyDoesNothing ? "Ничего не делать" : "Нужно «Ничего не делать»")
+                LabeledContent {
+                    SetupStatusLabel(state: model.micGranted ? .done : .missing,
+                                     text: model.micGranted ? "Разрешено" : "Не разрешено")
+                } label: {
+                    Text("Микрофон")
+                    Text(PermissionCopy.microphone)
                 }
-                if !model.fnKeyDoesNothing {
-                    Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
+                if !model.micGranted {
+                    Button("Открыть Системные настройки") { Task { await model.requestMicrophone() } }
+                }
+                LabeledContent {
+                    SetupStatusLabel(state: model.accessibilityGranted ? .done : .missing,
+                                     text: model.accessibilityGranted ? "Разрешено" : "Не разрешено")
+                } label: {
+                    Text("Универсальный доступ")
+                    Text(PermissionCopy.accessibility(model.dictationKey))
+                }
+                if !model.accessibilityGranted {
+                    Button("Открыть Системные настройки") { model.requestAccessibility() }
                 }
             } header: {
-                Text("Клавиша Fn")
-            } footer: {
-                Text("Текст вставляется по мере распознавания, туда, где стоит курсор.")
+                Text("Разрешения")
             }
         }
         .formStyle(.grouped)
-        .onAppear { model.refreshPermissions() }
+        .task {
+            // Grants made in System Settings show up while this tab is open.
+            while !Task.isCancelled {
+                model.refreshSetup()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 }
 
@@ -149,7 +168,7 @@ struct VocabularyView: View {
                 Text("Автоматически")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Активно фраз: \(vocabulary.activeCount) (обновляется при нажатии Fn).")
+                    Text("Активно фраз: \(vocabulary.activeCount) (обновляется при нажатии клавиши диктовки).")
                     if !vocabulary.rejected.isEmpty {
                         Text("Модель не может записать: \(vocabulary.rejected.prefix(10).joined(separator: ", ")). Для латиницы добавьте замену.")
                     }
@@ -199,15 +218,44 @@ struct CallSettings: View {
             } footer: {
                 Text("«Авто» определяет язык по первым секундам речи и заново для каждого нового собеседника. Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики» — положение и размер запомнятся.")
             }
-            Section {
-                LabeledContent("Запись системного звука") {
-                    Button("Открыть Системные настройки") { SystemSettingsPane.systemAudio.open() }
-                }
-            } footer: {
-                Text("Нужна, чтобы слышать собеседников. Конфиденциальность и безопасность → Запись экрана и системного звука → «Только запись системного звука».")
-            }
+            SystemAudioSection()
         }
         .formStyle(.grouped)
+    }
+}
+
+/// System audio recording: status as far as Soroka knows it (macOS reports none), a request and System Settings.
+struct SystemAudioSection: View {
+    @AppStorage(SettingsKey.systemAudioRequested) private var requested = false
+    @AppStorage(SettingsKey.systemAudioConfirmed) private var confirmed = false
+    @AppStorage(SettingsKey.systemAudioSilent) private var silent = false
+
+    var body: some View {
+        // The @AppStorage flags re-render the row when a capture learns the answer.
+        let status: Permissions.SystemAudio = silent ? .silent : confirmed ? .granted : requested ? .requested : .notRequested
+        Section {
+            LabeledContent {
+                SetupStatusLabel(state: status.state, text: status.text)
+            } label: {
+                Text("Запись системного звука")
+                Text(PermissionCopy.systemAudio)
+            }
+            if !requested {
+                Button("Запросить доступ") { Task { await SystemAudioAccess.request() } }
+            }
+            Button("Открыть Системные настройки") { SystemSettingsPane.systemAudio.open() }
+        } header: {
+            Text("Разрешения")
+        } footer: {
+            switch status {
+            case .silent:
+                Text("Последняя запись не получила звука. Включите Soroka в Системных настройках: **Конфиденциальность и безопасность** → **Запись экрана и системного звука** → «Только запись системного звука».")
+            case .granted:
+                Text("При последней записи звук приложения поступал.")
+            case .requested, .notRequested:
+                Text("macOS не сообщает приложениям, выдан ли этот доступ. Soroka узнаёт это по первой записи: если звука нет, здесь появится подсказка.")
+            }
+        }
     }
 }
 
@@ -363,7 +411,7 @@ struct DiagnosticsSettings: View {
             Section {
                 if model.metrics.isEmpty {
                     ContentUnavailableView("Замеров пока нет", systemImage: "gauge.with.dots.needle.0percent",
-                                           description: Text("Подержите Fn и продиктуйте что-нибудь — здесь появятся задержки каждого этапа."))
+                                           description: Text("Продиктуйте что-нибудь, и здесь появятся задержки каждого этапа."))
                 }
                 ForEach(model.metrics.keys.sorted(), id: \.self) { key in
                     if let summary = model.metrics[key] { MetricRow(key: key, summary: summary) }
@@ -413,14 +461,14 @@ struct MetricRow: View {
 
     static func title(_ key: String) -> String {
         switch Metric(rawValue: key) {
-        case .hotkeyLatency: "Нажатие Fn → обработчик"
+        case .hotkeyLatency: "Нажатие клавиши → обработчик"
         case .firstBufferLatency: "Первый звук после нажатия"
         case .captureTail: "Хвост записи"
-        case .asrTail: "Отпускание Fn → распознано"
+        case .asrTail: "Отпускание клавиши → распознано"
         case .postProcess: "Обработка текста"
         case .insert: "Вставка текста"
-        case .endToEnd: "Отпускание Fn → текст"
-        case .endToEndVisible: "Отпускание Fn → текст на экране"
+        case .endToEnd: "Отпускание клавиши → текст"
+        case .endToEndVisible: "Отпускание клавиши → текст на экране"
         case .asrSegment: "Распознавание фрагмента"
         case .asrRTFx: "Скорость распознавания"
         case .liveChunkCompute: "Субтитры: расчёт фрагмента"
