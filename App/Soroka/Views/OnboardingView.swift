@@ -385,7 +385,13 @@ struct DictationStatus: View {
         case .ready: SetupStatusLabel(state: .done, text: "Готово — удерживайте Fn")
         case .listening: Label("Слушаю…", systemImage: "waveform").symbolEffect(.variableColor.iterative).foregroundStyle(.red)
         case .processing: Label("Распознаю…", systemImage: "ellipsis")
-        case .starting: Label { Text("Загружаю модель…") } icon: { ProgressView().controlSize(.small) }
+        case .starting:
+            Label {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Готовлю модели для этого Mac…")
+                    Text("В первый раз — до минуты; диктовка заработает раньше").font(.caption).foregroundStyle(.secondary)
+                }
+            } icon: { ProgressView().controlSize(.small) }
         case .needsSetup: SetupStatusLabel(state: .missing, text: "Настройка не завершена")
         case .failed(let message): SetupStatusLabel(state: .missing, text: message).lineLimit(2)
         }

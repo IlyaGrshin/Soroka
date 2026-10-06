@@ -87,7 +87,7 @@ struct StatusHeader: View {
 extension AppModel.Phase {
     var title: String {
         switch self {
-        case .starting: "Загружаю модель…"
+        case .starting: "Готовлю модели…"
         case .needsSetup: "Нужна настройка"
         case .ready: "Удерживайте Fn и говорите"
         case .listening: "Слушаю…"
