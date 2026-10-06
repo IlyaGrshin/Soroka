@@ -207,9 +207,18 @@ else
   print -P "%F{yellow}note:%f skipped appcast (no Sparkle key — see Tools/RELEASE.md, «Ключи Sparkle»)"
 fi
 
+# Only the DMG stays: no intermediate Soroka.app copies (archive, export, DMG staging, DerivedData) are kept, so the
+# Mac has exactly /Applications/Soroka.app and /Applications/Soroka Dev.app. dSYMs are kept for crash symbolication;
+# SourcePackages (Sparkle tools, no app) is kept so the next release resolves faster.
+step "clean up"
+symbols=$dist/symbols/$version
+rm -rf "$symbols"; mkdir -p "$symbols"
+[[ -d $build/Soroka.xcarchive/dSYMs ]] && ditto "$build/Soroka.xcarchive/dSYMs" "$symbols"
+rm -rf "$build/Soroka.xcarchive" "$build/export" "$build/dmg" "$build/DerivedData"
+
 step "done"
 print "   DMG:   $dmg ($(( (dmg_bytes + 524288) / 1048576 )) MB)"
-print "   app:   $app"
+print "   dSYMs: $symbols"
 (( notarize )) || print -P "   %F{yellow}not notarized%f (--skip-notarize)"
 [[ -f $updates/appcast.xml ]] && print "   feed:  $updates/appcast.xml → Tools/publish.sh $version"
 print "   log:   $log"

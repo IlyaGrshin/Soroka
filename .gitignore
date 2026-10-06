@@ -1,9 +1,16 @@
 .DS_Store
-*.xcodeproj/
+*.xcodeproj/*
+# …except the workspace setting that puts DerivedData in ./DerivedData.noindex (hidden from Spotlight)
+!*.xcodeproj/project.xcworkspace/
+*.xcodeproj/project.xcworkspace/*
+!*.xcodeproj/project.xcworkspace/xcshareddata/
+*.xcodeproj/project.xcworkspace/xcshareddata/*
+!*.xcodeproj/project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings
 xcuserdata/
 .build/
 .swiftpm/
 DerivedData/
+DerivedData.noindex/
 Bench/data/
 Bench/results/
 Bench/.venv/
