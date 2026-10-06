@@ -5,6 +5,7 @@ Russian first, English second. Audio and text never leave the Mac: every model r
 (ANE / CPU / GPU). Network access: the Sparkle update check (Release builds, daily, no system profile) and the model
 packs the user picks in «Языки» (signed manifest + encrypted archives from `soroka-nest`, no identifiers).
 
+Current metrics (latency, quality, sizes, with sources): [`METRICS.md`](METRICS.md).
 Plan, decisions and benchmark results: [`plan.md`](plan.md). Benchmark how-to and Core AI findings: [`Bench/README.md`](Bench/README.md).
 
 ## Layout

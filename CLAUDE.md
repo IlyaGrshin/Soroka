@@ -4,8 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Soroka is a native macOS 27 menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series, Core AI): hold a key to dictate
 into any app, live captions and per-speaker transcripts of calls. Russian first, English second, everything on-device.
-`README.md` has the module layout; `plan.md` holds decisions, measurements, the backlog and the UI glossary (end of
-file); `Bench/README.md` has benchmark how-to and the Core AI / ANE findings; `Tools/RELEASE.md` covers signing,
+`README.md` has the module layout; `METRICS.md` is the current scoreboard of product metrics (latest value + source);
+`plan.md` holds decisions, measurements, the backlog and the UI glossary (end of file); `Bench/README.md` has benchmark how-to and the Core AI / ANE findings; `Tools/RELEASE.md` covers signing,
 packs, hosts and keys. The user writes in Russian; answer in Russian.
 
 ## Commands
@@ -87,3 +87,5 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
 - Motion: the user prefers the existing caret-overlay animation and instant onboarding steps; captions animate only
   the grey→black word solidify. Ask before adding or changing animations.
 - Don't publish a release (`publish.sh`) or packs without the user's go-ahead; tag releases `v<version>`.
+- A new measurement updates its row in `METRICS.md` (value, date, source run or plan.md section); the old value and the
+  story behind the change go to `plan.md`, not there. Never put an estimate in `METRICS.md`.
