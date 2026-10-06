@@ -33,10 +33,13 @@ private struct Harness {
     }
 
     /// A streaming hypothesis; `agreed` defaults to all words.
-    mutating func partial(_ segment: Int, _ text: String, agreed: Int? = nil, at t: Double = 0) {
+    /// `confidence`/`rightContext`: per-word evidence (`LiveInsertionPolicy.confidentWords`).
+    mutating func partial(_ segment: Int, _ text: String, agreed: Int? = nil, confidence: [Float] = [],
+                          rightContext: [Double] = [], at t: Double = 0) {
         let words = text.split(separator: " ").map(String.init)
         let field = field
-        if let chunk = cursor.partial(segment: segment, words: words, agreed: agreed ?? words.count, now: t,
+        if let chunk = cursor.partial(segment: segment, words: words, agreed: agreed ?? words.count,
+                                      evidence: WordEvidence(confidence: confidence, rightContext: rightContext), now: t,
                                       preceding: { String(field.suffix(64)) }) {
             insert(chunk)
         }
@@ -273,6 +276,51 @@ private struct Harness {
         h.partial(2, "Ещё раз")
         h.finish()
         #expect(h.field == "Нет.")
+    }
+
+    @Test func confidentWordsWithRightContextGoInWithoutAgreement() {
+        var h = Harness(policy: LiveInsertionPolicy(confidentWords: 0.9, confidentRightContext: 0.24))
+        // First hypothesis: nothing agreed, but "Давай созвонимся" are confident and 0.3 s of audio follows them;
+        // "завтра" is at the very edge of the audio (0.1 s) and waits.
+        h.partial(0, "Давай созвонимся завтра", agreed: 0, confidence: [0.99, 0.97, 0.99], rightContext: [0.8, 0.3, 0.1])
+        #expect(h.field == "Давай созвонимся")
+        // A low-confidence word stops the run: "в" and "десять" wait although "десять" is confident.
+        h.partial(0, "Давай созвонимся завтра в десять", agreed: 0, confidence: [0.99, 0.99, 0.95, 0.6, 0.99],
+                  rightContext: [1.2, 0.9, 0.6, 0.4, 0.3])
+        #expect(h.field == "Давай созвонимся завтра")
+        h.final(0, "Давай созвонимся завтра в десять утра.")
+        #expect(h.field == h.reference(["Давай созвонимся завтра в десять утра."]))
+        #expect(h.cursor.divergences == 0)
+    }
+
+    @Test func confidentWordsAfterAgreedOnesAndTheirPunctuation() {
+        var h = Harness(policy: LiveInsertionPolicy(holdBack: 1, punctuationHold: 2, confidentWords: 0.9))
+        h.partial(0, "Привет, как", confidence: [0.5, 0.5], rightContext: [0.6, 0.3])
+        // Agreement alone (two equal hypotheses, hold 1, comma needs 2 stable words after it) inserts nothing yet;
+        // a confident "Привет," with right context goes in with its comma, and "как" right after it.
+        h.partial(0, "Привет, как у", confidence: [0.95, 0.99, 0.5], rightContext: [0.9, 0.6, 0.3])
+        #expect(h.field == "Привет, как")
+        h.final(0, "Привет, как у тебя дела?")
+        #expect(h.field == h.reference(["Привет, как у тебя дела?"]))
+        #expect(h.cursor.divergences == 0)
+    }
+
+    @Test func confidentWordsCanBeRequiredToAgree() {
+        var h = Harness(policy: LiveInsertionPolicy(holdBack: 1, confidentWords: 0.9, confidentRightContext: 0.2,
+                                                    confidentNeedsAgreement: true))
+        h.partial(0, "Раз два три", confidence: [0.99, 0.99, 0.99], rightContext: [1, 0.6, 0.3])
+        #expect(h.field.isEmpty) // first hypothesis: nothing agreed
+        h.partial(0, "Раз два три", confidence: [0.99, 0.99, 0.99], rightContext: [1.3, 0.9, 0.6])
+        #expect(h.field == "Раз два три") // holdBack waived for confident agreed words
+    }
+
+    @Test func evidenceIsIgnoredWithoutAThresholdOrWhenItDoesNotMatchTheWords() {
+        var h = Harness()
+        h.partial(0, "Раз два три", agreed: 0, confidence: [1, 1, 1], rightContext: [1, 1, 1])
+        #expect(h.field.isEmpty)
+        var g = Harness(policy: LiveInsertionPolicy(confidentWords: 0.9))
+        g.partial(0, "Раз два три", agreed: 0, confidence: [1, 1], rightContext: [1, 1])
+        #expect(g.field.isEmpty)
     }
 
     @Test func textHelpers() {

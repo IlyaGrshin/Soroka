@@ -8,11 +8,14 @@ public struct StreamWord: Sendable, Equatable {
     public var text: String
     public var start: Double
     public var end: Double
+    /// Lowest posterior of the word's tokens (punctuation included); nil when the decoder did not report it.
+    public var confidence: Float?
 
-    public init(text: String, start: Double, end: Double) {
+    public init(text: String, start: Double, end: Double, confidence: Float? = nil) {
         self.text = text
         self.start = start
         self.end = end
+        self.confidence = confidence
     }
 }
 
@@ -202,18 +205,21 @@ extension GigaAMRNNTEngine {
     }
 
     /// Groups pieces into words ("▁" starts a word); times from the emission frames (40 ms) + `offset` samples.
-    func words(_ tokens: [Int], frames: [Int], offset: Int) -> [StreamWord] {
+    /// `confidences` (per token, optional): a word's confidence is the lowest of its tokens'.
+    func words(_ tokens: [Int], frames: [Int], offset: Int, confidences: [Float] = []) -> [StreamWord] {
         let frameSeconds = 0.04, base = Double(offset) / 16_000
         var words: [StreamWord] = []
-        for (token, frame) in zip(tokens, frames) where token > 0 && token < pieces.count {
+        for (i, (token, frame)) in zip(tokens, frames).enumerated() where token > 0 && token < pieces.count {
             let piece = pieces[token]
             let time = base + Double(frame) * frameSeconds
             let body = piece.replacingOccurrences(of: "▁", with: "")
+            let confidence = i < confidences.count ? confidences[i] : nil
             if piece.hasPrefix("▁") || words.isEmpty {
-                words.append(StreamWord(text: body, start: time, end: time + frameSeconds))
+                words.append(StreamWord(text: body, start: time, end: time + frameSeconds, confidence: confidence))
             } else {
                 words[words.count - 1].text += body
                 words[words.count - 1].end = time + frameSeconds
+                if let confidence { words[words.count - 1].confidence = min(words[words.count - 1].confidence ?? 1, confidence) }
             }
         }
         return words.filter { !$0.text.isEmpty }

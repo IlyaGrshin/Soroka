@@ -66,6 +66,10 @@ struct LiveInsertionBench {
         policy.minInterval = args.double("live-min-interval", default: policy.minInterval)
         policy.holdBack = args.int("live-hold", default: policy.holdBack)
         policy.punctuationHold = args.int("live-punct-hold", default: policy.punctuationHold)
+        // --live-conf θ (off: agreement only) --live-conf-rc <s of audio after the word> --live-conf-agree 0|1
+        if let v = args.string("live-conf") { policy.confidentWords = v == "off" ? nil : Float(v) }
+        policy.confidentRightContext = args.double("live-conf-rc", default: policy.confidentRightContext)
+        if let v = args.string("live-conf-agree") { policy.confidentNeedsAgreement = v != "0" }
         self.policy = policy
         fieldPrefix = args.string("field-prefix", default: "")
         replacements = try args.string("replacements").map { ReplacementMap(text: try String(contentsOf: URL(filePath: $0), encoding: .utf8)) }
@@ -73,7 +77,8 @@ struct LiveInsertionBench {
     }
 
     var labels: [String: String] {
-        ["live_insert": policy.enabled ? "min_words=\(policy.minWords) min_interval=\(policy.minInterval) hold=\(policy.holdBack) punct_hold=\(policy.punctuationHold)" : "off",
+        ["live_insert": policy.enabled ? "min_words=\(policy.minWords) min_interval=\(policy.minInterval) hold=\(policy.holdBack) punct_hold=\(policy.punctuationHold)"
+             + (policy.confidentWords.map { " conf=\($0) conf_rc=\(policy.confidentRightContext) conf_agree=\(policy.confidentNeedsAgreement)" } ?? "") : "off",
          "insert_target": target.rawValue]
     }
 }

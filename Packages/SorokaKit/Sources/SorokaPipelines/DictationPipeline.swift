@@ -82,13 +82,17 @@ public struct DictationPartial: Sendable, Equatable {
     /// match the previous hypothesis (LocalAgreement-2) — the input of live insertion. Empty otherwise.
     public var words: [String]
     public var agreed: Int
+    /// Per word of `words`: recognizer confidence and audio after it (empty when the engine reports no word times).
+    public var evidence: WordEvidence
 
-    public init(stable: String = "", volatile: String = "", segment: Int = 0, words: [String] = [], agreed: Int = 0) {
+    public init(stable: String = "", volatile: String = "", segment: Int = 0, words: [String] = [], agreed: Int = 0,
+                evidence: WordEvidence = WordEvidence()) {
         self.stable = stable
         self.volatile = volatile
         self.segment = segment
         self.words = words
         self.agreed = agreed
+        self.evidence = evidence
     }
 
     public var text: String { stable.isEmpty ? volatile : volatile.isEmpty ? stable : stable + " " + volatile }
@@ -423,18 +427,18 @@ public actor DictationPipeline {
         Task { [weak self] in
             guard let result = try? await task.value else { return }
             PerfRecorder.shared.record("dictation.speculation_ms", start.milliseconds(to: .now()))
-            await self?.partialReady(generation, result.text)
+            await self?.partialReady(generation, result)
         }
     }
 
     /// Shows a speculative/partial result unless a newer pass or a commit superseded it.
-    private func partialReady(_ generation: Int, _ text: String) {
+    private func partialReady(_ generation: Int, _ result: Transcription) {
         guard generation == speculationGeneration, speculation != nil else { return }
         if options.streamingPartials {
             // The speculation decodes the same open segment: one more hypothesis for the live text.
-            liveReady(liveEpoch, text)
+            liveReady(liveEpoch, result)
         } else {
-            segmentContinuation?.yield(.partial(DictationPartial(stable: postProcess(text), segment: pending.count)))
+            segmentContinuation?.yield(.partial(DictationPartial(stable: postProcess(result.text), segment: pending.count)))
         }
     }
 
@@ -469,24 +473,24 @@ public actor DictationPipeline {
             DevProbe.mark(.asrEnd, a: Int(pass), b: result == nil || Task.isCancelled ? 1 : 0)
             let ms = start.milliseconds(to: .now())
             PerfRecorder.shared.record("dictation.partial_ms", ms)
-            await self?.livePassDone(epoch, result?.text, computeMs: ms, duty: duty)
+            await self?.livePassDone(epoch, result, computeMs: ms, duty: duty)
         }
     }
 
-    private func livePassDone(_ epoch: Int, _ text: String?, computeMs: Double, duty: Double) {
+    private func livePassDone(_ epoch: Int, _ result: Transcription?, computeMs: Double, duty: Double) {
         guard epoch == liveEpoch else { return }
         livePass = nil
         liveDoneAt = .now()
         liveCooldownMs = computeMs * (1 / duty - 1)
-        if let text { liveReady(epoch, text) }
+        if let result { liveReady(epoch, result) }
     }
 
     /// LocalAgreement-2 over word sequences: the prefix the newest hypothesis shares with the previous one is stable,
     /// the rest volatile. The newest hypothesis is always shown whole (stable words are not frozen: a word the model
     /// revises with more context is corrected at once, not only when the segment is inserted).
-    private func liveReady(_ epoch: Int, _ text: String) {
+    private func liveReady(_ epoch: Int, _ result: Transcription) {
         guard epoch == liveEpoch, !releasing else { return }
-        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let words = result.text.split(whereSeparator: \.isWhitespace).map(String.init)
         var agreed = 0
         while agreed < words.count, agreed < livePrevious.count, Self.key(words[agreed]) == Self.key(livePrevious[agreed]) {
             agreed += 1
@@ -494,9 +498,17 @@ public actor DictationPipeline {
         livePrevious = words
         let partial = DictationPartial(stable: postProcess(words[..<agreed].joined(separator: " ")),
                                        volatile: postProcess(words[agreed...].joined(separator: " ")),
-                                       segment: pending.count, words: words, agreed: agreed)
+                                       segment: pending.count, words: words, agreed: agreed,
+                                       evidence: Self.evidence(result, words: words))
         guard !partial.isEmpty else { return }
         segmentContinuation?.yield(.partial(partial))
+    }
+
+    /// Per-word confidence and right context of a hypothesis, when the engine reported every word of `words`.
+    static func evidence(_ result: Transcription, words: [String]) -> WordEvidence {
+        guard result.words.count == words.count, result.words.allSatisfy({ $0.confidence != nil }) else { return WordEvidence() }
+        return WordEvidence(confidence: result.words.map { $0.confidence ?? 0 },
+                            rightContext: result.words.map { result.audioDuration - $0.end })
     }
 
     /// Word without case and punctuation ("Здесь." ≈ "здесь").

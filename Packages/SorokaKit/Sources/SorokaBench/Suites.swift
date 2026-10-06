@@ -216,7 +216,7 @@ enum DictationPerfSuite {
                         }
                         if case .partial(let partial) = event,
                            let chunk = live.partial(segment: partial.segment, words: partial.words, agreed: partial.agreed,
-                                                    now: ms(now) / 1000, preceding: { field.preceding }) {
+                                                    evidence: partial.evidence, now: ms(now) / 1000, preceding: { field.preceding }) {
                             await insertChunk(chunk, segment: partial.segment)
                         }
                         if case .segment(let segment) = event {

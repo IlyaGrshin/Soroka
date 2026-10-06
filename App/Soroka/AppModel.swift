@@ -506,7 +506,7 @@ final class AppModel {
                             let before = partial.segment == cursor.segment ? cursor.insertedWords : 0
                             if !partial.isEmpty,
                                let chunk = cursor.partial(segment: partial.segment, words: partial.words, agreed: partial.agreed,
-                                                          now: Timestamp.now().seconds, preceding: preceding) {
+                                                          evidence: partial.evidence, now: Timestamp.now().seconds, preceding: preceding) {
                                 await insertChunk(chunk, before: before)
                             } else if useOverlay {
                                 overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before)

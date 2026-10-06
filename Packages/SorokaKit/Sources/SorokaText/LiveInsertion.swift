@@ -23,13 +23,25 @@ public struct LiveInsertionPolicy: Sendable, Equatable {
     /// A word's trailing punctuation goes in only once this many stable words follow it (the recognizer revises
     /// commas with more right context more often than words).
     public var punctuationHold = 2
+    /// Confident words (training-free "emit when ready"): right after the agreed words, a run of words whose
+    /// confidence (lowest token posterior of the greedy decode) is ≥ this and that are followed by at least
+    /// `confidentRightContext` seconds of decoded audio goes in without waiting for the next hypothesis, `holdBack`
+    /// or `punctuationHold` (its punctuation is part of the confidence). nil: agreement only.
+    public var confidentWords: Float?
+    public var confidentRightContext: Double = 0.24
+    /// Confident words must also agree with the previous hypothesis (they then skip only `holdBack`/`punctuationHold`).
+    public var confidentNeedsAgreement = false
 
-    public init(enabled: Bool = true, minWords: Int = 1, minInterval: Double = 0, holdBack: Int = 1, punctuationHold: Int = 2) {
+    public init(enabled: Bool = true, minWords: Int = 1, minInterval: Double = 0, holdBack: Int = 1, punctuationHold: Int = 2,
+                confidentWords: Float? = nil, confidentRightContext: Double = 0.24, confidentNeedsAgreement: Bool = false) {
         self.enabled = enabled
         self.minWords = minWords
         self.minInterval = minInterval
         self.holdBack = holdBack
         self.punctuationHold = punctuationHold
+        self.confidentWords = confidentWords
+        self.confidentRightContext = confidentRightContext
+        self.confidentNeedsAgreement = confidentNeedsAgreement
     }
 
     /// Accessibility insertion (~5–30 ms, clipboard untouched): every new stable word.
@@ -37,6 +49,21 @@ public struct LiveInsertionPolicy: Sendable, Equatable {
     /// Pasteboard + ⌘V (~60 ms + clipboard restore, one paste per chunk): ≥ 3 words or ≥ 1 s.
     public static let coarse = Self(minWords: 3, minInterval: 1.0)
     public static let off = Self(enabled: false)
+}
+
+/// Per-word evidence of a streaming hypothesis for `LiveInsertionPolicy.confidentWords`: the recognizer's confidence
+/// (lowest token posterior) and the seconds of decoded audio after the word's end. Empty: agreement only.
+public struct WordEvidence: Sendable, Equatable {
+    public var confidence: [Float]
+    public var rightContext: [Double]
+
+    public init(confidence: [Float] = [], rightContext: [Double] = []) {
+        self.confidence = confidence
+        self.rightContext = rightContext
+    }
+
+    /// Words described (0 unless both arrays have the same length).
+    public var count: Int { confidence.count == rightContext.count ? confidence.count : 0 }
 }
 
 /// Per-dictation cursor for inserting the stable prefix of the open segment while the user is still speaking, so
@@ -71,7 +98,7 @@ public struct LiveInsertionCursor: Sendable {
     private var previousWords: [String] = []
     private var lastChunkAt: Double?
     /// Latest partial of a later segment (arrived before the current one's final text).
-    private var pending: (segment: Int, words: [String], agreed: Int, previous: [String])?
+    private var pending: (segment: Int, words: [String], agreed: Int, evidence: WordEvidence, previous: [String])?
 
     /// Totals for the dictation (metrics; no text).
     public private(set) var chunks = 0
@@ -95,13 +122,14 @@ public struct LiveInsertionCursor: Sendable {
     public var insertedWords: Int { Self.wordCount(inserted) }
 
     /// A streaming partial: `words` is the newest hypothesis of segment `segment`, its first `agreed` words agree
-    /// with the previous one (LocalAgreement-2). Returns the chunk to insert now, if any. `preceding` (text left of
-    /// the caret) is read once per segment, when its first chunk is formatted.
-    public mutating func partial(segment: Int, words: [String], agreed: Int, now: Double,
-                                 preceding: () -> String?) -> String? {
+    /// with the previous one (LocalAgreement-2); `evidence` (optional) has per-word confidence and right context for
+    /// `LiveInsertionPolicy.confidentWords`. Returns the chunk to insert now, if any. `preceding` (text left of the
+    /// caret) is read once per segment, when its first chunk is formatted.
+    public mutating func partial(segment: Int, words: [String], agreed: Int, evidence: WordEvidence = WordEvidence(),
+                                 now: Double, preceding: () -> String?) -> String? {
         guard policy.enabled else { return nil }
         if segment > self.segment {
-            pending = (segment, words, agreed, pending?.segment == segment ? pending!.words : [])
+            pending = (segment, words, agreed, evidence, pending?.segment == segment ? pending!.words : [])
             return nil
         }
         guard segment == self.segment else { return nil }
@@ -109,11 +137,20 @@ public struct LiveInsertionCursor: Sendable {
         previousWords = words
         var exact = 0
         while exact < min(agreed, words.count, previous.count), words[exact] == previous[exact] { exact += 1 }
-        var n = exact - max(0, policy.holdBack)
+        let agreedReady = max(0, exact - max(0, policy.holdBack))
+        // Confident words right after the agreed ones (their punctuation needs no further confirmation).
+        func isConfident(_ i: Int) -> Bool {
+            guard let threshold = policy.confidentWords, evidence.count == words.count else { return false }
+            return (i < exact || !policy.confidentNeedsAgreement) && evidence.confidence[i] >= threshold
+                && evidence.rightContext[i] >= policy.confidentRightContext
+        }
+        var n = agreedReady
+        while n < words.count, isConfident(n) { n += 1 }
         while n > 0, startsHoldPhrase(Array(words[..<n])) { n -= 1 }
         // Unconfirmed punctuation: stop at that word (its mark is cut with the trailing punctuation below).
         if policy.punctuationHold > 0 {
-            for j in 0..<max(0, n - 1) where Self.hasTrailingMark(words[j]) && exact - 1 - j < policy.punctuationHold {
+            for j in 0..<max(0, n - 1) where Self.hasTrailingMark(words[j]) && exact - 1 - j < policy.punctuationHold
+                && !isConfident(j) {
                 n = j + 1
                 break
             }
@@ -174,7 +211,8 @@ public struct LiveInsertionCursor: Sendable {
         guard let pending, pending.segment == segment else { return nil }
         self.pending = nil
         previousWords = pending.previous
-        return partial(segment: pending.segment, words: pending.words, agreed: pending.agreed, now: now, preceding: preceding)
+        return partial(segment: pending.segment, words: pending.words, agreed: pending.agreed, evidence: pending.evidence,
+                       now: now, preceding: preceding)
     }
 
     /// The dictation ended (stream finished): a segment with chunks whose final text never came had none.

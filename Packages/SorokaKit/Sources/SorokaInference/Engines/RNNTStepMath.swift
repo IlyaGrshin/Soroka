@@ -111,6 +111,15 @@ public struct RNNTStepMath: Sendable {
     }
 
     /// Best index and its margin over the second-best score (ties keep the first index, like `ParakeetEngine.argmax`).
+    /// Softmax probability of `index` over `count` logits.
+    static func posterior(_ p: UnsafePointer<Float>, count: Int, of index: Int) -> Float {
+        var top: Float = 0
+        vDSP_maxv(p, 1, &top, vDSP_Length(count))
+        var sum: Float = 0
+        for i in 0..<count { sum += expf(p[i] - top) }
+        return expf(p[index] - top) / sum
+    }
+
     static func top2(_ p: UnsafeMutablePointer<Float>, count: Int) -> (best: Int, margin: Float) {
         var best: Float = 0
         var index: vDSP_Length = 0
