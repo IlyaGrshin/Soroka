@@ -82,7 +82,8 @@ final class CallController {
     private var spool: TemporaryAudioSpool?
     private(set) var startedAt = Date()
     private var appName = ""
-    private var detectTimer: Timer?
+    /// Polls for call apps every 3 s; the Core Audio process scan runs off the main thread.
+    private var detectTask: Task<Void, Never>?
     /// Per-language recognizers of calls (RU: GigaAM e2e_rnnt, EN: Parakeet Unified).
     private var recognizers: CallRecognizers?
     /// RU engine (captions + calls), kept loaded between calls.
@@ -105,9 +106,19 @@ final class CallController {
         NotificationCenter.default.addObserver(forName: .modelPacksChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.releaseEngines() }
         }
-        detectTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.poll() }
+        detectTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                let call = await Self.firstActiveCall()
+                self?.poll(detected: call)
+            }
         }
+    }
+
+    /// `CallDetector.activeCalls()` walks every audio process over Core Audio IPC: kept off the main actor.
+    @concurrent
+    private nonisolated static func firstActiveCall() async -> CallDetector.ActiveCall? {
+        CallDetector.activeCalls().first
     }
 
     /// Reloads the calls list in the background (metadata only; see `refreshList()`).
@@ -130,8 +141,8 @@ final class CallController {
 
     private var missingSince: Date?
 
-    private func poll() {
-        detected = CallDetector.activeCalls().first
+    private func poll(detected call: CallDetector.ActiveCall?) {
+        detected = call
         if autoStart, phase == .idle, let call = detected, call.pid != declinedPID, !askingSystemAudio {
             Task { await start(call) }
         }
@@ -362,6 +373,10 @@ final class CallController {
         }
         startingSince = .now
         defer { startingSince = nil }
+        // Captures started so far: a failure later in the setup must stop them (microphone / system audio indicator).
+        var startedMic: MicSource?
+        var startedTap: ProcessTapCapture?
+        var startedSpool: TemporaryAudioSpool?
         do {
             let recognizers: CallRecognizers
             if let loaded = self.recognizers { recognizers = loaded } else { recognizers = try await makeRecognizers() }
@@ -380,10 +395,13 @@ final class CallController {
                 : ProcessTapCapture(processIDs: [call.pid])
             if captionsEnabled { captions.showPreparing() }
             startDevSession(kind: "call")
+            startedMic = mic
             let micStream = devRecording(try await mic.startCapture(), source: "mic")
+            startedTap = tap
             let tapStreams = AudioTee.split(devRecording(try await tap.startCapture(), source: "remote"), into: 5)
             watchSilence(tapStreams[4])
             let spool = try TemporaryAudioSpool()
+            startedSpool = spool
             // Each channel decides its language from its own speech (the mic "Я" separately from the app).
             let me = CallTranscriber(speaker: .me, engine: LanguageRoutedEngine(recognizers), vad: try await makeVAD(), language: nil)
             let others = CallTranscriber(speaker: .others, engine: LanguageRoutedEngine(recognizers), vad: try await makeVAD(),
@@ -415,6 +433,13 @@ final class CallController {
             self.spool = spool
             phase = .recording(app: appName)
         } catch {
+            // Ending the streams also ends the channel transcribers, the spool writer and the captions tasks.
+            await startedMic?.stopCapture()
+            await startedTap?.stopCapture()
+            startedMic?.shutdown()
+            startedSpool?.delete()
+            tasks = []
+            liveCaptions = nil
             endSilenceWatch()
             finishDevSession()
             phase = .failed(error.localizedDescription)
@@ -517,7 +542,7 @@ final class CallController {
             // Final pass: speaker turns of the app channel (Nemotron offline), each speaker's language,
             // per-turn recognition (falls back to the live "Собеседники" segments).
             captions.flush()
-            let audio = try spool?.samples() ?? []
+            let audio = try await Self.spooledAudio(spool)
             let postStarted = Timestamp.now()
             let probe = devProbe
             let audioSeconds = Double(audio.count) / 16_000
@@ -556,8 +581,7 @@ final class CallController {
             finishDevSession()
             postCall?.stage = .saving
             postCall?.fraction = 1
-            _ = try store.save(transcript)
-            try? index?.index(transcript, fileDate: store.fileDate(transcript.id))
+            try await Self.persist(transcript, store: store, index: index)
             transcripts.insert(CallMetadata(transcript).placeholder, at: 0)
             reload()
             phase = .idle
@@ -572,6 +596,19 @@ final class CallController {
         tap = nil
         spool = nil
         liveCaptions = nil
+    }
+
+    /// The app channel's spooled recording (memory-mapped read), off the main actor.
+    @concurrent
+    private nonisolated static func spooledAudio(_ spool: TemporaryAudioSpool?) async throws -> [Float] {
+        try spool?.samples() ?? []
+    }
+
+    /// Writes the transcript and indexes it for search (file and SQLite I/O), off the main actor.
+    @concurrent
+    private nonisolated static func persist(_ transcript: CallTranscript, store: CallStore, index: CallIndex?) async throws {
+        _ = try store.save(transcript)
+        try? index?.index(transcript, fileDate: store.fileDate(transcript.id))
     }
 
     /// Copies the turns pass progress from `box` into `postCall` every 0.25 s (calm UI, ≤ 4 Hz) until cancelled.

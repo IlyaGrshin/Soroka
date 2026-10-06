@@ -175,7 +175,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
         // Under `control`: a pending idle stop either ran before (the engine is started again here) or sees this
         // capture / the new generation and leaves the input alone.
-        try control.withLock { (c: inout Control) throws -> Void in try beginCapture(&c, continuation) }
+        try control.withLock { (c: inout Control) throws in try beginCapture(&c, continuation) }
         return stream
     }
 
@@ -237,7 +237,6 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         idleStop.withLock { $0?.cancel(); $0 = task }
     }
 }
-
 
 /// One host time shared with the real-time IO thread (lock-free).
 private final class FirstBufferClock: Sendable {
