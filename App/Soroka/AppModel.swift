@@ -12,7 +12,7 @@ import SorokaRouter
 import SorokaText
 
 /// App-wide state and the push-to-talk controller.
-private let log = Logger(subsystem: "com.soroka.app", category: "dictation")
+private let log = Logger(subsystem: "com.grshn.soroka", category: "dictation")
 
 @MainActor @Observable
 final class AppModel {
@@ -49,7 +49,7 @@ final class AppModel {
     private let hotkey = FnKeyMonitor()
     private let inserter = TextInserter()
     private let hud = PartialHUD()
-    /// Glowing caret that morphs into a bubble with the live text; `defaults write com.soroka.app caretOverlay -bool NO`
+    /// Glowing caret that morphs into a bubble with the live text; `defaults write com.grshn.soroka caretOverlay -bool NO`
     /// falls back to the plain hint under the caret.
     private let overlay = CaretOverlay()
     private var useOverlay: Bool { UserDefaults.standard.object(forKey: "caretOverlay") as? Bool ?? true }
@@ -291,7 +291,7 @@ final class AppModel {
             options.removeFillers = removeFillers
             options.turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
             options.turnThreshold = UserDefaults.standard.float(forKey: SettingsKey.turnThreshold)
-            // Live text every ~0.3 s (default); `defaults write com.soroka.app streamingPartials -bool NO` → 1 s partials.
+            // Live text every ~0.3 s (default); `defaults write com.grshn.soroka streamingPartials -bool NO` → 1 s partials.
             options.streamingPartials = UserDefaults.standard.object(forKey: "streamingPartials") as? Bool
                 ?? dictationRoute?.choice.bool("streamingPartials") ?? true
             if let hop = dictationRoute?.choice.double("partialHop") { options.partialHop = hop }
