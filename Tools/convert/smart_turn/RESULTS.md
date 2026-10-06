@@ -55,7 +55,7 @@ Chosen: **fp16 on ANE**. In the pipeline one detector call (Swift front end ~0.7
 At `turnCheckPause` (0.2 s) of VAD silence after speech the detector sees the last ≤ 8 s of the current segment
 (trailing silence included), once per pause. P ≥ `turnThreshold` → commit now (the speculative result started at
 0.15 s is reused); otherwise the cut waits for `incompletePause` instead of `minPause` (0.35 s). Off by default;
-App: `defaults write com.soroka.app turnDetection -bool YES` (+ `turnThreshold`), model linked by
+App: `defaults write com.grshn.soroka turnDetection -bool YES` (+ `turnThreshold`), model linked by
 `install_dev_models.sh` (`smart_turn`).
 
 Sets (`make_eval_sets.py`, manifests in `Bench/manifests`): `tts_paused_ru` (4 × 3 sentences), `turn_golos_ru`

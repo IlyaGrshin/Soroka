@@ -454,14 +454,37 @@ struct AboutSettings: View {
                 }
                 .padding(.vertical, 4)
             }
+            UpdatesSection()
             Section("Конфиденциальность") {
-                Label("Soroka не подключается к сети: ни звук, ни текст никуда не отправляются.", systemImage: "network.slash")
+                Label("Ни звук, ни текст никуда не отправляются. В сеть Soroka выходит только для проверки обновлений — без сведений о вашем Mac.", systemImage: "network.slash")
                 Label("Все модели распознавания работают локально — на нейронном движке, CPU и GPU этого Mac.", systemImage: "cpu")
                 Label("Звук не сохраняется. От звонков остаётся только текст расшифровки, его можно удалить в «Хранилище».", systemImage: "waveform.slash")
                 Label("Словарь и настройки хранятся только на этом Mac.", systemImage: "lock")
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Sparkle: automatic daily checks, the beta channel and a manual check.
+struct UpdatesSection: View {
+    @Bindable private var updates = Updates.shared
+
+    var body: some View {
+        Section {
+            Toggle("Проверять обновления автоматически", isOn: $updates.automaticallyChecks)
+            Toggle("Бета-версии", isOn: $updates.beta)
+            Button("Проверить обновления…") { updates.checkForUpdates() }
+                .disabled(!updates.isAvailable)
+        } header: {
+            Text("Обновления")
+        } footer: {
+            if let reason = updates.unavailableReason {
+                Text(reason)
+            } else {
+                Text("Раз в день Soroka проверяет, есть ли новая версия, и предлагает установить её. Бета-версии выходят раньше, но могут работать нестабильно.")
+            }
+        }
     }
 }
 

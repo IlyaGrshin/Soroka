@@ -1,0 +1,81 @@
+import Foundation
+import Observation
+import Sparkle
+
+/// Sparkle 2 updates: a daily background check of the appcast (Info.plist `SUScheduledCheckInterval`), a manual
+/// "Проверить обновления…", and an optional beta channel. No system profile is sent (`SUEnableSystemProfiling` NO);
+/// the request carries only the app version, as part of the User-Agent.
+///
+/// The updater runs only in Release builds with a real feed and EdDSA key. Until the update host and the Sparkle key
+/// exist (`SOROKA_HOST_DOMAIN` and `SPARKLE_PUBLIC_ED_KEY` in project.yml, see Tools/RELEASE.md) nothing connects anywhere and the controls are disabled.
+@MainActor @Observable final class Updates: NSObject, SPUUpdaterDelegate {
+    static let shared = Updates()
+
+    static let betaChannel = "beta"
+    /// UserDefaults: also offer updates tagged `<sparkle:channel>beta</sparkle:channel>`.
+    static let betaKey = "updatesBeta"
+
+    /// Release build with a real feed and key: the updater is running.
+    let isAvailable: Bool
+    /// Why updates are off (shown under the controls), nil when they work.
+    let unavailableReason: String?
+
+    @ObservationIgnored private var controller: SPUStandardUpdaterController?
+
+    var automaticallyChecks: Bool {
+        didSet {
+            controller?.updater.automaticallyChecksForUpdates = automaticallyChecks
+            if controller == nil { UserDefaults.standard.set(automaticallyChecks, forKey: "SUEnableAutomaticChecks") }
+        }
+    }
+
+    var beta: Bool {
+        didSet {
+            UserDefaults.standard.set(beta, forKey: Self.betaKey)
+            // The next check (manual or scheduled) uses the new channel set; restart the cycle so it comes soon.
+            controller?.updater.resetUpdateCycleAfterShortDelay()
+        }
+    }
+
+    private override init() {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let feed = (info["SUFeedURL"] as? String).flatMap(URL.init(string:))
+        let key = (info["SUPublicEDKey"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+        #if DEBUG
+        let reason: String? = "Обновления проверяются только в выпусках, собранных для распространения."
+        #else
+        let reason: String? = if feed == nil || feed?.scheme != "https" || feed?.host()?.hasSuffix(".invalid") != false {
+            "Сервер обновлений ещё не настроен."
+        } else if key.isEmpty {
+            "Ключ подписи обновлений ещё не задан."
+        } else {
+            nil
+        }
+        #endif
+        unavailableReason = reason
+        isAvailable = reason == nil
+        beta = UserDefaults.standard.bool(forKey: Self.betaKey)
+        automaticallyChecks = UserDefaults.standard.object(forKey: "SUEnableAutomaticChecks") as? Bool ?? true
+        super.init()
+        guard isAvailable else { return }
+        let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self,
+                                                      userDriverDelegate: nil)
+        controller.updater.sendsSystemProfile = false
+        controller.startUpdater()
+        self.controller = controller
+        automaticallyChecks = controller.updater.automaticallyChecksForUpdates
+    }
+
+    /// Called at launch so the scheduled check is armed without opening any UI.
+    func start() {}
+
+    func checkForUpdates() {
+        controller?.checkForUpdates(nil)
+    }
+
+    // MARK: SPUUpdaterDelegate
+
+    func allowedChannels(for updater: SPUUpdater) -> Set<String> {
+        beta ? [Self.betaChannel] : []
+    }
+}

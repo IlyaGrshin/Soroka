@@ -1,6 +1,6 @@
 name: Soroka
 options:
-  bundleIdPrefix: com.soroka
+  bundleIdPrefix: com.grshn
   # Russian UI: system formatters (sizes, dates, durations) and standard controls follow the app's localization.
   developmentLanguage: ru
   deploymentTarget:
@@ -16,6 +16,11 @@ settings:
 packages:
   SorokaKit:
     path: Packages/SorokaKit
+  # Updates (Release: daily background check of the appcast, EdDSA-signed DMGs). The only networking in the app;
+  # Bench/scripts/privacy_audit.sh allows it inside Sparkle.framework and nowhere else.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.10.0
 targets:
   Soroka:
     type: application
@@ -25,10 +30,12 @@ targets:
     dependencies:
       - package: SorokaKit
         product: SorokaKit
+      - package: Sparkle
+        product: Sparkle
     info:
       path: App/Soroka/Info.plist
       properties:
-        CFBundleDisplayName: Soroka
+        CFBundleDisplayName: $(PRODUCT_NAME)
         CFBundleDevelopmentRegion: ru
         CFBundleLocalizations: [ru]
         CFBundleShortVersionString: "0.1.0"
@@ -37,22 +44,56 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         NSMicrophoneUsageDescription: "Soroka распознаёт вашу речь на этом Mac. Звук никуда не отправляется."
         NSAudioCaptureUsageDescription: "Soroka расшифровывает звук звонков локально, на этом Mac."
+        # Sparkle. Feed and key come from build settings (below): the app starts the updater only when both are real.
+        SUFeedURL: $(SPARKLE_FEED_URL)
+        SUPublicEDKey: $(SPARKLE_PUBLIC_ED_KEY)
+        # Model packs host (not used for networking yet; read by the model downloader once it exists).
+        SorokaModelsURL: $(SOROKA_MODELS_URL)
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 86400
+        SUAllowsAutomaticUpdates: false
+        SUEnableSystemProfiling: false
+        SUEnableInstallerLauncherService: false
+        SUEnableDownloaderService: false
     entitlements:
       path: App/Soroka/Soroka.entitlements
       properties:
         com.apple.security.device.audio-input: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.soroka.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.grshn.soroka
         # App/Soroka/AppIcon.icon (Icon Composer, Liquid Glass layers).
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        CODE_SIGN_STYLE: Automatic
-        # A real identity, not ad-hoc ("-"): TCC (Input Monitoring, Accessibility, audio capture) keys grants to the
-        # signature; ad-hoc signatures change on every build, so granted permissions silently stop applying.
-        CODE_SIGN_IDENTITY: "Apple Development"
         DEVELOPMENT_TEAM: S4E25ZD72L
         ENABLE_APP_SANDBOX: NO
         ENABLE_USER_SCRIPT_SANDBOXING: NO
+        # One domain for every host (Tools/RELEASE.md):
+        # updates (appcast + DMGs) from soroka-tail.<domain> (public R2 bucket soroka-tail), models from
+        # soroka-nest.<domain> (Worker in front of the private R2 bucket soroka-nest). The updater stays off while SPARKLE_PUBLIC_ED_KEY is empty;
+        # Tools/release.sh passes the real public key when it is in the keychain.
+        SOROKA_HOST_DOMAIN: ilyagrshn.com
+        SPARKLE_FEED_URL: https://soroka-tail.$(SOROKA_HOST_DOMAIN)/appcast.xml
+        SOROKA_MODELS_URL: https://soroka-nest.$(SOROKA_HOST_DOMAIN)
+        SPARKLE_PUBLIC_ED_KEY: ""
+      configs:
+        Debug:
+          # A separate app "Soroka Dev" (com.grshn.soroka.dev): own TCC grants and defaults, never confused with the
+          # release in Spotlight/Launchpad, both can be installed side by side.
+          PRODUCT_NAME: Soroka Dev
+          PRODUCT_MODULE_NAME: Soroka
+          PRODUCT_BUNDLE_IDENTIFIER: com.grshn.soroka.dev
+          CODE_SIGN_STYLE: Automatic
+          # A real identity, not ad-hoc ("-"): TCC (Input Monitoring, Accessibility, audio capture) keys grants to the
+          # signature; ad-hoc signatures change on every build, so granted permissions silently stop applying.
+          CODE_SIGN_IDENTITY: "Apple Development"
+        Release:
+          # Distribution outside the App Store: Developer ID + hardened runtime + secure timestamp (notarization).
+          CODE_SIGN_STYLE: Manual
+          CODE_SIGN_IDENTITY: "Developer ID Application"
+          PROVISIONING_PROFILE_SPECIFIER: ""
+          ENABLE_HARDENED_RUNTIME: YES
+          OTHER_CODE_SIGN_FLAGS: "--timestamp"
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
   SorokaTestHost:
     type: application
     platform: macOS
@@ -67,7 +108,7 @@ targets:
         CFBundleDisplayName: Soroka Test Host
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.soroka.testhost
+        PRODUCT_BUNDLE_IDENTIFIER: com.grshn.soroka.testhost
         CODE_SIGN_IDENTITY: "-"
         ENABLE_APP_SANDBOX: NO
 schemes:
@@ -75,13 +116,14 @@ schemes:
     build:
       targets:
         Soroka: all
-      # Debug: after the build (and code signing) keep /Applications/Soroka.app current — a Finder-visible copy that
-      # System Settings' privacy lists can add with "+"; same signature, so grants apply to Xcode runs too.
+      # Debug: after the build (and code signing) keep "/Applications/Soroka Dev.app" current — a Finder-visible copy
+      # that System Settings' privacy lists can add with "+"; same signature, so grants apply to Xcode runs too.
+      # Never touches the release /Applications/Soroka.app.
       postActions:
         - name: Install Debug copy to /Applications
           settingsTarget: Soroka
           script: |
-            if [ "$CONFIGURATION" = "Debug" ]; then
+            if [ "$CONFIGURATION" = "Debug" ] && [ "$FULL_PRODUCT_NAME" = "Soroka Dev.app" ]; then
               ditto "$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME" "/Applications/$FULL_PRODUCT_NAME"
             fi
     run:

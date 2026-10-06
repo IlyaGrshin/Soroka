@@ -81,7 +81,7 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
         let outputUID = try Self.defaultOutputUID()
         let aggregate: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Soroka Call Tap",
-            kAudioAggregateDeviceUIDKey: "com.soroka.calltap.\(UUID().uuidString)",
+            kAudioAggregateDeviceUIDKey: "com.grshn.soroka.calltap.\(UUID().uuidString)",
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
@@ -290,7 +290,7 @@ public enum CallDetector {
     }
 }
 
-private let tapLog = Logger(subsystem: "com.soroka.app", category: "tap")
+private let tapLog = Logger(subsystem: "com.grshn.soroka", category: "tap")
 
 /// Real-time-safe counter shared with an IO proc.
 public final class CallbackCounter: Sendable {
