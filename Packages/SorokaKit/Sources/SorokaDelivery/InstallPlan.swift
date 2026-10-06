@@ -31,12 +31,12 @@ public struct InstalledPacks: Sendable, Codable, Hashable {
     public static let fileName = "installed-packs.json"
 
     /// The record in `modelsDirectory`; empty when missing or unreadable.
-    public static func load(from modelsDirectory: URL) -> InstalledPacks {
+    public static func load(from modelsDirectory: URL) -> Self {
         let url = modelsDirectory.appending(path: fileName)
-        guard let data = try? Data(contentsOf: url) else { return InstalledPacks() }
+        guard let data = try? Data(contentsOf: url) else { return Self() }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode(InstalledPacks.self, from: data)) ?? InstalledPacks()
+        return (try? decoder.decode(Self.self, from: data)) ?? Self()
     }
 
     /// Atomic write (temporary file + rename).
@@ -114,9 +114,9 @@ public struct InstallPlan: Sendable, Hashable {
     ///   - wanted: pack ids to have installed (required packs are added).
     ///   - architecture: `AIModel.deviceArchitectureName`; nil = no add-ons.
     public static func compute(manifest: PackManifest, wanted: Set<String>, installed: InstalledPacks,
-                               architecture: String?, appVersion: String) -> InstallPlan {
+                               architecture: String?, appVersion: String) -> Self {
         let all = wanted.union(manifest.packs.filter(\.required).map(\.id))
-        var plan = InstallPlan()
+        var plan = Self()
         for pack in manifest.packs where all.contains(pack.id) {
             guard AppVersion.isAtLeast(appVersion, pack.minAppVersion) else {
                 plan.blocked[pack.id] = pack.minAppVersion

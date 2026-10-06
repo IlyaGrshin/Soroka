@@ -55,7 +55,7 @@ public enum RouteLanguage: String, Sendable, Codable, CaseIterable, Hashable {
     }
 
     /// Cells tried for a request, in order.
-    var lookupOrder: [RouteLanguage] {
+    var lookupOrder: [Self] {
         switch self {
         case .ru: [.ru, .auto]
         case .en: [.en, .auto]
@@ -152,7 +152,7 @@ public struct RoutingTable: Sendable, Codable {
     }
 
     public init(data: Data) throws {
-        self = try JSONDecoder().decode(RoutingTable.self, from: data)
+        self = try JSONDecoder().decode(Self.self, from: data)
     }
 
     public init(url: URL) throws {
@@ -161,14 +161,14 @@ public struct RoutingTable: Sendable, Codable {
 
     /// The table shipped in this package (`Resources/routing.json`); `SOROKA_ROUTING=<path>` overrides it
     /// (development: try a freshly generated table without rebuilding).
-    public static func bundled() throws -> RoutingTable {
+    public static func bundled() throws -> Self {
         if let path = ProcessInfo.processInfo.environment["SOROKA_ROUTING"], !path.isEmpty {
-            return try RoutingTable(url: URL(filePath: path))
+            return try Self(url: URL(filePath: path))
         }
         guard let url = Bundle.module.url(forResource: "routing", withExtension: "json") else {
             throw SorokaError.modelNotFound("routing.json")
         }
-        return try RoutingTable(url: url)
+        return try Self(url: url)
     }
 
     public func cell(_ task: RouteTask, _ language: RouteLanguage, _ condition: RouteCondition) -> RoutingCell? {

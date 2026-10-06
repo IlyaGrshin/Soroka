@@ -27,7 +27,7 @@ public struct CaptionSpeakerAligner: Sendable {
             self.end = end
         }
 
-        public static func == (a: Piece, b: Piece) -> Bool { a.speaker == b.speaker && a.text == b.text }
+        public static func == (a: Self, b: Self) -> Bool { a.speaker == b.speaker && a.text == b.text }
     }
 
     public var maxHold: Double

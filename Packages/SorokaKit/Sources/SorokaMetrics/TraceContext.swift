@@ -10,7 +10,7 @@ public struct TraceContext: Sendable {
     private static let counter = Counter()
 
     public init(labels: [String: String] = [:]) {
-        self.sessionID = TraceContext.counter.next()
+        self.sessionID = Self.counter.next()
         self.labels = labels
         marks.reserveCapacity(12)
     }

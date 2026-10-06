@@ -53,7 +53,7 @@ public struct VADInputNormalizer: Sendable {
 
     /// Whole-recording variant (post-call pass): the same causal AGC run over the audio in `frame`-sample steps.
     public static func normalized(_ audio: [Float], frame: Int = 512) -> [Float] {
-        var normalizer = VADInputNormalizer()
+        var normalizer = Self()
         var out = [Float]()
         out.reserveCapacity(audio.count)
         var i = 0

@@ -37,7 +37,7 @@ public struct Vocabulary: Sendable, Codable {
     }
 
     public init(url: URL) throws {
-        self = try JSONDecoder().decode(Vocabulary.self, from: Data(contentsOf: url))
+        self = try JSONDecoder().decode(Self.self, from: Data(contentsOf: url))
     }
 }
 

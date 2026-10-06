@@ -20,11 +20,11 @@ public final class NemotronDiarizer: @unchecked Sendable {
         /// Audio needed beyond a frame before its probabilities are final (chunk + right context), excluding compute.
         public var latencySeconds: Double { Double(chunkLength + rightContext) * 0.08 }
 
-        public static let offline = Config(cacheLength: 264, fifoLength: 40, chunkLength: 340, rightContext: 40, updatePeriod: 300)
-        public static let low = Config(cacheLength: 264, fifoLength: 264, chunkLength: 9, rightContext: 4, updatePeriod: 222)
-        public static let veryLow = Config(cacheLength: 264, fifoLength: 264, chunkLength: 6, rightContext: 2, updatePeriod: 222)
-        public static let ultraLow = Config(cacheLength: 264, fifoLength: 264, chunkLength: 3, rightContext: 1, updatePeriod: 222)
-        public static let all: [Config] = [.offline, .low, .veryLow, .ultraLow]
+        public static let offline = Self(cacheLength: 264, fifoLength: 40, chunkLength: 340, rightContext: 40, updatePeriod: 300)
+        public static let low = Self(cacheLength: 264, fifoLength: 264, chunkLength: 9, rightContext: 4, updatePeriod: 222)
+        public static let veryLow = Self(cacheLength: 264, fifoLength: 264, chunkLength: 6, rightContext: 2, updatePeriod: 222)
+        public static let ultraLow = Self(cacheLength: 264, fifoLength: 264, chunkLength: 3, rightContext: 1, updatePeriod: 222)
+        public static let all: [Self] = [.offline, .low, .veryLow, .ultraLow]
     }
 
     static let speakers = 8, dModel = 512, mels = 128, sub = 8, hop = 160, nFFT = 512, win = 400, bins = 257

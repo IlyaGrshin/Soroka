@@ -163,6 +163,7 @@ func files() throws {
     print("total\t\(human(total)) (without AOT)")
 }
 
+// swiftlint:disable:next function_parameter_count - one call site; a CLI step, every argument is a flag
 func archive(_ entries: [String], from models: URL, id: String, name: String, version: String, prefix: String,
              out: URL, stage: URL, key: SymmetricKey, compression: PackArchive.Compression, partSize: Int64) throws
     -> (files: [PackManifest.File], archive: PackManifest.Archive) {
@@ -213,8 +214,7 @@ func build() throws {
         var aot = aotFiles(for: list, in: models)
         // AOT add-ons are opt-in (deferred: on-device specialization + the CPU bridge cover the first launch, and
         // per-architecture add-ons multiply download and R2 size). `--arch all` or `--arch h16g,…` to include them.
-        if let architectures, !architectures.contains("all") { aot = aot.filter { architectures.contains($0.key) } }
-        else if architectures == nil { aot = [:] }
+        if let architectures, !architectures.contains("all") { aot = aot.filter { architectures.contains($0.key) } } else if architectures == nil { aot = [:] }
 
         let old = previous?.pack(spec.id)
         let base: (files: [PackManifest.File], archive: PackManifest.Archive)

@@ -523,8 +523,7 @@ final class AppModel {
                 var last: Timestamp?
                 let pending = insertionTask
                 if useOverlay { await overlay.finish { last = await pending?.value } } else { last = await pending?.value }
-                if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) }
-                else { trace.mark(.inserted) }
+                if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) } else { trace.mark(.inserted) }
                 insertionTask = nil
                 PerfRecorder.shared.record(trace)
                 lastText = vocabulary.replacements.apply(result.text)

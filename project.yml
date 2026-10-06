@@ -42,6 +42,12 @@ targets:
         basedOnDependencyAnalysis: false
         outputFiles:
           - $(SRCROOT)/App/Soroka/Generated/NestSecrets.swift
+    postCompileScripts:
+      - name: SwiftLint
+        script: |
+          export PATH="/opt/homebrew/bin:$PATH"
+          if command -v swiftlint >/dev/null; then cd "$SRCROOT" && swiftlint lint --quiet; else echo "warning: SwiftLint not installed (brew install swiftlint)"; fi
+        basedOnDependencyAnalysis: false
     dependencies:
       - package: SorokaKit
         product: SorokaKit

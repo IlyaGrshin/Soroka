@@ -28,7 +28,7 @@ public struct LatencyHistogram: Sendable, Codable, Equatable {
         max = Swift.max(max, value)
     }
 
-    public mutating func merge(_ other: LatencyHistogram) {
+    public mutating func merge(_ other: Self) {
         for i in counts.indices { counts[i] &+= other.counts[i] }
         count += other.count
         sum += other.sum

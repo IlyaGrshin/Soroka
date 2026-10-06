@@ -74,15 +74,15 @@ public struct PackCatalog: Sendable, Codable, Hashable {
     }
 
     public init(data: Data) throws {
-        self = try JSONDecoder().decode(PackCatalog.self, from: data)
+        self = try JSONDecoder().decode(Self.self, from: data)
     }
 
     /// The catalog shipped in this package.
-    public static func bundled() throws -> PackCatalog {
+    public static func bundled() throws -> Self {
         guard let url = Bundle.module.url(forResource: "packs", withExtension: "json") else {
             throw DeliveryError.invalidData("packs.json")
         }
-        return try PackCatalog(data: Data(contentsOf: url))
+        return try Self(data: Data(contentsOf: url))
     }
 
     public func pack(_ id: String) -> PackSpec? { packs.first { $0.id == id } }

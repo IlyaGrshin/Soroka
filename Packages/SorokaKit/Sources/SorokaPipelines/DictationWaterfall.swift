@@ -175,8 +175,11 @@ public enum DictationWaterfall {
             if e.kind == .speechStart { open = e; continue }
             guard let s = open else { continue }
             open = nil
-            if let a = sampleMs(s.a), let b = sampleMs(e.a) { spans.append(DevSpan(lane: Lane.speech, label: "речь", start: a, end: b)) }
-            else { spans.append(DevSpan(lane: Lane.speech, label: "речь (по времени обработки)", start: ms(s.time), end: ms(e.time))) }
+            if let a = sampleMs(s.a), let b = sampleMs(e.a) {
+                spans.append(DevSpan(lane: Lane.speech, label: "речь", start: a, end: b))
+            } else {
+                spans.append(DevSpan(lane: Lane.speech, label: "речь (по времени обработки)", start: ms(s.time), end: ms(e.time)))
+            }
         }
         if let s = open, let a = sampleMs(s.a), let end = captureStop.flatMap({ sampleMs($0.a) }) {
             spans.append(DevSpan(lane: Lane.speech, label: "речь", start: a, end: end))

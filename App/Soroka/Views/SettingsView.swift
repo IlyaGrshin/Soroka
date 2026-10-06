@@ -306,7 +306,7 @@ struct StorageSettings: View {
             }
             Section {
                 Button("Удалить все звонки…", role: .destructive) { confirmingDelete = true }
-                    .disabled(busy || usage?.count == 0)
+                    .disabled(busy || usage?.count == 0)  // swiftlint:disable:this empty_count - tuple (count, bytes), not a collection
             } footer: {
                 if busy { Text("Дождитесь окончания записи звонка.") }
                 if let deleteError { Text(deleteError).foregroundStyle(.red) }

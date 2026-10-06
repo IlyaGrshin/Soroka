@@ -37,9 +37,9 @@ struct CallLibrary {
     /// Removes the call from the store and the index.
     var delete: (UUID) throws -> Void
 
-    static func live(_ calls: CallController) -> CallLibrary {
+    static func live(_ calls: CallController) -> Self {
         let store = calls.store
-        return CallLibrary(
+        return Self(
             transcripts: calls.transcripts,
             hits: calls.searchResults,
             search: { calls.search($0) },
@@ -295,8 +295,10 @@ enum TimeFormat {
 #if DEBUG
 /// In-memory library for previews.
 private struct PreviewBrowser: View {
-    @State var transcripts: [CallTranscript]
+    @State private var transcripts: [CallTranscript]
     @State private var hits: [CallIndex.Hit] = []
+
+    init(transcripts: [CallTranscript]) { _transcripts = State(initialValue: transcripts) }
 
     var body: some View {
         CallsBrowser(library: CallLibrary(

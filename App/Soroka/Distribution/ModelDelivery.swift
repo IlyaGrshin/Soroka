@@ -219,7 +219,7 @@ final class ModelDelivery {
             for step in plan.steps { stages[step.id] = .waiting }
             do {
                 try await downloader.apply(plan) { event in
-                    Task { @MainActor in ModelDelivery.shared.handle(event) }
+                    Task { @MainActor in Self.shared.handle(event) }
                 }
                 activity = .idle
                 notice = nil

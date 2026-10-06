@@ -123,7 +123,7 @@ enum MicKeepWarm: String, CaseIterable, Identifiable {
         }
     }
 
-    static var current: MicKeepWarm {
+    static var current: Self {
         UserDefaults.standard.string(forKey: SettingsKey.micKeepWarm).flatMap(Self.init(rawValue:)) ?? .off
     }
 }
@@ -157,7 +157,7 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
         }
     }
 
-    static var current: DictationEngineChoice {
+    static var current: Self {
         UserDefaults.standard.string(forKey: SettingsKey.dictationEngine).flatMap(Self.init(rawValue:)) ?? .auto
     }
 
@@ -167,7 +167,7 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
     }
 
     /// The chosen engine, or the first installed one when the chosen pack is missing.
-    static var effective: DictationEngineChoice {
+    static var effective: Self {
         current.isInstalled ? current : (allCases.first(where: \.isInstalled) ?? current)
     }
 }
@@ -185,22 +185,22 @@ struct ModelPack: Identifiable, Sendable {
     var isInstalled: Bool { !urls.isEmpty }
 
     /// All packs the app knows about, installed or not.
-    static func all() -> [ModelPack] {
+    static func all() -> [Self] {
         let rnnt = ModelLocator.gigaAMRNNT().map { [$0, ModelLocator.gigaAMRNNTFused] } ?? []
         let nemotron = [ModelLocator.nemotronDiarization().map { $0.appending(path: "nemotron_diar_low_pal6.aimodel") },
                         ModelLocator.nemotronOfflineDiarization().map { $0.appending(path: ModelLocator.nemotronOfflineFile) }]
             .compactMap(\.self)
         return [
-            ModelPack(id: "gigaam-rnnt", name: "GigaAM v3 RNN-T", purpose: String(localized: "Русский: диктовка, субтитры, звонки"),
+            Self(id: "gigaam-rnnt", name: "GigaAM v3 RNN-T", purpose: String(localized: "Русский: диктовка, субтитры, звонки"),
                       urls: rnnt.filter { FileManager.default.fileExists(atPath: $0.path) }, isRecognizer: true),
-            ModelPack(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: String(localized: "Английский: диктовка, субтитры, звонки"),
+            Self(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: String(localized: "Английский: диктовка, субтитры, звонки"),
                       urls: ModelLocator.parakeetUnified().map { ParakeetEngine.Assets.resolve($0.url).all } ?? [],
                       isRecognizer: false),
-            ModelPack(id: "nemotron-diar", name: "Nemotron 3 Diarization", purpose: String(localized: "Собеседники в субтитрах и после звонка"),
+            Self(id: "nemotron-diar", name: "Nemotron 3 Diarization", purpose: String(localized: "Собеседники в субтитрах и после звонка"),
                       urls: nemotron, isRecognizer: false),
-            ModelPack(id: "silero", name: "Silero VAD", purpose: String(localized: "Определение речи и пауз"),
+            Self(id: "silero", name: "Silero VAD", purpose: String(localized: "Определение речи и пауз"),
                       urls: ModelLocator.sileroVAD().map { [$0] } ?? [], isRecognizer: false),
-            ModelPack(id: "smart-turn", name: "Smart Turn v3.2", purpose: String(localized: "Смысловой конец фразы"),
+            Self(id: "smart-turn", name: "Smart Turn v3.2", purpose: String(localized: "Смысловой конец фразы"),
                       urls: ModelLocator.smartTurn().map { [$0] } ?? [], isRecognizer: false),
         ]
     }

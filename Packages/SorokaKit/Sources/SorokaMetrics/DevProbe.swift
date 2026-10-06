@@ -166,7 +166,7 @@ public enum DevProbe {
 
     private static func record(_ event: DevEvent) {
         storage.buffer.withLock {
-            guard $0.count < DevProbe.capacity else {
+            guard $0.count < Self.capacity else {
                 $0.dropped += 1
                 return
             }

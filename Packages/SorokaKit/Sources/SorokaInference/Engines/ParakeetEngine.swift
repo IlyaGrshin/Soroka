@@ -31,10 +31,10 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         public var stream: URL
         public var step: URL
 
-        public static func resolve(_ url: URL) -> Assets {
+        public static func resolve(_ url: URL) -> Self {
             let name = url.deletingPathExtension().lastPathComponent
             guard let role = ["_ane_", "_offline_", "_stream_", "_step_"].lazy.compactMap({ name.range(of: $0) }).first else {
-                return Assets(offline: url, stream: url, step: url)
+                return Self(offline: url, stream: url, step: url)
             }
             let base = name[..<role.lowerBound], quant = name[role.upperBound...]
             let directory = url.deletingLastPathComponent()
@@ -44,7 +44,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             }
             // One shared ANE asset (offline buckets + streaming window, one weight set) wins over the per-use assets.
             let shared = existing("\(base)_ane_\(quant).aimodel")
-            return Assets(offline: shared ?? existing("\(base)_offline_\(quant).aimodel") ?? url,
+            return Self(offline: shared ?? existing("\(base)_offline_\(quant).aimodel") ?? url,
                           stream: shared ?? existing("\(base)_stream_\(quant).aimodel") ?? url,
                           step: existing("\(base)_step_fp16.aimodel") ?? url)
         }
@@ -502,8 +502,8 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         }
 
         /// A scratch assembler that continues the open word (volatile hypothesis).
-        func openTail() -> WordAssembler {
-            var tail = WordAssembler()
+        func openTail() -> Self {
+            var tail = Self()
             tail.open = open
             return tail
         }

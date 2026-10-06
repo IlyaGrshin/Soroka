@@ -16,7 +16,7 @@ public enum RouteCondition: String, Sendable, Codable, CaseIterable, Hashable {
     case lowMemory
 
     /// Most constraining first (`normal` is the implicit last resort).
-    public static let priority: [RouteCondition] = [.lowMemory, .hot, .lowPower]
+    public static let priority: [Self] = [.lowMemory, .hot, .lowPower]
 
     public var title: String {
         switch self {
@@ -79,11 +79,11 @@ public struct RuntimeConditions: Sendable, Hashable {
 
     /// Power, Low Power Mode and thermal state now; `memory` is not observable by polling (pass the last
     /// `DispatchSource` memory pressure event).
-    public static func sample(memory: MemoryPressure = .normal) -> RuntimeConditions {
+    public static func sample(memory: MemoryPressure = .normal) -> Self {
         let info = ProcessInfo.processInfo
         let forced = Set((info.environment["SOROKA_CONDITIONS"] ?? "").split(separator: ",")
             .compactMap { RouteCondition(rawValue: $0.trimmingCharacters(in: .whitespaces)) })
-        return RuntimeConditions(onBattery: isOnBattery(), lowPowerMode: info.isLowPowerModeEnabled,
+        return Self(onBattery: isOnBattery(), lowPowerMode: info.isLowPowerModeEnabled,
                                  thermal: Thermal(info.thermalState), memory: memory, forced: forced)
     }
 

@@ -28,7 +28,7 @@ public struct Transcription: Sendable, Codable, Hashable {
         self.audioDuration = audioDuration
     }
 
-    public static func empty(duration: Double = 0) -> Transcription {
-        Transcription(text: "", audioDuration: duration)
+    public static func empty(duration: Double = 0) -> Self {
+        Self(text: "", audioDuration: duration)
     }
 }

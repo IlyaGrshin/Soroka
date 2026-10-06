@@ -28,7 +28,7 @@ struct ManifestItem: Codable, Sendable {
         argument == "dev" ? devDatasetDirectory : URL(filePath: argument)
     }
 
-    static func load(_ url: URL) throws -> [ManifestItem] {
+    static func load(_ url: URL) throws -> [Self] {
         var isDirectory: ObjCBool = false
         if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue {
             return try loadDataset(url)
@@ -37,14 +37,14 @@ struct ManifestItem: Codable, Sendable {
         return try String(contentsOf: url, encoding: .utf8)
             .split(whereSeparator: \.isNewline)
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-            .map { try decoder.decode(ManifestItem.self, from: Data($0.utf8)) }
+            .map { try decoder.decode(Self.self, from: Data($0.utf8)) }
     }
 
     /// All `manifest.jsonl` under `directory` (developer dataset: one per day), audio made absolute. Items without a
     /// reference (field not readable / edits outside the dictated text) and items marked "bad" are skipped.
-    static func loadDataset(_ directory: URL) throws -> [ManifestItem] {
+    static func loadDataset(_ directory: URL) throws -> [Self] {
         guard let walker = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil) else { return [] }
-        var items: [ManifestItem] = []
+        var items: [Self] = []
         var skipped = 0
         for case let url as URL in walker where url.lastPathComponent == "manifest.jsonl" {
             for var item in try load(url) {

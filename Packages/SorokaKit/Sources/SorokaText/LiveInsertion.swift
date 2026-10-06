@@ -33,10 +33,10 @@ public struct LiveInsertionPolicy: Sendable, Equatable {
     }
 
     /// Accessibility insertion (~5–30 ms, clipboard untouched): every new stable word.
-    public static let fine = LiveInsertionPolicy()
+    public static let fine = Self()
     /// Pasteboard + ⌘V (~60 ms + clipboard restore, one paste per chunk): ≥ 3 words or ≥ 1 s.
-    public static let coarse = LiveInsertionPolicy(minWords: 3, minInterval: 1.0)
-    public static let off = LiveInsertionPolicy(enabled: false)
+    public static let coarse = Self(minWords: 3, minInterval: 1.0)
+    public static let off = Self(enabled: false)
 }
 
 /// Per-dictation cursor for inserting the stable prefix of the open segment while the user is still speaking, so

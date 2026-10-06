@@ -26,7 +26,7 @@ public struct FrontendConfig: Sendable, Codable, Equatable {
     /// Optional per-utterance normalization: `none` or `per_feature`.
     public var normalize: String
     /// y[n] = x[n] - k·x[n-1], applied before centering (NeMo models).
-    public var preemphasis: Float? = nil
+    public var preemphasis: Float?
     /// Keep only the first N / hop frames (NeMo drops the trailing STFT frame before normalization).
     public var validFramesOnly = false
 

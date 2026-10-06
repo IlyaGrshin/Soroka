@@ -47,7 +47,6 @@ public final class LSEENDLabeller: LiveSpeakerLabeller, @unchecked Sendable {
     }
 }
 
-
 // MARK: - Online clustering of speaker embeddings
 
 /// Running speaker centroids (sums of L2-normalized embeddings) with a new-speaker threshold and a speaker cap.

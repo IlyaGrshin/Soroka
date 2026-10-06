@@ -243,7 +243,7 @@ extension Timestamp {
     /// looks inconsistent (clock domain mismatch), so latency metrics never go negative.
     static func fromEventTimestamp(_ nanoseconds: CGEventTimestamp, fallback: Timestamp) -> Timestamp {
         let ticks = UInt64(Double(nanoseconds) / nanosPerTick)
-        let candidate = Timestamp.fromAbsolute(ticks)
+        let candidate = Self.fromAbsolute(ticks)
         let delta = candidate.milliseconds(to: fallback)
         return (0...1_000).contains(delta) ? candidate : fallback
     }

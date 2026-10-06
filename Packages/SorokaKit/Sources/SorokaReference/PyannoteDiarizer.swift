@@ -370,8 +370,7 @@ public final class PyannoteDiarizer: @unchecked Sendable {
             nodeMax[i] = hmax
             rescan(i)
             for k in 0..<n where alive[k] && k != i {
-                if rowArg[k] == i || rowArg[k] == j { rescan(k) }
-                else if d[k * n + i] < rowMin[k] || (d[k * n + i] == rowMin[k] && i < rowArg[k]) { rowMin[k] = d[k * n + i]; rowArg[k] = i }
+                if rowArg[k] == i || rowArg[k] == j { rescan(k) } else if d[k * n + i] < rowMin[k] || (d[k * n + i] == rowMin[k] && i < rowArg[k]) { rowMin[k] = d[k * n + i]; rowArg[k] = i }
             }
         }
         let roots = (0..<n).map(find)
@@ -475,8 +474,7 @@ public final class PyannoteDiarizer: @unchecked Sendable {
             var on = discrete[0][k] > 0.5
             for t in 1..<discrete.count {
                 let v = discrete[t][k]
-                if on && v < 0.5 { turns.append(SpeakerTurn(start: start, end: ts[t], speaker: k)); on = false }
-                else if !on && v > 0.5 { start = ts[t]; on = true }
+                if on && v < 0.5 { turns.append(SpeakerTurn(start: start, end: ts[t], speaker: k)); on = false } else if !on && v > 0.5 { start = ts[t]; on = true }
             }
             if on { turns.append(SpeakerTurn(start: start, end: ts[ts.count - 1], speaker: k)) }
         }

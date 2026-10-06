@@ -8,14 +8,14 @@ public struct FillerRemover: Sendable {
     public var hesitationPatterns: [String]
     public var discourseFillers: [String]
 
-    public static let russian = FillerRemover(
+    public static let russian = Self(
         hesitationPatterns: ["э+м*", "а{2,}м*", "м+", "хм+"],
         discourseFillers: ["ну", "типа", "как бы", "короче", "в общем", "значит", "это самое", "так сказать", "вот"],
         clauseStarters: ["что", "чтобы", "который", "которая", "которое", "которые", "когда", "если", "где", "как",
                          "потому", "так", "но", "а", "хотя", "пока", "раз", "ведь"]
     )
 
-    public static let english = FillerRemover(
+    public static let english = Self(
         hesitationPatterns: ["u+h+", "u+m+", "e+r+m*", "a+h+", "h+m+", "m{2,}"],
         discourseFillers: ["like", "you know", "i mean", "sort of", "kind of", "basically"],
         clauseStarters: ["that", "which", "who", "when", "if", "where", "because", "but", "so", "while", "although"]
@@ -91,8 +91,7 @@ public struct FillerRemover: Sendable {
                 capitalizeNext = false
             } else {
                 out.append(ch)
-                if ".!?".contains(ch) { capitalizeNext = true }
-                else if !ch.isWhitespace { capitalizeNext = false }
+                if ".!?".contains(ch) { capitalizeNext = true } else if !ch.isWhitespace { capitalizeNext = false }
             }
         }
         return out

@@ -9,9 +9,9 @@ public struct RunEnvironment: Sendable, Codable, Equatable {
     public var powerSource: String
     public var thermalState: String
 
-    public static func current(appVersion: String = "dev", gitSHA: String = "unknown") -> RunEnvironment {
+    public static func current(appVersion: String = "dev", gitSHA: String = "unknown") -> Self {
         let info = ProcessInfo.processInfo
-        return RunEnvironment(
+        return Self(
             appVersion: appVersion,
             gitSHA: gitSHA,
             osBuild: info.operatingSystemVersionString,

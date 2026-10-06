@@ -15,8 +15,7 @@ public enum WAVWriter {
         var pcm = [Int16](repeating: 0, count: samples.count)
         for i in samples.indices { pcm[i] = Int16(max(-1, min(1, samples[i])) * 32_767) }
         pcm.withUnsafeBytes { raw in
-            if Int16(littleEndian: 1) == 1 { out.append(contentsOf: raw) }
-            else { for v in pcm { withUnsafeBytes(of: v.littleEndian) { out.append(contentsOf: $0) } } }
+            if Int16(littleEndian: 1) == 1 { out.append(contentsOf: raw) } else { for v in pcm { withUnsafeBytes(of: v.littleEndian) { out.append(contentsOf: $0) } } }
         }
         return out
     }
