@@ -1,7 +1,7 @@
 # Выпуск Soroka
 
 DMG с перетаскиванием в «Программы», подпись Developer ID, нотаризация Apple, обновления Sparkle 2. Модели в DMG не
-входят, они скачиваются отдельно.
+входят, они скачиваются отдельно (раздел «Модели»).
 
 | что | где |
 |---|---|
@@ -70,6 +70,82 @@ $B/generate_keys -x sparkle_private.key   # резервная копия при
 через `npx wrangler r2 object put … --remote` (OAuth-вход wrangler, ключи нигде не хранятся): сначала DMG
 (`immutable`, кэш на год), потом `appcast.xml` (кэш 5 минут). С `--dry-run` скрипт только печатает команды. Бакеты,
 домены и Worker настраиваются отдельно, вне этих скриптов.
+
+## Модели
+
+Модели не входят в DMG. Онбординг (шаг «Языки») и Настройки → Модели скачивают пакеты с
+`https://soroka-nest.<домен>` — Worker `Tools/cloudflare/nest-worker` перед приватным бакетом R2 `soroka-nest`.
+
+| пакет | состав | скачать / на диске (2026-10-06) | AOT h16g |
+|---|---|---|---|
+| `core` (всегда) | Silero VAD, Smart Turn, Nemotron 3 Diarization | 302 МБ | +16 МБ |
+| `ru` | GigaAM v3 e2e_rnnt pal6 + шаг decoder/joint + веса Swift-декодера, front-end | 176 МБ | (нет `.aimodelc`) |
+| `en` | Parakeet Unified EN (stream + step + offline) | 1.11 ГБ (до пересборки с общими весами) | +554 МБ |
+
+Состав задаёт `Packages/SorokaKit/Sources/SorokaDelivery/Resources/packs.json` (пути внутри папки моделей, в
+последнем компоненте можно `*`, `exclude` убирает лишнее). Новое имя файла Parakeet меняет только этот файл. Версия
+пакета — хэш содержимого: неизменённые пакеты не пересобираются, не загружаются повторно и не скачиваются клиентами
+заново. `<name>.<arch>.aimodelc` рядом с `<name>.aimodel` становится отдельной AOT-добавкой; приложение берёт её,
+только если `AIModel.deviceArchitectureName` совпадает. Устаревшая (`sourceHash` ≠ `main.hash`) пропускается.
+
+Формат: каждый пакет — Apple Encrypted Archive (`hkdf_sha256_aesctr_hmac__symmetric__none`, AES-CTR + HMAC,
+без сжатия: веса не сжимаются, `--compression lzfse` есть). Архив режется на части ≤ 256 МиБ:
+`wrangler r2 object put` принимает максимум 300 МиБ, а multipart через S3 API требует отдельного R2-токена. Части
+скачиваются подряд в один файл, SHA-256 каждой части проверяется, докачка — через `Range`. `manifest/latest.json`
+перечисляет пакеты, файлы, размеры, части и хэши. Он подписан Ed25519 (`latest.json.sig`), без верной подписи
+приложение ничего не скачивает. Пути на хосте: `packs/<версия>/<пакет>.aea.000…`, AOT —
+`packs/<версия>/<пакет>.<arch>.<хэш>.aea.000`, `manifest/latest.json` + `.sig`.
+
+### Ключи (один раз — решает владелец)
+
+```sh
+zsh Tools/pack_models.sh keys
+```
+
+Команда создаёт в связке ключей `soroka-pack-key` (AES-ключ пакетов, hex) и `soroka-manifest-signing` (приватный
+ключ Ed25519, base64) и печатает публичный ключ. Его нужно вписать в `project.yml` → `SOROKA_MANIFEST_PUBLIC_KEY`
+и закоммитить. Обе записи стоит сохранить офлайн. `soroka-nest-hmac` уже есть (секрет Worker'а `NEST_HMAC_KEY`).
+В приложение ключи попадают на этапе сборки: фаза «Model host keys» (`Tools/gen_nest_secrets.sh`) пишет их из связки
+в `App/Soroka/Generated/NestSecrets.swift`. Файл в `.gitignore`, байты замаскированы. Это защита от случайных
+скачиваний, а не DRM. Если записи нет, Debug читает связку при запуске. Без ключей экран «Языки» сообщает, что
+загрузка не настроена.
+
+### Собрать и опубликовать
+
+```sh
+zsh Tools/install_dev_models.sh            # dev-ссылки на Tools/convert/*/out (их и пакуем)
+zsh Tools/pack_models.sh files             # что войдёт в пакеты, размеры, AOT
+zsh Tools/pack_models.sh build             # → dist/models/packs/…, dist/models/manifest/latest.json(.sig)
+zsh Tools/pack_models.sh verify            # подпись против SOROKA_MANIFEST_PUBLIC_KEY
+zsh Tools/pack_models.sh publish --dry-run # что будет загружено
+zsh Tools/pack_models.sh publish           # недостающие части (HEAD через Worker), затем манифест
+```
+
+Сначала загружаются части, потом манифест: клиенты видят новую версию, только когда все части на месте. Старые
+`packs/<версия>/` можно удалить, когда ни один выпуск на них не ссылается
+(`npx wrangler@latest r2 object delete soroka-nest/<путь> --remote`). Проверка без приложения:
+`soroka-pack install --base https://soroka-nest.<домен> --models /tmp/m --languages ru --public-key <ключ>`
+(ключи — в переменных `SOROKA_NEST_HMAC` / `SOROKA_PACK_KEY`).
+
+### В приложении
+
+`SorokaDelivery.ModelDownloader` (actor) делает следующее:
+
+1. Проверяет подпись манифеста.
+2. Строит план по выбранным языкам. `core` ставится всегда; если пакету нужна более новая Soroka (`minAppVersion`),
+   план сообщает об этом.
+3. Проверяет свободное место.
+4. Качает через URLSession (ephemeral, без cookies и кэша). В запросе только `User-Agent: Soroka/<версия>`,
+   `X-Soroka-Time` и `X-Soroka-Auth`, без идентификаторов. При сбое повторяет с паузой 1, 2, 4… с; пауза и отмена
+   сохраняют или удаляют `models/.downloads`.
+5. Расшифровывает и распаковывает архив в `models/.staging`, сверяет список файлов и размеры, затем одним
+   переименованием ставит `models/<пакет>/`. Установленное записывается в `models/installed-packs.json`.
+
+Снятый язык удаляется. `ModelLocator` ищет файл сначала в `models/<путь>` (dev-ссылки), затем в
+`models/<пакет>/<путь>`. Без английского пакета английские субтитры и звонки распознаёт Apple SpeechTranscriber,
+а автоопределение языка переключается только между установленными языками. `privacy_audit.sh` разрешает
+URLSession только в бинаре приложения и только к `SorokaModelsURL` = `https://soroka-nest.<домен фида>`; других
+URL в бинаре быть не должно.
 
 ## Приложение
 

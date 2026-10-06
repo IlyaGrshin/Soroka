@@ -20,7 +20,7 @@ enum Routing {
             return RoutingTable(cells: [])
         }
     }()
-    static let router = ModelRouter(table: table, availability: FileModelAvailability(root: ModelLocator.modelsDirectory))
+    static let router = ModelRouter(table: table, availability: PackModelAvailability())
     static let monitor = ConditionMonitor()
 
     /// Route for `task` under the current conditions.
@@ -28,8 +28,9 @@ enum Routing {
         router.route(task: task, language: language, conditions: monitor.conditions)
     }
 
+    /// The choice's file, wherever it is installed (development link or downloaded pack).
     static func url(_ choice: ModelChoice, file index: Int = 0) -> URL {
-        ModelLocator.modelsDirectory.appending(path: choice.files[index])
+        ModelLocator.resolve(choice.files[index]) ?? ModelLocator.modelsDirectory.appending(path: choice.files[index])
     }
 
     /// Directory of the choice's first file (engines that load a folder of assets).
@@ -58,7 +59,7 @@ enum Routing {
     /// GigaAM e2e_rnnt with the Swift decoder weights (`stepDirectory`), if linked.
     static func makeRNNT(_ choice: ModelChoice) throws -> GigaAMRNNTEngine {
         try GigaAMRNNTEngine(directory: directory(choice), encoderUnit: computeUnit(choice),
-                             stepDirectory: choice.string("stepDirectory").map { ModelLocator.modelsDirectory.appending(path: $0) })
+                             stepDirectory: choice.string("stepDirectory").map { ModelLocator.resolve($0) ?? ModelLocator.modelsDirectory.appending(path: $0) })
     }
 
     /// Silero (routed) or the energy VAD.
@@ -72,6 +73,11 @@ enum Routing {
         guard let route = route(.endOfTurn), route.choice.engine == "smart_turn" else { return nil }
         return try await SmartTurnDetector(modelURL: url(route.choice), computeUnit: computeUnit(route.choice))
     }
+}
+
+/// Installed = every file of the choice resolves in the models layout (development link or downloaded pack).
+struct PackModelAvailability: ModelAvailability {
+    func isInstalled(_ choice: ModelChoice) -> Bool { choice.files.allSatisfy { ModelLocator.resolve($0) != nil } }
 }
 
 /// Conditions and active routes for Settings → Диагностика (updated as the conditions change).

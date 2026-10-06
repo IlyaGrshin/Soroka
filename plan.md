@@ -1162,3 +1162,22 @@ EdDSA, обновления выключены.
 
 Release-сборка, запущенная вне /Applications, предлагает переместиться туда и перезапуститься. Подробно —
 `Tools/RELEASE.md`.
+
+### Доставка моделей: языки в онбординге (2026-10-06)
+Онбординг: шаг «Модели» стал «Языки» — флажки «Русский» / «English» с размерами, `core` (VAD, Smart Turn, Nemotron)
+ставится всегда, кнопка «Скачать», прогресс по пакетам (байты, скорость, остаток), пауза/отмена, понятные ошибки
+без сети. Настройки → Модели: установленные пакеты, «Есть обновление», добавить/убрать язык.
+- `SorokaDelivery` (SwiftPM): `packs.json` (состав пакетов — данные, не код), подписанный Ed25519 `manifest/latest.json`,
+  `InstallPlan` (установить / обновить / AOT-добавка под `deviceArchitectureName` / удалить / нужна новая версия),
+  AEA-архивы частями ≤ 256 МиБ (лимит `wrangler r2 object put` 300 МиБ), `ModelDownloader` (actor: HMAC-запросы к
+  Worker'у без идентификаторов, докачка `Range`, SHA-256 каждой части, повтор с backoff, проверка места,
+  распаковка в staging и атомарная замена `models/<пакет>/`, `installed-packs.json`).
+- `soroka-pack` + `Tools/pack_models.sh keys|files|build|verify|publish`; версии — хэш содержимого (повторная сборка
+  без изменений — 4 с, ничего не перезаливается). Размеры: core 302 МБ (+16 МБ AOT h16g), ru 176 МБ, en 1.11 ГБ
+  (+554 МБ AOT h16g; до пересборки Parakeet с общими весами).
+- `ModelLocator`/роутер: `models/<путь>` (dev-ссылки) → `models/<пакет>/<путь>`. Без EN-пакета EN-субтитры и звонки —
+  Apple SpeechTranscriber (`LiveCaptions(apple:)`), LID только между установленными языками; с одним EN — диктовка EN.
+- `privacy_audit.sh`: URLSession только в бинаре приложения, хост — только `SorokaModelsURL` (`soroka-nest.<домен>`).
+- Проверено end-to-end на живом Worker'е с тестовым пакетом (3 части + AOT, докачка с 1.5 МБ, чужой ключ подписи
+  отклонён, неподписанный запрос → 404), тестовые объекты удалены. Ключи `soroka-pack-key` / `soroka-manifest-signing`
+  создаёт владелец: `zsh Tools/pack_models.sh keys` (Tools/RELEASE.md «Модели»).

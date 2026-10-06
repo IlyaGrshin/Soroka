@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "about": "Downloadable model packs. `files` are paths relative to the models directory (the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh); the last component may be a glob (*, ?, [...]), `exclude` filters matched names. The app installs a pack into models/<id>/<path>. AOT add-ons are found automatically: <name>.<arch>.aimodelc next to an included <name>.aimodel becomes a per-architecture add-on. Versions are content hashes computed by soroka-pack; approxBytes is shown before the signed manifest is loaded. Tools/pack_models.sh builds and publishes (Tools/RELEASE.md, «Модели»).",
+  "packs": [
+    {
+      "id": "core",
+      "title": "Основа",
+      "detail": "Речь и паузы, конец фразы, кто говорит",
+      "languages": [],
+      "required": true,
+      "minAppVersion": "0.1.0",
+      "approxBytes": 301000000,
+      "files": [
+        "silero_vad/silero_vad_v6_fp32_explicit.aimodel",
+        "smart_turn/smart_turn_v3_2_fp16.aimodel",
+        "smart_turn/mel_filters.f32",
+        "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+        "nemotron_diar/nemotron_diar_offline_fp16.aimodel",
+        "nemotron_diar/mel_filters.f32",
+        "nemotron_diar/window.f32",
+        "nemotron_diar/pre_encode.f32",
+        "nemotron_diar/silence.f32"
+      ]
+    },
+    {
+      "id": "ru",
+      "title": "Русский",
+      "detail": "Диктовка, субтитры и звонки на русском (GigaAM v3)",
+      "languages": ["ru"],
+      "required": false,
+      "minAppVersion": "0.1.0",
+      "approxBytes": 184000000,
+      "files": [
+        "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel",
+        "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_step_fp16.aimodel",
+        "gigaam_v3_e2e_rnnt/frontend.json",
+        "gigaam_v3_e2e_rnnt/mel_filters.f32",
+        "gigaam_v3_e2e_rnnt/window.f32",
+        "gigaam_v3_e2e_rnnt/vocab.json",
+        "gigaam_v3_e2e_rnnt_fused/rnnt_step_weights.f16",
+        "gigaam_v3_e2e_rnnt_fused/rnnt_step_weights.json",
+        "gigaam_v3_e2e_rnnt_fused/vocab_scores.json"
+      ]
+    },
+    {
+      "id": "en",
+      "title": "English",
+      "detail": "Диктовка, субтитры и звонки на английском (Parakeet Unified)",
+      "languages": ["en"],
+      "required": false,
+      "minAppVersion": "0.1.0",
+      "approxBytes": 1157000000,
+      "files": [
+        "parakeet_unified_en/parakeet_unified_en_*.aimodel",
+        "parakeet_unified_en/mel_filters.f32",
+        "parakeet_unified_en/window.f32",
+        "parakeet_unified_en/vocab.json"
+      ],
+      "exclude": ["*_[0-9][0-9][0-9][0-9][0-9][0-9].aimodel", "*_fp32*.aimodel", "*_int[48]*.aimodel"]
+    }
+  ]
+}

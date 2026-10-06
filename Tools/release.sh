@@ -69,6 +69,15 @@ sparkle_key=$(sed -n 's/^ *SPARKLE_PUBLIC_ED_KEY: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1
 key_in_keychain=0
 security find-generic-password -s "https://sparkle-project.org" -a ed25519 >/dev/null 2>&1 && key_in_keychain=1
 
+# Model downloads: the build phase (Tools/gen_nest_secrets.sh) embeds soroka-nest-hmac + soroka-pack-key from the
+# keychain; the manifest public key comes from project.yml. Without them the app says downloads are not configured.
+manifest_key=$(sed -n 's/^ *SOROKA_MANIFEST_PUBLIC_KEY: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' project.yml)
+for item in soroka-nest-hmac soroka-pack-key; do
+  security find-generic-password -s $item >/dev/null 2>&1 \
+    || print -P "%F{yellow}warning:%f keychain item $item missing — model downloads will be off (zsh Tools/pack_models.sh keys)"
+done
+[[ -n $manifest_key ]] || print -P "%F{yellow}warning:%f SOROKA_MANIFEST_PUBLIC_KEY empty in project.yml — model downloads will be off"
+
 # 3. Archive + export ------------------------------------------------------------------------------------------------
 step "xcodegen"
 run xcodegen generate

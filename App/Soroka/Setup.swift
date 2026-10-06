@@ -97,7 +97,7 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
 
     var isInstalled: Bool {
         switch self {
-        case .auto: Routing.route(.dictation, .ru) != nil
+        case .auto: Routing.route(.dictation, .ru) != nil || Routing.route(.dictation, .en) != nil
         case .gigaAMRNNT: ModelLocator.gigaAMRNNT() != nil
         }
     }

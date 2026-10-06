@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum OnboardingStep: Int, CaseIterable, Identifiable {
-    case welcome, microphone, inputMonitoring, accessibility, systemAudio, fnKey, models, tryIt
+    case welcome, microphone, inputMonitoring, accessibility, systemAudio, fnKey, languages, tryIt
 
     var id: Int { rawValue }
 
@@ -14,7 +14,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
         case .accessibility: "Вставка текста"
         case .systemAudio: "Звук звонков"
         case .fnKey: "Клавиша 🌐"
-        case .models: "Модели"
+        case .languages: "Языки"
         case .tryIt: "Попробуйте"
         }
     }
@@ -27,7 +27,7 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
         case .accessibility: "character.cursor.ibeam"
         case .systemAudio: "speaker.wave.2"
         case .fnKey: "globe"
-        case .models: "shippingbox"
+        case .languages: "character.bubble"
         case .tryIt: "text.bubble"
         }
     }
@@ -110,7 +110,7 @@ struct OnboardingView: View {
         case .accessibility: model.accessibilityGranted ? .done : .missing
         case .systemAudio: systemAudioConfirmed ? .done : .optional
         case .fnKey: model.fnKeyDoesNothing ? .done : .missing
-        case .models: model.hasDictationModel ? .done : .missing
+        case .languages: model.hasDictationModel ? .done : .missing
         }
     }
 
@@ -254,9 +254,9 @@ struct OnboardingView: View {
             .formStyle(.grouped)
             .contentMargins(.horizontal, 0, for: .scrollContent)
 
-        case .models:
-            OnboardingPageText("Распознавание работает на нейронном движке этого Mac. Для диктовки нужна хотя бы одна модель распознавания.")
-            ModelsStep()
+        case .languages:
+            OnboardingPageText("Выберите языки, на которых будете диктовать и созваниваться. Модели скачиваются один раз и дальше работают на этом Mac без сети.")
+            LanguagesStep()
 
         case .tryIt:
             TryItStep()
@@ -327,20 +327,10 @@ struct OnboardingPageText: View {
     }
 }
 
-private struct ModelsStep: View {
-    @Environment(AppModel.self) private var model
-    @State private var refresh = 0
-
+private struct LanguagesStep: View {
     var body: some View {
         Form {
-            ModelPacksSection(showsMissing: false, refreshID: refresh)
-            Section {
-                ModelsLocationRow()
-                Button("Проверить снова", systemImage: "arrow.clockwise") {
-                    refresh += 1
-                    model.refreshSetup()
-                }
-            }
+            LanguagePacksSection()
         }
         .formStyle(.grouped)
         .contentMargins(.horizontal, 0, for: .scrollContent)
@@ -417,8 +407,8 @@ struct DictationStatus: View {
         .environment(AppModel(autoStart: false))
 }
 
-#Preview("Модели") {
-    OnboardingView(initialStep: .models)
+#Preview("Языки") {
+    OnboardingView(initialStep: .languages)
         .environment(AppModel(autoStart: false))
 }
 

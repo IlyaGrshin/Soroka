@@ -2,7 +2,8 @@
 
 Private, on-device dictation (hold Fn → text appears in any app while you speak) and call transcription for macOS 27.
 Russian first, English second. Audio and text never leave the Mac: every model runs locally on Apple Core AI
-(ANE / CPU / GPU). The only network access is the Sparkle update check (Release builds, daily, no system profile).
+(ANE / CPU / GPU). Network access: the Sparkle update check (Release builds, daily, no system profile) and the model
+packs the user picks in «Языки» (signed manifest + encrypted archives from `soroka-nest`, no identifiers).
 
 Plan, decisions and benchmark results: [`plan.md`](plan.md). Benchmark how-to and Core AI findings: [`Bench/README.md`](Bench/README.md).
 
@@ -25,6 +26,8 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaText             filler removal, insertion formatting
   SorokaInput            Fn monitor, text insertion (AX → pasteboard), caret locator
   SorokaRouter           routing.json (task × language × condition → model), ModelRouter, power/thermal/memory monitor
+  SorokaDelivery         model packs: packs.json, signed manifest, install plan, AEA archives, ModelDownloader
+  SorokaPack             soroka-pack CLI: builds / verifies / test-installs packs (Tools/pack_models.sh)
   SorokaBench            soroka-bench CLI
 Tools/release.sh         signed + notarized DMG and appcast (Tools/RELEASE.md); Tools/publish.sh uploads it
 Tools/convert/<model>/   Python exporters to .aimodel (coreai-torch / coreai-opt) + parity checks + RESULTS.md
@@ -38,6 +41,7 @@ xcodegen generate
 xcodebuild -project Soroka.xcodeproj -scheme Soroka build       # app
 (cd Packages/SorokaKit && swift test && swift build -c release) # package + soroka-bench
 zsh Tools/install_dev_models.sh                                 # link converted models for the app
+zsh Tools/pack_models.sh build && zsh Tools/pack_models.sh publish  # model packs → R2 (Tools/RELEASE.md «Модели»)
 ```
 
 Bundle ID `com.grshn.soroka` (was `com.soroka.app`: settings are migrated on first launch, macOS permissions must be

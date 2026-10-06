@@ -1,8 +1,13 @@
 #!/bin/zsh
-# Privacy gate for a built Soroka.app: networking is allowed ONLY inside the embedded Sparkle.framework (update checks).
+# Privacy gate for a built Soroka.app. Networking is allowed in exactly two places:
+#   - the embedded Sparkle.framework (update checks of SUFeedURL);
+#   - the app binary's model downloader (SorokaDelivery: URLSession to SorokaModelsURL only — the soroka-nest host of
+#     the same domain as the feed; signed requests without identifiers).
 # Fails if
-#   - the app binary or any other Mach-O in the bundle references networking APIs (URLSession, Network.framework,
-#     sockets…) or links Network/CFNetwork;
+#   - any other Mach-O in the bundle references networking APIs, or links Network/CFNetwork;
+#   - the app binary references anything beyond URLSession (sockets, Network.framework, WebSocket, NSURLConnection…);
+#   - the app binary contains an http(s) URL literal other than the models host (hosts come from Info.plist);
+#   - SorokaModelsURL is not https://soroka-nest.<domain> with the feed's <domain>;
 #   - Contents/Frameworks holds anything besides Sparkle.framework that does networking;
 #   - Sparkle.framework is signed by a different team than the app;
 #   - Info.plist lets Sparkle send the system profile (SUEnableSystemProfiling must be NO) or uses a non-https feed.
@@ -15,11 +20,13 @@ exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$info")
 bin="$app/Contents/MacOS/$exe"
 sparkle="$app/Contents/Frameworks/Sparkle.framework"
 pattern='URLSession|NSURLConnection|nw_connection|nw_endpoint|NWConnection|NWListener|_socket$|_connect$|_sendto$|CFSocket|CFStreamCreatePairWithSocket|WebSocket'
+# The app binary may use URLSession (model downloads) but nothing lower-level and no WebSocket/stream tasks.
+app_pattern='NSURLConnection|nw_connection|nw_endpoint|NWConnection|NWListener|_socket$|_connect$|_sendto$|CFSocket|CFStreamCreatePairWithSocket|WebSocket|StreamTask|URLSessionUpload|NSURLSessionUpload'
 fail=0
 
-check_macho() {  # $1 = Mach-O file; prints offending symbols / links
+check_macho() {  # $1 = Mach-O file, $2 = pattern; prints offending symbols / links
   local f=$1 hits linked
-  hits=$(nm -u "$f" 2>/dev/null | grep -E "$pattern" || true)
+  hits=$(nm -u "$f" 2>/dev/null | grep -E "${2:-$pattern}" || true)
   linked=$(otool -L "$f" 2>/dev/null | tail -n +2 | grep -E "Network\.framework|CFNetwork\.framework" || true)
   if [[ -n "$hits" || -n "$linked" ]]; then
     echo "FAIL: networking references in ${f#$app/}"
@@ -29,14 +36,34 @@ check_macho() {  # $1 = Mach-O file; prints offending symbols / links
   fi
 }
 
-# 1. Every Mach-O outside Sparkle.framework (the app binary, any helper, any other framework or dylib).
+# 1. Every Mach-O outside Sparkle.framework: the app binary (and its Debug dylib) with the URLSession allowance,
+#    any helper, other framework or dylib with none.
 count=0
 while IFS= read -r -d '' f; do
   [[ "$f" == "$sparkle"/* ]] && continue
   [[ $(file -b "$f") == *Mach-O* ]] || continue
   count=$((count + 1))
-  check_macho "$f" || fail=1
+  if [[ "$f" == "$bin" || "$f" == "$bin.debug.dylib" ]]; then
+    check_macho "$f" "$app_pattern" || fail=1
+  else
+    check_macho "$f" || fail=1
+  fi
 done < <(find "$app" -type f -print0)
+
+# 1b. Models host: https://soroka-nest.<domain of the update feed>, and no other URL literal in the app binary.
+models=$(/usr/libexec/PlistBuddy -c "Print :SorokaModelsURL" "$info" 2>/dev/null || echo "")
+feed_domain=$(/usr/libexec/PlistBuddy -c "Print :SUFeedURL" "$info" 2>/dev/null | sed -E 's#^https://[^.]+\.([^/]+)/.*#\1#')
+if [[ "$models" != "https://soroka-nest.$feed_domain" ]]; then
+  echo "FAIL: SorokaModelsURL must be https://soroka-nest.$feed_domain (is: '$models')"; fail=1
+fi
+for f in "$bin" "$bin.debug.dylib"; do
+  [[ -f "$f" ]] || continue
+  urls=$(strings -a "$f" | grep -oE "https?://[A-Za-z0-9._~:/?#@!\$&'()*+,;=%-]+" | sort -u \
+    | grep -vE "^https?://(www\.)?apple\.com/DTDs/" | grep -vxF "$models" || true)
+  if [[ -n "$urls" ]]; then
+    echo "FAIL: URL literals in ${f#$app/} (only the models host may appear):"; echo "$urls" | sed 's/^/    /'; fail=1
+  fi
+done
 
 # 2. The app binary may link Sparkle only as the embedded @rpath framework.
 other=$(otool -L "$bin" | tail -n +2 | sed -E 's/^[[:space:]]+//; s/ \(compatibility.*$//' | grep -vE "^(/usr/lib/|/System/Library/|@rpath/Sparkle\.framework/|@rpath/$exe\.debug\.dylib$)" || true)
@@ -65,4 +92,4 @@ fi
 
 if (( fail )); then exit 1; fi
 note=""; [[ -d "$sparkle" ]] && note=" (Sparkle: same team, no system profile, https feed)"
-echo "PASS: no networking in $count Mach-O file(s) outside Sparkle.framework$note"
+echo "PASS: $count Mach-O file(s) outside Sparkle.framework: URLSession only in the app binary, to $models only$note"

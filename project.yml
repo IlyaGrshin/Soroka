@@ -16,8 +16,8 @@ settings:
 packages:
   SorokaKit:
     path: Packages/SorokaKit
-  # Updates (Release: daily background check of the appcast, EdDSA-signed DMGs). The only networking in the app;
-  # Bench/scripts/privacy_audit.sh allows it inside Sparkle.framework and nowhere else.
+  # Updates (Release: daily background check of the appcast, EdDSA-signed DMGs). Besides the model downloads
+  # (SorokaDelivery, only to SOROKA_MODELS_URL) the only networking in the app; Bench/scripts/privacy_audit.sh checks both.
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     from: 2.10.0
@@ -27,6 +27,16 @@ targets:
     platform: macOS
     sources:
       - path: App/Soroka
+        excludes: ["Generated/**"]
+      # Model-host keys from the keychain, written by the pre-build phase below (gitignored, never committed).
+      - path: App/Soroka/Generated/NestSecrets.swift
+        optional: true
+    preBuildScripts:
+      - name: Model host keys (keychain → Generated/NestSecrets.swift)
+        script: zsh "$SRCROOT/Tools/gen_nest_secrets.sh" "$SRCROOT/App/Soroka/Generated/NestSecrets.swift"
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(SRCROOT)/App/Soroka/Generated/NestSecrets.swift
     dependencies:
       - package: SorokaKit
         product: SorokaKit
@@ -47,8 +57,10 @@ targets:
         # Sparkle. Feed and key come from build settings (below): the app starts the updater only when both are real.
         SUFeedURL: $(SPARKLE_FEED_URL)
         SUPublicEDKey: $(SPARKLE_PUBLIC_ED_KEY)
-        # Model packs host (not used for networking yet; read by the model downloader once it exists).
+        # Model packs host (ModelDelivery → SorokaDelivery.ModelDownloader) and the Ed25519 public key of its signed
+        # manifest (Tools/pack_models.sh keys prints it). Empty key = downloads report "not configured".
         SorokaModelsURL: $(SOROKA_MODELS_URL)
+        SorokaManifestPublicKey: $(SOROKA_MANIFEST_PUBLIC_KEY)
         SUEnableAutomaticChecks: true
         SUScheduledCheckInterval: 86400
         SUAllowsAutomaticUpdates: false
@@ -75,6 +87,8 @@ targets:
         SPARKLE_FEED_URL: https://soroka-tail.$(SOROKA_HOST_DOMAIN)/appcast.xml
         SOROKA_MODELS_URL: https://soroka-nest.$(SOROKA_HOST_DOMAIN)
         SPARKLE_PUBLIC_ED_KEY: "YcB/f0y9WK0RdC8f3pcV4G9q20EptH9ruNpkX1kw0C0="
+        # Ed25519 public key (base64, raw 32 bytes) of the model manifest: `zsh Tools/pack_models.sh keys` prints it.
+        SOROKA_MANIFEST_PUBLIC_KEY: ""
       configs:
         Debug:
           # A separate app "Soroka Dev" (com.grshn.soroka.dev): own TCC grants and defaults, never confused with the

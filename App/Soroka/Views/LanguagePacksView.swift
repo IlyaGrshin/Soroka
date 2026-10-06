@@ -1,0 +1,228 @@
+import SorokaDelivery
+import SwiftUI
+
+/// Language selection with sizes, download progress and errors: onboarding «Языки» and Settings → Модели.
+struct LanguagePacksSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var delivery = ModelDelivery.shared
+    /// Settings shows installed state, updates and an explicit Apply for removals.
+    var showsManagement = false
+
+    var body: some View {
+        Section {
+            ForEach(delivery.languagePacks) { pack in
+                LanguageRow(pack: pack, delivery: delivery)
+            }
+            ForEach(delivery.requiredPacks) { pack in
+                RequiredPackRow(pack: pack, delivery: delivery)
+            }
+        } header: {
+            Text("Языки распознавания")
+        } footer: {
+            Text("Распознавание речи и пауз, конца фразы и говорящих ставится всегда. Без английского пакета английские субтитры и звонки распознаёт система macOS — хуже, но без скачивания.")
+        }
+
+        Section {
+            summary
+            controls
+            if let notice = delivery.notice, delivery.isRunning {
+                Label(notice, systemImage: "arrow.clockwise").foregroundStyle(.secondary)
+            }
+            if case .failed(let message) = delivery.activity {
+                ErrorRow(message: message) { delivery.apply() }
+            } else if let message = delivery.manifestState.failureText, !delivery.isRunning {
+                ErrorRow(message: message) { Task { await delivery.refresh(force: true) } }
+            }
+        }
+        .task { await delivery.refresh() }
+        .onChange(of: delivery.installed) { model.refreshSetup() }
+    }
+
+    private var plan: InstallPlan? { delivery.plan(delivery.selection) }
+
+    @ViewBuilder private var summary: some View {
+        let download = delivery.estimatedDownload(delivery.selection)
+        LabeledContent("Скачать") {
+            HStack(spacing: 6) {
+                if delivery.manifestState == .loading { ProgressView().controlSize(.small) }
+                Text(download == 0 ? "ничего" : approx(download)).monospacedDigit()
+            }
+        }
+        LabeledContent("Займёт на диске") {
+            Text(approx(delivery.totalSize(delivery.selection))).monospacedDigit()
+        }
+        if let free = delivery.freeBytes {
+            LabeledContent("Свободно") { Text(free.fileSize).monospacedDigit().foregroundStyle(.secondary) }
+        }
+    }
+
+    @ViewBuilder private var controls: some View {
+        HStack {
+            switch delivery.activity {
+            case .running:
+                Button("Пауза", systemImage: "pause.fill") { delivery.pause() }
+                Button("Отменить", role: .cancel) { delivery.cancel() }
+            case .paused:
+                Button("Продолжить", systemImage: "play.fill") { delivery.apply() }
+                    .buttonStyle(.borderedProminent)
+                Button("Отменить", role: .cancel) { delivery.cancel() }
+            case .idle, .failed:
+                let plan = plan
+                let removalsOnly = plan.map { $0.steps.isEmpty && !$0.removals.isEmpty } ?? false
+                Button(removalsOnly ? "Применить" : delivery.updates.isEmpty || !showsManagement ? "Скачать" : "Обновить",
+                       systemImage: removalsOnly ? "checkmark" : "arrow.down.circle") {
+                    delivery.apply()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(delivery.selection.isEmpty || delivery.unavailableReason != nil
+                          || (plan?.isEmpty ?? (delivery.manifestState == .loading)))
+                if showsManagement {
+                    Button("Проверить обновления", systemImage: "arrow.clockwise") {
+                        Task { await delivery.refresh(force: true) }
+                    }
+                    .disabled(delivery.manifestState == .loading)
+                }
+            }
+            Spacer()
+            if delivery.selection.isEmpty {
+                Text("Выберите хотя бы один язык").foregroundStyle(.secondary)
+            } else if let plan, plan.isEmpty, delivery.activity == .idle {
+                SetupStatusLabel(state: .done, text: "Всё установлено")
+            }
+        }
+    }
+
+    private func approx(_ bytes: Int64) -> String { (delivery.sizesAreExact ? "" : "≈ ") + bytes.fileSize }
+}
+
+/// A language checkbox with its size, state and progress.
+private struct LanguageRow: View {
+    let pack: PackSpec
+    let delivery: ModelDelivery
+
+    var body: some View {
+        let selected = Binding {
+            !Set(pack.languages).isDisjoint(with: delivery.selection)
+        } set: { on in
+            if on { delivery.selection.formUnion(pack.languages) } else { delivery.selection.subtract(pack.languages) }
+        }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Toggle(isOn: selected) {
+                    Text(pack.title)
+                    Text(pack.detail)
+                }
+                .toggleStyle(.checkbox)
+                .disabled(delivery.isRunning)
+                Spacer(minLength: 12)
+                PackStatus(id: pack.id, delivery: delivery)
+            }
+            PackProgress(id: pack.id, delivery: delivery)
+        }
+    }
+}
+
+/// Always-installed pack (VAD, end of turn, speakers).
+private struct RequiredPackRow: View {
+    let pack: PackSpec
+    let delivery: ModelDelivery
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            LabeledContent {
+                PackStatus(id: pack.id, delivery: delivery)
+            } label: {
+                Label {
+                    Text(pack.title)
+                    Text(pack.detail + " — ставится всегда")
+                } icon: {
+                    Image(systemName: "checkmark.square.fill").foregroundStyle(.tint)
+                }
+            }
+            PackProgress(id: pack.id, delivery: delivery)
+        }
+    }
+}
+
+private struct PackStatus: View {
+    let id: String
+    let delivery: ModelDelivery
+
+    var body: some View {
+        let size = (delivery.sizesAreExact ? "" : "≈ ") + delivery.installedSize(id).fileSize
+        Group {
+            switch delivery.stages[id] {
+            case .downloading?, .waiting?, .extracting?:
+                Text(size)
+            default:
+                if delivery.updateAvailable(id) {
+                    Label("Есть обновление · \(size)", systemImage: "arrow.down.circle").foregroundStyle(.tint)
+                } else if delivery.isDevelopmentInstall(id) {
+                    Label("Модели разработки", systemImage: "hammer").foregroundStyle(.secondary)
+                } else if delivery.isInstalled(id) {
+                    Label("Установлен · \(size)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                } else {
+                    Text(size).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .monospacedDigit()
+        .labelStyle(.titleAndIcon)
+    }
+}
+
+private struct PackProgress: View {
+    let id: String
+    let delivery: ModelDelivery
+
+    var body: some View {
+        if let stage = delivery.stages[id], stage != .installed {
+            let progress = delivery.progress[id]
+            VStack(alignment: .leading, spacing: 2) {
+                if stage == .extracting {
+                    ProgressView().progressViewStyle(.linear)
+                    Text("Распаковка и проверка…").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ProgressView(value: progress?.fraction ?? 0).progressViewStyle(.linear)
+                    Text(detail(progress, waiting: stage == .waiting)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            .padding(.leading, 20)
+        }
+    }
+
+    private func detail(_ progress: DownloadProgress?, waiting: Bool) -> String {
+        guard let progress else { return waiting ? "В очереди" : "Подключение…" }
+        var parts = ["\(progress.receivedBytes.fileSize) из \(progress.totalBytes.fileSize)"]
+        if delivery.activity == .paused { parts.append("пауза") }
+        if progress.bytesPerSecond > 0, delivery.isRunning {
+            parts.append("\(Int64(progress.bytesPerSecond).fileSize)/с")
+            if let eta = progress.eta {
+                parts.append("осталось " + Duration.seconds(eta.rounded(.up)).formatted(
+                    .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2)))
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
+private struct ErrorRow: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            SetupStatusLabel(state: .missing, text: message)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            Button("Повторить", action: retry)
+        }
+    }
+}
+
+#Preview("Языки") {
+    Form { LanguagePacksSection(showsManagement: true) }
+        .formStyle(.grouped)
+        .frame(width: 560, height: 520)
+        .environment(AppModel(autoStart: false))
+}
