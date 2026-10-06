@@ -6,7 +6,21 @@ import SwiftUI
     static var needsOnboardingAtLaunch = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        Self.quitOtherInstances()
         if Self.needsOnboardingAtLaunch { NSApp.setActivationPolicy(.regular) }
+    }
+
+    /// Only one Soroka may run: two would both catch Fn, both insert text and fight over the microphone.
+    /// The newest launch wins — release, Soroka Dev and pre-rename builds alike are asked to quit.
+    static let bundleIDs = ["com.grshn.soroka", "com.grshn.soroka.dev", "com.soroka.app"]
+
+    static func quitOtherInstances() {
+        let me = NSRunningApplication.current
+        for id in bundleIDs {
+            for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) where app != me {
+                app.terminate()
+            }
+        }
     }
 }
 
