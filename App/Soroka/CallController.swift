@@ -84,6 +84,10 @@ final class CallController {
     private var nemotron: NemotronDiarizer?
     /// Asset file of the loaded `nemotron` (the route can switch it, e.g. under memory pressure).
     private var nemotronFile: String?
+    #if DEBUG
+    /// Developer tools session of the running captions / call (nil when the tools are off).
+    private var dev: DevCallCapture?
+    #endif
 
     init() {
         reload()
@@ -172,9 +176,8 @@ final class CallController {
     /// (`captionsHop` user default overrides the hop). Falls back to the installed one if a model is missing.
     private func makeCaptions() async throws -> LiveCaptions? {
         let language = captionsLanguage
-        let ruRoute = Routing.route(.captions, .ru), enRoute = Routing.route(.captions, .en)
-        let hop = UserDefaults.standard.object(forKey: "captionsHop") != nil
-            ? UserDefaults.standard.double(forKey: "captionsHop") : ruRoute?.choice.double("hop") ?? 0.32
+        let enRoute = Routing.route(.captions, .en)
+        let hop = captionsHop
         let latency = enRoute?.choice.string("latency").flatMap(ParakeetEngine.StreamingLatency.init(rawValue:)) ?? .ms560
         let ru = language == "en" && enRoute != nil ? nil : try await russianEngine()
         let en = language == "ru" && ru != nil ? nil : try await englishRecognizer()
@@ -187,6 +190,12 @@ final class CallController {
         if let ru { return LiveCaptions(engine: ru, hop: hop, vad: try await makeVAD()) }
         if let en { return LiveCaptions(engine: en, latency: latency) }
         return nil
+    }
+
+    /// RU captions hop: the `captions/ru` route under the current conditions (`captionsHop` user default overrides).
+    private var captionsHop: Double {
+        UserDefaults.standard.object(forKey: "captionsHop") != nil
+            ? UserDefaults.standard.double(forKey: "captionsHop") : Routing.route(.captions, .ru)?.choice.double("hop") ?? 0.32
     }
 
     /// Live speaker labels: the `speakers.live` route — Nemotron 3 Diarization (streaming, ~20 ms per 0.72 s step on
@@ -214,8 +223,9 @@ final class CallController {
     private func labelSpeakers(_ labeller: any LiveSpeakerLabeller, _ chunks: AsyncStream<AudioChunk>) -> Task<Void, Never> {
         let panel = captions
         let live = liveCaptions
+        let probe = devProbe
         return Task.detached(priority: .userInitiated) {
-            await LiveSpeakerLabelling.run(labeller, chunks) { labels in
+            await LiveSpeakerLabelling.run(labeller, chunks, probe: probe) { labels in
                 await live?.addSpeakerLabels(labels)
                 await MainActor.run { panel.addSpeakerLabels(labels) }
             }
@@ -224,6 +234,50 @@ final class CallController {
 
     private func makeVAD() async throws -> any VoiceActivityDetector {
         try await Routing.makeVAD()
+    }
+
+    // MARK: Developer tools (Debug only)
+
+    /// Metrics sink of the dev session (nil in Release or with the tools off).
+    private var devProbe: LiveProbe? {
+        #if DEBUG
+        dev?.probe
+        #else
+        nil
+        #endif
+    }
+
+    /// Starts the dev session: metrics → journal; with capture on also audio and committed captions with speakers.
+    private func startDevSession(kind: String) {
+        #if DEBUG
+        let dev = DevCapture.captionsSession(kind: kind, language: captionsLanguage)
+        self.dev = dev
+        dev?.label("captions_ru_hop", String(captionsHop))
+        if let route = Routing.route(.speakersLive) { dev?.label("speakers_live", route.choice.model) }
+        captions.onCommitted = dev.map { dev in
+            { piece in
+                dev.caption(piece.text.trimmingCharacters(in: .whitespaces), speaker: piece.speaker.map { "S\($0 + 1)" },
+                            start: piece.start ?? -1, end: piece.end ?? -1)
+            }
+        }
+        #endif
+    }
+
+    /// `chunks`, also written to the dev session as `<source>.wav` (capture on).
+    private func devRecording(_ chunks: AsyncStream<AudioChunk>, source: String) -> AsyncStream<AudioChunk> {
+        #if DEBUG
+        dev?.recording(chunks, source: source) ?? chunks
+        #else
+        chunks
+        #endif
+    }
+
+    private func finishDevSession() {
+        #if DEBUG
+        captions.onCommitted = nil
+        dev?.finish()
+        dev = nil
+        #endif
     }
 
     func start(_ call: CallDetector.ActiveCall) async {
@@ -243,8 +297,9 @@ final class CallController {
             let tap = CallDetector.isBrowser(call.bundleID)
                 ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: call.bundleID))
                 : ProcessTapCapture(processIDs: [call.pid])
-            let micStream = try await mic.startCapture()
-            let tapStreams = AudioTee.split(try await tap.startCapture(), into: 4)
+            startDevSession(kind: "call")
+            let micStream = devRecording(try await mic.startCapture(), source: "mic")
+            let tapStreams = AudioTee.split(devRecording(try await tap.startCapture(), source: "remote"), into: 4)
             let spool = try TemporaryAudioSpool()
             // Each channel decides its language from its own speech (the mic "Я" separately from the app).
             let me = CallTranscriber(speaker: .me, engine: LanguageRoutedEngine(recognizers), vad: try await makeVAD(), language: nil)
@@ -254,6 +309,7 @@ final class CallController {
             spoolTask = Task { await spool.consume(tapStreams[1]) }
             if captionsEnabled, let live = try await makeCaptions() {
                 liveCaptions = live
+                await live.setProbe(devProbe)
                 let panel = captions
                 panel.show()
                 captionTask = Task {
@@ -275,6 +331,7 @@ final class CallController {
             self.spool = spool
             phase = .recording(app: appName)
         } catch {
+            finishDevSession()
             phase = .failed(String(describing: error))
         }
     }
@@ -289,13 +346,15 @@ final class CallController {
         do {
             guard let live = try await makeCaptions() else { throw SorokaError.modelNotFound("модель субтитров") }
             liveCaptions = live
+            startDevSession(kind: "captions")
+            await live.setProbe(devProbe)
             let name = NSRunningApplication(processIdentifier: app.pid)?.localizedName ?? app.bundleID
             // Diagnostic: all system audio except Soroka (the bundle-ID tap on Safari delivered no IO callbacks).
             let tap = UserDefaults.standard.bool(forKey: "captionsBundleTap") && CallDetector.isBrowser(app.bundleID)
                 ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: app.bundleID))
                 : CallDetector.isBrowser(app.bundleID) ? ProcessTapCapture(processIDs: []) : ProcessTapCapture(processIDs: [app.pid])
             callLog.info("captions: tapping \(app.bundleID, privacy: .public) → \(tap.bundleIDs.joined(separator: ","), privacy: .public) pids \(tap.processIDs, privacy: .public)")
-            let streams = AudioTee.split(try await tap.startCapture(), into: 3)
+            let streams = AudioTee.split(devRecording(try await tap.startCapture(), source: "remote"), into: 3)
             Task {
                 try? await Task.sleep(for: .seconds(2))
                 callLog.info("captions: IO callbacks after 2 s: \(tap.ioCallbacks.count)")
@@ -327,6 +386,7 @@ final class CallController {
             self.tap = tap
             phase = .captioning(app: name)
         } catch {
+            finishDevSession()
             phase = .failed(String(describing: error))
         }
     }
@@ -338,6 +398,7 @@ final class CallController {
         await diarizationTask?.value
         captions.flush()
         captions.hide()
+        finishDevSession()
         tap = nil
         captionTask = nil
         diarizationTask = nil
@@ -363,9 +424,21 @@ final class CallController {
                                             engine: recognizers?.variantKey ?? "unknown", segments: segments)
             // Final pass: speaker turns of the app channel (Nemotron offline), each speaker's language,
             // per-turn recognition (falls back to the live "Собеседники" segments).
+            captions.flush()
             let audio = try spool?.samples() ?? []
+            let postStarted = Timestamp.now()
+            let probe = devProbe
             if let recognizers, !audio.isEmpty, let turns = try await finalPassTurns(audio) {
-                let remote = try await CallFinalPass.transcribeByTurns(audio, turns: turns, recognizers: recognizers)
+                probe?.metric("post.diarize_ms", postStarted.milliseconds(to: .now()))
+                var stats = CallFinalPass.Stats()
+                let remote = try await CallFinalPass.transcribeByTurns(audio, turns: turns, recognizers: recognizers, stats: &stats)
+                if let probe {
+                    probe.metric("post.lid_ms", stats.lidMs)
+                    for (language, ms) in stats.asrMs { probe.metric("post.asr_ms[\(language)]", ms) }
+                    for (language, n) in stats.turns { probe.metric("post.turns[\(language)]", Double(n)) }
+                    probe.metric("post.audio_s", Double(audio.count) / 16_000)
+                    probe.metric("post.total_ms", postStarted.milliseconds(to: .now()))
+                }
                 if !remote.isEmpty {
                     transcript = CallTranscript(id: transcript.id, startedAt: startedAt, duration: duration, app: appName,
                                                 language: nil, engine: transcript.engine,
@@ -373,6 +446,7 @@ final class CallController {
                 }
             }
             spool?.delete()
+            finishDevSession()
             _ = try store.save(transcript)
             try? index?.index(transcript, fileDate: store.fileDate(transcript.id))
             transcripts.insert(CallMetadata(transcript).placeholder, at: 0)
@@ -381,6 +455,7 @@ final class CallController {
         } catch {
             spool?.delete()
             captions.hide()
+            finishDevSession()
             phase = .failed(String(describing: error))
         }
         tasks = []

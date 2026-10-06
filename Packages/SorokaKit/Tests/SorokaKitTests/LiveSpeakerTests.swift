@@ -94,4 +94,27 @@ import Testing
         #expect(out == [.init(speaker: 0, text: " раз")])
         #expect(aligner.add(text: " three") == [.init(speaker: 0, text: " два"), .init(speaker: 0, text: " three")])
     }
+
+    @Test func alignerPiecesCarryWordTimes() {
+        var aligner = CaptionSpeakerAligner()
+        _ = aligner.add(words: [StreamWord(text: "привет", start: 0.2, end: 0.6), StreamWord(text: "как", start: 0.7, end: 0.9)])
+        let pieces = aligner.add(LiveSpeakerLabels(spans: [SpeakerSpan(start: 0, end: 1.2, speaker: 0)], decidedUntil: 1.2))
+        #expect(pieces.first?.start == 0.2)
+        #expect(pieces.first?.end == 0.9)
+    }
+
+    /// Developer word latencies: first seen (any word at the position, volatile counts) vs committed.
+    @Test func captionWordMeterMeasuresFirstSeenAndCommit() {
+        var meter = CaptionWordMeter()
+        let a = StreamWord(text: "раз", start: 0.1, end: 0.5), b = StreamWord(text: "два", start: 0.6, end: 1.0)
+        // t = 0.7: "раз" shown as volatile; t = 1.2: "два" volatile too; t = 1.6: both committed.
+        #expect(meter.apply(committed: [], volatile: [a], now: 0.7).committed.isEmpty)
+        _ = meter.apply(committed: [], volatile: [a, b], now: 1.2)
+        let out = meter.apply(committed: [a, b], volatile: [], now: 1.6)
+        #expect(out.firstSeen.map { ($0 * 10).rounded() / 10 } == [200, 200])
+        #expect(out.committed.map { ($0 * 10).rounded() / 10 } == [1100, 600])
+        // The next word's position starts fresh after the commit.
+        let c = StreamWord(text: "три", start: 1.7, end: 2.0)
+        #expect(meter.apply(committed: [c], volatile: [], now: 2.3).firstSeen.map { ($0 * 10).rounded() / 10 } == [300])
+    }
 }

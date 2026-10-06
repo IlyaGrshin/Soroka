@@ -55,7 +55,7 @@ final class DevTools {
         DevProbe.setEnabled(enabled)
         if enabled {
             resources.start()
-            if sessions.isEmpty { sessions = Array(journal.load(days: 2).filter { $0.kind == "dictation" }.reversed().prefix(Self.maxSessions)) }
+            if sessions.isEmpty { sessions = Array(journal.load(days: 2).reversed().prefix(Self.maxSessions)) }
         } else {
             resources.stop()
         }

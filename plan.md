@@ -1068,3 +1068,16 @@ IOKit (батарея), `NSProcessInfoPowerStateDidChange`, `thermalStateDidChan
   SorokaInference: его front-end использует rnnt.
 - `Bench/model_packs.json` перечисляет ровно загружаемые файлы (пакеты speech-ru, speech-en, speakers, vad-turn;
   AOT отдельно, optional).
+
+### Инструменты разработчика: субтитры и звонки (2026-10-06, только Debug)
+`DevCapture.captionsSession` подключён в CallController (режим «только субтитры» — kind `captions`, запись звонка —
+`call`). В журнал (только числа и короткие метки): `live.word_first_seen_ms` / `live.word_committed_ms` (RU: конец
+слова → впервые видно на своей позиции / зафиксировано, по звуковым часам от первого чанка — очередь учитывается),
+`live.en_commit_lag_ms` (EN), `live.hop_ms`, `live.compute_ms_per_audio_s`, `live.speaker_label_ms` (конец span →
+метка Nemotron), `live.speaker_step_ms`, `live.lid_ms` / `lid_speech_s` / `lid_decided_at_s` / `lid_confidence` /
+`lid_switch_at_s`, метка `lid_language`; после звонка `post.diarize_ms` (с загрузкой), `post.lid_ms`,
+`post.asr_ms[ru|en]`, `post.turns[ru|en]`, `post.total_ms`. С «Сохранять звук и текст» — `mic.wav` / `remote.wav` и
+`captions.jsonl` (строки с говорящим S1…, start/end). Источник — `LiveProbe` (SorokaCalls: LiveCaptions.setProbe,
+LiveSpeakerLabelling.run(probe:), CallFinalPass.Stats). Окно: вкладка «Субтитры и звонки» — строка на сессию
+(язык, длительность, слово → видно P50/P95, → зафиксировано P95, счёт мс/с, метка P95, после звонка), детали и P50/P95
+по всем сессиям.
