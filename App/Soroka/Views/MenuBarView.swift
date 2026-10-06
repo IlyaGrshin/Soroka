@@ -31,6 +31,11 @@ struct MenuBarView: View {
                         .help("Инструменты разработчика")
                 }
                 #endif
+                if Updates.shared.isAvailable {
+                    Button("Проверить обновления…", systemImage: "arrow.down.circle") { Updates.shared.checkForUpdates() }
+                        .labelStyle(.iconOnly)
+                        .help("Проверить обновления…")
+                }
                 Spacer()
                 Button("Выйти", systemImage: "power") { NSApplication.shared.terminate(nil) }
                     .labelStyle(.iconOnly)

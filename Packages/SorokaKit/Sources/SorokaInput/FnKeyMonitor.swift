@@ -61,7 +61,7 @@ public final class FnKeyMonitor: @unchecked Sendable {
             ready.signal()
             CFRunLoopRun()
         }
-        thread.name = "com.soroka.hotkey"
+        thread.name = "com.grshn.soroka.hotkey"
         thread.qualityOfService = .userInteractive
         thread.start()
         self.thread = thread
@@ -152,7 +152,7 @@ private func fnHIDCallback(context: UnsafeMutableRawPointer?, result: IOReturn, 
     Unmanaged<FnKeyMonitor>.fromOpaque(context).takeUnretainedValue().handleHID(value)
 }
 
-private let hotkeyLog = Logger(subsystem: "com.soroka.app", category: "hotkey")
+private let hotkeyLog = Logger(subsystem: "com.grshn.soroka", category: "hotkey")
 
 private func fnTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
                            refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {

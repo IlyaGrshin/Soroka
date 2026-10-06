@@ -1,14 +1,16 @@
 # Soroka
 
 Private, on-device dictation (hold Fn → text appears in any app while you speak) and call transcription for macOS 27.
-Russian first, English second. No network: every model runs locally on Apple Core AI (ANE / CPU / GPU).
+Russian first, English second. Audio and text never leave the Mac: every model runs locally on Apple Core AI
+(ANE / CPU / GPU). The only network access is the Sparkle update check (Release builds, daily, no system profile).
 
 Plan, decisions and benchmark results: [`plan.md`](plan.md). Benchmark how-to and Core AI findings: [`Bench/README.md`](Bench/README.md).
 
 ## Layout
 
 ```
-App/Soroka/              menu-bar app: dictation (AppModel), calls (CallController), HUD, captions, calls list
+App/Soroka/              menu-bar app: dictation (AppModel), calls (CallController), HUD, captions, calls list;
+                         Distribution/: Sparkle updates, move to /Applications, settings migration
 App/SorokaTestHost/      text field that timestamps insertions (automated latency stand)
 Packages/SorokaKit/      all logic, SwiftPM:
   SorokaCore             timestamps, languages, transcription types
@@ -24,6 +26,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaInput            Fn monitor, text insertion (AX → pasteboard), caret locator
   SorokaRouter           routing.json (task × language × condition → model), ModelRouter, power/thermal/memory monitor
   SorokaBench            soroka-bench CLI
+Tools/release.sh         signed + notarized DMG and appcast (Tools/RELEASE.md); Tools/publish.sh uploads it
 Tools/convert/<model>/   Python exporters to .aimodel (coreai-torch / coreai-opt) + parity checks + RESULTS.md
 Bench/                   manifests, scripts (fetch, score, summarize, gates), results (gitignored)
 ```
@@ -36,5 +39,18 @@ xcodebuild -project Soroka.xcodeproj -scheme Soroka build       # app
 (cd Packages/SorokaKit && swift test && swift build -c release) # package + soroka-bench
 zsh Tools/install_dev_models.sh                                 # link converted models for the app
 ```
+
+Bundle ID `com.grshn.soroka` (was `com.soroka.app`: settings are migrated on first launch, macOS permissions must be
+granted once more). Debug builds are a separate app "Soroka Dev" (`com.grshn.soroka.dev`, `/Applications/Soroka Dev.app`) with own permissions and settings: `defaults write com.grshn.soroka.dev <key> …`.
+
+## Release
+
+```sh
+zsh Tools/release.sh 0.2.0 [--beta] [--skip-notarize]   # archive → Developer ID → notarize → DMG → appcast, into dist/
+zsh Tools/publish.sh 0.2.0 [--dry-run]                   # upload DMG + appcast to R2 bucket soroka-tail
+```
+
+Details, Sparkle keys and the update/model hosts (`soroka-tail` / `soroka-nest` on `SOROKA_HOST_DOMAIN`):
+[`Tools/RELEASE.md`](Tools/RELEASE.md).
 
 Models are produced by `Tools/convert/*` (see each `RESULTS.md`); large files are not in git.

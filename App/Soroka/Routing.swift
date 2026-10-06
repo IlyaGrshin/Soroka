@@ -7,7 +7,7 @@ import SorokaCore
 import SorokaInference
 import SorokaRouter
 
-private let routingLog = Logger(subsystem: "com.soroka.app", category: "routing")
+private let routingLog = Logger(subsystem: "com.grshn.soroka", category: "routing")
 
 /// The app's model routing: `routing.json` (generated from the bench) + installed models (`ModelLocator`) + runtime
 /// conditions (power, thermal state, memory pressure). One place decides which model serves dictation, captions,

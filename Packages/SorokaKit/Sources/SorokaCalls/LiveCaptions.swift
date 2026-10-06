@@ -202,7 +202,7 @@ public actor LiveCaptions {
     }
 }
 
-let captionsLog = Logger(subsystem: "com.soroka.app", category: "captions")
+let captionsLog = Logger(subsystem: "com.grshn.soroka", category: "captions")
 
 /// State machine of `LiveCaptions.AutoLanguage` (one per `run`).
 actor AutoLanguageCaptions {

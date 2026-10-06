@@ -163,4 +163,4 @@ public enum LiveSpeakerLabelling {
     }
 }
 
-private let speakerLog = Logger(subsystem: "com.soroka.app", category: "speakers")
+private let speakerLog = Logger(subsystem: "com.grshn.soroka", category: "speakers")

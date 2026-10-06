@@ -12,7 +12,7 @@ import SorokaRouter
 /// channel) + captions (`captionsLanguage`, auto by default); after stop: Nemotron diarization of the app channel →
 /// per-speaker language → per-turn recognition (GigaAM for RU, Parakeet Unified for EN) →
 /// stored text-only transcript.
-private let callLog = Logger(subsystem: "com.soroka.app", category: "calls")
+private let callLog = Logger(subsystem: "com.grshn.soroka", category: "calls")
 
 @MainActor @Observable
 final class CallController {

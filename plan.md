@@ -482,7 +482,7 @@ Soroka/
 1. Собрать и запустить: `xcodegen generate && xcodebuild -project Soroka.xcodeproj -scheme Soroka build`, открыть `.build/xcode/Build/Products/Debug/Soroka.app` (или через Xcode).
 2. Разрешения при первом запуске: Микрофон, Мониторинг ввода (Fn), Универсальный доступ (вставка), Запись звука (звонки). В «Клавиатура» → «Нажатие 🌐: Ничего не делать».
 3. **Диктовка**: TextEdit / Notes / Telegram / Chrome — зажать Fn, сказать 2–3 фразы с паузами. Ожидается: куски появляются в поле **во время речи**, плашка с промежуточным текстом под курсором, «эээ» удалены. Вкладка «Качество» — задержки (`dictation.segment_insert_ms`, `dictation.e2e_ms`).
-4. **Переключение модели**: `defaults write com.soroka.app dictationEngine parakeet` → перезапуск → то же самое (сравнить на слух/глаз с GigaAM).
+4. **Переключение модели**: `defaults write com.grshn.soroka dictationEngine parakeet` → перезапуск → то же самое (сравнить на слух/глаз с GigaAM).
 5. **Звонок**: Zoom/Telegram-звонок с кем-то (или видео с речью в браузере + микрофон). Меню → «Записать звонок» → субтитры внизу → «Стоп» → вкладка «Звонки» → расшифровка по ролям → экспорт.
 6. Сообщить всё, что сломалось (особенно: вставка в конкретных приложениях, позиция плашки, захват звука звонка).
 7. Известные риски, на которые стоит посмотреть:
@@ -898,7 +898,7 @@ YouTube-бесед (2–3 говорящих, `leshinsky/ru-youtube-diarization`
 5. ~~Убрать из комплекта LS-EEND, embedding-лейблер и Parakeet Ultra~~ — сделано, см. «Чистка моделей, этап 2».
 ### Диктовка: потоковые частичные гипотезы (2026-10-06)
 
-`DictationOptions.streamingPartials` (по умолчанию вкл., `defaults write com.soroka.app streamingPartials -bool NO` → старые
+`DictationOptions.streamingPartials` (по умолчанию вкл., `defaults write com.grshn.soroka streamingPartials -bool NO` → старые
 частичные раз в 1 с): каждые 0.32 с речи открытый сегмент перераспознаётся с низким приоритетом (не чаще 25% времени,
 не во время паузы ≥ 0.15 с и не после отпускания Fn; результат отбрасывается при фиксации сегмента), текст делится
 LocalAgreement-2 на стабильную часть и «летучий» хвост (в оверлее приглушён). Фиксация сегментов и спекулятивный хвост
@@ -1103,3 +1103,26 @@ GigaAM rnnt pal6 + Silero, M4; машина делила ANE с прогоном
 Вывод: выбор вручную подтверждён — WER в пределах δ (Golos hop 0.64 +0.47 п.п.), конец речи → сегмент не меняется
 (352 мс). Ценой экономии становится задержка слов. Значения остаются прежними. Цифры записаны в `cells.json`
 (`conditionMeasurements` с id прогонов). `make_routing.py` добавляет их в evidence ячеек lowPower/hot.
+
+### Поставка: bundle ID, подпись, DMG, Sparkle (2026-10-06)
+Bundle ID сменён: `com.soroka.app` → **`com.grshn.soroka`** (тестовый стенд — `com.grshn.soroka.testhost`). При
+первом запуске настройки копируются из старого домена через CFPreferences. Файлы в
+`~/Library/Application Support/Soroka` остаются на месте. Разрешения TCC придётся выдать заново, один раз.
+
+Подпись: Release — Developer ID (manual, hardened runtime, timestamp); Debug — Apple Development (automatic).
+Debug — отдельное приложение «Soroka Dev» (`com.grshn.soroka.dev`): свои разрешения и настройки, ставится в
+`/Applications/Soroka Dev.app`. Настройки `com.soroka.app` при первом запуске копируются и в Debug.
+
+`Tools/release.sh <версия> [--beta] [--skip-notarize]` проходит шаги по порядку: archive → export →
+codesign/privacy/budget → нотаризация приложения → DMG (фон, расстановка в Finder) → подпись и нотаризация DMG →
+staple → spctl → appcast (`generate_appcast`, только если есть ключ Sparkle). `Tools/publish.sh` загружает результат
+в R2 `soroka-tail` через wrangler.
+
+Хосты: обновления — `soroka-tail.<SOROKA_HOST_DOMAIN>`, модели — `soroka-nest.<SOROKA_HOST_DOMAIN>`, домен
+`ilyagrshn.com`.
+
+Обновления: Sparkle 2.10 (SwiftPM), проверка раз в сутки, без системного профиля, канал `beta`. Пока нет ключа
+EdDSA, обновления выключены.
+
+Release-сборка, запущенная вне /Applications, предлагает переместиться туда и перезапуститься. Подробно —
+`Tools/RELEASE.md`.

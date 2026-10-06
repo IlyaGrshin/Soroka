@@ -19,7 +19,10 @@ struct SorokaApp: App {
     private let showOnboarding: Bool
 
     init() {
-        OverlayDemo.startIfEnabled() // `defaults write com.soroka.app overlayDemo -bool YES`
+        LegacyDefaults.migrateIfNeeded() // com.soroka.app → com.grshn.soroka settings, before anything reads them
+        AppMover.offerIfNeeded()         // Release outside /Applications: offer to move + relaunch
+        Updates.shared.start()           // Release with a configured feed: daily Sparkle check
+        OverlayDemo.startIfEnabled() // `defaults write com.grshn.soroka overlayDemo -bool YES`
         #if DEBUG
         _ = DevTools.shared  // arms the developer probe before the first model load / dictation
         #endif
@@ -74,6 +77,12 @@ struct SorokaApp: App {
             SettingsView()
                 .environment(model)
                 .environment(calls)
+        }
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Проверить обновления…") { Updates.shared.checkForUpdates() }
+                    .disabled(!Updates.shared.isAvailable)
+            }
         }
     }
 }

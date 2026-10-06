@@ -40,9 +40,9 @@ public final class PerfRecorder: Sendable {
 
 /// Signpost intervals with stable names, visible in Instruments next to the Core AI instrument.
 public enum Signposts {
-    public static let dictation = OSSignposter(subsystem: "com.soroka.app", category: "Dictation")
-    public static let live = OSSignposter(subsystem: "com.soroka.app", category: "Live")
-    public static let model = OSSignposter(subsystem: "com.soroka.app", category: "Model")
+    public static let dictation = OSSignposter(subsystem: "com.grshn.soroka", category: "Dictation")
+    public static let live = OSSignposter(subsystem: "com.grshn.soroka", category: "Live")
+    public static let model = OSSignposter(subsystem: "com.grshn.soroka", category: "Model")
 
     /// Runs `body` inside a signpost interval and records its duration under `key`.
     @discardableResult
