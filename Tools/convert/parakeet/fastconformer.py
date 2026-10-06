@@ -28,6 +28,8 @@ NEG = -10000.0  # NeMo uses -10000 for masked scores (INF_VAL)
 #   "full":  "cmp" with the key bias materialized as [1,1,T,T]
 #   "none":  no masking (compile probes only)
 LENGTH_MASK = "floor"
+LENGTH_PARTS = {"sub", "key", "conv"}  # probes: which pad masks to apply
+SUB_LAYOUT = "tf"  # subsampling layout for static buckets with `length`: "tf" [1,C,T,F] (original) | "ft" [1,C,F,T]
 
 
 @dataclass
@@ -85,22 +87,34 @@ class Subsampling(nn.Module):
         """[1, n_mels, T] -> [1, T', D]. With `length` (valid frames of zero-padded feats) the time
         frames past each stage's valid length are zeroed before the next strided conv, so a padded
         static input gives exactly the unpadded result (the conv then sees zeros like its own padding)."""
-        x = feats.transpose(1, 2).unsqueeze(1)  # [1, 1, T, F]
+        ft = SUB_LAYOUT == "ft" and length is not None
+        # "ft": [1, C, F, T] with time last (kernels transposed; same math). The pad mask then broadcasts over the last
+        # axis; in the [1, C, T, F] layout the time mask was applied to the wrong frames on the Neural Engine.
+        x = feats.unsqueeze(1) if ft else feats.transpose(1, 2).unsqueeze(1)  # [1, 1, F, T] / [1, 1, T, F]
         mode = "none" if length is None else LENGTH_MASK
         n = None if mode == "none" else length.to(x.dtype)
         stride = 1
         for layer in self.layers:
-            x = layer(x)
+            if ft and isinstance(layer, nn.Conv2d):
+                x = F.conv2d(x, layer.weight.transpose(2, 3), layer.bias, layer.stride, layer.padding,
+                             layer.dilation, layer.groups)
+            else:
+                x = layer(x)
             if isinstance(layer, nn.Conv2d) and layer.stride[0] == 2 and n is not None:
                 stride *= 2
                 if mode == "floor":
                     n = torch.floor((n - 1.0) / 2.0) + 1.0
-            if isinstance(layer, nn.ReLU) and n is not None:
-                idx = torch.arange(x.shape[2], dtype=x.dtype, device=x.device)
-                ok = (idx < n) if mode == "floor" else (idx * float(stride) < n)
-                x = x * ok.to(x.dtype)[None, None, :, None]
-        b, c, t, f = x.shape
-        x = x.transpose(1, 2).reshape(b, t, c * f)
+            if isinstance(layer, nn.ReLU) and n is not None and "sub" in LENGTH_PARTS:
+                idx = torch.arange(x.shape[3 if ft else 2], dtype=x.dtype, device=x.device)
+                ok = ((idx < n) if mode == "floor" else (idx * float(stride) < n)).to(x.dtype)
+                x = x * (ok[None, None, None, :] if ft else ok[None, None, :, None])
+        if ft:
+            x = x.permute(0, 3, 1, 2)  # [1, T, C, F]
+            b, t, c, f = x.shape
+            x = x.reshape(b, t, c * f)
+        else:
+            b, c, t, f = x.shape
+            x = x.transpose(1, 2).reshape(b, t, c * f)
         return self.linear(x)
 
 
@@ -275,8 +289,9 @@ class Encoder(nn.Module):
             key_bias = ((valid - 1.0) * -NEG)[None, None, None, :]  # 0 valid, NEG padded
             if LENGTH_MASK == "full":
                 key_bias = key_bias.expand(1, 1, t, t)
-            mask = key_bias if mask is None else torch.minimum(mask, key_bias)
-            valid = valid[None, None, :]
+            if "key" in LENGTH_PARTS:
+                mask = key_bias if mask is None else torch.minimum(mask, key_bias)
+            valid = valid[None, None, :] if "conv" in LENGTH_PARTS else None
         for layer in self.layers:
             x = layer(x, pos, mask, valid)
         return x  # [1, T', D]

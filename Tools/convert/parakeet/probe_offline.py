@@ -31,6 +31,8 @@ def main():
     layers, mask, frames = int(arg("--layers", "24")), arg("--mask", "floor"), int(arg("--frames", "500"))
     fp16 = "--fp16" in sys.argv
     fastconformer.LENGTH_MASK = mask
+    fastconformer.SUB_LAYOUT = arg("--layout", "tf")
+    fastconformer.LENGTH_PARTS =set(arg("--parts", "sub,key,conv").split(","))
     if "--length-f16" in sys.argv:
         export.LENGTH_DTYPE = torch.float32
     orig = common.load_model

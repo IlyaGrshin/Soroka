@@ -19,6 +19,8 @@ load on every launch):
   * offline buckets: the Transformer-XL relative shift is done in row blocks for T > ~90 encoder frames
     (fastconformer.rel_shift; the flattened [T*(2T-1)] reshape made the ANE compiler fail from the 15 s bucket on),
     and their `length` input is fp16 (an int32 input's cast is not an ANE op). Weights are shared by the 3 functions.
+    The subsampling runs time-last ([1, C, F, T], fastconformer.SUB_LAYOUT = "ft"): in the [1, C, T, F] layout the
+    ANE applied the time pad mask (x * mask[None, None, :, None]) to the wrong frames (WER 31 % vs 3.35 % on the CPU).
 K-means results are cached on disk per weight content (.cache/kmeans/<variant>/).
 """
 
@@ -67,6 +69,8 @@ def main():
     if any(f in export.OFFLINE_BUCKETS for f in fns):
         import torch
         export.LENGTH_DTYPE = torch.float32  # fp16 `length` input: stays inside the ANE region
+        import fastconformer
+        fastconformer.SUB_LAYOUT = "ft"  # time-last subsampling: its pad mask was applied to wrong frames on the ANE
     t0 = time.time()
     program = build_asset(spec, "fp16", fns, conv_linears=not fp16, const_mask=True)
     if not fp16:
