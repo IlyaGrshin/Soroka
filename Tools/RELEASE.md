@@ -52,8 +52,8 @@ appcast, а не переписывает его; если папки нет, о
 нет. Ключ создаётся так:
 
 ```sh
-# после любой сборки пакет уже скачан: dist/build/SourcePackages/artifacts/sparkle/Sparkle/bin
-B=dist/build/SourcePackages/artifacts/sparkle/Sparkle/bin
+# после любой сборки пакет уже скачан: dist/build.noindex/SourcePackages/artifacts/sparkle/Sparkle/bin
+B=dist/build.noindex/SourcePackages/artifacts/sparkle/Sparkle/bin
 $B/generate_keys          # создаёт пару ed25519, приватный ключ остаётся в связке (сервис https://sparkle-project.org)
 $B/generate_keys -p       # печатает публичный ключ
 $B/generate_keys -x sparkle_private.key   # резервная копия приватного ключа: хранить офлайн, не в git
