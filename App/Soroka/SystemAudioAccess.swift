@@ -27,12 +27,12 @@ enum SystemAudioAccess {
         guard !wasRequested else { return true }
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = "Доступ к звуку приложений"
+        alert.messageText = String(localized: "Доступ к звуку приложений", comment: "Alert title before the system audio permission prompt")
         alert.informativeText = purpose.reason + "\n\n" + PermissionCopy.systemAudio
-            + "\n\nСейчас macOS спросит разрешение. Нажмите «Разрешить»."
+            + "\n\n" + String(localized: "Сейчас macOS спросит разрешение. Нажмите «Разрешить».", comment: "«Allow» is the button in the macOS permission prompt")
         alert.icon = NSImage(systemSymbolName: "speaker.wave.2", accessibilityDescription: nil)
-        alert.addButton(withTitle: "Продолжить")
-        alert.addButton(withTitle: "Не сейчас")
+        alert.addButton(withTitle: String(localized: "Продолжить"))
+        alert.addButton(withTitle: String(localized: "Не сейчас"))
         guard alert.runModal() == .alertFirstButtonReturn else { return false }
         await request()
         return true
@@ -43,8 +43,8 @@ enum SystemAudioAccess {
 
         var reason: String {
             switch self {
-            case .captions: "Чтобы показывать субтитры, Soroka слушает звук приложения, которое вы выбрали."
-            case .recording: "Чтобы расшифровать собеседников, Soroka слушает звук приложения звонка."
+            case .captions: String(localized: "Чтобы показывать субтитры, Soroka слушает звук приложения, которое вы выбрали.")
+            case .recording: String(localized: "Чтобы расшифровать собеседников, Soroka слушает звук приложения звонка.")
             }
         }
     }

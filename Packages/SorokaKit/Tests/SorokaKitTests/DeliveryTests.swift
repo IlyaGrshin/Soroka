@@ -183,6 +183,42 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
         #expect(manifest.packs.map(\.id) == ["core"])
     }
 
+    /// Localized pack titles: optional `titles`/`details` maps, older manifests (without them) still decode and fall
+    /// back to the Russian `title`/`detail`; signed manifests carry the maps through.
+    @Test func localizedTitlesAreOptional() throws {
+        let old = Data(#"""
+        {"schema":1,"created":"now","packs":[{"id":"ru","title":"Русский","detail":"Диктовка","languages":["ru"],
+         "required":false,"version":"a","minAppVersion":"0.1.0","installedBytes":1,"files":[],
+         "archive":{"compression":"none","size":1,"parts":[]},"addOns":[]}]}
+        """#.utf8)
+        let legacy = try JSONDecoder().decode(PackManifest.self, from: old).packs[0]
+        #expect(legacy.titles == nil)
+        #expect(legacy.localizedTitle(languages: ["en"]) == "Русский")
+        #expect(legacy.localizedDetail(languages: ["en"]) == "Диктовка")
+
+        let key = Curve25519.Signing.PrivateKey()
+        let manifest = PackManifest(created: "now", packs: [
+            PackManifest.Pack(id: "ru", title: "Русский", detail: "Диктовка", titles: ["ru": "Русский", "en": "Russian"],
+                              details: ["en": "Dictation"], languages: ["ru"], version: "a", installedBytes: 1, files: [],
+                              archive: .init(size: 1, parts: [])),
+        ])
+        let data = try JSONEncoder().encode(manifest)
+        let signature = try ManifestSignature.sign(manifest: data, privateKey: key)
+        let pack = try ManifestSignature.verify(manifest: data, signature: signature, publicKey: key.publicKey.rawRepresentation).packs[0]
+        #expect(pack.localizedTitle(languages: ["en-GB", "ru"]) == "Russian")
+        #expect(pack.localizedTitle(languages: ["ru"]) == "Русский")
+        #expect(pack.localizedDetail(languages: ["de", "en"]) == "Dictation")
+        #expect(pack.localizedDetail(languages: ["de"]) == "Диктовка")
+
+        // The bundled catalog has English for every pack, and the encoder omits absent maps.
+        for spec in try PackCatalog.bundled().packs {
+            #expect(spec.titles?["en"]?.isEmpty == false && spec.details?["en"]?.isEmpty == false)
+            #expect(spec.localizedTitle(languages: ["ru"]) == spec.title)
+        }
+        let plain = try JSONEncoder().encode(PackSpec(id: "x", title: "x", files: []))
+        #expect(!String(decoding: plain, as: UTF8.self).contains("titles"))
+    }
+
     @Test func tamperedManifestIsRejected() throws {
         let (data, signature, key) = try signed()
         var tampered = data

@@ -38,7 +38,8 @@ struct DictationSettings: View {
             Section {
                 Picker("Модель", selection: $engine) {
                     ForEach(DictationEngineChoice.allCases) { choice in
-                        Text(choice.title + (choice.isInstalled ? "" : " (не установлена)"))
+                        Text(choice.isInstalled ? choice.title
+                             : String(localized: "\(choice.title) (не установлена)", comment: "Model picker item that is not installed"))
                             .tag(choice.rawValue)
                             .disabled(!choice.isInstalled)
                     }
@@ -49,7 +50,7 @@ struct DictationSettings: View {
             } header: {
                 Text("Распознавание")
             } footer: {
-                Text((DictationEngineChoice(rawValue: engine) ?? .auto).detail + ". После смены модели распознавание перезапускается за несколько секунд.")
+                Text("\((DictationEngineChoice(rawValue: engine) ?? .auto).detail). После смены модели распознавание перезапускается за несколько секунд.")
             }
             .onChange(of: engine) { Task { await model.restartEngine() } }
 
@@ -106,7 +107,7 @@ struct DictationSettings: View {
             Section {
                 LabeledContent {
                     SetupStatusLabel(state: model.micGranted ? .done : .missing,
-                                     text: model.micGranted ? "Разрешено" : "Не разрешено")
+                                     localized: model.micGranted ? "Разрешено" : "Не разрешено")
                 } label: {
                     Text("Микрофон")
                     Text(PermissionCopy.microphone)
@@ -116,7 +117,7 @@ struct DictationSettings: View {
                 }
                 LabeledContent {
                     SetupStatusLabel(state: model.accessibilityGranted ? .done : .missing,
-                                     text: model.accessibilityGranted ? "Разрешено" : "Не разрешено")
+                                     localized: model.accessibilityGranted ? "Разрешено" : "Не разрешено")
                 } label: {
                     Text("Универсальный доступ")
                     Text(PermissionCopy.accessibility(model.dictationKey))
@@ -314,7 +315,7 @@ struct StorageSettings: View {
         .formStyle(.grouped)
         .task(id: calls.transcripts.count) { refresh() }
         .confirmationDialog("Удалить все расшифровки звонков?", isPresented: $confirmingDelete) {
-            Button("Удалить \(CallsBrowser.callCount(usage?.count ?? 0))", role: .destructive) { deleteAll() }
+            Button("Удалить \(usage?.count ?? 0) звонков", role: .destructive) { deleteAll() }
         } message: {
             Text("Это действие нельзя отменить.")
         }
@@ -330,7 +331,7 @@ struct StorageSettings: View {
             try calls.index?.removeAll()
             deleteError = nil
         } catch {
-            deleteError = "Не удалось удалить звонки. \(error.localizedDescription)"
+            deleteError = String(localized: "Не удалось удалить звонки. \(error.localizedDescription)")
         }
         calls.reload()
         calls.search("")
@@ -376,7 +377,7 @@ struct RoutingSection: View {
             LabeledContent("Условия", value: status.conditionsText)
             ForEach(status.routes) { item in
                 LabeledContent(item.task.title + (item.language == .auto ? "" : " · " + item.language.rawValue.uppercased())) {
-                    Text(item.route?.label ?? "не установлена")
+                    Text(item.route?.label ?? String(localized: "не установлена", comment: "Model status"))
                         .foregroundStyle(item.route == nil ? .secondary : .primary)
                         .help(item.route?.evidence?.summary ?? "")
                 }
@@ -399,7 +400,7 @@ struct DiagnosticsSettings: View {
                 LabeledContent("Модель диктовки", value: model.modelDescription)
                 LabeledContent("Последняя диктовка") {
                     if let ms = model.lastLatencyMs {
-                        Text("\(ms, format: .number.precision(.fractionLength(0)))\u{00A0}мс").numericValue(Int(ms))
+                        Text(ms.millisecondsText).numericValue(Int(ms))
                     } else {
                         Text("—")
                     }
@@ -435,7 +436,6 @@ struct MetricRow: View {
 
     private var metric: Metric? { Metric(rawValue: key) }
     private var budget: Budget? { metric.flatMap { PerfBudgets.all[$0] } }
-    private var unit: String { metric == .asrRTFx ? "×" : "мс" }
 
     var body: some View {
         LabeledContent {
@@ -445,7 +445,7 @@ struct MetricRow: View {
             }
         } label: {
             Text(Self.title(key))
-            Text(budget.map { "n = \(summary.count) · бюджет P95 \($0.p95.formatted())\u{00A0}\(unit)" } ?? "n = \(summary.count)")
+            Text(budget.map { String(localized: "n = \(summary.count) · бюджет P95 \(format($0.p95, digits: 0))") } ?? "n = \(summary.count)")
                 .numericValue(summary.count)
         }
     }
@@ -453,29 +453,36 @@ struct MetricRow: View {
     private func value(_ name: String, _ v: Double, over: Bool) -> some View {
         HStack(spacing: 4) {
             Text(name).foregroundStyle(.secondary)
-            Text("\(v, format: .number.precision(.fractionLength(1)))\u{00A0}\(unit)")
+            Text(format(v, digits: 1))
                 .foregroundStyle(over ? .red : .primary)
                 .numericValue((v * 10).rounded())
         }
     }
 
+    /// Milliseconds as "12.5 ms" in the UI language; the recognition speed metric is a factor ("38.0×").
+    private func format(_ v: Double, digits: Int) -> String {
+        if metric == .asrRTFx { return v.formatted(.number.precision(.fractionLength(digits))) + "×" }
+        return Measurement(value: v, unit: UnitDuration.milliseconds)
+            .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(digits))))
+    }
+
     static func title(_ key: String) -> String {
         switch Metric(rawValue: key) {
-        case .hotkeyLatency: "Нажатие клавиши → обработчик"
-        case .firstBufferLatency: "Первый звук после нажатия"
-        case .captureTail: "Хвост записи"
-        case .asrTail: "Отпускание клавиши → распознано"
-        case .postProcess: "Обработка текста"
-        case .insert: "Вставка текста"
-        case .endToEnd: "Отпускание клавиши → текст"
-        case .endToEndVisible: "Отпускание клавиши → текст на экране"
-        case .asrSegment: "Распознавание фрагмента"
-        case .asrRTFx: "Скорость распознавания"
-        case .liveChunkCompute: "Субтитры: расчёт фрагмента"
-        case .livePartialLatency: "Субтитры: задержка"
-        case .modelLoad: "Загрузка модели"
-        case .modelWarmup: "Прогрев модели"
-        case nil: key == "dictation.segment_insert_ms" ? "Вставка фрагмента при диктовке" : key
+        case .hotkeyLatency: String(localized: "Нажатие клавиши → обработчик", comment: "Latency metric")
+        case .firstBufferLatency: String(localized: "Первый звук после нажатия", comment: "Latency metric")
+        case .captureTail: String(localized: "Хвост записи", comment: "Latency metric")
+        case .asrTail: String(localized: "Отпускание клавиши → распознано", comment: "Latency metric")
+        case .postProcess: String(localized: "Обработка текста", comment: "Latency metric")
+        case .insert: String(localized: "Вставка текста", comment: "Latency metric")
+        case .endToEnd: String(localized: "Отпускание клавиши → текст", comment: "Latency metric")
+        case .endToEndVisible: String(localized: "Отпускание клавиши → текст на экране", comment: "Latency metric")
+        case .asrSegment: String(localized: "Распознавание фрагмента", comment: "Latency metric")
+        case .asrRTFx: String(localized: "Скорость распознавания", comment: "Latency metric")
+        case .liveChunkCompute: String(localized: "Субтитры: расчёт фрагмента", comment: "Latency metric")
+        case .livePartialLatency: String(localized: "Субтитры: задержка", comment: "Latency metric")
+        case .modelLoad: String(localized: "Загрузка модели", comment: "Latency metric")
+        case .modelWarmup: String(localized: "Прогрев модели", comment: "Latency metric")
+        case nil: key == "dictation.segment_insert_ms" ? String(localized: "Вставка фрагмента при диктовке", comment: "Latency metric") : key
         }
     }
 }
@@ -497,7 +504,7 @@ struct AboutSettings: View {
                     Image(nsImage: NSApp.applicationIconImage)
                         .resizable().frame(width: 64, height: 64)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Soroka").font(.title2.weight(.semibold))
+                        Text(AppInfo.name).font(.title2.weight(.semibold))
                         Text("Версия \(version)").foregroundStyle(.secondary)
                         Text("Диктовка и расшифровка звонков на этом Mac").foregroundStyle(.secondary)
                     }

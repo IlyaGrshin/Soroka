@@ -18,13 +18,13 @@ public enum RouteTask: String, Sendable, Codable, CaseIterable, Hashable {
 
     public var title: String {
         switch self {
-        case .dictation: "Диктовка"
-        case .captions: "Субтитры"
-        case .postCall: "Расшифровка после звонка"
-        case .speakersLive: "Собеседники в субтитрах"
-        case .speakersOffline: "Собеседники после звонка"
-        case .vad: "Детектор речи"
-        case .endOfTurn: "Конец фразы"
+        case .dictation: String(localized: "Диктовка", bundle: .module, comment: "Recognition task")
+        case .captions: String(localized: "Субтитры", bundle: .module, comment: "Recognition task")
+        case .postCall: String(localized: "Расшифровка после звонка", bundle: .module, comment: "Recognition task")
+        case .speakersLive: String(localized: "Собеседники в субтитрах", bundle: .module, comment: "Recognition task")
+        case .speakersOffline: String(localized: "Собеседники после звонка", bundle: .module, comment: "Recognition task")
+        case .vad: String(localized: "Детектор речи", bundle: .module, comment: "Recognition task")
+        case .endOfTurn: String(localized: "Конец фразы", bundle: .module, comment: "Recognition task")
         }
     }
 }
@@ -220,7 +220,7 @@ public struct Route: Sendable, Hashable {
     public var label: String {
         var notes: [String] = []
         if cellCondition != .normal { notes.append(cellCondition.title) }
-        if isFallback { notes.append("запасная №\(rank)") }
+        if isFallback { notes.append(String(localized: "запасная №\(rank)", bundle: .module, comment: "A fallback model and its rank, because better ones are not installed")) }
         return choice.label + (notes.isEmpty ? "" : " (\(notes.joined(separator: ", ")))")
     }
 }

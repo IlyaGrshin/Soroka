@@ -94,7 +94,7 @@ struct CallDetailView: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 Menu("Экспорт", systemImage: "square.and.arrow.up") {
                     ForEach(ExportFormat.allCases, id: \.self) { format in
-                        Button("\(format.title) (.\(format.rawValue))") { export(format) }
+                        Button { export(format) } label: { Text(verbatim: "\(format.title) (.\(format.rawValue))") }
                     }
                 }
                 .help("Экспортировать расшифровку")
@@ -143,7 +143,7 @@ struct CallDetailView: View {
             try library.save(t)
             transcript = t
         } catch {
-            onError("Не удалось сохранить изменения", error.localizedDescription)
+            onError(String(localized: "Не удалось сохранить изменения"), error.localizedDescription)
         }
     }
 
@@ -214,7 +214,7 @@ struct CallDetailView: View {
         do {
             try TranscriptExport.render(t, as: format).write(to: url, atomically: true, encoding: .utf8)
         } catch {
-            onError("Не удалось экспортировать расшифровку", error.localizedDescription)
+            onError(String(localized: "Не удалось экспортировать расшифровку"), error.localizedDescription)
         }
     }
 }
@@ -229,15 +229,15 @@ struct CallHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Название", text: $titleDraft, prompt: Text(call.app ?? "Звонок"))
+            TextField("Название", text: $titleDraft, prompt: Text(call.app ?? String(localized: "Звонок", comment: "Default call title")))
                 .textFieldStyle(.plain)
                 .font(.largeTitle.weight(.bold))
                 .focused(titleFocused)
                 .help("Нажмите, чтобы переименовать звонок")
             HStack(spacing: 14) {
                 if let app = call.app { Label(app, systemImage: "app.badge") }
-                Label(call.startedAt.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute()
-                    .locale(CallsBrowser.ru)), systemImage: "calendar")
+                Label(call.startedAt.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute()),
+                      systemImage: "calendar")
                 Label(TimeFormat.duration(call.duration), systemImage: "clock")
             }
             .font(.callout)
@@ -363,7 +363,7 @@ struct SummarySection: View {
         .background(.fill.quinary, in: .rect(cornerRadius: 14))
     }
 
-    private func list(_ title: String, _ items: [String], icon: String) -> some View {
+    private func list(_ title: LocalizedStringKey, _ items: [String], icon: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline.weight(.semibold)).padding(.top, 4)
             ForEach(items, id: \.self) { Label($0, systemImage: icon).textSelection(.enabled) }
@@ -482,7 +482,7 @@ struct FindBar: View {
                 }
                 .onExitCommand(perform: onClose)
             if !query.isEmpty {
-                Text(count == 0 ? "Нет совпадений" : "\(current + 1) из \(count)")
+                (count == 0 ? Text("Нет совпадений") : Text("\(current + 1) из \(count)", comment: "Find in call: current match of total"))
                     .font(.callout).numericValue(count * 100_000 + current).foregroundStyle(.secondary)
                     .fixedSize()
             }

@@ -13,18 +13,18 @@ struct DevToolsView: View {
         Group {
             if tools.enabled {
                 TabView {
-                    Tab("Водопад", systemImage: "chart.bar.doc.horizontal") { WaterfallTab() }
-                    Tab("Субтитры и звонки", systemImage: "captions.bubble") { CaptionsTab() }
-                    Tab("Ресурсы", systemImage: "cpu") { ResourcesTab() }
-                    Tab("Данные", systemImage: "tray.full") { DataTab() }
+                    Tab("Водопад" as String, systemImage: "chart.bar.doc.horizontal") { WaterfallTab() }
+                    Tab("Субтитры и звонки" as String, systemImage: "captions.bubble") { CaptionsTab() }
+                    Tab("Ресурсы" as String, systemImage: "cpu") { ResourcesTab() }
+                    Tab("Данные" as String, systemImage: "tray.full") { DataTab() }
                 }
             } else {
                 ContentUnavailableView {
-                    Label("Инструменты выключены", systemImage: "hammer")
+                    Label("Инструменты выключены" as String, systemImage: "hammer")
                 } description: {
-                    Text("Включите их в Настройках → Диагностика.")
+                    Text(verbatim: "Включите их в Настройках → Диагностика.")
                 } actions: {
-                    Button("Включить") { tools.enabled = true }
+                    Button("Включить" as String) { tools.enabled = true }
                 }
             }
         }
@@ -44,8 +44,8 @@ private struct WaterfallTab: View {
 
     var body: some View {
         if sessions.isEmpty {
-            ContentUnavailableView("Диктовок пока нет", systemImage: "waveform",
-                                   description: Text("Удерживайте Fn и продиктуйте фразу. Здесь появится каждая стадия по времени."))
+            ContentUnavailableView("Диктовок пока нет" as String, systemImage: "waveform",
+                                   description: Text(verbatim: "Удерживайте Fn и продиктуйте фразу. Здесь появится каждая стадия по времени."))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -53,25 +53,25 @@ private struct WaterfallTab: View {
                         OverviewChart(sessions: Array(sessions.prefix(overviewCount)), selection: $selection)
                     } label: {
                         HStack {
-                            Text("Последние диктовки (мс от нажатия Fn; щёлкните строку)")
+                            Text(verbatim: "Последние диктовки (мс от нажатия Fn; щёлкните строку)")
                             Spacer()
                             Picker("", selection: $overviewCount) {
-                                Text("10").tag(10); Text("20").tag(20); Text("50").tag(50)
+                                Text(verbatim: "10").tag(10); Text(verbatim: "20").tag(20); Text(verbatim: "50").tag(50)
                             }
                             .pickerStyle(.segmented).fixedSize()
                         }
                     }
                     if let selected {
-                        GroupBox("Диктовка \(selected.date.formatted(date: .omitted, time: .standard))") {
+                        GroupBox("Диктовка \(selected.date.formatted(date: .omitted, time: .standard))" as String) {
                             SessionDetail(record: selected)
                         }
                     }
-                    GroupBox("По всем диктовкам (\(sessions.count)): P50 / P95, мс") {
+                    GroupBox("По всем диктовкам (\(sessions.count)): P50 / P95, мс" as String) {
                         SummaryTable(rows: DevStats.summary(sessions))
                     }
                     HStack {
-                        Button("Очистить список") { tools.clearSessions() }
-                        Text("Журнал на диске не трогается.").foregroundStyle(.secondary)
+                        Button("Очистить список" as String) { tools.clearSessions() }
+                        Text(verbatim: "Журнал на диске не трогается.").foregroundStyle(.secondary)
                     }
                 }
                 .padding()
@@ -97,15 +97,15 @@ private struct OverviewChart: View {
             ForEach(sessions) { session in
                 ForEach(Array(session.spans.enumerated()), id: \.offset) { _, span in
                     if Self.lanes.contains(span.lane) {
-                        BarMark(xStart: .value("Начало", span.start), xEnd: .value("Конец", span.end),
-                                y: .value("Диктовка", label(session)), height: .ratio(span.lane == DictationWaterfall.Lane.fn ? 0.8 : 0.45))
-                            .foregroundStyle(by: .value("Стадия", StageKind.of(span)))
+                        BarMark(xStart: .value("Начало" as String, span.start), xEnd: .value("Конец" as String, span.end),
+                                y: .value("Диктовка" as String, label(session)), height: .ratio(span.lane == DictationWaterfall.Lane.fn ? 0.8 : 0.45))
+                            .foregroundStyle(by: .value("Стадия" as String, StageKind.of(span)))
                             .opacity(session.id == (selection ?? sessions.first?.id) ? 1 : 0.55)
                     }
                 }
                 ForEach(Array(session.points.enumerated()), id: \.offset) { _, point in
                     if point.lane == DictationWaterfall.Lane.partials {
-                        PointMark(x: .value("t", point.t), y: .value("Диктовка", label(session)))
+                        PointMark(x: .value("t" as String, point.t), y: .value("Диктовка" as String, label(session)))
                             .symbolSize(10)
                             .foregroundStyle(.secondary)
                     }
@@ -113,7 +113,7 @@ private struct OverviewChart: View {
             }
         }
         .chartForegroundStyleScale(StageKind.scale)
-        .chartXAxisLabel("мс от Fn↓")
+        .chartXAxisLabel("мс от Fn↓" as String)
         .chartYSelection(value: $picked)
         .frame(height: max(140, CGFloat(sessions.count) * 22 + 40))
         .onChange(of: picked) {
@@ -155,9 +155,9 @@ private struct SessionDetail: View {
         VStack(alignment: .leading, spacing: 12) {
             Chart {
                 ForEach(Array(record.spans.enumerated()), id: \.offset) { _, span in
-                    BarMark(xStart: .value("Начало", span.start), xEnd: .value("Конец", max(span.end, span.start + 1)),
-                            y: .value("Дорожка", span.lane), height: .ratio(0.6))
-                        .foregroundStyle(by: .value("Стадия", StageKind.of(span)))
+                    BarMark(xStart: .value("Начало" as String, span.start), xEnd: .value("Конец" as String, max(span.end, span.start + 1)),
+                            y: .value("Дорожка" as String, span.lane), height: .ratio(0.6))
+                        .foregroundStyle(by: .value("Стадия" as String, StageKind.of(span)))
                         .annotation(position: .overlay, alignment: .leading) {
                             if span.end - span.start > 120 {
                                 Text(span.label).font(.caption2).foregroundStyle(.primary).lineLimit(1)
@@ -165,16 +165,16 @@ private struct SessionDetail: View {
                         }
                 }
                 ForEach(Array(record.points.enumerated()), id: \.offset) { _, point in
-                    PointMark(x: .value("t", point.t), y: .value("Дорожка", point.lane))
+                    PointMark(x: .value("t" as String, point.t), y: .value("Дорожка" as String, point.lane))
                         .symbolSize(point.lane == DictationWaterfall.Lane.partials ? 20 + point.value * 6 : 40)
                         .foregroundStyle(point.lane == DictationWaterfall.Lane.partials ? Color.purple : Color.primary)
                 }
             }
             .chartForegroundStyleScale(StageKind.scale)
             .chartYScale(domain: DictationWaterfall.Lane.all)
-            .chartXAxisLabel("мс от Fn↓")
+            .chartXAxisLabel("мс от Fn↓" as String)
             .frame(height: 260)
-            Text("Энкодер/декодер внутри прохода ASR показаны по замерам движка (выровнены к концу прохода). Точки «Частичные» показывают обновления оверлея, их размер равен числу стабильных слов.")
+            Text(verbatim: "Энкодер/декодер внутри прохода ASR показаны по замерам движка (выровнены к концу прохода). Точки «Частичные» показывают обновления оверлея, их размер равен числу стабильных слов.")
                 .font(.caption).foregroundStyle(.secondary)
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                 ForEach(record.metrics.keys.sorted(), id: \.self) { key in
@@ -187,7 +187,7 @@ private struct SessionDetail: View {
                     let values = record.samples[key]!
                     GridRow {
                         Text(DevMetricTitle.title(key)).foregroundStyle(.secondary)
-                        Text("n=\(values.count)  P50 \(fmt(DevStats.percentile(values, 50)))  P95 \(fmt(DevStats.percentile(values, 95)))  max \(fmt(values.max()))")
+                        Text(verbatim: "n=\(values.count)  P50 \(fmt(DevStats.percentile(values, 50)))  P95 \(fmt(DevStats.percentile(values, 95)))  max \(fmt(values.max()))")
                             .monospacedDigit()
                     }
                 }
@@ -213,8 +213,8 @@ private struct SummaryTable: View {
     var body: some View {
         Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 4) {
             GridRow {
-                Text("Стадия").gridColumnAlignment(.leading)
-                Text("n"); Text("P50"); Text("P95"); Text("max")
+                Text(verbatim: "Стадия").gridColumnAlignment(.leading)
+                Text(verbatim: "n"); Text(verbatim: "P50"); Text(verbatim: "P95"); Text(verbatim: "max")
             }
             .font(.callout.weight(.semibold))
             Divider()
@@ -224,7 +224,7 @@ private struct SummaryTable: View {
                         Text(DevMetricTitle.title(row.key))
                         Text(row.key).font(.caption2).foregroundStyle(.tertiary)
                     }
-                    Text("\(row.count)")
+                    Text(verbatim: "\(row.count)")
                     Text(fmt(row.p50)); Text(fmt(row.p95)); Text(fmt(row.max))
                 }
                 .monospacedDigit()
@@ -319,16 +319,16 @@ private struct CaptionsTab: View {
 
     var body: some View {
         if sessions.isEmpty {
-            ContentUnavailableView("Сессий субтитров пока нет", systemImage: "captions.bubble",
-                                   description: Text("Включите субтитры или запишите звонок. Здесь появятся задержки слов, счёт, метки собеседников, язык и стадии после звонка."))
+            ContentUnavailableView("Сессий субтитров пока нет" as String, systemImage: "captions.bubble",
+                                   description: Text(verbatim: "Включите субтитры или запишите звонок. Здесь появятся задержки слов, счёт, метки собеседников, язык и стадии после звонка."))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    GroupBox("Сессии (щёлкните строку)") {
+                    GroupBox("Сессии (щёлкните строку)" as String) {
                         Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
                             GridRow {
-                                Text("Время"); Text("Вид"); Text("Язык"); Text("Длит., с"); Text("Слово → видно P50/P95")
-                                Text("→ зафикс. P95"); Text("Счёт, мс/с"); Text("Метка P95"); Text("После звонка, мс")
+                                Text(verbatim: "Время"); Text(verbatim: "Вид"); Text(verbatim: "Язык"); Text(verbatim: "Длит., с"); Text(verbatim: "Слово → видно P50/P95")
+                                Text(verbatim: "→ зафикс. P95"); Text(verbatim: "Счёт, мс/с"); Text(verbatim: "Метка P95"); Text(verbatim: "После звонка, мс")
                             }
                             .font(.callout.weight(.semibold))
                             Divider()
@@ -341,11 +341,11 @@ private struct CaptionsTab: View {
                         .font(.callout)
                     }
                     if let selected {
-                        GroupBox("\(selected.kind == "call" ? "Звонок" : "Субтитры") \(selected.date.formatted(date: .omitted, time: .standard))") {
+                        GroupBox("\(selected.kind == "call" ? "Звонок" : "Субтитры") \(selected.date.formatted(date: .omitted, time: .standard))" as String) {
                             MetricsGrid(record: selected)
                         }
                     }
-                    GroupBox("По всем сессиям (\(sessions.count)): P50 / P95") {
+                    GroupBox("По всем сессиям (\(sessions.count)): P50 / P95" as String) {
                         SummaryTable(rows: DevStats.summary(sessions))
                     }
                 }
@@ -364,10 +364,10 @@ private struct CaptionsSessionRow: View {
     var body: some View {
         GridRow {
             Text(record.date.formatted(date: .omitted, time: .standard))
-            Text(record.kind == "call" ? "звонок" : "субтитры")
+            Text(verbatim: record.kind == "call" ? "звонок" : "субтитры")
             Text(record.labels["lid_language"].map { "\(record.labels["lang"] ?? "") → \($0)" } ?? record.labels["lang"] ?? "—")
             Text(fmt(record.metrics["duration_s"]))
-            Text("\(p("live.word_first_seen_ms", 50)) / \(p("live.word_first_seen_ms", 95))")
+            Text(verbatim: "\(p("live.word_first_seen_ms", 50)) / \(p("live.word_first_seen_ms", 95))")
             Text(p("live.word_committed_ms", 95))
             Text(p("live.compute_ms_per_audio_s", 50))
             Text(p("live.speaker_label_ms", 95))
@@ -439,52 +439,52 @@ private struct ResourcesTab: View {
                         stat("Питание", latest.powerSource + (latest.lowPowerMode ? ", экономия" : ""))
                     }
                 }
-                GroupBox("CPU процесса по группам потоков, % одного ядра (\(Int(DevResourceMonitor.hz))\u{00A0}Гц, 2\u{00A0}мин)") {
+                GroupBox("CPU процесса по группам потоков, % одного ядра (\(Int(DevResourceMonitor.hz))\u{00A0}Гц, 2\u{00A0}мин)" as String) {
                     let groups = topGroups
                     Chart {
                         ForEach(monitor.loads) { load in
                             ForEach(groups, id: \.self) { group in
-                                AreaMark(x: .value("Время", load.time), y: .value("CPU", load.cpuPercentByGroup[group] ?? 0))
-                                    .foregroundStyle(by: .value("Группа", group))
+                                AreaMark(x: .value("Время" as String, load.time), y: .value("CPU" as String, load.cpuPercentByGroup[group] ?? 0))
+                                    .foregroundStyle(by: .value("Группа" as String, group))
                             }
-                            LineMark(x: .value("Время", load.time), y: .value("Всего", load.cpuPercent), series: .value("s", "всего"))
+                            LineMark(x: .value("Время" as String, load.time), y: .value("Всего" as String, load.cpuPercent), series: .value("s" as String, "всего"))
                                 .foregroundStyle(.primary)
                                 .lineStyle(StrokeStyle(lineWidth: 1))
                         }
                     }
                     .frame(height: 220)
                 }
-                GroupBox("Группы потоков сейчас") {
+                GroupBox("Группы потоков сейчас" as String) {
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 3) {
                         ForEach((monitor.latest?.cpuPercentByGroup ?? [:]).sorted { $0.value > $1.value }, id: \.key) { group, cpu in
                             GridRow {
                                 Text(group)
-                                Text("\(cpu, format: .number.precision(.fractionLength(1))) %").numericValue(Int(cpu * 10))
+                                Text(verbatim: "\(cpu.formatted(.number.precision(.fractionLength(1)))) %").numericValue(Int(cpu * 10))
                             }
                         }
                     }
                     .font(.callout)
-                    Text("Потоки без имени: пул Swift Concurrency и GCD, там идут конвейер диктовки, ASR и вставка. Вклад моделей показан в таблице ниже.")
+                    Text(verbatim: "Потоки без имени: пул Swift Concurrency и GCD, там идут конвейер диктовки, ASR и вставка. Вклад моделей показан в таблице ниже.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                GroupBox("Счёт моделей за запуск (PerfRecorder), мс") {
+                GroupBox("Счёт моделей за запуск (PerfRecorder), мс" as String) {
                     Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 3) {
                         GridRow {
-                            Text("Ключ").gridColumnAlignment(.leading)
-                            Text("n"); Text("P50"); Text("P95"); Text("max")
+                            Text(verbatim: "Ключ").gridColumnAlignment(.leading)
+                            Text(verbatim: "n"); Text(verbatim: "P50"); Text(verbatim: "P95"); Text(verbatim: "max")
                         }
                         .font(.callout.weight(.semibold))
                         ForEach(perf, id: \.key) { key, s in
                             GridRow {
                                 Text(key).lineLimit(1).truncationMode(.middle)
-                                Text("\(s.count)"); Text(fmt(s.p50)); Text(fmt(s.p95)); Text(fmt(s.max))
+                                Text(verbatim: "\(s.count)"); Text(fmt(s.p50)); Text(fmt(s.p95)); Text(fmt(s.max))
                             }
                             .numericValue(s.count)
                         }
                     }
                     .font(.callout)
                 }
-                GroupBox("Загрузка моделей (CoreAIRunner)") {
+                GroupBox("Загрузка моделей (CoreAIRunner)" as String) {
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 3) {
                         ForEach(loads) { load in
                             GridRow {
@@ -492,12 +492,12 @@ private struct ResourcesTab: View {
                                 Text(load.model).lineLimit(1).truncationMode(.middle)
                                 Text(load.computeUnit)
                                 Text(load.source).bold()
-                                Text("\(fmt(load.milliseconds))\u{00A0}мс").monospacedDigit().contentTransition(.numericText())
+                                Text(verbatim: "\(fmt(load.milliseconds))\u{00A0}мс").monospacedDigit().contentTransition(.numericText())
                             }
                         }
                     }
                     .font(.callout)
-                    Text("aot: .aimodelc импортирован сейчас; aotCache: уже в кэше; cache: JIT из кэша; jit: специализация на устройстве; +cpuBridge: пока ANE компилируется, работает CPU; aneReady: переход на ANE.")
+                    Text(verbatim: "aot: .aimodelc импортирован сейчас; aotCache: уже в кэше; cache: JIT из кэша; jit: специализация на устройстве; +cpuBridge: пока ANE компилируется, работает CPU; aneReady: переход на ANE.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -532,26 +532,26 @@ private struct DataTab: View {
         @Bindable var tools = tools
         VStack(alignment: .leading, spacing: 12) {
             Form {
-                Toggle("Сохранять звук и текст для бенча", isOn: $tools.captureEnabled)
-                LabeledContent("Журнал (только метрики)") {
+                Toggle("Сохранять звук и текст для бенча" as String, isOn: $tools.captureEnabled)
+                LabeledContent("Журнал (только метрики)" as String) {
                     HStack {
-                        Button("Экспорт…") { tools.journal.export() }
-                        Button("Показать в Finder") { Finder.reveal(tools.journal.directory) }
+                        Button("Экспорт…" as String) { tools.journal.export() }
+                        Button("Показать в Finder" as String) { Finder.reveal(tools.journal.directory) }
                     }
                 }
-                LabeledContent("Набор данных") {
+                LabeledContent("Набор данных" as String) {
                     HStack {
                         let c = store.counts
-                        Text("\(c.total) записей, с эталоном \(c.labeled), исправлено \(c.corrected), плохих \(c.bad)")
+                        Text(verbatim: "\(c.total) записей, с эталоном \(c.labeled), исправлено \(c.corrected), плохих \(c.bad)")
                             .numericValue([c.total, c.labeled, c.corrected, c.bad]).foregroundStyle(.secondary)
-                        Button("Показать в Finder") { Finder.reveal(DevTools.root.appending(path: "dataset")) }
-                        Button("Обновить") { Task { await tools.capture.sync(); store.reload() } }
+                        Button("Показать в Finder" as String) { Finder.reveal(DevTools.root.appending(path: "dataset")) }
+                        Button("Обновить" as String) { Task { await tools.capture.sync(); store.reload() } }
                     }
                 }
             }
             .formStyle(.grouped)
             .frame(height: 170)
-            Text("Бенч: soroka-bench asr --manifest dev … (берёт записи с эталоном, кроме помеченных «плохо»).")
+            Text(verbatim: "Бенч: soroka-bench asr --manifest dev … (берёт записи с эталоном, кроме помеченных «плохо»).")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
             List(store.entries) { entry in
                 ReviewRow(entry: entry, playing: store.playing == entry.id,
@@ -575,19 +575,19 @@ private struct ReviewRow: View {
                 Button(action: play) { Image(systemName: playing ? "stop.fill" : "play.fill") }
                     .buttonStyle(.borderless)
                 Text(entry.item.date.formatted(date: .abbreviated, time: .standard)).foregroundStyle(.secondary)
-                Text("\(entry.item.durationS, format: .number.precision(.fractionLength(1)))\u{00A0}с").monospacedDigit().foregroundStyle(.secondary)
+                Text(verbatim: "\(entry.item.durationS.formatted(.number.precision(.fractionLength(1))))\u{00A0}с").monospacedDigit().foregroundStyle(.secondary)
                 Text(entry.item.label).font(.caption).padding(.horizontal, 6).background(.quaternary, in: .capsule)
                 Spacer()
                 Button { mark("good") } label: { Image(systemName: entry.item.review == "good" ? "hand.thumbsup.fill" : "hand.thumbsup") }
-                    .buttonStyle(.borderless).help("Хорошая запись")
+                    .buttonStyle(.borderless).help("Хорошая запись" as String)
                 Button { mark("bad") } label: { Image(systemName: entry.item.review == "bad" ? "hand.thumbsdown.fill" : "hand.thumbsdown") }
-                    .buttonStyle(.borderless).help("Плохая запись, не брать в бенч")
+                    .buttonStyle(.borderless).help("Плохая запись, не брать в бенч" as String)
             }
             Text(entry.item.hypText).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             HStack {
-                TextField("Эталон (что было сказано)", text: $reference, axis: .vertical)
+                TextField("Эталон (что было сказано)" as String, text: $reference, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
-                Button("Сохранить") {
+                Button("Сохранить" as String) {
                     var item = entry.item
                     item.refText = reference.isEmpty ? nil : reference
                     item.corrected = reference != entry.item.insertedText
@@ -618,22 +618,22 @@ struct DevToolsSettingsSection: View {
     var body: some View {
         @Bindable var tools = tools
         Section {
-            Toggle("Инструменты разработчика", isOn: $tools.enabled)
-            Toggle("Сохранять звук и текст для бенча", isOn: $tools.captureEnabled)
+            Toggle("Инструменты разработчика" as String, isOn: $tools.enabled)
+            Toggle("Сохранять звук и текст для бенча" as String, isOn: $tools.captureEnabled)
                 .disabled(!tools.enabled)
             HStack {
-                Button("Открыть окно") {
+                Button("Открыть окно" as String) {
                     openWindow(id: "devtools")
                     NSApp.activate()
                 }
-                Button("Экспорт журнала…") { tools.journal.export() }
-                Button("Папка", systemImage: "folder") { Finder.reveal(DevTools.root) }
+                Button("Экспорт журнала…" as String) { tools.journal.export() }
+                Button("Папка" as String, systemImage: "folder") { Finder.reveal(DevTools.root) }
             }
             .disabled(!tools.enabled)
         } header: {
-            Text("Инструменты разработчика (только Debug)")
+            Text(verbatim: "Инструменты разработчика (только Debug)")
         } footer: {
-            Text("Водопад каждой диктовки, ресурсы процесса и журнал метрик (без текста и звука) в ~/Library/Application Support/Soroka-Dev. Сохранение звука и текста включается отдельно: WAV, распознанный и вставленный текст и ваши правки через 10\u{00A0}с после вставки (эталон для бенча).")
+            Text(verbatim: "Водопад каждой диктовки, ресурсы процесса и журнал метрик (без текста и звука) в ~/Library/Application Support/Soroka-Dev. Сохранение звука и текста включается отдельно: WAV, распознанный и вставленный текст и ваши правки через 10\u{00A0}с после вставки (эталон для бенча).")
         }
     }
 }

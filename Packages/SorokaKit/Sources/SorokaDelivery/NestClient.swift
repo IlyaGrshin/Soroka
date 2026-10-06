@@ -24,7 +24,7 @@ public struct NestSigner: Sendable {
     public func request(_ path: String, method: String = "GET", offset: Int64 = 0, now: Date = Date()) throws -> URLRequest {
         let clean = path.split(separator: "/").filter { $0 != "." && $0 != ".." }.joined(separator: "/")
         guard !clean.isEmpty, baseURL.scheme == "https" || ["127.0.0.1", "localhost"].contains(baseURL.host() ?? "") else {
-            throw DeliveryError.invalidData("адрес \(path)")
+            throw DeliveryError.invalidData(String(localized: "адрес \(path)", bundle: .module, comment: "Invalid download address"))
         }
         let url = baseURL.appending(path: clean)
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 60)
@@ -64,7 +64,7 @@ enum NestSession {
     }
 
     static func check(_ response: URLResponse, path: String) throws -> HTTPURLResponse {
-        guard let http = response as? HTTPURLResponse else { throw DeliveryError.network("нет ответа HTTP") }
+        guard let http = response as? HTTPURLResponse else { throw DeliveryError.network(String(localized: "нет ответа HTTP", bundle: .module)) }
         switch http.statusCode {
         case 200, 206: return http
         case 404, 403, 401: throw DeliveryError.notFound(path)
@@ -162,7 +162,7 @@ final class PartReceiver: NSObject, URLSessionDataDelegate, @unchecked Sendable 
             written += Int64(data.count)
             onBytes(Int64(data.count))
         } catch {
-            failure = DeliveryError.extraction("запись на диск: \(error.localizedDescription)")
+            failure = DeliveryError.extraction(String(localized: "запись на диск: \(error.localizedDescription)", bundle: .module))
             dataTask.cancel()
         }
     }

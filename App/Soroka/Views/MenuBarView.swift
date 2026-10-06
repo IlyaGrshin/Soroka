@@ -32,9 +32,10 @@ struct MenuBarView: View {
                     .keyboardShortcut(",")
                 #if DEBUG
                 if DevTools.shared.enabled {
-                    Button("Инструменты разработчика", systemImage: "hammer") { open("devtools") }
+                    // Dev-only: not localized.
+                    Button("Инструменты разработчика" as String, systemImage: "hammer") { open("devtools") }
                         .labelStyle(.iconOnly)
-                        .help("Инструменты разработчика")
+                        .help(Text(verbatim: "Инструменты разработчика"))
                 }
                 #endif
                 if Updates.shared.isAvailable {
@@ -46,7 +47,7 @@ struct MenuBarView: View {
                 Button("Выйти", systemImage: "power") { NSApplication.shared.terminate(nil) }
                     .labelStyle(.iconOnly)
                     .keyboardShortcut("q")
-                    .help("Выйти из Soroka")
+                    .help("Выйти из \(AppInfo.name)")
             }
             .buttonStyle(.glass)
         }
@@ -76,7 +77,16 @@ struct StatusHeader: View {
                 .frame(width: 40, height: 40)
                 .background(phase.tint.opacity(0.15), in: .circle)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Soroka").font(.headline)
+                HStack(spacing: 6) {
+                    Text(AppInfo.name).font(.headline)
+                    #if DEBUG
+                    Text(verbatim: "Dev")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(.orange.opacity(0.2), in: .capsule)
+                        .foregroundStyle(.orange)
+                    #endif
+                }
                 Text(phase.title)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -93,12 +103,12 @@ struct StatusHeader: View {
 extension AppModel.Phase {
     var title: String {
         switch self {
-        case .starting: "Готовлю модели…"
-        case .needsSetup: "Нужна настройка"
-        case .ready: "Удерживайте \(DictationKey.current.name) и говорите"
-        case .listening: "Слушаю…"
-        case .processing: "Распознаю…"
-        case .failed(let message): "Ошибка: \(message)"
+        case .starting: String(localized: "Готовлю модели…", comment: "Dictation status")
+        case .needsSetup: String(localized: "Нужна настройка", comment: "Dictation status")
+        case .ready: String(localized: "Удерживайте \(DictationKey.current.name) и говорите", comment: "Dictation status; the argument is the dictation key")
+        case .listening: String(localized: "Слушаю…", comment: "Dictation status")
+        case .processing: String(localized: "Распознаю…", comment: "Dictation status")
+        case .failed(let message): String(localized: "Ошибка: \(message)", comment: "Dictation status")
         }
     }
 
@@ -144,7 +154,7 @@ struct LastDictation: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let latencyMs {
-                Text("Отпускание клавиши → текст: \(latencyMs, format: .number.precision(.fractionLength(0)))\u{00A0}мс")
+                Text("Отпускание клавиши → текст: \(latencyMs.millisecondsText)")
                     .font(.caption).monospacedDigit().foregroundStyle(.tertiary)
                     .contentTransition(.numericText())
                     .animation(.snappy, value: Int(latencyMs))
@@ -170,14 +180,14 @@ struct QuickToggles: View {
         }
     }
 
-    private func toggle(_ title: String, _ symbol: String, isOn: Binding<Bool>) -> some View {
+    private func toggle(_ title: LocalizedStringKey, _ symbol: String, isOn: Binding<Bool>) -> some View {
         MenuToggle(title: title, symbol: symbol, isOn: isOn)
     }
 }
 
 /// A switch row: icon and title on the left, the switch at the trailing edge.
 struct MenuToggle: View {
-    let title: String
+    let title: LocalizedStringKey
     let symbol: String
     @Binding var isOn: Bool
 
@@ -218,10 +228,10 @@ struct SetupSummary: View {
 
     private var missing: [String] {
         var items: [String] = []
-        if !model.micGranted { items.append("Микрофон") }
-        if model.dictationKey.needsInputMonitoring, !model.inputMonitoringGranted { items.append("Мониторинг ввода для Fn") }
-        if !model.accessibilityGranted { items.append("Универсальный доступ") }
-        if !model.hasDictationModel { items.append("Модели не установлены") }
+        if !model.micGranted { items.append(String(localized: "Микрофон")) }
+        if model.dictationKey.needsInputMonitoring, !model.inputMonitoringGranted { items.append(String(localized: "Мониторинг ввода для Fn")) }
+        if !model.accessibilityGranted { items.append(String(localized: "Универсальный доступ")) }
+        if !model.hasDictationModel { items.append(String(localized: "Модели не установлены")) }
         return items
     }
 }
@@ -266,7 +276,7 @@ struct CallSection: View {
                             let apps = Self.captureCandidates()
                             if apps.isEmpty { Text("Нет подходящих приложений") }
                             ForEach(apps, id: \.app) { item in
-                                Button(Self.appName(item.app) + (item.playing ? "" : " · сейчас тихо")) {
+                                Button(Self.menuTitle(item)) {
                                     let app = item.app
                                     Task { await calls.startCaptions(app) }
                                 }
@@ -276,7 +286,7 @@ struct CallSection: View {
                             let apps = Self.captureCandidates()
                             if apps.isEmpty { Text("Нет подходящих приложений") }
                             ForEach(apps, id: \.app) { item in
-                                Button(Self.appName(item.app) + (item.playing ? "" : " · сейчас тихо")) {
+                                Button(Self.menuTitle(item)) {
                                     let app = item.app
                                     Task { await calls.start(app) }
                                 }
@@ -423,7 +433,7 @@ struct MenuBarIcon: View {
                     tick += 1
                 }
             }
-            .accessibilityLabel("Soroka: \(phase.title)")
+            .accessibilityLabel("\(AppInfo.name): \(phase.title)")
     }
 }
 
@@ -434,6 +444,12 @@ struct MenuBarIcon: View {
 }
 
 extension CallSection {
+    /// "Safari", or "Safari · сейчас тихо" for an app that plays nothing at the moment.
+    static func menuTitle(_ item: (app: CallDetector.ActiveCall, playing: Bool)) -> String {
+        let name = appName(item.app)
+        return item.playing ? name : String(localized: "\(name) · сейчас тихо", comment: "Capture menu item: the app is silent right now")
+    }
+
     static func appName(_ app: CallDetector.ActiveCall) -> String {
         NSRunningApplication(processIdentifier: app.pid)?.localizedName
             ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID).map { FileManager.default.displayName(atPath: $0.path) }

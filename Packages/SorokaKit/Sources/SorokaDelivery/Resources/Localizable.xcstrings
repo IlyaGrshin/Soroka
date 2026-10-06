@@ -1,0 +1,398 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "Для этих моделей нужна Soroka %@ или новее. Обновите приложение." : {
+      "comment" : "The argument is an app version",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These models need Soroka %@ or later. Update the app."
+          }
+        }
+      }
+    },
+    "Загрузка отменена." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download canceled."
+          }
+        }
+      }
+    },
+    "Загрузка приостановлена." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download paused."
+          }
+        }
+      }
+    },
+    "Не найден файл модели: %@. Скачайте модели ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model file not found: %@. Download the models again."
+          }
+        }
+      }
+    },
+    "Не удалось прочитать данные о моделях (%@). Попробуйте позже." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read the model information (%@). Try again later."
+          }
+        }
+      }
+    },
+    "Не удалось распаковать модели (%@). Скачайте их ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t unpack the models (%@). Download them again."
+          }
+        }
+      }
+    },
+    "Недостаточно места: нужно %@, свободно %@. Освободите место на диске и попробуйте снова." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Недостаточно места: нужно %1$@, свободно %2$@. Освободите место на диске и попробуйте снова."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not enough space: %1$@ needed, %2$@ available. Free up disk space and try again."
+          }
+        }
+      }
+    },
+    "Нет подключения к интернету. Подключитесь к сети и скачайте модели в Настройках → Модели." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet connection. Connect to a network and download models in Settings → Models."
+          }
+        }
+      }
+    },
+    "Нет связи с сервером моделей: %@" : {
+      "comment" : "The argument is the system's network error message",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t reach the model server: %@"
+          }
+        }
+      }
+    },
+    "Сервер моделей недоступен (код %lld). Попробуйте позже." : {
+      "comment" : "The argument is an HTTP status code",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model server isn’t available (code %lld). Try again later."
+          }
+        }
+      }
+    },
+    "Сервер моделей отклонил запрос. Проверьте дату и время на Mac и попробуйте снова." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model server refused the request. Check the date and time on your Mac and try again."
+          }
+        }
+      }
+    },
+    "Скачанный файл неполный. Попробуйте ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The downloaded file is incomplete. Try again."
+          }
+        }
+      }
+    },
+    "Скачанный файл повреждён. Попробуйте ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The downloaded file is damaged. Try again."
+          }
+        }
+      }
+    },
+    "Список моделей не прошёл проверку подписи, поэтому Soroka остановила загрузку. Попробуйте позже." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model list failed its signature check, so Soroka stopped the download. Try again later."
+          }
+        }
+      }
+    },
+    "Эта сборка не может скачивать модели. Не задано: %@." : {
+      "comment" : "The argument lists missing keys, e.g. «access key, signing key»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build can’t download models. Missing: %@."
+          }
+        }
+      }
+    },
+    "адрес %@" : {
+      "comment" : "Invalid download address",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "address %@"
+          }
+        }
+      }
+    },
+    "архив повреждён или ключ не подходит" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the archive is damaged or the key doesn’t match"
+          }
+        }
+      }
+    },
+    "запись архива: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "writing the archive: %@"
+          }
+        }
+      }
+    },
+    "запись на диск: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "writing to disk: %@"
+          }
+        }
+      }
+    },
+    "ключ" : {
+      "comment" : "Archive step that failed: the decryption key",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "key"
+          }
+        }
+      }
+    },
+    "ключ доступа" : {
+      "comment" : "Missing build setting",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "access key"
+          }
+        }
+      }
+    },
+    "ключ пакетов" : {
+      "comment" : "Missing build setting",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pack key"
+          }
+        }
+      }
+    },
+    "ключ подписи" : {
+      "comment" : "Missing build setting",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "signing key"
+          }
+        }
+      }
+    },
+    "ключ проверки подписи" : {
+      "comment" : "Missing build setting",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "signature verification key"
+          }
+        }
+      }
+    },
+    "кодирование" : {
+      "comment" : "Archive step that failed",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "encoding"
+          }
+        }
+      }
+    },
+    "манифест старее уже принятого (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the manifest is older than the one already accepted (%@)"
+          }
+        }
+      }
+    },
+    "не удалось открыть %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "couldn’t open %@"
+          }
+        }
+      }
+    },
+    "не удалось создать %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "couldn’t create %@"
+          }
+        }
+      }
+    },
+    "неверный ключ или повреждённый архив" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wrong key or damaged archive"
+          }
+        }
+      }
+    },
+    "недопустимый путь в архиве: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "invalid path in the archive: %@"
+          }
+        }
+      }
+    },
+    "нет ответа HTTP" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no HTTP response"
+          }
+        }
+      }
+    },
+    "поля архива" : {
+      "comment" : "Archive step that failed",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "archive fields"
+          }
+        }
+      }
+    },
+    "путь %@" : {
+      "comment" : "Invalid file path in a pack",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "path %@"
+          }
+        }
+      }
+    },
+    "распаковка" : {
+      "comment" : "Archive step that failed",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unpacking"
+          }
+        }
+      }
+    },
+    "схема %lld" : {
+      "comment" : "Manifest schema version",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "schema %lld"
+          }
+        }
+      }
+    },
+    "шифрование" : {
+      "comment" : "Archive step that failed",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "encryption"
+          }
+        }
+      }
+    },
+    "это не зашифрованный архив" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not an encrypted archive"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

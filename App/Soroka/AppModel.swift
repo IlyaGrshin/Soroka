@@ -249,7 +249,7 @@ final class AppModel {
                                         stepDirectory: ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused"))
         }
         guard let found = ModelLocator.gigaAM() else {
-            throw SorokaError.modelNotFound("распознавание, папка \(ModelLocator.modelsDirectory.path)")
+            throw SorokaError.modelNotFound(String(localized: "распознавание, папка \(ModelLocator.modelsDirectory.path)", comment: "Detail in «Soroka can't find a model (…)»"))
         }
         // Static-shape asset → Neural Engine; dynamic assets run fastest on CPU (ANE re-specializes per length).
         return try GigaAMEngine(modelURL: found.url, quantization: found.quantization,
@@ -539,7 +539,7 @@ final class AppModel {
                 #if DEBUG
                 DevTools.shared.dictationCancelled()
                 #endif
-                lastText = "Ошибка: \(error.localizedDescription)"
+                lastText = String(localized: "Ошибка: \(error.localizedDescription)", comment: "Dictation status")
             }
             phase = .ready
             if restartPending { await restartEngine() }

@@ -243,7 +243,8 @@ func build() throws {
                                              archive: built.archive))
         }
         packs.append(PackManifest.Pack(
-            id: spec.id, title: spec.title, detail: spec.detail, languages: spec.languages, required: spec.required,
+            id: spec.id, title: spec.title, detail: spec.detail, titles: spec.titles, details: spec.details,
+            languages: spec.languages, required: spec.required,
             version: version, minAppVersion: spec.minAppVersion, installedBytes: base.files.map(\.size).reduce(0, +),
             files: base.files, archive: base.archive, addOns: addOns))
     }

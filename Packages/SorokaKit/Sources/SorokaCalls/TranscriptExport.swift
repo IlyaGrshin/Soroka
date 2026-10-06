@@ -7,9 +7,9 @@ public enum ExportFormat: String, Sendable, CaseIterable {
     public var title: String {
         switch self {
         case .markdown: "Markdown"
-        case .text: "Текст"
-        case .srt: "Субтитры SRT"
-        case .vtt: "Субтитры WebVTT"
+        case .text: String(localized: "Текст", bundle: .module, comment: "Export format: plain text")
+        case .srt: String(localized: "Субтитры SRT", bundle: .module, comment: "Export format")
+        case .vtt: String(localized: "Субтитры WebVTT", bundle: .module, comment: "Export format")
         case .json: "JSON"
         }
     }
@@ -21,11 +21,13 @@ public enum TranscriptExport {
         switch format {
         case .markdown:
             let heading = t.title.flatMap { $0.isEmpty ? nil : $0 }
-            var lines = ["# \(heading ?? "Звонок \(dateString(t.startedAt))")", ""]
+            let defaultHeading = String(localized: "Звонок \(dateString(t.startedAt))", bundle: .module, comment: "Exported call heading with its date")
+            var lines = ["# \(heading ?? defaultHeading)", ""]
             if heading != nil { lines += [dateString(t.startedAt), ""] }
-            lines += ["Длительность: \(clock(t.duration))\(t.app.map { " · \($0)" } ?? "")", ""]
-            if let summary = t.summary, !summary.isEmpty { lines += ["## Кратко", "", summary, ""] }
-            lines += ["## Расшифровка", ""]
+            let duration = String(localized: "Длительность: \(clock(t.duration))", bundle: .module, comment: "Exported call duration, h:mm:ss")
+            lines += [duration + (t.app.map { " · \($0)" } ?? ""), ""]
+            if let summary = t.summary, !summary.isEmpty { lines += ["## " + String(localized: "Кратко", bundle: .module, comment: "Heading of the call summary"), "", summary, ""] }
+            lines += ["## " + String(localized: "Расшифровка", bundle: .module, comment: "Heading of the call transcript"), ""]
             for turn in t.turns { lines.append("**\(t.name(of: turn.speaker))** [\(clock(turn.start))]: \(turn.text)") ; lines.append("") }
             return lines.joined(separator: "\n")
         case .text:

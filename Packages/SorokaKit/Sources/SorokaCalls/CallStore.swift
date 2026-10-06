@@ -14,7 +14,9 @@ public final class CallStore: Sendable {
         /// A list placeholder (`CallMetadata.placeholder`, no segments) must not overwrite the stored transcript.
         case placeholder
 
-        public var errorDescription: String? { "Расшифровка ещё не загрузилась. Подождите пару секунд и попробуйте снова." }
+        public var errorDescription: String? {
+            String(localized: "Расшифровка ещё не загрузилась. Подождите пару секунд и попробуйте снова.", bundle: .module)
+        }
     }
 
     /// Writes (or overwrites, e.g. after a rename) the call's file atomically.

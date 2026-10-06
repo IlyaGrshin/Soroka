@@ -214,7 +214,7 @@ final class CallController {
     private func makeRecognizers() async throws -> CallRecognizers {
         let ru = try await russianEngine(), en = try await englishRecognizer()
         if ru == nil, en == nil, let apple = await appleEnglish() { return CallRecognizers(ru: nil, en: nil, fallback: apple) }
-        guard ru != nil || en != nil else { throw SorokaError.modelNotFound("модель распознавания") }
+        guard ru != nil || en != nil else { throw SorokaError.modelNotFound(String(localized: "модель распознавания", comment: "Detail in «Soroka can't find a model (…)»")) }
         return CallRecognizers(ru: ru, en: en)
     }
 
@@ -446,7 +446,7 @@ final class CallController {
         defer { startingSince = nil }
         captions.showPreparing()
         do {
-            guard let live = try await makeCaptions() else { throw SorokaError.modelNotFound("модель субтитров") }
+            guard let live = try await makeCaptions() else { throw SorokaError.modelNotFound(String(localized: "модель субтитров", comment: "Detail in «Soroka can't find a model (…)»")) }
             liveCaptions = live
             startDevSession(kind: "captions")
             await live.setProbe(devProbe)
@@ -624,7 +624,7 @@ final class CallController {
     func export(_ call: CallTranscript, as format: ExportFormat) {
         guard let transcript = call.isPlaceholder ? try? store.load(call.id) : call else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Звонок \(transcript.startedAt.formatted(date: .numeric, time: .shortened)).\(format.rawValue)"
+        panel.nameFieldStringValue = String(localized: "Звонок \(transcript.startedAt.formatted(date: .numeric, time: .shortened))", comment: "Export file name") + ".\(format.rawValue)"
             .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         guard panel.runModal() == .OK, let url = panel.url,
               let text = try? TranscriptExport.render(transcript, as: format) else { return }

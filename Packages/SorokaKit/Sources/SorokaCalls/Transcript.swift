@@ -9,9 +9,9 @@ public enum Speaker: Sendable, Codable, Hashable {
 
     public var label: String {
         switch self {
-        case .me: "Я"
-        case .others: "Собеседники"
-        case .remote(let n): "Собеседник \(n + 1)"
+        case .me: String(localized: "Я", bundle: .module, comment: "Speaker label: the user (microphone)")
+        case .others: String(localized: "Собеседники", bundle: .module, comment: "Speaker label: everyone in the call app before speakers are split")
+        case .remote(let n): String(localized: "Собеседник \(n + 1)", bundle: .module, comment: "Speaker label: a numbered remote speaker")
         }
     }
 
@@ -115,7 +115,7 @@ public struct CallTranscript: Sendable, Codable, Identifiable {
     /// Title shown in lists and exports.
     public var displayTitle: String {
         if let title, !title.isEmpty { return title }
-        return app ?? "Звонок"
+        return app ?? String(localized: "Звонок", bundle: .module, comment: "Default call title")
     }
 
     /// Name shown for a speaker in this call: the user's name if renamed, else the default label.

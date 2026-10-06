@@ -34,7 +34,7 @@ public struct CallMetadata: Sendable, Codable, Hashable, Identifiable {
     /// Title shown in lists and exports.
     public var displayTitle: String {
         if let title, !title.isEmpty { return title }
-        return app ?? "Звонок"
+        return app ?? String(localized: "Звонок", bundle: .module, comment: "Default call title")
     }
 
     /// Name shown for a speaker in this call: the user's name if renamed, else the default label.

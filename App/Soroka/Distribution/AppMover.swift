@@ -22,15 +22,7 @@ enum AppMover {
         app.setActivationPolicy(.regular)
         app.activate(ignoringOtherApps: true)
         defer { app.setActivationPolicy(.accessory) }
-        let alert = NSAlert()
-        alert.messageText = "Переместить Soroka в папку «Программы»?"
-        alert.informativeText = isOnDiskImage(source)
-            ? "Soroka запущена с образа диска. Чтобы разрешения macOS и обновления работали, приложение должно лежать в папке «Программы»."
-            : "Soroka запущена не из папки «Программы». Чтобы разрешения macOS и обновления работали, приложение должно лежать там."
-        alert.addButton(withTitle: "Переместить и перезапустить")
-        alert.addButton(withTitle: "Не перемещать")
-        alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = "Больше не спрашивать"
+        let alert = offerAlert(fromDiskImage: isOnDiskImage(source))
         let response = alert.runModal()
         if alert.suppressionButton?.state == .on, response != .alertFirstButtonReturn {
             UserDefaults.standard.set(true, forKey: suppressKey)
@@ -46,6 +38,20 @@ enum AppMover {
             showManualInstructions(error)
         }
         #endif
+    }
+
+    /// The move offer. Outside `#if !DEBUG` so Debug builds also extract its strings into the String Catalog.
+    @MainActor private static func offerAlert(fromDiskImage: Bool) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Переместить Soroka в папку «Программы»?", comment: "«Программы» is the Applications folder as Finder names it")
+        alert.informativeText = fromDiskImage
+            ? String(localized: "Soroka запущена с образа диска. Чтобы разрешения macOS и обновления работали, приложение должно лежать в папке «Программы».")
+            : String(localized: "Soroka запущена не из папки «Программы». Чтобы разрешения macOS и обновления работали, приложение должно лежать там.")
+        alert.addButton(withTitle: String(localized: "Переместить и перезапустить"))
+        alert.addButton(withTitle: String(localized: "Не перемещать"))
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = String(localized: "Больше не спрашивать")
+        return alert
     }
 
     /// Outside /Applications (translocated copies run from a random path under /private/var/folders/…/AppTranslocation).
@@ -133,15 +139,13 @@ enum AppMover {
     @MainActor private static func showManualInstructions(_ error: Error) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Не удалось переместить Soroka"
-        alert.informativeText = """
-        \(error.localizedDescription)
-
+        alert.messageText = String(localized: "Не удалось переместить Soroka")
+        alert.informativeText = error.localizedDescription + "\n\n" + String(localized: """
         Закройте Soroka и перетащите её значок в папку «Программы» в Finder или на ярлык «Applications» в окне образа диска. \
         Если там уже есть старая версия, замените её. Затем откройте Soroka из папки «Программы».
-        """
-        alert.addButton(withTitle: "Открыть «Программы»")
-        alert.addButton(withTitle: "Продолжить")
+        """)
+        alert.addButton(withTitle: String(localized: "Открыть «Программы»"))
+        alert.addButton(withTitle: String(localized: "Продолжить"))
         if alert.runModal() == .alertFirstButtonReturn {
             NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
             NSWorkspace.shared.open(applications)

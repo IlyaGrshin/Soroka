@@ -9,7 +9,7 @@ struct ModelPreparationSection: View {
     var preparation = ModelPreparation.shared
     /// Dictation already runs (CPU bridge) while the Neural Engine models are being prepared.
     var dictationWorks = false
-    var title = "Готовлю модели для этого Mac"
+    var title: LocalizedStringKey = "Готовлю модели для этого Mac"
 
     var body: some View {
         let rows = preparation.rows
@@ -18,7 +18,7 @@ struct ModelPreparationSection: View {
                 if let summary = preparation.summary {
                     ModelPreparationOverall(summary: summary, dictationWorks: dictationWorks)
                 } else {
-                    SetupStatusLabel(state: .done, text: rows.contains { if case .failed = $0.state { true } else { false } }
+                    SetupStatusLabel(state: .done, localized: rows.contains { if case .failed = $0.state { true } else { false } }
                                      ? "Подготовка завершена с ошибками" : "Модели готовы")
                 }
                 ForEach(rows) { row in
@@ -54,7 +54,7 @@ struct ModelPreparationOverall: View {
             .monospacedDigit()
             .animation(.snappy, value: summary.readyCount)
             if dictationWorks {
-                SetupStatusLabel(state: .done, text: "Диктовка уже работает: пока на CPU, потом быстрее")
+                SetupStatusLabel(state: .done, localized: "Диктовка уже работает: пока на CPU, потом быстрее")
                     .font(.callout)
             }
         }
@@ -68,7 +68,8 @@ struct PreparationETAText: View {
     let overdue: Bool
 
     var body: some View {
-        let text = overdue ? "дольше обычного, продолжаю…" : "осталось " + ApproxDuration.text(remaining)
+        let text = overdue ? String(localized: "дольше обычного, продолжаю…", comment: "Time left for a slow preparation")
+            : String(localized: "осталось \(ApproxDuration.text(remaining))", comment: "Time left, e.g. «≈ 40 s left»")
         Text(text)
             .monospacedDigit()
             .contentTransition(.numericText(countsDown: true))
@@ -113,11 +114,11 @@ struct ModelPreparationRowView: View {
 
     private var subtitle: String {
         switch row.state {
-        case .waiting: "В очереди"
-        case .preparing: row.unit == "neuralEngine" ? "Собираю для Neural Engine…" : "Собираю для этого Mac…"
-        case .bridged: "Уже работает на CPU, Neural Engine готовится"
-        case .ready: "Готово"
-        case .failed(let message): "Не удалось: \(message)"
+        case .waiting: String(localized: "В очереди", comment: "Model preparation state")
+        case .preparing: row.unit == "neuralEngine" ? String(localized: "Собираю для Neural Engine…") : String(localized: "Собираю для этого Mac…")
+        case .bridged: String(localized: "Уже работает на CPU, Neural Engine готовится")
+        case .ready: String(localized: "Готово", comment: "Model preparation state")
+        case .failed(let message): String(localized: "Не удалось: \(message)", comment: "Model preparation failed with an error message")
         }
     }
 
@@ -127,10 +128,10 @@ struct ModelPreparationRowView: View {
             return ApproxDuration.text(row.estimate)
         case .preparing, .bridged:
             let elapsed = ApproxDuration.elapsed(row.elapsed(at: now) ?? 0)
-            if row.isOverdue(at: now) { return "\(elapsed) · дольше обычного, продолжаю…" }
-            return "\(elapsed) · осталось \(ApproxDuration.text(row.remaining(at: now) ?? 0))"
+            if row.isOverdue(at: now) { return String(localized: "\(elapsed) · дольше обычного, продолжаю…") }
+            return String(localized: "\(elapsed) · осталось \(ApproxDuration.text(row.remaining(at: now) ?? 0))", comment: "Elapsed · time left")
         case .ready(let seconds):
-            return "за " + ApproxDuration.spent(seconds)
+            return String(localized: "за \(ApproxDuration.spent(seconds))", comment: "Model prepared in this time, e.g. «in 1 min 12 s»")
         case .failed:
             return ""
         }
@@ -187,7 +188,7 @@ struct PostCallProgressView: View {
                     Spacer(minLength: 4)
                     VStack(alignment: .trailing, spacing: 1) {
                         if let remaining {
-                            let text = "осталось " + ApproxDuration.text(remaining)
+                            let text = String(localized: "осталось \(ApproxDuration.text(remaining))", comment: "Time left, e.g. «≈ 40 s left»")
                             Text(text)
                                 .contentTransition(.numericText(countsDown: true))
                                 .animation(.snappy, value: text)

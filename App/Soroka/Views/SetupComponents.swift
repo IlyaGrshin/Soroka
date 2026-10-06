@@ -28,6 +28,16 @@ struct SetupStatusLabel: View {
     let state: SetupState
     let text: String
 
+    /// `text` is shown as is: pass an already localized string.
+    init(state: SetupState, text: String) {
+        self.state = state
+        self.text = text
+    }
+
+    init(state: SetupState, localized: LocalizedStringResource) {
+        self.init(state: state, text: String(localized: localized))
+    }
+
     var body: some View {
         Label {
             Text(text)
@@ -50,9 +60,11 @@ struct DictationKeySections: View {
             Picker("Клавиша диктовки", selection: $model.dictationKey) {
                 ForEach(DictationKey.allCases) { Text($0.title).tag($0) }
             }
-            LabeledContent("Удерживайте \(model.dictationKey.name)", value: "диктовка")
-            LabeledContent(model.dictationKey.name.prefix(1).uppercased() + model.dictationKey.name.dropFirst() + " + другая клавиша",
-                           value: "отмена")
+            let key = model.dictationKey.name.prefix(1).uppercased() + model.dictationKey.name.dropFirst()
+            LabeledContent("Удерживайте \(model.dictationKey.name)",
+                           value: String(localized: "диктовка", comment: "What holding the dictation key does"))
+            LabeledContent(String(localized: "\(key) + другая клавиша", comment: "Dictation key chord, e.g. «Fn + another key»"),
+                           value: String(localized: "отмена", comment: "What the dictation key chord does"))
         } header: {
             Text("Клавиша")
         } footer: {
@@ -62,7 +74,7 @@ struct DictationKeySections: View {
             Section {
                 LabeledContent("Мониторинг ввода") {
                     SetupStatusLabel(state: model.inputMonitoringGranted ? .done : .missing,
-                                     text: model.inputMonitoringGranted ? "Разрешено" : "Не разрешено")
+                                     localized: model.inputMonitoringGranted ? "Разрешено" : "Не разрешено")
                 }
                 if !model.inputMonitoringGranted {
                     Button("Разрешить…") { model.requestInputMonitoring() }
@@ -83,7 +95,7 @@ struct DictationKeySections: View {
             Section {
                 LabeledContent("Нажатие клавиши 🌐") {
                     SetupStatusLabel(state: model.fnKeyDoesNothing ? .done : .missing,
-                                     text: model.fnKeyDoesNothing ? "Действие не требуется" : "Нужно «действие не требуется»")
+                                     localized: model.fnKeyDoesNothing ? "Действие не требуется" : "Нужно «действие не требуется»")
                 }
                 if !model.fnKeyDoesNothing {
                     Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
@@ -143,7 +155,8 @@ struct ModelPacksSection: View {
         } footer: {
             if !installed.isEmpty {
                 let total = installed.compactMap { sizes[$0.id] }.reduce(0, +)
-                Text("Установлено \(installed.count) из \(packs.count)\(total > 0 ? ", всего \(total.fileSize)" : "").")
+                Text(total > 0 ? "Установлено \(installed.count) из \(packs.count), всего \(total.fileSize)."
+                     : "Установлено \(installed.count) из \(packs.count).")
                     .numericValue(total.fileSize + "\(installed.count)")
             }
         }

@@ -73,7 +73,7 @@ struct SorokaApp: App {
         .defaultSize(width: 1040, height: 700)
         .defaultLaunchBehavior(.suppressed)
 
-        Window("Настройка Soroka", id: "onboarding") {
+        Window("Настройка \(AppInfo.name)", id: "onboarding") {
             OnboardingView()
                 .environment(model)
         }
@@ -83,7 +83,7 @@ struct SorokaApp: App {
         .defaultLaunchBehavior(showOnboarding ? .presented : .suppressed)
 
         #if DEBUG
-        Window("Инструменты разработчика", id: "devtools") {
+        Window(Text(verbatim: "Инструменты разработчика"), id: "devtools") {
             DevToolsView()
                 .frame(minWidth: 760, minHeight: 520)
         }

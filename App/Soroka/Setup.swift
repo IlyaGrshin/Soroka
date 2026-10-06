@@ -58,8 +58,8 @@ extension DictationKey: Identifiable {
     var title: String {
         switch self {
         case .fn: "Fn (🌐)"
-        case .rightOption: "Правый ⌥ (Option)"
-        case .rightCommand: "Правый ⌘ (Command)"
+        case .rightOption: String(localized: "Правый ⌥ (Option)", comment: "Dictation key picker item")
+        case .rightCommand: String(localized: "Правый ⌘ (Command)", comment: "Dictation key picker item")
         }
     }
 
@@ -67,16 +67,16 @@ extension DictationKey: Identifiable {
     var name: String {
         switch self {
         case .fn: "Fn"
-        case .rightOption: "правый ⌥"
-        case .rightCommand: "правый ⌘"
+        case .rightOption: String(localized: "правый ⌥", comment: "Dictation key inside a sentence: «Hold right ⌥ and speak»")
+        case .rightCommand: String(localized: "правый ⌘", comment: "Dictation key inside a sentence: «Hold right ⌘ and speak»")
         }
     }
 
     /// What the choice costs in permissions.
     var detail: String {
         switch self {
-        case .fn: "Нужен доступ «Мониторинг ввода» и настройка клавиши 🌐."
-        case .rightOption, .rightCommand: "Хватает Универсального доступа, «Мониторинг ввода» не нужен."
+        case .fn: String(localized: "Нужен доступ «Мониторинг ввода» и настройка клавиши 🌐.")
+        case .rightOption, .rightCommand: String(localized: "Хватает Универсального доступа, «Мониторинг ввода» не нужен.")
         }
     }
 
@@ -88,16 +88,16 @@ extension DictationKey: Identifiable {
 /// One honest sentence per permission: what Soroka uses it for and what it never does. Shared by onboarding and
 /// Settings; the Info.plist usage descriptions in project.yml repeat the microphone and system audio lines.
 enum PermissionCopy {
-    static let microphone = "Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук."
-    static let inputMonitoring = "Soroka реагирует только на клавишу Fn и не видит, что вы печатаете."
+    static let microphone = String(localized: "Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук.")
+    static let inputMonitoring = String(localized: "Soroka реагирует только на клавишу Fn и не видит, что вы печатаете.")
 
     static func accessibility(_ key: DictationKey) -> String {
-        let insert = "Soroka вставляет текст туда, где стоит курсор, и читает только поле, в которое вы диктуете."
+        let insert = String(localized: "Soroka вставляет текст туда, где стоит курсор, и читает только поле, в которое вы диктуете.")
         return key.needsInputMonitoring ? insert
-            : insert + " Через этот же доступ Soroka замечает нажатие клавиши \(key.name) и не видит, что вы печатаете."
+            : insert + " " + String(localized: "Через этот же доступ Soroka замечает нажатие клавиши \(key.name) и не видит, что вы печатаете.", comment: "The argument is the dictation key, e.g. «right ⌥»")
     }
 
-    static let systemAudio = "Soroka слышит собеседников через звук выбранного приложения, только пока идёт запись или субтитры, и не сохраняет звук."
+    static let systemAudio = String(localized: "Soroka слышит собеседников через звук выбранного приложения, только пока идёт запись или субтитры, и не сохраняет звук.")
 }
 
 /// How long the microphone stays on after a dictation. A running input keeps the system's microphone indicator lit,
@@ -109,9 +109,9 @@ enum MicKeepWarm: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .off: "Выключать сразу"
-        case .minute: "Держать включённым 1 минуту"
-        case .always: "Всегда включён"
+        case .off: String(localized: "Выключать сразу", comment: "Microphone between dictations")
+        case .minute: String(localized: "Держать включённым 1 минуту", comment: "Microphone between dictations")
+        case .always: String(localized: "Всегда включён", comment: "Microphone between dictations")
         }
     }
 
@@ -138,15 +138,15 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .auto: "Авто"
+        case .auto: String(localized: "Авто", comment: "Automatic choice (model, language)")
         case .gigaAMRNNT: "GigaAM v3 RNN-T"
         }
     }
 
     var detail: String {
         switch self {
-        case .auto: "По таблице маршрутизации: лучшая установленная модель с учётом питания, нагрева и памяти"
-        case .gigaAMRNNT: "Русская модель без маршрутизации, поддерживает словарь"
+        case .auto: String(localized: "По таблице маршрутизации: лучшая установленная модель с учётом питания, нагрева и памяти")
+        case .gigaAMRNNT: String(localized: "Русская модель без маршрутизации, поддерживает словарь")
         }
     }
 
@@ -191,16 +191,16 @@ struct ModelPack: Identifiable, Sendable {
                         ModelLocator.nemotronOfflineDiarization().map { $0.appending(path: ModelLocator.nemotronOfflineFile) }]
             .compactMap(\.self)
         return [
-            ModelPack(id: "gigaam-rnnt", name: "GigaAM v3 RNN-T", purpose: "Русский: диктовка, субтитры, звонки",
+            ModelPack(id: "gigaam-rnnt", name: "GigaAM v3 RNN-T", purpose: String(localized: "Русский: диктовка, субтитры, звонки"),
                       urls: rnnt.filter { FileManager.default.fileExists(atPath: $0.path) }, isRecognizer: true),
-            ModelPack(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: "Английский: диктовка, субтитры, звонки",
+            ModelPack(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: String(localized: "Английский: диктовка, субтитры, звонки"),
                       urls: ModelLocator.parakeetUnified().map { ParakeetEngine.Assets.resolve($0.url).all } ?? [],
                       isRecognizer: false),
-            ModelPack(id: "nemotron-diar", name: "Nemotron 3 Diarization", purpose: "Собеседники в субтитрах и после звонка",
+            ModelPack(id: "nemotron-diar", name: "Nemotron 3 Diarization", purpose: String(localized: "Собеседники в субтитрах и после звонка"),
                       urls: nemotron, isRecognizer: false),
-            ModelPack(id: "silero", name: "Silero VAD", purpose: "Определение речи и пауз",
+            ModelPack(id: "silero", name: "Silero VAD", purpose: String(localized: "Определение речи и пауз"),
                       urls: ModelLocator.sileroVAD().map { [$0] } ?? [], isRecognizer: false),
-            ModelPack(id: "smart-turn", name: "Smart Turn v3.2", purpose: "Смысловой конец фразы",
+            ModelPack(id: "smart-turn", name: "Smart Turn v3.2", purpose: String(localized: "Смысловой конец фразы"),
                       urls: ModelLocator.smartTurn().map { [$0] } ?? [], isRecognizer: false),
         ]
     }
@@ -298,14 +298,28 @@ extension Permissions.SystemAudio {
 
     var text: String {
         switch self {
-        case .granted: "Разрешено"
-        case .silent: "Звук не поступает"
-        case .requested: "Запрошено"
-        case .notRequested: "Soroka спросит при первой записи"
+        case .granted: String(localized: "Разрешено", comment: "Permission status")
+        case .silent: String(localized: "Звук не поступает", comment: "System audio permission status")
+        case .requested: String(localized: "Запрошено", comment: "Permission status")
+        case .notRequested: String(localized: "Soroka спросит при первой записи", comment: "System audio permission status")
         }
     }
 }
 
 extension Int64 {
-    var fileSize: String { ByteCountFormatter.string(fromByteCount: self, countStyle: .file) }
+    var fileSize: String { formatted(.byteCount(style: .file)) }
+}
+
+/// The app's own name as the user sees it: "Soroka", or "Soroka Dev" in Debug builds (`CFBundleDisplayName`,
+/// project.yml), so titles always say which build is running. Prose that mentions the product keeps "Soroka".
+enum AppInfo {
+    static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Soroka"
+}
+
+extension Double {
+    /// Whole milliseconds with the unit in the UI language: «240 мс» / «240 ms».
+    var millisecondsText: String {
+        Measurement(value: rounded(), unit: UnitDuration.milliseconds)
+            .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0))))
+    }
 }

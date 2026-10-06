@@ -20,10 +20,10 @@ public enum RouteCondition: String, Sendable, Codable, CaseIterable, Hashable {
 
     public var title: String {
         switch self {
-        case .normal: "обычный режим"
-        case .lowPower: "экономия энергии"
-        case .hot: "перегрев"
-        case .lowMemory: "мало памяти"
+        case .normal: String(localized: "обычный режим", bundle: .module, comment: "Device condition for model routing")
+        case .lowPower: String(localized: "экономия энергии", bundle: .module, comment: "Device condition for model routing: on battery or Low Power Mode")
+        case .hot: String(localized: "перегрев", bundle: .module, comment: "Device condition for model routing")
+        case .lowMemory: String(localized: "мало памяти", bundle: .module, comment: "Device condition for model routing")
         }
     }
 }

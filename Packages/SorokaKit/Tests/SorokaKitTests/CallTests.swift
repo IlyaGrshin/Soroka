@@ -19,10 +19,11 @@ import Testing
 
     @Test func exports() throws {
         let srt = try TranscriptExport.render(transcript, as: .srt)
-        #expect(srt.hasPrefix("1\n00:00:00,000 --> 00:00:02,000\nЯ: Привет."))
+        let me = Speaker.me.label, others = Speaker.others.label
+        #expect(srt.hasPrefix("1\n00:00:00,000 --> 00:00:02,000\n\(me): Привет."))
         let vtt = try TranscriptExport.render(transcript, as: .vtt)
-        #expect(vtt.contains("00:00:04.000 --> 00:00:06.000\n<v Собеседники>Как дела?"))
-        #expect(try TranscriptExport.render(transcript, as: .markdown).contains("**Я** [00:00]: Привет. Начнём."))
+        #expect(vtt.contains("00:00:04.000 --> 00:00:06.000\n<v \(others)>Как дела?"))
+        #expect(try TranscriptExport.render(transcript, as: .markdown).contains("**\(me)** [00:00]: Привет. Начнём."))
         #expect(TranscriptExport.clock(3725) == "1:02:05")
     }
 
@@ -50,7 +51,8 @@ import Testing
         ])
         t.applyDiarization([(0, 2.2, 7), (3, 5, 3), (5.8, 8, 7)])
         #expect(t.segments.map(\.speaker) == [.remote(0), .me, .remote(1), .remote(0)])
-        #expect(t.turns.map(\.speaker.label) == ["Собеседник 1", "Я", "Собеседник 2", "Собеседник 1"])
+        #expect(t.turns.map(\.speaker.label) == [Speaker.remote(0), .me, .remote(1), .remote(0)].map(\.label))
+        #expect(Speaker.remote(1).label != Speaker.remote(0).label)
     }
 
     @Test func fullTextSearchFindsTurnsByWordPrefix() throws {
@@ -64,7 +66,7 @@ import Testing
         let hits = try index.search("отчёт пятниц")
         #expect(hits.count == 1)
         #expect(hits.first?.callID == t.id)
-        #expect(hits.first?.speaker == "Я")
+        #expect(hits.first?.speaker == Speaker.me.label)
         #expect(try index.search("release").first?.start == 10)
         #expect(try index.search("несуществующее").isEmpty)
         try index.index(t) // re-indexing replaces rows
@@ -86,11 +88,11 @@ import Testing
         try store.save(t)
         let back = try store.load(t.id)
         #expect(back.name(of: .others) == "Анна")
-        #expect(back.name(of: .me) == "Я")
+        #expect(back.name(of: .me) == Speaker.me.label)
         #expect(back.displayTitle == "Планёрка")
         #expect(back.segments == t.segments) // segments keep their speakers; only display names change
         var reset = back
-        reset.rename(.others, to: "Собеседники")
+        reset.rename(.others, to: Speaker.others.label)
         reset.rename(.me, to: " ")
         #expect(reset.speakerNames.isEmpty)
     }

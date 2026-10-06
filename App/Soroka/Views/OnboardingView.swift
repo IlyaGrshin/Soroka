@@ -10,12 +10,12 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .welcome: "Добро пожаловать"
-        case .microphone: "Микрофон"
-        case .dictationKey: "Клавиша диктовки"
-        case .accessibility: "Вставка текста"
-        case .languages: "Языки"
-        case .tryIt: "Попробуйте"
+        case .welcome: String(localized: "Добро пожаловать", comment: "Onboarding step")
+        case .microphone: String(localized: "Микрофон", comment: "Onboarding step")
+        case .dictationKey: String(localized: "Клавиша диктовки", comment: "Onboarding step")
+        case .accessibility: String(localized: "Вставка текста", comment: "Onboarding step")
+        case .languages: String(localized: "Языки", comment: "Onboarding step")
+        case .tryIt: String(localized: "Попробуйте", comment: "Onboarding step")
         }
     }
 
@@ -54,7 +54,7 @@ struct OnboardingView: View {
                         Spacer()
                         if let state = state(of: item), state != .optional {
                             Image(systemName: state.symbol).foregroundStyle(state.color)
-                                .accessibilityLabel(state == .done ? "готово" : "требуется")
+                                .accessibilityLabel(state == .done ? Text("готово") : Text("требуется"))
                         }
                     }
                 } icon: {
@@ -153,7 +153,7 @@ struct OnboardingView: View {
             .scrollDisabled(true)
 
         case .microphone:
-            OnboardingPageText(PermissionCopy.microphone)
+            OnboardingPageText(text: PermissionCopy.microphone)
             Form {
                 Section {
                     LabeledContent("Доступ к микрофону") {
@@ -173,12 +173,12 @@ struct OnboardingView: View {
             DictationKeyStep(fnKeyConfirmed: $fnKeyConfirmed)
 
         case .accessibility:
-            OnboardingPageText(PermissionCopy.accessibility(model.dictationKey))
+            OnboardingPageText(text: PermissionCopy.accessibility(model.dictationKey))
             Form {
                 Section {
                     LabeledContent("Универсальный доступ") {
                         SetupStatusLabel(state: model.accessibilityGranted ? .done : .missing,
-                                         text: model.accessibilityGranted ? "Разрешено" : "Не разрешено")
+                                         localized: model.accessibilityGranted ? "Разрешено" : "Не разрешено")
                     }
                     if !model.accessibilityGranted {
                         Button("Разрешить…") { model.requestAccessibility() }
@@ -202,13 +202,13 @@ struct OnboardingView: View {
 
     private var micText: String {
         switch model.micStatus {
-        case .granted: "Разрешено"
-        case .notDetermined: "Не запрашивалось"
-        case .denied: "Запрещено"
+        case .granted: String(localized: "Разрешено", comment: "Permission status")
+        case .notDetermined: String(localized: "Не запрашивалось", comment: "Permission status")
+        case .denied: String(localized: "Запрещено", comment: "Permission status")
         }
     }
 
-    private func feature(_ symbol: String, _ title: String, _ detail: String) -> some View {
+    private func feature(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         Label {
             Text(title)
             Text(detail)
@@ -237,7 +237,7 @@ struct OnboardingPage<Content: View>: View {
                         .foregroundStyle(.tint)
                         .frame(width: 40)
                 }
-                Text(step == .welcome ? "Soroka" : step.title)
+                Text(step == .welcome ? AppInfo.name : step.title)
                     .font(.largeTitle.weight(.semibold))
             }
             .padding(.horizontal, 20)
@@ -252,7 +252,9 @@ struct OnboardingPage<Content: View>: View {
 /// Body copy under the step title.
 struct OnboardingPageText: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    init(_ text: LocalizedStringResource) { self.text = String(localized: text) }
+    /// An already localized string.
+    init(text: String) { self.text = text }
 
     var body: some View {
         Text(text)
@@ -343,7 +345,7 @@ struct DictationStatus: View {
 
     var body: some View {
         switch phase {
-        case .ready: SetupStatusLabel(state: .done, text: "Готово, удерживайте \((DictationKey(rawValue: key) ?? .fn).name)")
+        case .ready: SetupStatusLabel(state: .done, localized: "Готово, удерживайте \((DictationKey(rawValue: key) ?? .fn).name)")
         case .listening: Label("Слушаю…", systemImage: "waveform").symbolEffect(.variableColor.iterative).foregroundStyle(.red)
         case .processing: Label("Распознаю…", systemImage: "ellipsis")
         case .starting:
@@ -358,7 +360,7 @@ struct DictationStatus: View {
                     }
                 }
             } icon: { ProgressView().controlSize(.small) }
-        case .needsSetup: SetupStatusLabel(state: .missing, text: "Настройка не завершена")
+        case .needsSetup: SetupStatusLabel(state: .missing, localized: "Настройка не завершена")
         case .failed(let message): SetupStatusLabel(state: .missing, text: message).lineLimit(2)
         }
     }

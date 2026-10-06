@@ -1,0 +1,137 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "Длительность: %@" : {
+      "comment" : "Exported call duration, h:mm:ss",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duration: %@"
+          }
+        }
+      }
+    },
+    "Звонок" : {
+      "comment" : "Default call title",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        }
+      }
+    },
+    "Звонок %@" : {
+      "comment" : "Exported call heading with its date",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call %@"
+          }
+        }
+      }
+    },
+    "Кратко" : {
+      "comment" : "Heading of the call summary",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summary"
+          }
+        }
+      }
+    },
+    "Расшифровка" : {
+      "comment" : "Heading of the call transcript",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcript"
+          }
+        }
+      }
+    },
+    "Расшифровка ещё не загрузилась. Подождите пару секунд и попробуйте снова." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The transcript hasn’t loaded yet. Wait a couple of seconds and try again."
+          }
+        }
+      }
+    },
+    "Собеседник %lld" : {
+      "comment" : "Speaker label: a numbered remote speaker",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speaker %lld"
+          }
+        }
+      }
+    },
+    "Собеседники" : {
+      "comment" : "Speaker label: everyone in the call app before speakers are split",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Others"
+          }
+        }
+      }
+    },
+    "Субтитры SRT" : {
+      "comment" : "Export format",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SRT captions"
+          }
+        }
+      }
+    },
+    "Субтитры WebVTT" : {
+      "comment" : "Export format",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebVTT captions"
+          }
+        }
+      }
+    },
+    "Текст" : {
+      "comment" : "Export format: plain text",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
+          }
+        }
+      }
+    },
+    "Я" : {
+      "comment" : "Speaker label: the user (microphone)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

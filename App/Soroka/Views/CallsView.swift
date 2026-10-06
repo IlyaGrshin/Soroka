@@ -138,7 +138,7 @@ struct CallsBrowser: View {
                                 .tag(CallSelection(id: hit.callID, at: hit.start))
                         }
                     } header: {
-                        Text("\(group.call.displayTitle) · \(group.call.startedAt.formatted(.dateTime.day().month().locale(Self.ru)))")
+                        Text(verbatim: "\(group.call.displayTitle) · \(group.call.startedAt.formatted(.dateTime.day().month()))")
                     }
                 }
             } else {
@@ -177,7 +177,7 @@ struct CallsBrowser: View {
             try library.delete(t.id)
             if selection?.id == t.id { selection = nil }
         } catch {
-            failure = ("Не удалось удалить звонок", error.localizedDescription)
+            failure = (String(localized: "Не удалось удалить звонок"), error.localizedDescription)
         }
     }
 
@@ -205,25 +205,20 @@ struct CallsBrowser: View {
         return order.map { (byID[$0]!, hits[$0]!.sorted { $0.start < $1.start }) }
     }
 
-    static let ru = Locale(identifier: "ru_RU")
-
-    /// "1 звонок", "3 звонка", "12 звонков".
+    /// "1 звонок", "3 звонка", "12 звонков" (plural variations in the string catalog).
     static func callCount(_ n: Int) -> String {
-        let mod10 = n % 10, mod100 = n % 100
-        let word = mod10 == 1 && mod100 != 11 ? "звонок"
-            : (2...4).contains(mod10) && !(12...14).contains(mod100) ? "звонка" : "звонков"
-        return "\(n) \(word)"
+        String(localized: "\(n) звонков", comment: "Number of calls")
     }
 
     static func dayTitle(_ day: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(day) { return "Сегодня" }
-        if calendar.isDateInYesterday(day) { return "Вчера" }
+        if calendar.isDateInToday(day) { return String(localized: "Сегодня") }
+        if calendar.isDateInYesterday(day) { return String(localized: "Вчера") }
         let sameYear = calendar.isDate(day, equalTo: .now, toGranularity: .year)
-        let style = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).locale(ru)
+        let style = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
         let title = sameYear ? day.formatted(style) : day.formatted(style.year())
         // "Пятница, 2 октября": only the first letter is capitalized.
-        return title.prefix(1).uppercased(with: ru) + title.dropFirst()
+        return title.prefix(1).uppercased(with: .current) + title.dropFirst()
     }
 }
 
@@ -242,10 +237,10 @@ struct CallRow: View {
             HStack(spacing: 6) {
                 if call.title?.isEmpty == false, let app = call.app {
                     Text(app)
-                    Text("·")
+                    Text(verbatim: "·")
                 }
                 Text(TimeFormat.duration(call.duration))
-                Text("·")
+                Text(verbatim: "·")
                 Text(call.speakers.map(call.name(of:)).joined(separator: ", ")).lineLimit(1)
             }
             .font(.subheadline)
@@ -262,7 +257,7 @@ struct SearchHitRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(hit.speaker) · \(TranscriptExport.clock(hit.start))")
+            Text(verbatim: "\(hit.speaker) · \(TranscriptExport.clock(hit.start))")
                 .font(.caption.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit().contentTransition(.numericText())
             Text(Self.highlighted(hit.snippet)).font(.subheadline).lineLimit(3)
         }
@@ -289,12 +284,11 @@ struct SearchHitRow: View {
 enum TimeFormat {
     static func clock(_ s: Double) -> String { TranscriptExport.clock(s) }
 
-    /// "45 сек", "12 мин", "1 ч 05 мин".
+    /// "45 с", "12 мин", "1 ч 5 мин" in the UI language.
     static func duration(_ s: Double) -> String {
         let total = Int(s.rounded())
-        if total < 60 { return "\(total)\u{00A0}с" }
-        let minutes = total / 60
-        return minutes < 60 ? "\(minutes)\u{00A0}мин" : String(format: "%d\u{00A0}ч %02d\u{00A0}мин", minutes / 60, minutes % 60)
+        if total < 60 { return Duration.seconds(total).formatted(.units(allowed: [.seconds], width: .abbreviated)) }
+        return Duration.seconds(total / 60 * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
     }
 }
 

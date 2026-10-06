@@ -41,16 +41,21 @@ import Sparkle
         let info = Bundle.main.infoDictionary ?? [:]
         let feed = (info["SUFeedURL"] as? String).flatMap(URL.init(string:))
         let key = (info["SUPublicEDKey"] as? String ?? "").trimmingCharacters(in: .whitespaces)
-        #if DEBUG
-        let reason: String? = "Отладочная сборка не проверяет обновления."
-        #else
-        let reason: String? = if feed == nil || feed?.scheme != "https" || feed?.host()?.hasSuffix(".invalid") != false {
-            "В этой сборке не задан сервер обновлений."
+        // Both texts are built in every configuration, so Debug and Release extract the same String Catalog keys.
+        let debugReason = String(localized: "Отладочная сборка не проверяет обновления.")
+        let releaseReason: String? = if feed == nil || feed?.scheme != "https" || feed?.host()?.hasSuffix(".invalid") != false {
+            String(localized: "В этой сборке не задан сервер обновлений.")
         } else if key.isEmpty {
-            "В этой сборке не задан ключ подписи обновлений."
+            String(localized: "В этой сборке не задан ключ подписи обновлений.")
         } else {
             nil
         }
+        #if DEBUG
+        let reason: String? = debugReason
+        _ = releaseReason
+        #else
+        let reason = releaseReason
+        _ = debugReason
         #endif
         unavailableReason = reason
         isAvailable = reason == nil

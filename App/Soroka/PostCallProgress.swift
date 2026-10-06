@@ -18,12 +18,13 @@ struct PostCallStatus: Equatable {
 
         var title: String {
             switch self {
-            case .finishing: "Завершаю запись…"
-            case .diarizing: "Разделяю собеседников…"
-            case let .identifying(done, total): "Определяю язык реплик · \(done) из \(total)"
-            case let .recognizing(language, done, total):
-                "Распознаю реплики\(language.map { " (\($0.rawValue.uppercased()))" } ?? "") · \(done) из \(total)"
-            case .saving: "Сохраняю расшифровку…"
+            case .finishing: String(localized: "Завершаю запись…", comment: "Post-call stage")
+            case .diarizing: String(localized: "Разделяю собеседников…", comment: "Post-call stage")
+            case let .identifying(done, total): String(localized: "Определяю язык реплик · \(done) из \(total)", comment: "Post-call stage")
+            case let .recognizing(language?, done, total):
+                String(localized: "Распознаю реплики (\(language.rawValue.uppercased())) · \(done) из \(total)", comment: "Post-call stage; the first argument is a language code, RU or EN")
+            case let .recognizing(nil, done, total): String(localized: "Распознаю реплики · \(done) из \(total)", comment: "Post-call stage")
+            case .saving: String(localized: "Сохраняю расшифровку…", comment: "Post-call stage")
             }
         }
     }

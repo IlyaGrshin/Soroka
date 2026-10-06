@@ -1,7 +1,9 @@
 name: Soroka
 options:
   bundleIdPrefix: com.grshn
-  # Russian UI: system formatters (sizes, dates, durations) and standard controls follow the app's localization.
+  # Russian is the source language: code keeps Russian literals as keys, English lives in the string catalogs
+  # (App/Soroka/Localizable.xcstrings, InfoPlist.xcstrings, SorokaKit Resources). The UI follows the system language
+  # (and the per-app language in System Settings); formatters (sizes, dates, durations) follow it too.
   developmentLanguage: ru
   deploymentTarget:
     macOS: "27.0"
@@ -13,6 +15,9 @@ settings:
     ENABLE_HARDENED_RUNTIME: YES
     DEAD_CODE_STRIPPING: YES
     SWIFT_STRICT_CONCURRENCY: complete
+    # String Catalogs: the compiler extracts String(localized:)/LocalizedStringKey literals on build.
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 packages:
   SorokaKit:
     path: Packages/SorokaKit
@@ -47,11 +52,12 @@ targets:
       properties:
         CFBundleDisplayName: $(PRODUCT_NAME)
         CFBundleDevelopmentRegion: ru
-        CFBundleLocalizations: [ru]
+        CFBundleLocalizations: [ru, en]
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.productivity
+        # Russian source text; the English translations are in App/Soroka/InfoPlist.xcstrings (same keys).
         NSMicrophoneUsageDescription: "Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук."
         NSAudioCaptureUsageDescription: "Soroka слышит собеседников через звук выбранного приложения, только пока идёт запись или субтитры, и не сохраняет звук."
         # Sparkle. Feed and key come from build settings (below): the app starts the updater only when both are real.

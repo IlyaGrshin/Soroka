@@ -1,11 +1,13 @@
 {
   "schema": 1,
-  "about": "Downloadable model packs. `files` are paths relative to the models directory (the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh); the last component may be a glob (*, ?, [...]), `exclude` filters matched names. The app installs a pack into models/<id>/<path>. AOT add-ons are found automatically: <name>.<arch>.aimodelc next to an included <name>.aimodel becomes a per-architecture add-on. Versions are content hashes computed by soroka-pack; approxBytes is shown before the signed manifest is loaded. Tools/pack_models.sh builds and publishes (Tools/RELEASE.md, «Модели»).",
+  "about": "Downloadable model packs. `files` are paths relative to the models directory (the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh); the last component may be a glob (*, ?, [...]), `exclude` filters matched names. The app installs a pack into models/<id>/<path>. AOT add-ons are found automatically: <name>.<arch>.aimodelc next to an included <name>.aimodel becomes a per-architecture add-on. Versions are content hashes computed by soroka-pack; approxBytes is shown before the signed manifest is loaded. `title`/`detail` are Russian (the fallback); `titles`/`details` map language codes to the text shown in that UI language and are copied into the manifest. Tools/pack_models.sh builds and publishes (Tools/RELEASE.md, «Модели»).",
   "packs": [
     {
       "id": "core",
       "title": "Основа",
       "detail": "Паузы в речи, конец фразы, собеседники",
+      "titles": {"ru": "Основа", "en": "Core"},
+      "details": {"ru": "Паузы в речи, конец фразы, собеседники", "en": "Speech pauses, end of phrase, speakers"},
       "languages": [],
       "required": true,
       "minAppVersion": "0.1.0",
@@ -25,6 +27,8 @@
       "id": "ru",
       "title": "Русский",
       "detail": "Диктовка, субтитры и звонки на русском (GigaAM v3)",
+      "titles": {"ru": "Русский", "en": "Russian"},
+      "details": {"ru": "Диктовка, субтитры и звонки на русском (GigaAM v3)", "en": "Dictation, captions and calls in Russian (GigaAM v3)"},
       "languages": ["ru"],
       "required": false,
       "minAppVersion": "0.1.0",
@@ -45,6 +49,8 @@
       "id": "en",
       "title": "Английский",
       "detail": "Диктовка, субтитры и звонки на английском (Parakeet Unified)",
+      "titles": {"ru": "Английский", "en": "English"},
+      "details": {"ru": "Диктовка, субтитры и звонки на английском (Parakeet Unified)", "en": "Dictation, captions and calls in English (Parakeet Unified)"},
       "languages": ["en"],
       "required": false,
       "minAppVersion": "0.1.0",

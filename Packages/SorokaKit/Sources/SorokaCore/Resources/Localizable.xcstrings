@@ -1,0 +1,79 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "Soroka не нашла нужную модель (%@). Скачайте модели в Настройках → Модели." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka can’t find a required model (%@). Download models in Settings → Models."
+          }
+        }
+      }
+    },
+    "Мониторинг ввода" : {
+      "comment" : "System Settings privacy list",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input Monitoring"
+          }
+        }
+      }
+    },
+    "Не удалось обработать звук (%@). Попробуйте ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t process the audio (%@). Try again."
+          }
+        }
+      }
+    },
+    "Нет разрешения «%@». Включите Soroka в Системных настройках → Конфиденциальность и безопасность." : {
+      "comment" : "The argument is a System Settings privacy list, e.g. «Accessibility»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka doesn’t have “%@” permission. Turn on Soroka in System Settings → Privacy & Security."
+          }
+        }
+      }
+    },
+    "Универсальный доступ" : {
+      "comment" : "System Settings privacy list",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility"
+          }
+        }
+      }
+    },
+    "Файл модели повреждён или не подходит (%@). Скачайте модели ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model file is damaged or doesn’t fit (%@). Download the models again."
+          }
+        }
+      }
+    },
+    "Эта функция не поддерживается (%@)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This feature isn’t supported (%@)."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

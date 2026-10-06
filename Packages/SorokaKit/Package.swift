@@ -3,6 +3,9 @@ import PackageDescription
 
 let package = Package(
     name: "SorokaKit",
+    // User-facing messages (errors, speaker labels, export headings, routing names) are written in Russian and
+    // translated in each target's Resources/Localizable.xcstrings; logs and `description` stay English.
+    defaultLocalization: "ru",
     platforms: [.macOS("27.0")],
     products: [
         .library(name: "SorokaKit", targets: [
@@ -13,7 +16,7 @@ let package = Package(
         .executable(name: "soroka-pack", targets: ["SorokaPack"]),
     ],
     targets: [
-        .target(name: "SorokaCore"),
+        .target(name: "SorokaCore", resources: [.process("Resources/Localizable.xcstrings")]),
         .target(name: "SorokaMetrics", dependencies: ["SorokaCore"]),
         .target(name: "SorokaAudio", dependencies: ["SorokaCore", "SorokaMetrics"]),
         .target(name: "SorokaInference", dependencies: ["SorokaCore", "SorokaMetrics", "SorokaAudio"],
@@ -25,10 +28,11 @@ let package = Package(
         .target(name: "SorokaReference", dependencies: ["SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference"],
                 cSettings: [.define("ACCELERATE_NEW_LAPACK")],
                 swiftSettings: [.unsafeFlags(["-Xcc", "-DACCELERATE_NEW_LAPACK"])]),
-        .target(name: "SorokaRouter", dependencies: ["SorokaCore"], resources: [.copy("Resources/routing.json")]),
+        .target(name: "SorokaRouter", dependencies: ["SorokaCore"],
+                resources: [.copy("Resources/routing.json"), .process("Resources/Localizable.xcstrings")]),
         .target(name: "SorokaText", dependencies: ["SorokaCore"]),
         // Model packs: catalog (packs.json), signed manifest, install plan, encrypted archives, ModelDownloader.
-        .target(name: "SorokaDelivery", resources: [.copy("Resources/packs.json")]),
+        .target(name: "SorokaDelivery", resources: [.copy("Resources/packs.json"), .process("Resources/Localizable.xcstrings")]),
         // soroka-pack: builds encrypted packs + signed manifest (Tools/pack_models.sh), test installs.
         .executableTarget(name: "SorokaPack", dependencies: ["SorokaDelivery"]),
         .target(name: "SorokaInput", dependencies: ["SorokaCore", "SorokaMetrics"]),
@@ -36,7 +40,8 @@ let package = Package(
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
             "SorokaRouter", "SorokaText", "SorokaInput",
         ]),
-        .target(name: "SorokaCalls", dependencies: ["SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference", "SorokaText"]),
+        .target(name: "SorokaCalls", dependencies: ["SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference", "SorokaText"],
+                resources: [.process("Resources/Localizable.xcstrings")]),
         .executableTarget(name: "SorokaBench", dependencies: [
             "SorokaCalls",
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",

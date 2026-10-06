@@ -25,22 +25,22 @@ public enum PackArchive {
         try? FileManager.default.removeItem(at: archive)
         guard let file = ArchiveByteStream.fileStream(path: FilePath(archive.path), mode: .writeOnly,
                                                       options: [.create, .truncate], permissions: FilePermissions(rawValue: 0o644)) else {
-            throw DeliveryError.extraction("не удалось создать \(archive.lastPathComponent)")
+            throw DeliveryError.extraction(String(localized: "не удалось создать \(archive.lastPathComponent)", bundle: .module))
         }
         defer { try? file.close() }
         guard let encrypted = ArchiveByteStream.encryptionStream(writingTo: file, encryptionContext: context) else {
-            throw DeliveryError.extraction("шифрование")
+            throw DeliveryError.extraction(String(localized: "шифрование", bundle: .module, comment: "Archive step that failed"))
         }
         defer { try? encrypted.close() }
-        guard let encoder = ArchiveStream.encodeStream(writingTo: encrypted) else { throw DeliveryError.extraction("кодирование") }
-        guard let keys = ArchiveHeader.FieldKeySet(keySet) else { throw DeliveryError.extraction("поля архива") }
+        guard let encoder = ArchiveStream.encodeStream(writingTo: encrypted) else { throw DeliveryError.extraction(String(localized: "кодирование", bundle: .module, comment: "Archive step that failed")) }
+        guard let keys = ArchiveHeader.FieldKeySet(keySet) else { throw DeliveryError.extraction(String(localized: "поля архива", bundle: .module, comment: "Archive step that failed")) }
         do {
             try encoder.writeDirectoryContents(archiveFrom: FilePath(directory.path), keySet: keys)
             try encoder.close()
             try encrypted.close()
             try file.close()
         } catch {
-            throw DeliveryError.extraction("запись архива: \(error)")
+            throw DeliveryError.extraction(String(localized: "запись архива: \(String(describing: error))", bundle: .module))
         }
     }
 
@@ -50,15 +50,15 @@ public enum PackArchive {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         guard let file = ArchiveByteStream.fileStream(path: FilePath(archive.path), mode: .readOnly, options: [],
                                                       permissions: FilePermissions(rawValue: 0o644)) else {
-            throw DeliveryError.extraction("не удалось открыть \(archive.lastPathComponent)")
+            throw DeliveryError.extraction(String(localized: "не удалось открыть \(archive.lastPathComponent)", bundle: .module))
         }
         defer { try? file.close() }
         guard let context = ArchiveEncryptionContext(from: file) else {
-            throw DeliveryError.extraction("это не зашифрованный архив")
+            throw DeliveryError.extraction(String(localized: "это не зашифрованный архив", bundle: .module))
         }
-        do { try context.setSymmetricKey(key) } catch { throw DeliveryError.extraction("ключ") }
+        do { try context.setSymmetricKey(key) } catch { throw DeliveryError.extraction(String(localized: "ключ", bundle: .module, comment: "Archive step that failed: the decryption key")) }
         guard let decrypted = ArchiveByteStream.decryptionStream(readingFrom: file, encryptionContext: context) else {
-            throw DeliveryError.extraction("неверный ключ или повреждённый архив")
+            throw DeliveryError.extraction(String(localized: "неверный ключ или повреждённый архив", bundle: .module))
         }
         defer { try? decrypted.close() }
         let rejected = RejectedEntries()
@@ -79,22 +79,22 @@ public enum PackArchive {
             return .ok
         }
         guard let decoder = ArchiveStream.decodeStream(readingFrom: decrypted) else {
-            throw DeliveryError.extraction("неверный ключ или повреждённый архив")
+            throw DeliveryError.extraction(String(localized: "неверный ключ или повреждённый архив", bundle: .module))
         }
         defer { try? decoder.close() }
         guard let extractor = ArchiveStream.extractStream(extractingTo: FilePath(directory.path), selectUsing: filter,
                                                           flags: [.ignoreOperationNotPermitted]) else {
-            throw DeliveryError.extraction("распаковка")
+            throw DeliveryError.extraction(String(localized: "распаковка", bundle: .module, comment: "Archive step that failed"))
         }
         do {
             _ = try ArchiveStream.process(readingFrom: decoder, writingTo: extractor)
             try extractor.close()
         } catch {
             try? extractor.close()
-            if let path = rejected.first { throw DeliveryError.extraction("недопустимый путь в архиве: \(path)") }
-            throw DeliveryError.extraction("архив повреждён или ключ не подходит")
+            if let path = rejected.first { throw DeliveryError.extraction(String(localized: "недопустимый путь в архиве: \(path)", bundle: .module)) }
+            throw DeliveryError.extraction(String(localized: "архив повреждён или ключ не подходит", bundle: .module))
         }
-        if let path = rejected.first { throw DeliveryError.extraction("недопустимый путь в архиве: \(path)") }
+        if let path = rejected.first { throw DeliveryError.extraction(String(localized: "недопустимый путь в архиве: \(path)", bundle: .module)) }
     }
 
     /// Splits `file` into `<prefix>.000`, `.001`, … of at most `partSize` bytes in `directory`; returns each part's

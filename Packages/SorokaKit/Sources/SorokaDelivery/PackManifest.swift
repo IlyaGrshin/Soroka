@@ -21,6 +21,9 @@ public struct PackManifest: Sendable, Codable, Hashable {
         public var id: String
         public var title: String
         public var detail: String
+        /// Translations by language code, copied from `packs.json` (absent in older manifests).
+        public var titles: [String: String]?
+        public var details: [String: String]?
         public var languages: [String]
         public var required: Bool
         /// Content hash of the pack's files (unchanged files → same version → nothing to download).
@@ -33,12 +36,15 @@ public struct PackManifest: Sendable, Codable, Hashable {
         /// Per-architecture AOT `.aimodelc` (`AIModel.deviceArchitectureName`), extracted into the same directory.
         public var addOns: [AddOn]
 
-        public init(id: String, title: String, detail: String = "", languages: [String] = [], required: Bool = false,
+        public init(id: String, title: String, detail: String = "", titles: [String: String]? = nil,
+                    details: [String: String]? = nil, languages: [String] = [], required: Bool = false,
                     version: String, minAppVersion: String = "0.0.0", installedBytes: Int64, files: [File],
                     archive: Archive, addOns: [AddOn] = []) {
             self.id = id
             self.title = title
             self.detail = detail
+            self.titles = titles
+            self.details = details
             self.languages = languages
             self.required = required
             self.version = version
@@ -47,6 +53,14 @@ public struct PackManifest: Sendable, Codable, Hashable {
             self.files = files
             self.archive = archive
             self.addOns = addOns
+        }
+
+        public func localizedTitle(languages: [String] = Bundle.main.preferredLocalizations) -> String {
+            LocalizedText.pick(titles, fallback: title, languages: languages)
+        }
+
+        public func localizedDetail(languages: [String] = Bundle.main.preferredLocalizations) -> String {
+            LocalizedText.pick(details, fallback: detail, languages: languages)
         }
 
         public func addOn(for architecture: String?) -> AddOn? {
@@ -120,7 +134,7 @@ public enum ManifestSignature {
     /// `publicKey`, then decodes. Nothing from an unverified manifest is used.
     public static func verify(manifest: Data, signature: Data, publicKey: Data) throws -> PackManifest {
         guard let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey) else {
-            throw DeliveryError.notConfigured("ключ проверки подписи")
+            throw DeliveryError.notConfigured(String(localized: "ключ проверки подписи", bundle: .module, comment: "Missing build setting"))
         }
         let text = String(decoding: signature, as: UTF8.self).filter { !$0.isWhitespace }
         guard let raw = Data(base64Encoded: text), key.isValidSignature(raw, for: manifest) else {
@@ -128,7 +142,7 @@ public enum ManifestSignature {
         }
         do {
             let decoded = try JSONDecoder().decode(PackManifest.self, from: manifest)
-            guard decoded.schema == 1 else { throw DeliveryError.invalidData("схема \(decoded.schema)") }
+            guard decoded.schema == 1 else { throw DeliveryError.invalidData(String(localized: "схема \(decoded.schema)", bundle: .module, comment: "Manifest schema version")) }
             return decoded
         } catch let error as DeliveryError {
             throw error
@@ -185,22 +199,32 @@ public enum DeliveryError: Error, Sendable, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .notConfigured(let what): "Эта сборка не может скачивать модели. Не задано: \(what)."
-        case .offline: "Нет подключения к интернету. Подключитесь к сети и скачайте модели в Настройках → Модели."
-        case .notFound: "Сервер моделей отклонил запрос. Проверьте дату и время на Mac и попробуйте снова."
-        case .http(let code): "Сервер моделей недоступен (код \(code)). Попробуйте позже."
-        case .badSignature: "Список моделей не прошёл проверку подписи, поэтому Soroka остановила загрузку. Попробуйте позже."
-        case .checksumMismatch: "Скачанный файл повреждён. Попробуйте ещё раз."
-        case .sizeMismatch: "Скачанный файл неполный. Попробуйте ещё раз."
+        case .notConfigured(let what):
+            String(localized: "Эта сборка не может скачивать модели. Не задано: \(what).", bundle: .module,
+                   comment: "The argument lists missing keys, e.g. «access key, signing key»")
+        case .offline:
+            String(localized: "Нет подключения к интернету. Подключитесь к сети и скачайте модели в Настройках → Модели.", bundle: .module)
+        case .notFound:
+            String(localized: "Сервер моделей отклонил запрос. Проверьте дату и время на Mac и попробуйте снова.", bundle: .module)
+        case .http(let code): String(localized: "Сервер моделей недоступен (код \(code)). Попробуйте позже.", bundle: .module,
+                                     comment: "The argument is an HTTP status code")
+        case .badSignature:
+            String(localized: "Список моделей не прошёл проверку подписи, поэтому Soroka остановила загрузку. Попробуйте позже.", bundle: .module)
+        case .checksumMismatch: String(localized: "Скачанный файл повреждён. Попробуйте ещё раз.", bundle: .module)
+        case .sizeMismatch: String(localized: "Скачанный файл неполный. Попробуйте ещё раз.", bundle: .module)
         case .insufficientSpace(let needed, let available):
-            "Недостаточно места: нужно \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)), свободно \(ByteCountFormatter.string(fromByteCount: available, countStyle: .file)). Освободите место на диске и попробуйте снова."
-        case .requiresAppUpdate(_, let minimum): "Для этих моделей нужна Soroka \(minimum) или новее. Обновите приложение."
-        case .extraction(let detail): "Не удалось распаковать модели (\(detail)). Скачайте их ещё раз."
-        case .missingFile(let path): "Не найден файл модели: \(path). Скачайте модели ещё раз."
-        case .invalidData(let detail): "Не удалось прочитать данные о моделях (\(detail)). Попробуйте позже."
-        case .paused: "Загрузка приостановлена."
-        case .cancelled: "Загрузка отменена."
-        case .network(let detail): "Нет связи с сервером моделей: \(detail)"
+            String(localized: "Недостаточно места: нужно \(needed.formatted(.byteCount(style: .file))), свободно \(available.formatted(.byteCount(style: .file))). Освободите место на диске и попробуйте снова.",
+                   bundle: .module)
+        case .requiresAppUpdate(_, let minimum):
+            String(localized: "Для этих моделей нужна Soroka \(minimum) или новее. Обновите приложение.", bundle: .module,
+                   comment: "The argument is an app version")
+        case .extraction(let detail): String(localized: "Не удалось распаковать модели (\(detail)). Скачайте их ещё раз.", bundle: .module)
+        case .missingFile(let path): String(localized: "Не найден файл модели: \(path). Скачайте модели ещё раз.", bundle: .module)
+        case .invalidData(let detail): String(localized: "Не удалось прочитать данные о моделях (\(detail)). Попробуйте позже.", bundle: .module)
+        case .paused: String(localized: "Загрузка приостановлена.", bundle: .module)
+        case .cancelled: String(localized: "Загрузка отменена.", bundle: .module)
+        case .network(let detail): String(localized: "Нет связи с сервером моделей: \(detail)", bundle: .module,
+                                          comment: "The argument is the system's network error message")
         }
     }
 }

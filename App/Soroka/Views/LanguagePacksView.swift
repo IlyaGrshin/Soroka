@@ -45,7 +45,7 @@ struct LanguagePacksSection: View {
         LabeledContent("Скачать") {
             HStack(spacing: 6) {
                 if delivery.manifestState == .loading { ProgressView().controlSize(.small) }
-                Text(download == 0 ? "ничего" : approx(download)).numericValue(download)
+                Text(download == 0 ? String(localized: "ничего", comment: "Nothing to download") : approx(download)).numericValue(download)
             }
         }
         LabeledContent("Займёт на диске") {
@@ -69,8 +69,8 @@ struct LanguagePacksSection: View {
             case .idle, .failed:
                 let plan = plan
                 let removalsOnly = plan.map { $0.steps.isEmpty && !$0.removals.isEmpty } ?? false
-                Button(removalsOnly ? "Применить" : delivery.updates.isEmpty || !showsManagement ? "Скачать" : "Обновить",
-                       systemImage: removalsOnly ? "checkmark" : "arrow.down.circle") {
+                let title: LocalizedStringKey = removalsOnly ? "Применить" : delivery.updates.isEmpty || !showsManagement ? "Скачать" : "Обновить"
+                Button(title, systemImage: removalsOnly ? "checkmark" : "arrow.down.circle") {
                     delivery.apply()
                 }
                 .buttonStyle(.borderedProminent)
@@ -87,7 +87,7 @@ struct LanguagePacksSection: View {
             if delivery.selection.isEmpty {
                 Text("Выберите хотя бы один язык").foregroundStyle(.secondary)
             } else if let plan, plan.isEmpty, delivery.activity == .idle {
-                SetupStatusLabel(state: .done, text: "Всё установлено")
+                SetupStatusLabel(state: .done, localized: "Всё установлено")
             }
         }
     }
@@ -109,8 +109,8 @@ private struct LanguageRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Toggle(isOn: selected) {
-                    Text(pack.title)
-                    Text(pack.detail)
+                    Text(pack.localizedTitle())
+                    Text(pack.localizedDetail())
                 }
                 .toggleStyle(.checkbox)
                 .disabled(delivery.isRunning)
@@ -133,8 +133,8 @@ private struct RequiredPackRow: View {
                 PackStatus(id: pack.id, delivery: delivery)
             } label: {
                 Label {
-                    Text(pack.title)
-                    Text(pack.detail + ". Устанавливается всегда")
+                    Text(pack.localizedTitle())
+                    Text("\(pack.localizedDetail()). Устанавливается всегда")
                 } icon: {
                     Image(systemName: "checkmark.square.fill").foregroundStyle(.tint)
                 }
@@ -193,14 +193,17 @@ private struct PackProgress: View {
     }
 
     private func detail(_ progress: DownloadProgress?, waiting: Bool) -> String {
-        guard let progress else { return waiting ? "В очереди" : "Подключение…" }
-        var parts = ["\(progress.receivedBytes.fileSize) из \(progress.totalBytes.fileSize)"]
-        if delivery.activity == .paused { parts.append("пауза") }
+        guard let progress else {
+            return waiting ? String(localized: "В очереди", comment: "Model preparation state") : String(localized: "Подключение…", comment: "Download state")
+        }
+        var parts = [String(localized: "\(progress.receivedBytes.fileSize) из \(progress.totalBytes.fileSize)", comment: "Downloaded of total, e.g. «12 MB of 80 MB»")]
+        if delivery.activity == .paused { parts.append(String(localized: "пауза", comment: "Download state")) }
         if progress.bytesPerSecond > 0, delivery.isRunning {
-            parts.append("\(Int64(progress.bytesPerSecond).fileSize)/с")
+            parts.append(String(localized: "\(Int64(progress.bytesPerSecond).fileSize)/с", comment: "Download speed, e.g. «5 MB/s»"))
             if let eta = progress.eta {
-                parts.append("осталось " + Duration.seconds(eta.rounded(.up)).formatted(
-                    .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2)))
+                let left = Duration.seconds(eta.rounded(.up)).formatted(
+                    .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
+                parts.append(String(localized: "осталось \(left)", comment: "Time left, e.g. «≈ 40 s left»"))
             }
         }
         return parts.joined(separator: " · ")

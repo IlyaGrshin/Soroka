@@ -1,0 +1,3729 @@
+{
+  "sourceLanguage" : "ru",
+  "strings" : {
+    "" : {
+      "shouldTranslate" : false
+    },
+    "%@ (не установлена)" : {
+      "comment" : "Model picker item that is not installed",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (not installed)"
+          }
+        }
+      }
+    },
+    "%@ + другая клавиша" : {
+      "comment" : "Dictation key chord, e.g. «Fn + another key»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ + another key"
+          }
+        }
+      }
+    },
+    "%@ · без записи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · not recording"
+          }
+        }
+      }
+    },
+    "%@ · дольше обычного, продолжаю…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · taking longer than usual, still working…"
+          }
+        }
+      }
+    },
+    "%@ · осталось %@" : {
+      "comment" : "Elapsed · time left",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · осталось %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ · %2$@ left"
+          }
+        }
+      }
+    },
+    "%@ · сейчас тихо" : {
+      "comment" : "Capture menu item: the app is silent right now",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · silent now"
+          }
+        }
+      }
+    },
+    "%@ звука · обычно %@ на этом Mac" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ звука · обычно %2$@ на этом Mac"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of audio · usually %2$@ on this Mac"
+          }
+        }
+      }
+    },
+    "%@ из %@" : {
+      "comment" : "Downloaded of total, e.g. «12 MB of 80 MB»",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ из %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "%@%@%@%@" : {
+      "shouldTranslate" : false
+    },
+    "%@. После смены модели распознавание перезапускается за несколько секунд." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. After you change the model, recognition restarts in a few seconds."
+          }
+        }
+      }
+    },
+    "%@. Устанавливается всегда" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Always installed"
+          }
+        }
+      }
+    },
+    "%@/с" : {
+      "comment" : "Download speed, e.g. «5 MB/s»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/s"
+          }
+        }
+      }
+    },
+    "%@: %@" : {
+      "shouldTranslate" : false
+    },
+    "%lld" : {
+      "shouldTranslate" : false
+    },
+    "%lld звонков" : {
+      "comment" : "Number of calls",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld call"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld calls"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld звонок"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld звонка"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld звонков"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld звонка"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld из %lld" : {
+      "comment" : "Find in call: current match of total",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld из %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "P50: медиана, P95: 95-й перцентиль, в миллисекундах. Красным отмечены значения выше бюджета. Замеры остаются на этом Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "P50 is the median, P95 the 95th percentile, in milliseconds. Values over budget are red. Measurements stay on this Mac."
+          }
+        }
+      }
+    },
+    "Soroka будет составлять краткое содержание, решения и задачи из расшифровки прямо на этом Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka will write a summary, decisions and action items from the transcript, right on this Mac."
+          }
+        }
+      }
+    },
+    "Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka turns on the microphone only while you hold the dictation key or record a call, and never saves the audio."
+          }
+        }
+      }
+    },
+    "Soroka вставляет текст туда, где стоит курсор, и читает только поле, в которое вы диктуете." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka types text where your cursor is and reads only the field you dictate into."
+          }
+        }
+      }
+    },
+    "Soroka запущена не из папки «Программы». Чтобы разрешения macOS и обновления работали, приложение должно лежать там." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka isn’t running from the Applications folder. For macOS permissions and updates to work, the app must be there."
+          }
+        }
+      }
+    },
+    "Soroka запущена с образа диска. Чтобы разрешения macOS и обновления работали, приложение должно лежать в папке «Программы»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka is running from the disk image. For macOS permissions and updates to work, the app must be in the Applications folder."
+          }
+        }
+      }
+    },
+    "Soroka не слышит звук приложения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka can’t hear the app"
+          }
+        }
+      }
+    },
+    "Soroka никуда не отправляет ни звук, ни текст. В сеть она выходит только за моделями и обновлениями и не передаёт сведений о вашем Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka never sends your audio or text anywhere. It goes online only to download models and updates, and shares nothing about your Mac."
+          }
+        }
+      }
+    },
+    "Soroka реагирует только на клавишу Fn и не видит, что вы печатаете." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka responds only to the Fn key and can’t see what you type."
+          }
+        }
+      }
+    },
+    "Soroka слышит собеседников через звук выбранного приложения, только пока идёт запись или субтитры, и не сохраняет звук." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka hears the other people on a call through the audio of the app you choose, only while recording or showing captions, and never saves the audio."
+          }
+        }
+      }
+    },
+    "Soroka спросит при первой записи" : {
+      "comment" : "System audio permission status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka asks on the first recording"
+          }
+        }
+      }
+    },
+    "macOS не сообщает приложениям, выдан ли этот доступ. Soroka узнаёт это по первой записи: если звука нет, здесь появится подсказка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS doesn’t tell apps whether this access is granted. Soroka learns it from the first recording: if there’s no sound, a tip appears here."
+          }
+        }
+      }
+    },
+    "n = %lld · бюджет P95 %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "n = %1$lld · бюджет P95 %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "n = %1$lld · P95 budget %2$@"
+          }
+        }
+      }
+    },
+    "«Авто» определяет язык по первым секундам речи и заново для каждого нового собеседника. Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики сквозь субтитры». Положение и размер панели сохранятся." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Auto” detects the language from the first seconds of speech, and again for each new speaker. The language applies from the next call. To move or resize the captions panel, turn off “Let clicks pass through captions”. The panel keeps its position and size."
+          }
+        }
+      }
+    },
+    "«Действие не требуется» уже выбрано" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Do Nothing” is already selected"
+          }
+        }
+      }
+    },
+    "Авто" : {
+      "comment" : "Automatic choice (model, language)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto"
+          }
+        }
+      }
+    },
+    "Автоматически" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatic"
+          }
+        }
+      }
+    },
+    "Активно фраз: %lld (обновляется при нажатии клавиши диктовки)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active phrases: %lld (updated when you press the dictation key)."
+          }
+        }
+      }
+    },
+    "Английский" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "English"
+          }
+        }
+      }
+    },
+    "Английский · Parakeet" : {
+      "comment" : "Model being prepared: purpose · model name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "English · Parakeet"
+          }
+        }
+      }
+    },
+    "Английский: диктовка, субтитры, звонки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "English: dictation, captions, calls"
+          }
+        }
+      }
+    },
+    "Бета-версии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beta versions"
+          }
+        }
+      }
+    },
+    "Больше не спрашивать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t ask again"
+          }
+        }
+      }
+    },
+    "В очереди" : {
+      "comment" : "Model preparation state",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting"
+          }
+        }
+      }
+    },
+    "В этой сборке не задан ключ подписи обновлений." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build has no update signing key set."
+          }
+        }
+      }
+    },
+    "В этой сборке не задан сервер обновлений." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This build has no update server set."
+          }
+        }
+      }
+    },
+    "В этом звонке не распознано ни одной реплики." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No speech was recognized in this call."
+          }
+        }
+      }
+    },
+    "Вернуть «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset to “%@”"
+          }
+        }
+      }
+    },
+    "Версия %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        }
+      }
+    },
+    "Во время звонка в Zoom, Телемосте или браузере начните запись из меню Soroka. Здесь появится расшифровка. Soroka хранит только текст, без звука." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During a call in Zoom, Telemost or a browser, start recording from the Soroka menu. The transcript appears here. Soroka keeps only the text, never the audio."
+          }
+        }
+      }
+    },
+    "Все модели распознавания работают на этом Mac: на Neural Engine, CPU и GPU." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All recognition models run on this Mac: on the Neural Engine, CPU and GPU."
+          }
+        }
+      }
+    },
+    "Всегда включён" : {
+      "comment" : "Microphone between dictations",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always on"
+          }
+        }
+      }
+    },
+    "Вставка текста" : {
+      "comment" : "Latency metric\nOnboarding step",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text insertion"
+          }
+        }
+      }
+    },
+    "Вставка фрагмента при диктовке" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inserting a dictation fragment"
+          }
+        }
+      }
+    },
+    "Вставлять текст во время речи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insert text while you speak"
+          }
+        }
+      }
+    },
+    "Всё остаётся на этом Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything stays on this Mac"
+          }
+        }
+      }
+    },
+    "Всё установлено" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything is installed"
+          }
+        }
+      }
+    },
+    "Вчера" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yesterday"
+          }
+        }
+      }
+    },
+    "Выберите звонок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a call"
+          }
+        }
+      }
+    },
+    "Выберите клавишу, которую будете удерживать во время диктовки. Изменить её можно в настройках." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the key you’ll hold while dictating. You can change it in Settings."
+          }
+        }
+      }
+    },
+    "Выберите хотя бы один язык" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select at least one language"
+          }
+        }
+      }
+    },
+    "Выберите языки выше и нажмите «Скачать». Для разработки установите модели из Tools/convert командой `zsh Tools/install_dev_models.sh`." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select languages above and click “Download”. For development, install models from Tools/convert with `zsh Tools/install_dev_models.sh`."
+          }
+        }
+      }
+    },
+    "Выберите языки, на которых будете диктовать и созваниваться. Модели скачиваются один раз и дальше работают на этом Mac без сети." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the languages you dictate and talk in. Models download once and then work on this Mac offline."
+          }
+        }
+      }
+    },
+    "Выйти" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit"
+          }
+        }
+      }
+    },
+    "Выйти из %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit %@"
+          }
+        }
+      }
+    },
+    "Выключать сразу" : {
+      "comment" : "Microphone between dictations",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off right away"
+          }
+        }
+      }
+    },
+    "Готовлю модели для этого Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing models for this Mac"
+          }
+        }
+      }
+    },
+    "Готовлю модели для этого Mac…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing models for this Mac…"
+          }
+        }
+      }
+    },
+    "Готовлю модели…" : {
+      "comment" : "Dictation status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing models…"
+          }
+        }
+      }
+    },
+    "Готовлю распознавание…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing recognition…"
+          }
+        }
+      }
+    },
+    "Готово" : {
+      "comment" : "Model preparation state",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        }
+      }
+    },
+    "Готово %lld из %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Готово %1$lld из %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld ready"
+          }
+        }
+      }
+    },
+    "Готово, удерживайте %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready, hold %@"
+          }
+        }
+      }
+    },
+    "Действие не требуется" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do Nothing is set"
+          }
+        }
+      }
+    },
+    "Держать включённым 1 минуту" : {
+      "comment" : "Microphone between dictations",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep on for 1 minute"
+          }
+        }
+      }
+    },
+    "Диагностика" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostics"
+          }
+        }
+      }
+    },
+    "Диктовка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation"
+          }
+        }
+      }
+    },
+    "Диктовка и расшифровка звонков на этом Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation and call transcripts on this Mac"
+          }
+        }
+      }
+    },
+    "Диктовка уже работает: пока на CPU, потом быстрее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation already works: on the CPU for now, faster soon"
+          }
+        }
+      }
+    },
+    "Для диктовки нужны микрофон и Универсальный доступ, для клавиши Fn ещё «Мониторинг ввода». Доступ к звуку звонков Soroka запросит при первой записи." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation needs the microphone and Accessibility, plus Input Monitoring for the Fn key. Soroka asks for call audio on the first recording."
+          }
+        }
+      }
+    },
+    "Для каждой задачи Soroka берёт модель из таблицы замеров (routing.json): самую быструю из тех, чей WER хуже лучшего не более чем на 0,5 п. п. На батарее, при перегреве или нехватке памяти действует отдельный столбец таблицы. Модель диктовки меняется только между диктовками." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For each task Soroka picks a model from the benchmark table (routing.json): the fastest one whose WER is within 0.5 points of the best. On battery, when hot or low on memory, a separate column applies. The dictation model changes only between dictations."
+          }
+        }
+      }
+    },
+    "Для разработки путь можно переопределить переменной окружения SOROKA_MODELS." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For development, override the path with the SOROKA_MODELS environment variable."
+          }
+        }
+      }
+    },
+    "Добро пожаловать" : {
+      "comment" : "Onboarding step",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome"
+          }
+        }
+      }
+    },
+    "Дождитесь окончания записи звонка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for the call recording to finish."
+          }
+        }
+      }
+    },
+    "Доступ к звуку приложений" : {
+      "comment" : "Alert title before the system audio permission prompt",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access to app audio"
+          }
+        }
+      }
+    },
+    "Доступ к микрофону" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone access"
+          }
+        }
+      }
+    },
+    "Если в приложении уже говорят, разрешите Soroka запись системного звука и начните запись заново." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If people in the app are already talking, allow Soroka to record system audio and start recording again."
+          }
+        }
+      }
+    },
+    "Если вы включили Soroka в списке, а статус не изменился, перезапустите Soroka." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If you turned on Soroka in the list and the status didn’t change, restart Soroka."
+          }
+        }
+      }
+    },
+    "Есть обновление · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update available · %@"
+          }
+        }
+      }
+    },
+    "Завершаю запись…" : {
+      "comment" : "Post-call stage",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finishing the recording…"
+          }
+        }
+      }
+    },
+    "Загружаю распознавание ·" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading recognition ·"
+          }
+        }
+      }
+    },
+    "Загружаю распознавание…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading recognition…"
+          }
+        }
+      }
+    },
+    "Загрузка модели" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model load"
+          }
+        }
+      }
+    },
+    "Задачи" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Action items"
+          }
+        }
+      }
+    },
+    "Задержки за этот запуск" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latency since launch"
+          }
+        }
+      }
+    },
+    "Займёт на диске" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size on disk"
+          }
+        }
+      }
+    },
+    "Закрепить субтитры: клики пойдут сквозь них. Отменить можно в Настройках → Звонки." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pin captions: clicks pass through them. To undo, go to Settings → Calls."
+          }
+        }
+      }
+    },
+    "Закройте Soroka и перетащите её значок в папку «Программы» в Finder или на ярлык «Applications» в окне образа диска. Если там уже есть старая версия, замените её. Затем откройте Soroka из папки «Программы»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Soroka and drag its icon to the Applications folder in Finder, or to the Applications shortcut in the disk image window. If an older version is there, replace it. Then open Soroka from the Applications folder."
+          }
+        }
+      }
+    },
+    "Закрыть" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
+    "Закрыть поиск (Esc)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close search (Esc)"
+          }
+        }
+      }
+    },
+    "Замены" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replacements"
+          }
+        }
+      }
+    },
+    "Замеров пока нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No measurements yet"
+          }
+        }
+      }
+    },
+    "Занимают" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size"
+          }
+        }
+      }
+    },
+    "Записать звонок · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record Call · %@"
+          }
+        }
+      }
+    },
+    "Записать…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record…"
+          }
+        }
+      }
+    },
+    "Записывать звонки автоматически" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record calls automatically"
+          }
+        }
+      }
+    },
+    "Запись начинается, когда приложение звонка (Zoom, Телемост, Meet в браузере и другие) включает микрофон, и заканчивается через 15 секунд после звонка. Сохраняется только текст." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording starts when a call app (Zoom, Telemost, Meet in a browser and others) turns on the microphone, and stops 15 seconds after the call. Only the text is saved."
+          }
+        }
+      }
+    },
+    "Запись системного звука" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System Audio Recording"
+          }
+        }
+      }
+    },
+    "Запрещено" : {
+      "comment" : "Permission status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denied"
+          }
+        }
+      }
+    },
+    "Запросить доступ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request Access"
+          }
+        }
+      }
+    },
+    "Запрошено" : {
+      "comment" : "Permission status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requested"
+          }
+        }
+      }
+    },
+    "Звонки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calls"
+          }
+        }
+      }
+    },
+    "Звонков" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calls"
+          }
+        }
+      }
+    },
+    "Звонков пока нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No calls yet"
+          }
+        }
+      }
+    },
+    "Звонок" : {
+      "comment" : "Default call title",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call"
+          }
+        }
+      }
+    },
+    "Звонок %@" : {
+      "comment" : "Export file name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call %@"
+          }
+        }
+      }
+    },
+    "Звонок не обнаружен" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No call detected"
+          }
+        }
+      }
+    },
+    "Звук не поступает" : {
+      "comment" : "System audio permission status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No audio coming in"
+          }
+        }
+      }
+    },
+    "Звук не сохраняется. От звонков остаётся только текст расшифровки. Удалить его можно в разделе «Хранилище»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio is never saved. Calls leave only the transcript text. You can delete it in Storage."
+          }
+        }
+      }
+    },
+    "Здесь появятся расшифровка, участники и экспорт." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The transcript, participants and export appear here."
+          }
+        }
+      }
+    },
+    "Идёт запись" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording"
+          }
+        }
+      }
+    },
+    "Изменится во всех репликах этого звонка, в поиске и в экспорте." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes in every line of this call, in search and in exports."
+          }
+        }
+      }
+    },
+    "Имена и термины" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Names and terms"
+          }
+        }
+      }
+    },
+    "Имена и термины из поля, в которое диктуете" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Names and terms from the field you dictate into"
+          }
+        }
+      }
+    },
+    "Имена и термины учитывает только модель GigaAM v3 RNN-T. Замены работают всегда." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the GigaAM v3 RNN-T model uses names and terms. Replacements always work."
+          }
+        }
+      }
+    },
+    "Имя участника" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Participant name"
+          }
+        }
+      }
+    },
+    "Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку. Откройте **Клавиатура** и в пункте «Нажатие клавиши 🌐» (или «Нажатие клавиши Fn») выберите «действие не требуется»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otherwise holding Fn makes macOS open emoji, switch the input source or start its own dictation. Open **Keyboard** and set “Press 🌐 key to” (or “Press fn key to”) to “Do Nothing”."
+          }
+        }
+      }
+    },
+    "Клавиша" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key"
+          }
+        }
+      }
+    },
+    "Клавиша диктовки" : {
+      "comment" : "Onboarding step",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation key"
+          }
+        }
+      }
+    },
+    "Конец фразы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End of phrase"
+          }
+        }
+      }
+    },
+    "Конец фразы · Smart Turn" : {
+      "comment" : "Model being prepared: purpose · model name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End of phrase · Smart Turn"
+          }
+        }
+      }
+    },
+    "Конфиденциальность" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacy"
+          }
+        }
+      }
+    },
+    "Кратко" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Summary"
+          }
+        }
+      }
+    },
+    "Крупный" : {
+      "comment" : "Captions text size",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large"
+          }
+        }
+      }
+    },
+    "Маршрутизация моделей" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model routing"
+          }
+        }
+      }
+    },
+    "Между диктовками" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Between dictations"
+          }
+        }
+      }
+    },
+    "Мелкий" : {
+      "comment" : "Captions text size",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small"
+          }
+        }
+      }
+    },
+    "Микрофон" : {
+      "comment" : "Onboarding step",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone"
+          }
+        }
+      }
+    },
+    "Модели" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models"
+          }
+        }
+      }
+    },
+    "Модели готовы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models are ready"
+          }
+        }
+      }
+    },
+    "Модели не установлены" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models aren’t installed"
+          }
+        }
+      }
+    },
+    "Модели пауз в речи, конца фразы и собеседников устанавливаются всегда. Без английского пакета английские субтитры и звонки распознаёт встроенная модель macOS: качество ниже, зато ничего не нужно скачивать." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models for speech pauses, end of phrase and speakers are always installed. Without the English pack, the built-in macOS model recognizes English captions and calls: lower quality, but nothing to download."
+          }
+        }
+      }
+    },
+    "Модели разработки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Development models"
+          }
+        }
+      }
+    },
+    "Модель" : {
+      "comment" : "Model being prepared, unknown kind",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model"
+          }
+        }
+      }
+    },
+    "Модель Smart Turn не установлена. Скачайте модели в разделе «Модели»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Smart Turn model isn’t installed. Download models in Models."
+          }
+        }
+      }
+    },
+    "Модель диктовки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation model"
+          }
+        }
+      }
+    },
+    "Модель не может записать: %@. Для слов на латинице добавьте замену." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model can’t spell: %@. For words in Latin letters, add a replacement."
+          }
+        }
+      }
+    },
+    "Мониторинг ввода" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input Monitoring"
+          }
+        }
+      }
+    },
+    "Мониторинг ввода для Fn" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input Monitoring for Fn"
+          }
+        }
+      }
+    },
+    "Нажатие клавиши → обработчик" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key press → handler"
+          }
+        }
+      }
+    },
+    "Нажатие клавиши 🌐" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press 🌐 key to"
+          }
+        }
+      }
+    },
+    "Нажмите в поле, удерживайте %@ и скажите что-нибудь. Текст появится, пока вы говорите. Отпустите %@, чтобы закончить." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Нажмите в поле, удерживайте %1$@ и скажите что-нибудь. Текст появится, пока вы говорите. Отпустите %2$@, чтобы закончить."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click in the field, hold %1$@ and say something. Text appears while you speak. Release %2$@ to finish."
+          }
+        }
+      }
+    },
+    "Нажмите, чтобы переименовать звонок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to rename the call"
+          }
+        }
+      }
+    },
+    "Назад" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        }
+      }
+    },
+    "Название" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        }
+      }
+    },
+    "Найти в звонке" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find in call"
+          }
+        }
+      }
+    },
+    "Найти в звонке (⌘F)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find in call (⌘F)"
+          }
+        }
+      }
+    },
+    "Например: «Привет, это проверка диктовки»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example: “Hi, this is a dictation test”"
+          }
+        }
+      }
+    },
+    "Настройка %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ setup"
+          }
+        }
+      }
+    },
+    "Настройка не завершена" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup isn’t finished"
+          }
+        }
+      }
+    },
+    "Настройки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        }
+      }
+    },
+    "Начать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get Started"
+          }
+        }
+      }
+    },
+    "Не запрашивалось" : {
+      "comment" : "Permission status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not requested"
+          }
+        }
+      }
+    },
+    "Не перемещать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Move"
+          }
+        }
+      }
+    },
+    "Не разрешено" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not allowed"
+          }
+        }
+      }
+    },
+    "Не сейчас" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        }
+      }
+    },
+    "Не удалось переместить Soroka" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t move Soroka"
+          }
+        }
+      }
+    },
+    "Не удалось сохранить изменения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save changes"
+          }
+        }
+      }
+    },
+    "Не удалось удалить звонки. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t delete calls. %@"
+          }
+        }
+      }
+    },
+    "Не удалось удалить звонок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t delete the call"
+          }
+        }
+      }
+    },
+    "Не удалось экспортировать расшифровку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t export the transcript"
+          }
+        }
+      }
+    },
+    "Не удалось: %@" : {
+      "comment" : "Model preparation failed with an error message",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Failed: %@"
+          }
+        }
+      }
+    },
+    "Нет подходящих приложений" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No suitable apps"
+          }
+        }
+      }
+    },
+    "Нет совпадений" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matches"
+          }
+        }
+      }
+    },
+    "Нужен доступ «Мониторинг ввода» и настройка клавиши 🌐." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs Input Monitoring and the 🌐 key setting."
+          }
+        }
+      }
+    },
+    "Нужна настройка" : {
+      "comment" : "Dictation status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup needed"
+          }
+        }
+      }
+    },
+    "Нужно «действие не требуется»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set to “Do Nothing”"
+          }
+        }
+      }
+    },
+    "О программе" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        }
+      }
+    },
+    "Обновить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update"
+          }
+        }
+      }
+    },
+    "Обновления" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updates"
+          }
+        }
+      }
+    },
+    "Обрабатываю звонок…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Processing the call…"
+          }
+        }
+      }
+    },
+    "Обработка текста" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text processing"
+          }
+        }
+      }
+    },
+    "Определение речи и пауз" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech and pause detection"
+          }
+        }
+      }
+    },
+    "Определять конец фразы по смыслу (Smart Turn)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detect the end of a phrase by meaning (Smart Turn)"
+          }
+        }
+      }
+    },
+    "Определяю язык реплик · %lld из %lld" : {
+      "comment" : "Post-call stage",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Определяю язык реплик · %1$lld из %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detecting languages · %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ** и включите Soroka." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open **System Settings** → **Privacy & Security** → **Accessibility** and turn on Soroka."
+          }
+        }
+      }
+    },
+    "Открыть «Программы»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Applications"
+          }
+        }
+      }
+    },
+    "Открыть Системные настройки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Settings"
+          }
+        }
+      }
+    },
+    "Открыть настройки клавиатуры" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Keyboard Settings"
+          }
+        }
+      }
+    },
+    "Отладочная сборка не проверяет обновления." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Debug builds don’t check for updates."
+          }
+        }
+      }
+    },
+    "Отменить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Отпускание клавиши → распознано" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key release → recognized"
+          }
+        }
+      }
+    },
+    "Отпускание клавиши → текст" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key release → text"
+          }
+        }
+      }
+    },
+    "Отпускание клавиши → текст на экране" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key release → text on screen"
+          }
+        }
+      }
+    },
+    "Отпускание клавиши → текст: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key release → text: %@"
+          }
+        }
+      }
+    },
+    "Очистить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "Ошибка: %@" : {
+      "comment" : "Dictation status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error: %@"
+          }
+        }
+      }
+    },
+    "Папка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder"
+          }
+        }
+      }
+    },
+    "Пауза" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "Паузы в речи · Silero" : {
+      "comment" : "Model being prepared: purpose · model name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech pauses · Silero"
+          }
+        }
+      }
+    },
+    "Первая подготовка моделей под этот Mac (после установки или обновления macOS). Диктовка работает уже сейчас, если модель запущена на CPU." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First-time model preparation for this Mac (after installing models or updating macOS). Dictation already works if the model runs on the CPU."
+          }
+        }
+      }
+    },
+    "Первый запуск на этом Mac ·" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First run on this Mac ·"
+          }
+        }
+      }
+    },
+    "Первый звук после нажатия" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First audio after key press"
+          }
+        }
+      }
+    },
+    "Первый раз это занимает до 2 минут. Диктовка заработает раньше." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The first time takes up to 2 minutes. Dictation starts working sooner."
+          }
+        }
+      }
+    },
+    "Перезапустить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restart"
+          }
+        }
+      }
+    },
+    "Переименовать «%@»…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename “%@”…"
+          }
+        }
+      }
+    },
+    "Переименовать участника" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename participant"
+          }
+        }
+      }
+    },
+    "Переместить Soroka в папку «Программы»?" : {
+      "comment" : "«Программы» is the Applications folder as Finder names it",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Soroka to the Applications folder?"
+          }
+        }
+      }
+    },
+    "Переместить и перезапустить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move and Relaunch"
+          }
+        }
+      }
+    },
+    "Перемещать субтитры" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move captions"
+          }
+        }
+      }
+    },
+    "По одной на строку в виде «как распознаётся → как вставить»: ютуб → YouTube, джира → Jira." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One per line as “recognized → inserted”: ютуб → YouTube, джира → Jira."
+          }
+        }
+      }
+    },
+    "По одному на строку, как они пишутся по-русски: Мкртчян, Гитлаб, Сбербанк. Распознавание будет выбирать их чаще." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One per line, spelled in Russian: Мкртчян, Гитлаб, Сбербанк. Recognition will pick them more often."
+          }
+        }
+      }
+    },
+    "По таблице маршрутизации: лучшая установленная модель с учётом питания, нагрева и памяти" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From the routing table: the best installed model for the current power, heat and memory"
+          }
+        }
+      }
+    },
+    "По умолчанию микрофон выключается сразу после диктовки. Если оставить его включённым, запись начинается мгновенно и не теряет слово, сказанное чуть раньше нажатия клавиши. Всё это время macOS показывает индикатор записи." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By default the microphone turns off right after dictation. If you keep it on, recording starts instantly and doesn’t lose a word said just before the key press. macOS shows the recording indicator the whole time."
+          }
+        }
+      }
+    },
+    "По-русски и по-английски, в любом приложении" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Russian and English, in any app"
+          }
+        }
+      }
+    },
+    "Повторить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try Again"
+          }
+        }
+      }
+    },
+    "Повторная попытка %lld через %@…" : {
+      "comment" : "Download retry: attempt number, then the wait, e.g. «4 s»",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Повторная попытка %1$lld через %2$@…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry %1$lld in %2$@…"
+          }
+        }
+      }
+    },
+    "Подготовка для этого Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparation for this Mac"
+          }
+        }
+      }
+    },
+    "Подготовка завершена с ошибками" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparation finished with errors"
+          }
+        }
+      }
+    },
+    "Подключение…" : {
+      "comment" : "Download state",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting…"
+          }
+        }
+      }
+    },
+    "Позже" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        }
+      }
+    },
+    "Поиск по расшифровкам" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search transcripts"
+          }
+        }
+      }
+    },
+    "Показать в Finder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in Finder"
+          }
+        }
+      }
+    },
+    "Показывать субтитры" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show captions"
+          }
+        }
+      }
+    },
+    "Попробуйте" : {
+      "comment" : "Onboarding step",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try it"
+          }
+        }
+      }
+    },
+    "Порог" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Threshold"
+          }
+        }
+      }
+    },
+    "Последняя диктовка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last dictation"
+          }
+        }
+      }
+    },
+    "Последняя запись получила звук приложения." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last recording received the app’s audio."
+          }
+        }
+      }
+    },
+    "Последняя запись прошла без звука приложения. Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Запись экрана и системного звука** и включите Soroka в списке «Только запись системного звука»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The last recording got no audio from the app. Open **System Settings** → **Privacy & Security** → **Screen & System Audio Recording** and turn on Soroka in the “System Audio Recording Only” list."
+          }
+        }
+      }
+    },
+    "Почти готово ·" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almost ready ·"
+          }
+        }
+      }
+    },
+    "Появится позже" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coming later"
+          }
+        }
+      }
+    },
+    "Правый ⌘ (Command)" : {
+      "comment" : "Dictation key picker item",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⌘ (Command)"
+          }
+        }
+      }
+    },
+    "Правый ⌥ (Option)" : {
+      "comment" : "Dictation key picker item",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⌥ (Option)"
+          }
+        }
+      }
+    },
+    "Предыдущее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous"
+          }
+        }
+      }
+    },
+    "Предыдущее совпадение (⇧⌘G)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous match (⇧⌘G)"
+          }
+        }
+      }
+    },
+    "Применить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply"
+          }
+        }
+      }
+    },
+    "Проверить обновления" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Updates"
+          }
+        }
+      }
+    },
+    "Проверить обновления…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Updates…"
+          }
+        }
+      }
+    },
+    "Проверить снова" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Again"
+          }
+        }
+      }
+    },
+    "Проверять обновления автоматически" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for updates automatically"
+          }
+        }
+      }
+    },
+    "Прогрев модели" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model warm-up"
+          }
+        }
+      }
+    },
+    "Продиктуйте что-нибудь, и здесь появятся задержки каждого этапа." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictate something to see the latency of each stage here."
+          }
+        }
+      }
+    },
+    "Продолжить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        }
+      }
+    },
+    "Продолжить настройку…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue Setup…"
+          }
+        }
+      }
+    },
+    "Пропускать клики" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let Clicks Pass Through"
+          }
+        }
+      }
+    },
+    "Пропускать клики сквозь субтитры" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let clicks pass through captions"
+          }
+        }
+      }
+    },
+    "Раз в день Soroka проверяет, есть ли новая версия, и предлагает установить её. Бета-версии выходят раньше, но могут работать нестабильно." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once a day Soroka checks for a new version and offers to install it. Beta versions come out earlier but may be unstable."
+          }
+        }
+      }
+    },
+    "Разделяю собеседников…" : {
+      "comment" : "Post-call stage",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separating speakers…"
+          }
+        }
+      }
+    },
+    "Размер текста" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text size"
+          }
+        }
+      }
+    },
+    "Разрешения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permissions"
+          }
+        }
+      }
+    },
+    "Разрешено" : {
+      "comment" : "Permission status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed"
+          }
+        }
+      }
+    },
+    "Разрешить доступ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Access"
+          }
+        }
+      }
+    },
+    "Разрешить…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow…"
+          }
+        }
+      }
+    },
+    "Раньше" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earlier"
+          }
+        }
+      }
+    },
+    "Распаковка и проверка…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unpacking and verifying…"
+          }
+        }
+      }
+    },
+    "Распознавание" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition"
+          }
+        }
+      }
+    },
+    "Распознавание работает без сети. Звук не сохраняется." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition works offline. Audio is never saved."
+          }
+        }
+      }
+    },
+    "Распознавание фрагмента" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragment recognition"
+          }
+        }
+      }
+    },
+    "Распознаю реплики (%@) · %lld из %lld" : {
+      "comment" : "Post-call stage; the first argument is a language code, RU or EN",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Распознаю реплики (%1$@) · %2$lld из %3$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizing lines (%1$@) · %2$lld of %3$lld"
+          }
+        }
+      }
+    },
+    "Распознаю реплики · %lld из %lld" : {
+      "comment" : "Post-call stage",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Распознаю реплики · %1$lld из %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizing lines · %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Распознаю…" : {
+      "comment" : "Dictation status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognizing…"
+          }
+        }
+      }
+    },
+    "Расположение" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location"
+          }
+        }
+      }
+    },
+    "Расшифровка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcript"
+          }
+        }
+      }
+    },
+    "Расшифровка будет удалена с этого Mac. Это действие нельзя отменить." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The transcript will be deleted from this Mac. You can’t undo this."
+          }
+        }
+      }
+    },
+    "Расшифровка по участникам, поиск и экспорт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcripts by participant, search and export"
+          }
+        }
+      }
+    },
+    "Расшифровки звонков" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call transcripts"
+          }
+        }
+      }
+    },
+    "Решения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decisions"
+          }
+        }
+      }
+    },
+    "Русская модель без маршрутизации, поддерживает словарь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian model without routing, supports the vocabulary"
+          }
+        }
+      }
+    },
+    "Русский" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian"
+          }
+        }
+      }
+    },
+    "Русский · GigaAM" : {
+      "comment" : "Model being prepared: purpose · model name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian · GigaAM"
+          }
+        }
+      }
+    },
+    "Русский: диктовка, субтитры, звонки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian: dictation, captions, calls"
+          }
+        }
+      }
+    },
+    "Свободно" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available"
+          }
+        }
+      }
+    },
+    "Сегодня" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today"
+          }
+        }
+      }
+    },
+    "Сейчас macOS спросит разрешение. Нажмите «Разрешить»." : {
+      "comment" : "«Allow» is the button in the macOS permission prompt",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS will now ask for permission. Click “Allow”."
+          }
+        }
+      }
+    },
+    "Скачать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download"
+          }
+        }
+      }
+    },
+    "Скопировать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy"
+          }
+        }
+      }
+    },
+    "Скопировать реплику" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Line"
+          }
+        }
+      }
+    },
+    "Скопировать с именем и временем" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy with Name and Time"
+          }
+        }
+      }
+    },
+    "Скопировать текст" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy text"
+          }
+        }
+      }
+    },
+    "Скорость распознавания" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition speed"
+          }
+        }
+      }
+    },
+    "Следующее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        }
+      }
+    },
+    "Следующее совпадение (⌘G)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next match (⌘G)"
+          }
+        }
+      }
+    },
+    "Словарь" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vocabulary"
+          }
+        }
+      }
+    },
+    "Словарь и настройки хранятся только на этом Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your vocabulary and settings stay on this Mac."
+          }
+        }
+      }
+    },
+    "Слушаю собеседников…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening to the call…"
+          }
+        }
+      }
+    },
+    "Слушаю…" : {
+      "comment" : "Dictation status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listening…"
+          }
+        }
+      }
+    },
+    "Смысловой конец фразы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End of phrase by meaning"
+          }
+        }
+      }
+    },
+    "Собеседники · Nemotron" : {
+      "comment" : "Model being prepared: purpose · model name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speakers · Nemotron"
+          }
+        }
+      }
+    },
+    "Собеседники в субтитрах и после звонка" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speakers in captions and after the call"
+          }
+        }
+      }
+    },
+    "Собираю для Neural Engine…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Building for the Neural Engine…"
+          }
+        }
+      }
+    },
+    "Собираю для этого Mac…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Building for this Mac…"
+          }
+        }
+      }
+    },
+    "Состояние" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        }
+      }
+    },
+    "Сохраняю расшифровку…" : {
+      "comment" : "Post-call stage",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving the transcript…"
+          }
+        }
+      }
+    },
+    "Средний" : {
+      "comment" : "Captions text size",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium"
+          }
+        }
+      }
+    },
+    "Стоп" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
+          }
+        }
+      }
+    },
+    "Субтитры" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions"
+          }
+        }
+      }
+    },
+    "Субтитры к…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions for…"
+          }
+        }
+      }
+    },
+    "Субтитры: задержка" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions: latency"
+          }
+        }
+      }
+    },
+    "Субтитры: расчёт фрагмента" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions: fragment compute"
+          }
+        }
+      }
+    },
+    "Текст" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
+          }
+        }
+      }
+    },
+    "Только нужные разрешения" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the permissions it needs"
+          }
+        }
+      }
+    },
+    "Убирать «эээ» и слова-паразиты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove “um” and filler words"
+          }
+        }
+      }
+    },
+    "Убирать слова-паразиты" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove filler words"
+          }
+        }
+      }
+    },
+    "Удалить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "Удалить %lld звонков" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete %lld Call"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Delete %lld Calls"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Удалить %lld звонок"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Удалить %lld звонка"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Удалить %lld звонков"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Удалить %lld звонка"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Удалить все звонки…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete All Calls…"
+          }
+        }
+      }
+    },
+    "Удалить все расшифровки звонков?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete all call transcripts?"
+          }
+        }
+      }
+    },
+    "Удалить звонок" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Call"
+          }
+        }
+      }
+    },
+    "Удалить звонок «%@»?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the call “%@”?"
+          }
+        }
+      }
+    },
+    "Удалить…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete…"
+          }
+        }
+      }
+    },
+    "Удерживайте %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold %@"
+          }
+        }
+      }
+    },
+    "Удерживайте %@ и говорите" : {
+      "comment" : "Dictation status; the argument is the dictation key",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold %@ and speak"
+          }
+        }
+      }
+    },
+    "Удерживайте клавишу и говорите: текст появляется в любом поле по ходу речи. Ещё Soroka расшифровывает звонки и показывает субтитры." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold a key and speak: text appears in any field as you talk. Soroka also transcribes calls and shows captions."
+          }
+        }
+      }
+    },
+    "Уже работает на CPU, Neural Engine готовится" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already running on the CPU, Neural Engine is getting ready"
+          }
+        }
+      }
+    },
+    "Универсальный доступ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility"
+          }
+        }
+      }
+    },
+    "Ускоряю модели…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speeding up models…"
+          }
+        }
+      }
+    },
+    "Условия" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conditions"
+          }
+        }
+      }
+    },
+    "Установлен · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed · %@"
+          }
+        }
+      }
+    },
+    "Установлено %lld из %lld, всего %@." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Установлено %1$lld из %2$lld, всего %3$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld installed, %3$@ in total."
+          }
+        }
+      }
+    },
+    "Установлено %lld из %lld." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Установлено %1$lld из %2$lld."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld installed."
+          }
+        }
+      }
+    },
+    "Устоявшиеся слова попадают в поле примерно через 0,5 с, не дожидаясь паузы. Итоговый текст не меняется. В приложениях без поддержки Универсального доступа (например, на Electron) текст вставляется реже и крупными кусками." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settled words reach the field in about 0.5 s, without waiting for a pause. The final text stays the same. In apps without Accessibility support (Electron apps, for example), text arrives less often and in larger chunks."
+          }
+        }
+      }
+    },
+    "Файлы моделей" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model files"
+          }
+        }
+      }
+    },
+    "Фраза вставляется сразу, как только по интонации понятно, что она закончена, а не после паузы. Чем выше порог, тем реже фраза обрывается раньше времени." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A phrase is inserted as soon as your intonation shows it’s finished, not after a pause. The higher the threshold, the less often a phrase gets cut off early."
+          }
+        }
+      }
+    },
+    "Хватает Универсального доступа, «Мониторинг ввода» не нужен." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility is enough, no Input Monitoring needed."
+          }
+        }
+      }
+    },
+    "Хвост записи" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording tail"
+          }
+        }
+      }
+    },
+    "Хранилище" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Storage"
+          }
+        }
+      }
+    },
+    "Хранится только текст расшифровок (сжатый), без звука. Поисковый индекс лежит в той же папке." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only transcript text is stored (compressed), never audio. The search index is in the same folder."
+          }
+        }
+      }
+    },
+    "Через этот же доступ Soroka замечает нажатие клавиши %@ и не видит, что вы печатаете." : {
+      "comment" : "The argument is the dictation key, e.g. «right ⌥»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With the same access Soroka notices when you press %@ and can’t see what you type."
+          }
+        }
+      }
+    },
+    "Чтобы показывать субтитры, Soroka слушает звук приложения, которое вы выбрали." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To show captions, Soroka listens to the audio of the app you chose."
+          }
+        }
+      }
+    },
+    "Чтобы расшифровать собеседников, Soroka слушает звук приложения звонка." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To transcribe the other people on the call, Soroka listens to the call app’s audio."
+          }
+        }
+      }
+    },
+    "Экспорт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export"
+          }
+        }
+      }
+    },
+    "Экспортировать расшифровку" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export transcript"
+          }
+        }
+      }
+    },
+    "Это действие нельзя отменить." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can’t undo this."
+          }
+        }
+      }
+    },
+    "Это происходит один раз после установки моделей или обновления macOS: Core AI и Neural Engine собирают модели под этот Mac. Время указано примерно. Потом модели загружаются за доли секунды." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This happens once after installing models or updating macOS: Core AI and the Neural Engine build the models for this Mac. Times are approximate. After that, models load in a fraction of a second."
+          }
+        }
+      }
+    },
+    "Язык субтитров" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions language"
+          }
+        }
+      }
+    },
+    "Языки" : {
+      "comment" : "Onboarding step",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Languages"
+          }
+        }
+      }
+    },
+    "Языки распознавания" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition languages"
+          }
+        }
+      }
+    },
+    "готово" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "done"
+          }
+        }
+      }
+    },
+    "движок %@" : {
+      "comment" : "Detail in «Soroka can't find a model (…)»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "engine %@"
+          }
+        }
+      }
+    },
+    "диктовка" : {
+      "comment" : "What holding the dictation key does",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dictation"
+          }
+        }
+      }
+    },
+    "дольше обычного, продолжаю…" : {
+      "comment" : "Time left for a slow preparation",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "taking longer than usual, still working…"
+          }
+        }
+      }
+    },
+    "за %@" : {
+      "comment" : "Model prepared in this time, e.g. «in 1 min 12 s»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in %@"
+          }
+        }
+      }
+    },
+    "модель распознавания" : {
+      "comment" : "Detail in «Soroka can't find a model (…)»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "recognition model"
+          }
+        }
+      }
+    },
+    "модель субтитров" : {
+      "comment" : "Detail in «Soroka can't find a model (…)»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "captions model"
+          }
+        }
+      }
+    },
+    "не установлена" : {
+      "comment" : "Model status",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not installed"
+          }
+        }
+      }
+    },
+    "ничего" : {
+      "comment" : "Nothing to download",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nothing"
+          }
+        }
+      }
+    },
+    "осталось %@" : {
+      "comment" : "Time left, e.g. «≈ 40 s left»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ left"
+          }
+        }
+      }
+    },
+    "отмена" : {
+      "comment" : "What the dictation key chord does",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cancel"
+          }
+        }
+      }
+    },
+    "пауза" : {
+      "comment" : "Download state",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "paused"
+          }
+        }
+      }
+    },
+    "правый ⌘" : {
+      "comment" : "Dictation key inside a sentence: «Hold right ⌘ and speak»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "right ⌘"
+          }
+        }
+      }
+    },
+    "правый ⌥" : {
+      "comment" : "Dictation key inside a sentence: «Hold right ⌥ and speak»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "right ⌥"
+          }
+        }
+      }
+    },
+    "распознавание, папка %@" : {
+      "comment" : "Detail in «Soroka can't find a model (…)»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "recognition, folder %@"
+          }
+        }
+      }
+    },
+    "требуется" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "required"
+          }
+        }
+      }
+    },
+    "—" : {
+      "shouldTranslate" : false
+    }
+  },
+  "version" : "1.0"
+}

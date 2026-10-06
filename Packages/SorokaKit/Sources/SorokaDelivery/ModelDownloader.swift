@@ -78,9 +78,9 @@ public actor ModelDownloader {
         /// What is missing for downloads to work (empty = ready).
         public var missing: [String] {
             var out: [String] = []
-            if hmacKey.isEmpty { out.append("ключ доступа") }
-            if packKey.count != 32 { out.append("ключ пакетов") }
-            if manifestPublicKey.count != 32 { out.append("ключ подписи") }
+            if hmacKey.isEmpty { out.append(String(localized: "ключ доступа", bundle: .module, comment: "Missing build setting")) }
+            if packKey.count != 32 { out.append(String(localized: "ключ пакетов", bundle: .module, comment: "Missing build setting")) }
+            if manifestPublicKey.count != 32 { out.append(String(localized: "ключ подписи", bundle: .module, comment: "Missing build setting")) }
             return out
         }
     }
@@ -477,7 +477,7 @@ enum ManifestFreshness {
         if let text = try? String(contentsOf: url, encoding: .utf8),
            let seen = ISO8601DateFormatter().date(from: text.trimmingCharacters(in: .whitespacesAndNewlines)),
            created < seen {
-            throw DeliveryError.invalidData("манифест старее уже принятого (\(manifest.created))")
+            throw DeliveryError.invalidData(String(localized: "манифест старее уже принятого (\(manifest.created))", bundle: .module))
         }
         try? FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
         try? manifest.created.write(to: url, atomically: true, encoding: .utf8)

@@ -5,8 +5,12 @@ import Foundation
 /// globs allowed in the last component), which languages it serves and whether it is always installed.
 public struct PackSpec: Sendable, Codable, Hashable, Identifiable {
     public var id: String
+    /// Russian (the source language); also the fallback when `titles` has no entry for the UI language.
     public var title: String
     public var detail: String
+    /// Translations by language code ("en"). Optional, so catalogs and manifests without them still decode.
+    public var titles: [String: String]?
+    public var details: [String: String]?
     /// Language codes served by the pack ("ru", "en"); empty = language-independent.
     public var languages: [String]
     /// Installed with any selection (VAD, end of turn, speakers).
@@ -18,17 +22,43 @@ public struct PackSpec: Sendable, Codable, Hashable, Identifiable {
     /// File-name globs removed from the matches of `files`.
     public var exclude: [String]?
 
-    public init(id: String, title: String, detail: String = "", languages: [String] = [], required: Bool = false,
+    public init(id: String, title: String, detail: String = "", titles: [String: String]? = nil,
+                details: [String: String]? = nil, languages: [String] = [], required: Bool = false,
                 minAppVersion: String = "0.0.0", approxBytes: Int64 = 0, files: [String], exclude: [String]? = nil) {
         self.id = id
         self.title = title
         self.detail = detail
+        self.titles = titles
+        self.details = details
         self.languages = languages
         self.required = required
         self.minAppVersion = minAppVersion
         self.approxBytes = approxBytes
         self.files = files
         self.exclude = exclude
+    }
+}
+
+extension PackSpec {
+    /// Title in the UI language (`Bundle.main.preferredLocalizations`), else the Russian `title`.
+    public func localizedTitle(languages: [String] = Bundle.main.preferredLocalizations) -> String {
+        LocalizedText.pick(titles, fallback: title, languages: languages)
+    }
+
+    public func localizedDetail(languages: [String] = Bundle.main.preferredLocalizations) -> String {
+        LocalizedText.pick(details, fallback: detail, languages: languages)
+    }
+}
+
+/// Picks a translation from a `{"ru": …, "en": …}` map for the first matching language ("en-GB" matches "en").
+public enum LocalizedText {
+    public static func pick(_ values: [String: String]?, fallback: String, languages: [String]) -> String {
+        guard let values, !values.isEmpty else { return fallback }
+        for language in languages {
+            let base = String(language.prefix { $0 != "-" && $0 != "_" })
+            if let text = values[language] ?? values[base], !text.isEmpty { return text }
+        }
+        return fallback
     }
 }
 
@@ -79,7 +109,7 @@ extension PackSpec {
         for pattern in files {
             let components = pattern.split(separator: "/").map(String.init)
             guard let last = components.last, !components.contains(".."), !pattern.hasPrefix("/") else {
-                throw DeliveryError.invalidData("путь \(pattern)")
+                throw DeliveryError.invalidData(String(localized: "путь \(pattern)", bundle: .module, comment: "Invalid file path in a pack"))
             }
             let parent = components.dropLast().joined(separator: "/")
             if !Self.isGlob(last) {

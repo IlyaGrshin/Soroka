@@ -52,7 +52,7 @@ enum Routing {
         case "parakeet_unified_en":
             return try ParakeetEngine(modelURL: url(choice), quantization: choice.variant, encoderUnit: computeUnit(choice))
         default:
-            throw SorokaError.modelNotFound("движок \(choice.engine)")
+            throw SorokaError.modelNotFound(String(localized: "движок \(choice.engine)", comment: "Detail in «Soroka can't find a model (…)»"))
         }
     }
 

@@ -151,9 +151,9 @@ enum CaptionsTextSize: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .small: "Мелкий"
-        case .medium: "Средний"
-        case .large: "Крупный"
+        case .small: String(localized: "Мелкий", comment: "Captions text size")
+        case .medium: String(localized: "Средний", comment: "Captions text size")
+        case .large: String(localized: "Крупный", comment: "Captions text size")
         }
     }
 
@@ -328,7 +328,7 @@ struct CaptionsPreparingDetail: View {
     var body: some View {
         if let summary = preparation.summary {
             HStack(spacing: 4) {
-                Text(summary.bridgedOnly ? "Почти готово ·" : "Первый запуск на этом Mac ·")
+                summary.bridgedOnly ? Text("Почти готово ·") : Text("Первый запуск на этом Mac ·")
                 PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
             }
         } else {
@@ -364,7 +364,8 @@ struct CaptionLine: View {
         VStack(alignment: .leading, spacing: 2) {
             if let speaker {
                 let s = Speaker.remote(speaker)
-                Text(engines.isEmpty ? s.label : "\(s.label) (\(engines.joined(separator: " → ")))")
+                // Debug engine names in brackets are diagnostics, not UI copy.
+                Text(verbatim: engines.isEmpty ? s.label : "\(s.label) (\(engines.joined(separator: " → ")))")
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(s.tint)
                     .transition(.opacity.combined(with: .move(edge: .leading)))
