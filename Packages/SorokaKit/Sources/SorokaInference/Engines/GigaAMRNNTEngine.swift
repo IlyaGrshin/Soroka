@@ -38,12 +38,13 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     private let hidden = 320
     private let maxSymbolsPerStep = 10
     private var encoder: CoreAIRunner?
-    /// Buckets above `aneMaxFrames` run on this CPU specialization of the same asset. Workaround (2026-10-06):
-    /// after a forced reboot the freshly compiled ANE programs of the 10–30 s buckets return garbage (empty text,
-    /// WER 100) while the 5 s bucket and every bucket on the CPU are correct (FLEURS-ru 20: CPU WER 4.37).
+    /// Buckets above `aneMaxFrames` run on this CPU specialization of the same asset (diagnostics / workaround).
+    /// 2026-10-06: the v1 pal6 asset's 10–30 s ANE programs cached around a forced reboot returned garbage; the
+    /// `pal6_v2` asset (new programs, linears as 1×1 convs) is correct on the ANE in every bucket (FLEURS-ru 100: 4.95).
     private var cpuEncoder: CoreAIRunner?
-    /// Largest input (frames) sent to the ANE encoder; `SOROKA_ANE_MAX_FRAMES` overrides (2999 = all buckets on the ANE).
-    public var aneMaxFrames = ProcessInfo.processInfo.environment["SOROKA_ANE_MAX_FRAMES"].flatMap(Int.init) ?? 499
+    /// Largest input (frames) sent to the ANE encoder (default: all buckets); `SOROKA_ANE_MAX_FRAMES` overrides
+    /// (499 = only the 5 s bucket on the ANE, longer inputs on the CPU).
+    public var aneMaxFrames = ProcessInfo.processInfo.environment["SOROKA_ANE_MAX_FRAMES"].flatMap(Int.init) ?? 2999
     private var stepper: CoreAIRunner?
     /// One encoder call at a time (captions, both call channels and language ID share the engine).
     private let encoderGate = AsyncGate()

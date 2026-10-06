@@ -13,25 +13,18 @@ link() { # name source
 for old in gigaam_v3_e2e_ctc parakeet_ultra pyannote ls_eend; do   # bench-only now (SorokaReference)
   if [[ -L "$DEST/$old" ]]; then rm "$DEST/$old" && echo "unlinked $old"; fi
 done
-link gigaam_v3_e2e_rnnt  "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_pal6"   # 6-bit LUT encoder (162 MB), gigaam/RESULTS_palettize.md
+# GigaAM: pal6_v2 (linears as 1×1 convs, blocked attention: every bucket really on the ANE), else v1
+gigaam="$ROOT/Tools/convert/gigaam/out/e2e_rnnt_pal6_v2"
+[[ -d "$gigaam" ]] || gigaam="$ROOT/Tools/convert/gigaam/out/e2e_rnnt_pal6"
+link gigaam_v3_e2e_rnnt  "$gigaam"   # 6-bit LUT encoder (~170 MB), gigaam/RESULTS_palettize.md
 link gigaam_v3_e2e_rnnt_fused "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_fused"   # Swift RNN-T decoder weights + piece scores
-# Parakeet Unified EN: split assets (stream / offline / step, parakeet/RESULTS_split.md); legacy single asset as fallback
-if [[ -d "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_v2" ]]; then
-  link parakeet_unified_en "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_v2"
-else
-  link parakeet_unified_en "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_pal6"   # 6-bit LUT (544 MB), ~25 s load
-fi
+# Parakeet Unified EN: v3 = one shared ANE asset (offline buckets + 560 ms streaming window, one weight set) + step;
+# v2 = per-use assets (superseded); legacy single asset last (parakeet/RESULTS_split.md)
+for d in parakeet_unified_en_v3 parakeet_unified_en_v2 parakeet_unified_en_pal6; do
+  if [[ -d "$ROOT/Tools/convert/parakeet/out/$d" ]]; then link parakeet_unified_en "$ROOT/Tools/convert/parakeet/out/$d"; break; fi
+done
 link nemotron_diar       "$ROOT/Tools/convert/nemotron_diar/out/coreai"   # Nemotron 3 Diarization (live + post-call speakers)
 link silero_vad          "$ROOT/Tools/convert/silero_vad/out"
 link smart_turn          "$ROOT/Tools/convert/smart_turn/out"
-# AOT: zsh Tools/aot_compile.sh puts <name>.<arch>.aimodelc next to the ANE assets (first load 121 s → ~1 s)
-# Parakeet EN offline (dictation EN, post-call EN): the split ANE asset `parakeet_unified_en_offline_pal6.aimodel`
-# (static 5/15/30 s buckets, `split.py build offline …`). Only when it has not been built, the legacy single pal6 asset
-# (GPU fallback, ~25 s load) stands in as the `_offline_` sibling that ParakeetEngine.Assets.resolve looks for.
-offline="$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_v2/parakeet_unified_en_offline_pal6.aimodel"
-if [[ -d "$offline" && ! -L "$offline" ]]; then
-  echo "parakeet offline: $offline (ANE)"
-elif [[ -d "${offline:h}" && -e "$ROOT/Tools/convert/parakeet/out/parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel" ]]; then
-  ln -sfn ../parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel "$offline"
-  echo "parakeet offline: legacy pal6 asset (GPU, ~25 s load) — build the ANE one: parakeet/split.py build offline"
-fi
+# AOT for the ANE assets above: zsh Tools/aot_compile.sh (first load of a large asset with a cold ANE compiler cache can
+# take minutes in ANELargeModelCompilerService — run it once on an idle machine)

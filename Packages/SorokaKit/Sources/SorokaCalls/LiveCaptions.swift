@@ -6,7 +6,8 @@ import SorokaInference
 import SorokaMetrics
 
 /// Live captions for one channel:
-/// - EN: Parakeet Unified buffered streaming (160 ms hops, 560 ms lookahead) — finalized text only;
+/// - EN: Parakeet Unified buffered streaming (160 ms hops, 560 ms lookahead) — committed words + a volatile tail (the
+///   open word and a greedy guess over the lookahead frames, `ParakeetEngine.Stream.push`);
 /// - RU: GigaAM e2e_rnnt buffered streaming (`GigaAMRNNTEngine.Stream`) — committed text + a volatile tail;
 /// - auto: language ID on the first speech, then the matching stream; re-checked per speaker (`AutoLanguage`);
 /// - apple: Apple SpeechTranscriber (system model) — English when the Parakeet pack is not installed.
@@ -54,14 +55,14 @@ public actor LiveCaptions {
     }
 
     /// `committed`: new text to append (starts with a space between words); `volatile`: current unstable tail;
-    /// `words`: the committed words with stream-relative times (RU captions; empty for EN), for speaker attribution.
+    /// `words`: the committed words with stream-relative times (RU and EN captions), for speaker attribution.
     public struct Update: Sendable {
         public var committed: String
         public var volatile: String
         public var words: [StreamWord] = []
         /// Language of the text (nil: fixed-language source).
         public var language: Language?
-        /// The volatile tail's words with stream-relative times (RU captions).
+        /// The volatile tail's words with stream-relative times.
         public var volatileWords: [StreamWord] = []
     }
 
@@ -105,7 +106,7 @@ public actor LiveCaptions {
     }
 
     /// Developer metrics for the next `run` (Debug tools): `live.hop_ms` (compute of each push that ran a model pass),
-    /// `live.word_first_seen_ms` / `live.word_committed_ms` (RU: word end → first shown at its position / committed,
+    /// `live.word_first_seen_ms` / `live.word_committed_ms` (word end → first shown at its position / committed,
     /// on the audio clock since the first chunk, so queueing counts), `live.en_commit_lag_ms` (EN: chunk due →
     /// text committed), `live.compute_ms_per_audio_s`, language ID (`live.lid_*`, label `lid_language`).
     public func setProbe(_ probe: LiveProbe?) { self.probe = probe }
@@ -140,27 +141,35 @@ public actor LiveCaptions {
         probe.metric("live.audio_s", Double(consumedSamples) / 16_000)
     }
 
+    static func text(_ words: [StreamWord]) -> String { words.map { " " + $0.text }.joined() }
+
     /// Consumes audio until the source finishes. `onUpdate` receives newly committed text and the volatile tail.
     public func run(_ chunks: AsyncStream<AudioChunk>, onUpdate: @Sendable (Update) async -> Void) async throws {
         switch source {
         case .parakeet(let engine, let latency):
             try await engine.prepareStreaming(latency)
             let stream = try await engine.makeStream(latency)
+            var shownTail = ""
             for await chunk in chunks {
                 defer { consumedChunks += 1 }
                 let received = Timestamp.now()
                 if anchor == nil { anchor = received }
-                let piece = try await stream.feed(chunk.samples)
-                let update = Update(committed: piece, volatile: "")
-                measure(chunk.samples.count, received: received, piece.isEmpty ? [] : [update])
-                if !piece.isEmpty {
+                let update = try await stream.push(chunk.samples)
+                let tail = Self.text(update.volatile)
+                let changed = !update.committed.isEmpty || tail != shownTail
+                let out = Update(committed: Self.text(update.committed), volatile: tail, words: update.committed,
+                                 volatileWords: update.volatile)
+                measure(chunk.samples.count, received: received, changed ? [out] : [])
+                guard changed else { continue }
+                if !update.committed.isEmpty {
                     PerfRecorder.shared.record("live.chunk_to_caption_ms", received.milliseconds(to: .now()))
-                    await onUpdate(update)
                 }
+                shownTail = tail
+                await onUpdate(out)
             }
-            let tail = try await stream.finish()
+            let last = try await stream.finishWords()
             finishProbe()
-            if !tail.isEmpty { await onUpdate(Update(committed: tail, volatile: "")) }
+            await onUpdate(Update(committed: Self.text(last.committed), volatile: "", words: last.committed))
         case .gigaAM(let engine, let hop, let vad):
             await vad.reset()
             let stream = engine.makeStream(hop: hop, vad: vad)
@@ -307,8 +316,8 @@ actor AutoLanguageCaptions {
             let words = offset(last.committed)
             return [LiveCaptions.Update(committed: text(words), volatile: "", words: words, language: .ru)]
         case .en(let stream):
-            let tail = try await stream.finish()
-            return tail.isEmpty ? [] : [LiveCaptions.Update(committed: tail, volatile: "", language: .en)]
+            let words = offset(try await stream.finishWords().committed)
+            return words.isEmpty ? [] : [LiveCaptions.Update(committed: text(words), volatile: "", words: words, language: .en)]
         case nil:
             return []
         }
@@ -377,8 +386,13 @@ actor AutoLanguageCaptions {
             return [LiveCaptions.Update(committed: text(words), volatile: tail, words: words, language: .ru,
                                         volatileWords: offset(update.volatile))]
         case .en(let stream):
-            let piece = try await stream.feed(samples)
-            return piece.isEmpty ? [] : [LiveCaptions.Update(committed: piece, volatile: "", language: .en)]
+            let update = try await stream.push(samples)
+            let tail = text(update.volatile)
+            guard !update.committed.isEmpty || tail != shownTail else { return [] }
+            shownTail = tail
+            let words = offset(update.committed)
+            return [LiveCaptions.Update(committed: text(words), volatile: tail, words: words, language: .en,
+                                        volatileWords: offset(update.volatile))]
         case nil:
             return []
         }

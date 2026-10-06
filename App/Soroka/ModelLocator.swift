@@ -48,12 +48,13 @@ enum ModelLocator {
         return nil
     }
 
-    /// Parakeet Unified EN (English dictation, captions, calls). Split assets first (`parakeet_unified_en_v2`: the
+    /// Parakeet Unified EN (English dictation, captions, calls). The shared ANE asset first (`parakeet_unified_en_v3`:
+    /// offline buckets + streaming window, one weight set), then the split assets (`parakeet_unified_en_v2`: the
     /// 560 ms streaming window on the ANE, 6-bit LUT, 0.2 s load + the fp16 decoder/joint for the CPU + the offline
     /// sibling — `ParakeetEngine.Assets`); the URL is the streaming asset (what captions load and the app prewarms).
     /// Fallback: the legacy single `pal6` asset (544 MB, runs on the GPU, ~25 s load on every launch).
     static func parakeetUnified() -> (url: URL, quantization: String)? {
-        for file in ["parakeet_unified_en_stream_pal6", "parakeet_unified_en_pal6"] {
+        for file in ["parakeet_unified_en_ane_pal6", "parakeet_unified_en_stream_pal6", "parakeet_unified_en_pal6"] {
             if let url = resolve("parakeet_unified_en/\(file).aimodel") ?? resolve("\(file).aimodel") { return (url, "pal6") }
         }
         return nil

@@ -10,19 +10,22 @@
   },
   "models": {
     "gigaam_v3_e2e_rnnt_pal6": {
-      "engine": "gigaam_v3_e2e_rnnt", "variant": "pal6", "compute": "ane", "sizeMB": 162,
+      "engine": "gigaam_v3_e2e_rnnt", "variant": "pal6", "compute": "ane", "sizeMB": 169,
       "files": ["gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"],
       "parameters": {"stepDirectory": "gigaam_v3_e2e_rnnt_fused"},
-      "bench": [{"engine": "gigaam_v3_e2e_rnnt@coreai:fp16_ane", "sizeBytes": 169341471}],
-      "about": "6-bit LUT encoder (5 static buckets, ANE) + 3 MB decoder/joint (CPU); the bench labels it fp16_ane (label from the file name), told apart by size"
+      "bench": [{"engine": "gigaam_v3_e2e_rnnt@coreai:fp16_ane", "sizeBytes": 169341471},
+                {"engine": "gigaam_v3_e2e_rnnt@coreai:fp16_ane", "sizeBytes": 169383066}],
+      "about": "6-bit LUT encoder (5 static buckets, ANE) + 3 MB decoder/joint (CPU); the bench labels it fp16_ane (label from the file name), told apart by size. 169383066 = pal6_v2 (linears as 1×1 convs; all buckets on the ANE, FLEURS-ru 100 WER 4.95, gigaam/RESULTS_palettize.md «ANE re-check»), 169341471 = v1"
     },
     "parakeet_unified_en_pal6": {
-      "engine": "parakeet_unified_en", "variant": "pal6", "compute": "ane", "sizeMB": 517,
-      "files": ["parakeet_unified_en/parakeet_unified_en_stream_pal6.aimodel", "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"],
+      "engine": "parakeet_unified_en", "variant": "pal6", "compute": "ane", "sizeMB": 592,
+      "files": ["parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel", "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"],
       "bench": [{"engine": "parakeet_unified_en_pal6@coreai:pal6"},
                 {"engine": "parakeet_unified_en_pal6@coreai:unknown", "sizeBytes": 561507443},
-                {"engine": "parakeet_unified_en_pal6@coreai:pal6@stream560ms", "parameters": {"latency": "560ms"}}],
-      "about": "split assets (parakeet/RESULTS_split.md): 501 MB streaming window (ANE) + 16 MB decoder/joint (CPU); offline passes use the `_offline_` sibling (today the legacy 536 MB pal6 single asset, GPU). v4 palettization (15 outlier matrices kept fp16); the earlier 487 MB pal6 run (WER 100) is a broken export and is not matched"
+                {"engine": "parakeet_unified_en_pal6@coreai:pal6@stream560ms", "parameters": {"latency": "560ms"}},
+                {"engine": "parakeet_unified_en_v3@coreai:pal6"},
+                {"engine": "parakeet_unified_en_v3@coreai:pal6@stream560ms", "parameters": {"latency": "560ms"}}],
+      "about": "v3 (parakeet/RESULTS_split.md): one 576 MB ANE asset — offline buckets 5/15/30 s + 560 ms streaming window over one 6-bit LUT weight set (linears as 1×1 convs, blocked rel-shift, time-last subsampling in every function) — + 16 MB decoder/joint (CPU). Earlier evidence: v2 split assets / legacy single asset (same weights and math, the streaming window then had the [1,C,T,F] pad-mask bug on ramp-up/final hops)"
     },
     "nemotron_diar_low_pal6": {
       "engine": "nemotron_diar", "variant": "low_pal6", "compute": "ane", "sizeMB": 79,

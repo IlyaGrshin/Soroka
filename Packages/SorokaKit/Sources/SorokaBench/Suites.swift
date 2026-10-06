@@ -399,7 +399,9 @@ enum RunnerLoadSuite {
 /// Live-caption quality/compute: stream each file through Parakeet Unified's buffered streaming encoder
 /// (as fast as possible, 160 ms feeds) and score the streamed transcript; `live.hop_ms` is compute per hop
 /// (must stay below the hop duration; user-visible latency ≈ lookahead + hop compute).
-///   soroka-bench asr-stream --model …/parakeet_unified_en_fp16.aimodel --latency 560ms --manifest … --out dir
+///   soroka-bench asr-stream --model …/parakeet_unified_en_ane_pal6.aimodel --latency 560ms --manifest … --out dir
+///                           [--hop 0.16] [--volatile 1|0]   # simulated real time: live.first_seen_ms / live.committed_ms
+///                           # (word end → first shown / committed), live.flicker_per_min; --volatile 0: no lookahead tail
 enum StreamSuite {
     static func run(_ args: Arguments) async throws {
         if args.string("engine") == "gigaam-rnnt" { return try await GigaAMStreamSuite.run(args) }
@@ -419,18 +421,49 @@ enum StreamSuite {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         var lines: [String] = []
+        let volatileTail = args.int("volatile", default: 1) == 1
+        let feedSamples = Int(args.double("hop", default: 0.16) * 16_000)
+        var rewritten = 0, audioSeconds = 0.0
         for (index, item) in items.enumerated() {
             let audio = try AudioFileLoader.load(item.audioURL(relativeTo: manifestURL))
             let stream = try await engine.makeStream(latency)
+            stream.volatileTail = volatileTail
             let start = Timestamp.now()
+            // Simulated real time (like the GigaAM stream suite): audio arrives in `--hop` feeds; virtual clock =
+            // audio time + compute. Per committed word: word end → first shown at its position / committed.
+            var clock = 0.0
+            var committed: [StreamWord] = []
+            var shown: [String] = []
+            var commitTime: [Double] = []
+            var firstSeen: [Double] = []
+            func display(_ update: StreamUpdate, at time: Double) {
+                let before = committed.count
+                committed += update.committed
+                commitTime += Array(repeating: time, count: update.committed.count)
+                let now = committed.map(\.text) + update.volatile.map(\.text)
+                for i in shown.indices where i >= before && (i >= now.count || now[i] != shown[i]) { rewritten += 1 }
+                while firstSeen.count < now.count { firstSeen.append(time) }
+                shown = now
+            }
             var position = 0
             while position < audio.count {
-                let end = min(position + 2560, audio.count)
-                _ = try await stream.feed(Array(audio[position..<end]))
+                let end = min(position + feedSamples, audio.count)
+                let t0 = Timestamp.now()
+                let update = try await stream.push(Array(audio[position..<end]))
+                clock = max(clock, Double(end) / 16_000) + t0.milliseconds(to: .now()) / 1000
+                display(update, at: clock)
                 position = end
             }
-            _ = try await stream.finish()
+            let t0 = Timestamp.now()
+            let last = try await stream.finishWords()
+            clock = max(clock, Double(audio.count) / 16_000) + t0.milliseconds(to: .now()) / 1000
+            display(last, at: clock)
             let ms = start.milliseconds(to: .now())
+            for (i, word) in committed.enumerated() where commitTime[i] < clock {  // mid-stream commits only
+                PerfRecorder.shared.record("live.committed_ms", max(0, commitTime[i] - word.end) * 1000)
+                if i < firstSeen.count { PerfRecorder.shared.record("live.first_seen_ms", max(0, firstSeen[i] - word.end) * 1000) }
+            }
+            audioSeconds += Double(audio.count) / 16_000
             let text = stream.text.trimmingCharacters(in: .whitespaces)
             let record = HypothesisRecord(id: item.id, engine: variant, lang: item.lang, domain: item.domain, hyp: text,
                                           ref: item.refText, refPunct: item.refPunctText,
@@ -438,6 +471,7 @@ enum StreamSuite {
             lines.append(String(decoding: try encoder.encode(record), as: UTF8.self))
             if args.flag("verbose") || index < 3 { print("[\(item.id)] \(text)") }
         }
+        PerfRecorder.shared.record("live.flicker_per_min", Double(rewritten) / max(audioSeconds / 60, 1e-9))
         try lines.joined(separator: "\n").write(to: dir.appending(path: "hypotheses.jsonl"), atomically: true, encoding: .utf8)
         let report = PerfReport(suite: "asr-stream", environment: Output.environment(args),
                                 labels: ["engine": variant, "manifest": manifestURL.lastPathComponent,

@@ -1,6 +1,7 @@
 """Bisect why the static offline buckets (encoder_5s/15s/30s) do not compile for the Neural Engine.
 
     .venv/bin/python probe_offline.py <out_dir> --layers N [--fp16] [--mask floor|cmp|full|none] [--frames 500]
+                     [--layout tf|ft] [--parts sub,key,conv] [--length-f16] [--stream 560ms]
 
 Builds one truncated `encoder_<frames>` function (features [1,128,F] + length [1]) and saves it to <out_dir>/probe.aimodel;
 compile it with `xcrun coreai-build compile … --preferred-compute neural-engine --architecture h16g` in a separate
@@ -43,8 +44,13 @@ def main():
         return m
 
     export.load_model = load
-    name = f"encoder_{frames}"
-    export.OFFLINE_BUCKETS = {name: frames}
+    stream = arg("--stream", None)  # e.g. 560ms: the static streaming window (constant chunk mask) instead of a bucket
+    if stream:
+        name = f"encoder_stream_{stream}"
+        export.OFFLINE_BUCKETS = {}
+    else:
+        name = f"encoder_{frames}"
+        export.OFFLINE_BUCKETS = {name: frames}
     spec = common.SPECS["unified"]
     t0 = time.time()
     program = export.build_asset(spec, "fp16", [name], conv_linears=True, const_mask=True)
