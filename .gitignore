@@ -11,3 +11,4 @@ __pycache__/
 *.aimodel
 *.aimodelc
 .claude/
+.wrangler/

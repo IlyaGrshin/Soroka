@@ -1,0 +1,12 @@
+# soroka-nest: model packs for the Soroka app, served from the private R2 bucket `soroka-nest`.
+# Deploy: npx wrangler@latest deploy   (from this directory)
+# Secret: NEST_HMAC_KEY (hex) — the same key is embedded in the app; set with `npx wrangler secret put NEST_HMAC_KEY`.
+name = "soroka-nest"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+routes = [{ pattern = "soroka-nest.ilyagrshn.com", custom_domain = true }]
+
+[[r2_buckets]]
+binding = "NEST"
+bucket_name = "soroka-nest"
