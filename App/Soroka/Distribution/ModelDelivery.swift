@@ -255,7 +255,7 @@ final class ModelDelivery {
         case .started(let pack, _): stages[pack] = .downloading
         case .progress(let value): progress[value.packID] = value
         case .retrying(_, let attempt, let delay, let reason):
-            notice = "\(reason) Повтор \(attempt) через \(Int(delay.rounded(.up))) с…"
+            notice = "\(reason) Повторная попытка \(attempt) через \(Int(delay.rounded(.up)))\u{00A0}с…"
         case .extracting(let pack):
             stages[pack] = .extracting
             notice = nil

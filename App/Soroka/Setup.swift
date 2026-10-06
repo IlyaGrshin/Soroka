@@ -196,7 +196,7 @@ struct ModelPack: Identifiable, Sendable {
             ModelPack(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: "Английский: диктовка, субтитры, звонки",
                       urls: ModelLocator.parakeetUnified().map { ParakeetEngine.Assets.resolve($0.url).all } ?? [],
                       isRecognizer: false),
-            ModelPack(id: "nemotron-diar", name: "Nemotron 3 Diarization", purpose: "Кто говорит: в субтитрах и после звонка",
+            ModelPack(id: "nemotron-diar", name: "Nemotron 3 Diarization", purpose: "Собеседники в субтитрах и после звонка",
                       urls: nemotron, isRecognizer: false),
             ModelPack(id: "silero", name: "Silero VAD", purpose: "Определение речи и пауз",
                       urls: ModelLocator.sileroVAD().map { [$0] } ?? [], isRecognizer: false),

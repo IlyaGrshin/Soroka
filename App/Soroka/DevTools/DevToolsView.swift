@@ -45,7 +45,7 @@ private struct WaterfallTab: View {
     var body: some View {
         if sessions.isEmpty {
             ContentUnavailableView("Диктовок пока нет", systemImage: "waveform",
-                                   description: Text("Подержите Fn и продиктуйте — здесь появится каждая стадия по времени."))
+                                   description: Text("Удерживайте Fn и продиктуйте фразу. Здесь появится каждая стадия по времени."))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -174,7 +174,7 @@ private struct SessionDetail: View {
             .chartYScale(domain: DictationWaterfall.Lane.all)
             .chartXAxisLabel("мс от Fn↓")
             .frame(height: 260)
-            Text("Энкодер/декодер внутри прохода ASR показаны по замерам движка (выровнены к концу прохода). Точки «Частичные» — показ в оверлее; размер — число стабильных слов.")
+            Text("Энкодер/декодер внутри прохода ASR показаны по замерам движка (выровнены к концу прохода). Точки «Частичные» показывают обновления оверлея, их размер равен числу стабильных слов.")
                 .font(.caption).foregroundStyle(.secondary)
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                 ForEach(record.metrics.keys.sorted(), id: \.self) { key in
@@ -274,21 +274,21 @@ enum DevMetricTitle {
         "dropped_events": "потеряно событий",
         "duration_s": "длительность, с",
         "captions": "строк субтитров",
-        "speakers": "говорящих в субтитрах",
+        "speakers": "собеседников в субтитрах",
         "live.hop_ms": "счёт прохода субтитров",
         "live.word_first_seen_ms": "слово сказано → впервые видно",
         "live.word_committed_ms": "слово сказано → зафиксировано",
         "live.en_commit_lag_ms": "EN: звук пришёл → текст (очередь + счёт)",
-        "live.compute_ms_per_audio_s": "счёт субтитров на 1 с звука",
+        "live.compute_ms_per_audio_s": "счёт субтитров на 1\u{00A0}с звука",
         "live.audio_s": "звук субтитров, с",
-        "live.speaker_label_ms": "конец реплики → метка говорящего",
+        "live.speaker_label_ms": "конец реплики → метка собеседника",
         "live.speaker_step_ms": "шаг Nemotron (живые метки)",
         "live.lid_ms": "язык: решение (счёт)",
         "live.lid_speech_s": "язык: речи до решения, с",
         "live.lid_decided_at_s": "язык: решён на секунде",
         "live.lid_confidence": "язык: уверенность",
         "live.lid_switch_at_s": "язык: переключение на секунде",
-        "live.lid_speaker_ms": "язык: проверка говорящего (счёт)",
+        "live.lid_speaker_ms": "язык: проверка собеседника (счёт)",
         "post.diarize_ms": "после звонка: диаризация (с загрузкой)",
         "post.lid_ms": "после звонка: язык реплик",
         "post.asr_ms[ru]": "после звонка: распознавание RU",
@@ -320,7 +320,7 @@ private struct CaptionsTab: View {
     var body: some View {
         if sessions.isEmpty {
             ContentUnavailableView("Сессий субтитров пока нет", systemImage: "captions.bubble",
-                                   description: Text("Включите субтитры или запишите звонок — здесь появятся задержки слов, счёт, метки говорящих, язык и стадии после звонка."))
+                                   description: Text("Включите субтитры или запишите звонок. Здесь появятся задержки слов, счёт, метки собеседников, язык и стадии после звонка."))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -439,7 +439,7 @@ private struct ResourcesTab: View {
                         stat("Питание", latest.powerSource + (latest.lowPowerMode ? ", экономия" : ""))
                     }
                 }
-                GroupBox("CPU процесса по группам потоков, % одного ядра (\(Int(DevResourceMonitor.hz)) Гц, 2 мин)") {
+                GroupBox("CPU процесса по группам потоков, % одного ядра (\(Int(DevResourceMonitor.hz))\u{00A0}Гц, 2\u{00A0}мин)") {
                     let groups = topGroups
                     Chart {
                         ForEach(monitor.loads) { load in
@@ -464,7 +464,7 @@ private struct ResourcesTab: View {
                         }
                     }
                     .font(.callout)
-                    Text("Потоки без имени — пул Swift Concurrency и GCD (конвейер диктовки, ASR, вставка идут там). Вклад по моделям — в таблице ниже.")
+                    Text("Потоки без имени: пул Swift Concurrency и GCD, там идут конвейер диктовки, ASR и вставка. Вклад моделей показан в таблице ниже.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 GroupBox("Счёт моделей за запуск (PerfRecorder), мс") {
@@ -492,12 +492,12 @@ private struct ResourcesTab: View {
                                 Text(load.model).lineLimit(1).truncationMode(.middle)
                                 Text(load.computeUnit)
                                 Text(load.source).bold()
-                                Text("\(fmt(load.milliseconds)) мс").monospacedDigit().contentTransition(.numericText())
+                                Text("\(fmt(load.milliseconds))\u{00A0}мс").monospacedDigit().contentTransition(.numericText())
                             }
                         }
                     }
                     .font(.callout)
-                    Text("aot — .aimodelc импортирован сейчас; aotCache — уже в кэше; cache — JIT из кэша; jit — специализация на устройстве; +cpuBridge — пока ANE компилируется, работает CPU; aneReady — переход на ANE.")
+                    Text("aot: .aimodelc импортирован сейчас; aotCache: уже в кэше; cache: JIT из кэша; jit: специализация на устройстве; +cpuBridge: пока ANE компилируется, работает CPU; aneReady: переход на ANE.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -575,13 +575,13 @@ private struct ReviewRow: View {
                 Button(action: play) { Image(systemName: playing ? "stop.fill" : "play.fill") }
                     .buttonStyle(.borderless)
                 Text(entry.item.date.formatted(date: .abbreviated, time: .standard)).foregroundStyle(.secondary)
-                Text("\(entry.item.durationS, format: .number.precision(.fractionLength(1))) с").monospacedDigit().foregroundStyle(.secondary)
+                Text("\(entry.item.durationS, format: .number.precision(.fractionLength(1)))\u{00A0}с").monospacedDigit().foregroundStyle(.secondary)
                 Text(entry.item.label).font(.caption).padding(.horizontal, 6).background(.quaternary, in: .capsule)
                 Spacer()
                 Button { mark("good") } label: { Image(systemName: entry.item.review == "good" ? "hand.thumbsup.fill" : "hand.thumbsup") }
                     .buttonStyle(.borderless).help("Хорошая запись")
                 Button { mark("bad") } label: { Image(systemName: entry.item.review == "bad" ? "hand.thumbsdown.fill" : "hand.thumbsdown") }
-                    .buttonStyle(.borderless).help("Плохая запись — не брать в бенч")
+                    .buttonStyle(.borderless).help("Плохая запись, не брать в бенч")
             }
             Text(entry.item.hypText).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             HStack {
@@ -633,7 +633,7 @@ struct DevToolsSettingsSection: View {
         } header: {
             Text("Инструменты разработчика (только Debug)")
         } footer: {
-            Text("Водопад каждой диктовки, ресурсы процесса и журнал метрик (без текста и звука) в ~/Library/Application Support/Soroka-Dev. Сохранение звука и текста — отдельно: WAV, распознанный и вставленный текст и ваши правки через 10 с после вставки (эталон для бенча).")
+            Text("Водопад каждой диктовки, ресурсы процесса и журнал метрик (без текста и звука) в ~/Library/Application Support/Soroka-Dev. Сохранение звука и текста включается отдельно: WAV, распознанный и вставленный текст и ваши правки через 10\u{00A0}с после вставки (эталон для бенча).")
         }
     }
 }

@@ -308,7 +308,7 @@ struct CaptionsView: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .help("Закрепить: субтитры перестанут перехватывать клики (вернуть — в Настройках → Звонки)")
+                .help("Закрепить субтитры: клики пойдут сквозь них. Отменить можно в Настройках → Звонки.")
                 .padding(8)
                 .transition(.opacity)
             }

@@ -5,7 +5,7 @@
     {
       "id": "core",
       "title": "Основа",
-      "detail": "Речь и паузы, конец фразы, кто говорит",
+      "detail": "Паузы в речи, конец фразы, собеседники",
       "languages": [],
       "required": true,
       "minAppVersion": "0.1.0",
@@ -43,7 +43,7 @@
     },
     {
       "id": "en",
-      "title": "English",
+      "title": "Английский",
       "detail": "Диктовка, субтитры и звонки на английском (Parakeet Unified)",
       "languages": ["en"],
       "required": false,

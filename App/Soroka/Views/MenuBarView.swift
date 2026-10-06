@@ -144,7 +144,7 @@ struct LastDictation: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let latencyMs {
-                Text("Отпускание клавиши → текст:\(latencyMs, format: .number.precision(.fractionLength(0))) мс")
+                Text("Отпускание клавиши → текст: \(latencyMs, format: .number.precision(.fractionLength(0)))\u{00A0}мс")
                     .font(.caption).monospacedDigit().foregroundStyle(.tertiary)
                     .contentTransition(.numericText())
                     .animation(.snappy, value: Int(latencyMs))
@@ -165,7 +165,7 @@ struct QuickToggles: View {
         @Bindable var calls = calls
         VStack(alignment: .leading, spacing: 8) {
             toggle("Убирать слова-паразиты", "text.badge.minus", isOn: $model.removeFillers)
-            toggle("Живые субтитры", "captions.bubble", isOn: CaptionsSetting.binding(calls))
+            toggle("Показывать субтитры", "captions.bubble", isOn: CaptionsSetting.binding(calls))
             toggle("Записывать звонки автоматически", "record.circle", isOn: $calls.autoStart)
         }
     }
@@ -219,7 +219,7 @@ struct SetupSummary: View {
     private var missing: [String] {
         var items: [String] = []
         if !model.micGranted { items.append("Микрофон") }
-        if model.dictationKey.needsInputMonitoring, !model.inputMonitoringGranted { items.append("Мониторинг ввода (Fn)") }
+        if model.dictationKey.needsInputMonitoring, !model.inputMonitoringGranted { items.append("Мониторинг ввода для Fn") }
         if !model.accessibilityGranted { items.append("Универсальный доступ") }
         if !model.hasDictationModel { items.append("Модели не установлены") }
         return items
@@ -266,7 +266,7 @@ struct CallSection: View {
                             let apps = Self.captureCandidates()
                             if apps.isEmpty { Text("Нет подходящих приложений") }
                             ForEach(apps, id: \.app) { item in
-                                Button(Self.appName(item.app) + (item.playing ? "" : " — сейчас тихо")) {
+                                Button(Self.appName(item.app) + (item.playing ? "" : " · сейчас тихо")) {
                                     let app = item.app
                                     Task { await calls.startCaptions(app) }
                                 }
@@ -276,7 +276,7 @@ struct CallSection: View {
                             let apps = Self.captureCandidates()
                             if apps.isEmpty { Text("Нет подходящих приложений") }
                             ForEach(apps, id: \.app) { item in
-                                Button(Self.appName(item.app) + (item.playing ? "" : " — сейчас тихо")) {
+                                Button(Self.appName(item.app) + (item.playing ? "" : " · сейчас тихо")) {
                                     let app = item.app
                                     Task { await calls.start(app) }
                                 }
@@ -367,7 +367,7 @@ struct StartingLine: View {
             if shown {
                 HStack(spacing: 6) {
                     Image(systemName: "hourglass").foregroundStyle(.secondary).frame(width: 20)
-                    Text("Загружаю распознавание")
+                    Text("Загружаю распознавание…")
                     Spacer()
                     ElapsedText(since: since).foregroundStyle(.secondary)
                 }

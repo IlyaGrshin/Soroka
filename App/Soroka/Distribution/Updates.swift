@@ -42,12 +42,12 @@ import Sparkle
         let feed = (info["SUFeedURL"] as? String).flatMap(URL.init(string:))
         let key = (info["SUPublicEDKey"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         #if DEBUG
-        let reason: String? = "Обновления проверяются только в выпусках, собранных для распространения."
+        let reason: String? = "Отладочная сборка не проверяет обновления."
         #else
         let reason: String? = if feed == nil || feed?.scheme != "https" || feed?.host()?.hasSuffix(".invalid") != false {
-            "Сервер обновлений ещё не настроен."
+            "В этой сборке не задан сервер обновлений."
         } else if key.isEmpty {
-            "Ключ подписи обновлений ещё не задан."
+            "В этой сборке не задан ключ подписи обновлений."
         } else {
             nil
         }

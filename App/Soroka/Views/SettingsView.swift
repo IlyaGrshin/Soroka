@@ -38,7 +38,7 @@ struct DictationSettings: View {
             Section {
                 Picker("Модель", selection: $engine) {
                     ForEach(DictationEngineChoice.allCases) { choice in
-                        Text(choice.title + (choice.isInstalled ? "" : " — не установлена"))
+                        Text(choice.title + (choice.isInstalled ? "" : " (не установлена)"))
                             .tag(choice.rawValue)
                             .disabled(!choice.isInstalled)
                     }
@@ -49,7 +49,7 @@ struct DictationSettings: View {
             } header: {
                 Text("Распознавание")
             } footer: {
-                Text((DictationEngineChoice(rawValue: engine) ?? .auto).detail + ". Смена модели перезагружает распознавание (несколько секунд).")
+                Text((DictationEngineChoice(rawValue: engine) ?? .auto).detail + ". После смены модели распознавание перезапускается за несколько секунд.")
             }
             .onChange(of: engine) { Task { await model.restartEngine() } }
 
@@ -59,7 +59,7 @@ struct DictationSettings: View {
             } header: {
                 Text("Текст")
             } footer: {
-                Text("Устоявшиеся слова попадают в поле через полсекунды после того, как сказаны, а не после паузы. Итоговый текст тот же. В приложениях без Универсального доступа (Electron) вставка идёт реже, крупными кусками.")
+                Text("Устоявшиеся слова попадают в поле примерно через 0,5\u{00A0}с, не дожидаясь паузы. Итоговый текст не меняется. В приложениях без поддержки Универсального доступа (например, на Electron) текст вставляется реже и крупными кусками.")
             }
 
             Section {
@@ -70,7 +70,7 @@ struct DictationSettings: View {
             } header: {
                 Text("Микрофон")
             } footer: {
-                Text("Микрофон работает, только пока вы держите \(model.dictationKey.name). Включённый заранее микрофон начинает запись мгновенно и захватывает слово, сказанное чуть раньше нажатия, но macOS всё это время показывает индикатор записи.")
+                Text("По умолчанию микрофон выключается сразу после диктовки. Если оставить его включённым, запись начинается мгновенно и не теряет слово, сказанное чуть раньше нажатия клавиши. Всё это время macOS показывает индикатор записи.")
             }
 
             Section {
@@ -98,7 +98,7 @@ struct DictationSettings: View {
             } footer: {
                 Text(smartTurnInstalled
                      ? "Фраза вставляется сразу, как только по интонации понятно, что она закончена, а не после паузы. Чем выше порог, тем реже фраза обрывается раньше времени."
-                     : "Модель Smart Turn не установлена.")
+                     : "Модель Smart Turn не установлена. Скачайте модели в разделе «Модели».")
             }
 
             DictationKeySections(fnKeyConfirmed: $fnKeyConfirmed)
@@ -153,14 +153,14 @@ struct VocabularyView: View {
             } header: {
                 Text("Имена и термины")
             } footer: {
-                Text("По одному на строку, как они пишутся по-русски: Мкртчян, Гитлаб, Сбербанк. Распознавание будет их предпочитать.")
+                Text("По одному на строку, как они пишутся по-русски: Мкртчян, Гитлаб, Сбербанк. Распознавание будет выбирать их чаще.")
             }
             Section {
                 TextEditor(text: $vocabulary.replacementsText).font(.body.monospaced()).frame(minHeight: 80)
             } header: {
                 Text("Замены")
             } footer: {
-                Text("«как распознаётся → как вставить», по одной на строку: ютуб → YouTube, джира → Jira.")
+                Text("По одной на строку в виде «как распознаётся → как вставить»: ютуб → YouTube, джира → Jira.")
             }
             Section {
                 Toggle("Имена и термины из поля, в которое диктуете", isOn: $vocabulary.useFieldText)
@@ -170,10 +170,10 @@ struct VocabularyView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Активно фраз: \(vocabulary.activeCount) (обновляется при нажатии клавиши диктовки).")
                     if !vocabulary.rejected.isEmpty {
-                        Text("Модель не может записать: \(vocabulary.rejected.prefix(10).joined(separator: ", ")). Для латиницы добавьте замену.")
+                        Text("Модель не может записать: \(vocabulary.rejected.prefix(10).joined(separator: ", ")). Для слов на латинице добавьте замену.")
                     }
                     if !DictationEngineChoice.usesRNNT {
-                        Text("Имена и термины учитывает только модель GigaAM v3 RNN-T; замены работают всегда.")
+                        Text("Имена и термины учитывает только модель GigaAM v3 RNN-T. Замены работают всегда.")
                     }
                 }
             }
@@ -196,7 +196,7 @@ struct CallSettings: View {
             Section {
                 Toggle("Записывать звонки автоматически", isOn: $calls.autoStart)
             } footer: {
-                Text("Запись начинается, когда приложение звонка (Zoom, Телемост, Meet в браузере…) включает микрофон, и заканчивается через 15 секунд после звонка. Сохраняется только текст.")
+                Text("Запись начинается, когда приложение звонка (Zoom, Телемост, Meet в браузере и другие) включает микрофон, и заканчивается через 15\u{00A0}секунд после звонка. Сохраняется только текст.")
             }
             Section {
                 Toggle("Показывать субтитры", isOn: CaptionsSetting.binding(calls))
@@ -214,9 +214,9 @@ struct CallSettings: View {
                 Toggle("Пропускать клики сквозь субтитры", isOn: $captionsClickThrough)
                     .disabled(!calls.captionsEnabled)
             } header: {
-                Text("Живые субтитры")
+                Text("Субтитры")
             } footer: {
-                Text("«Авто» определяет язык по первым секундам речи и заново для каждого нового собеседника. Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики» — положение и размер запомнятся.")
+                Text("«Авто» определяет язык по первым секундам речи и заново для каждого нового собеседника. Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики сквозь субтитры». Положение и размер панели сохранятся.")
             }
             SystemAudioSection()
         }
@@ -249,9 +249,9 @@ struct SystemAudioSection: View {
         } footer: {
             switch status {
             case .silent:
-                Text("Последняя запись не получила звука. Включите Soroka в Системных настройках: **Конфиденциальность и безопасность** → **Запись экрана и системного звука** → «Только запись системного звука».")
+                Text("Последняя запись прошла без звука приложения. Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Запись экрана и системного звука** и включите Soroka в списке «Только запись системного звука».")
             case .granted:
-                Text("При последней записи звук приложения поступал.")
+                Text("Последняя запись получила звук приложения.")
             case .requested, .notRequested:
                 Text("macOS не сообщает приложениям, выдан ли этот доступ. Soroka узнаёт это по первой записи: если звука нет, здесь появится подсказка.")
             }
@@ -314,7 +314,7 @@ struct StorageSettings: View {
         .formStyle(.grouped)
         .task(id: calls.transcripts.count) { refresh() }
         .confirmationDialog("Удалить все расшифровки звонков?", isPresented: $confirmingDelete) {
-            Button("Удалить \(usage?.count ?? 0) звонков", role: .destructive) { deleteAll() }
+            Button("Удалить \(CallsBrowser.callCount(usage?.count ?? 0))", role: .destructive) { deleteAll() }
         } message: {
             Text("Это действие нельзя отменить.")
         }
@@ -330,7 +330,7 @@ struct StorageSettings: View {
             try calls.index?.removeAll()
             deleteError = nil
         } catch {
-            deleteError = "Не удалось удалить: \(error.localizedDescription)"
+            deleteError = "Не удалось удалить звонки. \(error.localizedDescription)"
         }
         calls.reload()
         calls.search("")
@@ -384,7 +384,7 @@ struct RoutingSection: View {
         } header: {
             Text("Маршрутизация моделей")
         } footer: {
-            Text("Модель для каждой задачи выбирается по таблице из замеров (routing.json): самая быстрая в пределах 0,5 п.п. WER от лучшей. На батарее, при перегреве или нехватке памяти — свой столбец таблицы; смена модели диктовки — между диктовками.")
+            Text("Для каждой задачи Soroka берёт модель из таблицы замеров (routing.json): самую быструю из тех, чей WER хуже лучшего не более чем на 0,5\u{00A0}п.\u{00A0}п. На батарее, при перегреве или нехватке памяти действует отдельный столбец таблицы. Модель диктовки меняется только между диктовками.")
         }
     }
 }
@@ -399,7 +399,7 @@ struct DiagnosticsSettings: View {
                 LabeledContent("Модель диктовки", value: model.modelDescription)
                 LabeledContent("Последняя диктовка") {
                     if let ms = model.lastLatencyMs {
-                        Text("\(ms, format: .number.precision(.fractionLength(0))) мс").numericValue(Int(ms))
+                        Text("\(ms, format: .number.precision(.fractionLength(0)))\u{00A0}мс").numericValue(Int(ms))
                     } else {
                         Text("—")
                     }
@@ -419,7 +419,7 @@ struct DiagnosticsSettings: View {
             } header: {
                 Text("Задержки за этот запуск")
             } footer: {
-                Text("P50 — медиана, P95 — 95-й перцентиль, в миллисекундах. Красным — выше бюджета. Замеры остаются на этом Mac.")
+                Text("P50: медиана, P95: 95-й перцентиль, в миллисекундах. Красным отмечены значения выше бюджета. Замеры остаются на этом Mac.")
             }
             #if DEBUG
             DevToolsSettingsSection()
@@ -445,7 +445,7 @@ struct MetricRow: View {
             }
         } label: {
             Text(Self.title(key))
-            Text(budget.map { "n = \(summary.count) · бюджет P95 \($0.p95.formatted()) \(unit)" } ?? "n = \(summary.count)")
+            Text(budget.map { "n = \(summary.count) · бюджет P95 \($0.p95.formatted())\u{00A0}\(unit)" } ?? "n = \(summary.count)")
                 .numericValue(summary.count)
         }
     }
@@ -453,7 +453,7 @@ struct MetricRow: View {
     private func value(_ name: String, _ v: Double, over: Bool) -> some View {
         HStack(spacing: 4) {
             Text(name).foregroundStyle(.secondary)
-            Text("\(v, format: .number.precision(.fractionLength(1))) \(unit)")
+            Text("\(v, format: .number.precision(.fractionLength(1)))\u{00A0}\(unit)")
                 .foregroundStyle(over ? .red : .primary)
                 .numericValue((v * 10).rounded())
         }
@@ -506,9 +506,9 @@ struct AboutSettings: View {
             }
             UpdatesSection()
             Section("Конфиденциальность") {
-                Label("Ни звук, ни текст никуда не отправляются. В сеть Soroka выходит только для проверки обновлений — без сведений о вашем Mac.", systemImage: "network.slash")
-                Label("Все модели распознавания работают локально — на нейронном движке, CPU и GPU этого Mac.", systemImage: "cpu")
-                Label("Звук не сохраняется. От звонков остаётся только текст расшифровки, его можно удалить в «Хранилище».", systemImage: "waveform.slash")
+                Label("Soroka никуда не отправляет ни звук, ни текст. В сеть она выходит только за моделями и обновлениями и не передаёт сведений о вашем Mac.", systemImage: "network.slash")
+                Label("Все модели распознавания работают на этом Mac: на Neural Engine, CPU и GPU.", systemImage: "cpu")
+                Label("Звук не сохраняется. От звонков остаётся только текст расшифровки. Удалить его можно в разделе «Хранилище».", systemImage: "waveform.slash")
                 Label("Словарь и настройки хранятся только на этом Mac.", systemImage: "lock")
             }
         }

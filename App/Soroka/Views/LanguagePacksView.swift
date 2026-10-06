@@ -19,7 +19,7 @@ struct LanguagePacksSection: View {
         } header: {
             Text("Языки распознавания")
         } footer: {
-            Text("Распознавание речи и пауз, конца фразы и говорящих ставится всегда. Без английского пакета английские субтитры и звонки распознаёт система macOS — хуже, но без скачивания.")
+            Text("Модели пауз в речи, конца фразы и собеседников устанавливаются всегда. Без английского пакета английские субтитры и звонки распознаёт встроенная модель macOS: качество ниже, зато ничего не нужно скачивать.")
         }
 
         Section {
@@ -92,7 +92,7 @@ struct LanguagePacksSection: View {
         }
     }
 
-    private func approx(_ bytes: Int64) -> String { (delivery.sizesAreExact ? "" : "≈ ") + bytes.fileSize }
+    private func approx(_ bytes: Int64) -> String { (delivery.sizesAreExact ? "" : "≈\u{00A0}") + bytes.fileSize }
 }
 
 /// A language checkbox with its size, state and progress.
@@ -134,7 +134,7 @@ private struct RequiredPackRow: View {
             } label: {
                 Label {
                     Text(pack.title)
-                    Text(pack.detail + " — ставится всегда")
+                    Text(pack.detail + ". Устанавливается всегда")
                 } icon: {
                     Image(systemName: "checkmark.square.fill").foregroundStyle(.tint)
                 }
@@ -149,7 +149,7 @@ private struct PackStatus: View {
     let delivery: ModelDelivery
 
     var body: some View {
-        let size = (delivery.sizesAreExact ? "" : "≈ ") + delivery.installedSize(id).fileSize
+        let size = (delivery.sizesAreExact ? "" : "≈\u{00A0}") + delivery.installedSize(id).fileSize
         Group {
             switch delivery.stages[id] {
             case .downloading?, .waiting?, .extracting?:

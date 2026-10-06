@@ -89,11 +89,11 @@ struct DictationKeySections: View {
                     Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
                     // macOS 27 drops the preference key for "Do Nothing", so it can't always be read back.
                     if Permissions.fnKeyUsage == nil {
-                        Button("Я выбрал «Ничего не делать»") { fnKeyConfirmed = true; model.refreshSetup() }
+                        Button("«Ничего не делать» уже выбрано") { fnKeyConfirmed = true; model.refreshSetup() }
                     }
                 }
             } footer: {
-                Text("Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку. Откройте **Клавиатура**, в пункте «Нажатие клавиши 🌐» выберите «Ничего не делать».")
+                Text("Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку. Откройте **Клавиатура** и в пункте «Нажатие клавиши 🌐» выберите «Ничего не делать».")
             }
         }
     }
@@ -114,7 +114,7 @@ struct ModelPacksSection: View {
                 ContentUnavailableView {
                     Label("Модели не установлены", systemImage: "shippingbox")
                 } description: {
-                    Text("Выберите языки выше и нажмите «Скачать». Для разработки: модели из Tools/convert и `zsh Tools/install_dev_models.sh`.")
+                    Text("Выберите языки выше и нажмите «Скачать». Для разработки установите модели из Tools/convert командой `zsh Tools/install_dev_models.sh`.")
                 }
             }
             ForEach(showsMissing ? packs : installed) { pack in

@@ -426,7 +426,7 @@ final class CallController {
         } catch {
             endSilenceWatch()
             finishDevSession()
-            phase = .failed(String(describing: error))
+            phase = .failed(error.localizedDescription)
         }
     }
 
@@ -481,7 +481,7 @@ final class CallController {
             endSilenceWatch()
             captions.hide()
             finishDevSession()
-            phase = .failed(String(describing: error))
+            phase = .failed(error.localizedDescription)
         }
     }
 
@@ -574,7 +574,7 @@ final class CallController {
             spool?.delete()
             captions.hide()
             finishDevSession()
-            phase = .failed(String(describing: error))
+            phase = .failed(error.localizedDescription)
         }
         tasks = []
         mic = nil

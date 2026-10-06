@@ -25,7 +25,7 @@ struct CallDetailView: View {
     let jumpTo: Double?
     let library: CallLibrary
     let onDelete: () -> Void
-    let onError: (String) -> Void
+    let onError: (_ title: String, _ message: String) -> Void
 
     @State private var transcript: CallTranscript?
     @State private var rows: [TurnRow] = []
@@ -143,7 +143,7 @@ struct CallDetailView: View {
             try library.save(t)
             transcript = t
         } catch {
-            onError(error.localizedDescription)
+            onError("Не удалось сохранить изменения", error.localizedDescription)
         }
     }
 
@@ -214,7 +214,7 @@ struct CallDetailView: View {
         do {
             try TranscriptExport.render(t, as: format).write(to: url, atomically: true, encoding: .utf8)
         } catch {
-            onError(error.localizedDescription)
+            onError("Не удалось экспортировать расшифровку", error.localizedDescription)
         }
     }
 }
@@ -339,13 +339,13 @@ struct SummarySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Саммари", systemImage: "sparkles")
+            Label("Кратко", systemImage: "sparkles")
                 .font(.headline)
             switch slot {
             case .pending:
                 Text("Появится позже")
                     .foregroundStyle(.secondary)
-                Text("Краткое содержание, решения и задачи будут собираться из расшифровки прямо на этом Mac.")
+                Text("Soroka будет составлять краткое содержание, решения и задачи из расшифровки прямо на этом Mac.")
                     .font(.callout).foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
             case let .ready(overview, decisions, actionItems):
@@ -527,7 +527,7 @@ extension Speaker {
         call: call, jumpTo: nil,
         library: CallLibrary(transcripts: [call], hits: [], search: { _ in },
                              load: { [call] _ in call }, save: { call = $0 }, delete: { _ in }),
-        onDelete: {}, onError: { _ in })
+        onDelete: {}, onError: { _, _ in })
         .frame(width: 760, height: 720)
 }
 
@@ -538,7 +538,7 @@ extension Speaker {
             call: call, jumpTo: 3600,
             library: CallLibrary(transcripts: [call], hits: [], search: { _ in },
                                  load: { _ in call }, save: { _ in }, delete: { _ in }),
-            onDelete: {}, onError: { _ in })
+            onDelete: {}, onError: { _, _ in })
     }
     .frame(width: 760, height: 720)
 }

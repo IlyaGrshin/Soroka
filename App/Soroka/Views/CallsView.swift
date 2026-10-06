@@ -70,7 +70,7 @@ struct CallsBrowser: View {
     @State private var selection: CallSelection?
     @State private var query = ""
     @State private var pendingDelete: CallTranscript?
-    @State private var failure: String?
+    @State private var failure: (title: String, message: String)?
 
     /// `selection`: the call shown first (previews).
     init(library: CallLibrary, selection: CallSelection? = nil) {
@@ -86,7 +86,7 @@ struct CallsBrowser: View {
                 ContentUnavailableView {
                     Label("Звонков пока нет", systemImage: "phone.bubble")
                 } description: {
-                    Text("Когда вы созвонитесь в Zoom, Телемосте или браузере, начните запись из меню Soroka. Здесь появится расшифровка — хранится только текст, без звука.")
+                    Text("Во время звонка в Zoom, Телемосте или браузере начните запись из меню Soroka. Здесь появится расшифровка. Soroka хранит только текст, без звука.")
                 }
             } else {
                 split
@@ -101,9 +101,9 @@ struct CallsBrowser: View {
         } message: { _ in
             Text("Расшифровка будет удалена с этого Mac. Это действие нельзя отменить.")
         }
-        .alert("Не удалось сохранить", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        .alert(failure?.title ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
         } message: {
-            Text(failure ?? "")
+            Text(failure?.message ?? "")
         }
     }
 
@@ -114,11 +114,11 @@ struct CallsBrowser: View {
         } detail: {
             if let id = selection?.id, let t = library.transcripts.first(where: { $0.id == id }) {
                 CallDetailView(call: t, jumpTo: selection?.at, library: library,
-                               onDelete: { pendingDelete = t }, onError: { failure = $0 })
+                               onDelete: { pendingDelete = t }, onError: { failure = ($0, $1) })
                     .id(id)
             } else {
                 ContentUnavailableView("Выберите звонок", systemImage: "text.bubble",
-                                       description: Text("Расшифровка, участники и экспорт появятся здесь."))
+                                       description: Text("Здесь появятся расшифровка, участники и экспорт."))
             }
         }
         .searchable(text: $query, placement: .toolbar, prompt: "Поиск по расшифровкам")
@@ -177,7 +177,7 @@ struct CallsBrowser: View {
             try library.delete(t.id)
             if selection?.id == t.id { selection = nil }
         } catch {
-            failure = error.localizedDescription
+            failure = ("Не удалось удалить звонок", error.localizedDescription)
         }
     }
 
@@ -292,9 +292,9 @@ enum TimeFormat {
     /// "45 сек", "12 мин", "1 ч 05 мин".
     static func duration(_ s: Double) -> String {
         let total = Int(s.rounded())
-        if total < 60 { return "\(total) сек" }
+        if total < 60 { return "\(total)\u{00A0}с" }
         let minutes = total / 60
-        return minutes < 60 ? "\(minutes) мин" : String(format: "%d ч %02d мин", minutes / 60, minutes % 60)
+        return minutes < 60 ? "\(minutes)\u{00A0}мин" : String(format: "%d\u{00A0}ч %02d\u{00A0}мин", minutes / 60, minutes % 60)
     }
 }
 

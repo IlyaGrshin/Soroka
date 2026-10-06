@@ -218,8 +218,8 @@ enum ModelFamily: Equatable {
     var title: String {
         switch self {
         case .russian: "Русский · GigaAM"
-        case .english: "English · Parakeet"
-        case .speakers: "Говорящие · Nemotron"
+        case .english: "Английский · Parakeet"
+        case .speakers: "Собеседники · Nemotron"
         case .endOfTurn: "Конец фразы · Smart Turn"
         case .voiceActivity: "Паузы в речи · Silero"
         case .other: "Модель"
@@ -300,7 +300,7 @@ enum ApproxDuration {
     static func text(_ seconds: Double) -> String {
         let step: Double = seconds > 120 ? 30 : seconds > 60 ? 10 : seconds > 10 ? 5 : 1
         let rounded = max(1, (seconds / step).rounded(.up) * step)
-        return "≈ " + Duration.seconds(rounded).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated,
+        return "≈\u{00A0}" + Duration.seconds(rounded).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated,
                                                                  maximumUnitCount: 2))
     }
 
@@ -311,7 +311,7 @@ enum ApproxDuration {
 
     /// «1 мин 12 с».
     static func spent(_ seconds: Double) -> String {
-        seconds < 1 ? "< 1 с" : Duration.seconds(seconds.rounded()).formatted(
+        seconds < 1 ? "<\u{00A0}1\u{00A0}с" : Duration.seconds(seconds.rounded()).formatted(
             .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
     }
 }

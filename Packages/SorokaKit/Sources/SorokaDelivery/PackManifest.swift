@@ -185,22 +185,22 @@ public enum DeliveryError: Error, Sendable, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .notConfigured(let what): "Загрузка моделей не настроена в этой сборке (\(what))."
-        case .offline: "Нет подключения к интернету. Модели можно скачать позже в Настройках → Модели."
+        case .notConfigured(let what): "Эта сборка не может скачивать модели. Не задано: \(what)."
+        case .offline: "Нет подключения к интернету. Подключитесь к сети и скачайте модели в Настройках → Модели."
         case .notFound: "Сервер моделей отклонил запрос. Проверьте дату и время на Mac и попробуйте снова."
         case .http(let code): "Сервер моделей недоступен (код \(code)). Попробуйте позже."
-        case .badSignature: "Список моделей не прошёл проверку подписи. Загрузка остановлена."
+        case .badSignature: "Список моделей не прошёл проверку подписи, поэтому Soroka остановила загрузку. Попробуйте позже."
         case .checksumMismatch: "Скачанный файл повреждён. Попробуйте ещё раз."
         case .sizeMismatch: "Скачанный файл неполный. Попробуйте ещё раз."
         case .insufficientSpace(let needed, let available):
-            "Недостаточно места: нужно \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)), свободно \(ByteCountFormatter.string(fromByteCount: available, countStyle: .file))."
+            "Недостаточно места: нужно \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)), свободно \(ByteCountFormatter.string(fromByteCount: available, countStyle: .file)). Освободите место на диске и попробуйте снова."
         case .requiresAppUpdate(_, let minimum): "Для этих моделей нужна Soroka \(minimum) или новее. Обновите приложение."
-        case .extraction(let detail): "Не удалось распаковать модели: \(detail)"
-        case .missingFile(let path): "Не найден файл модели: \(path)"
-        case .invalidData(let detail): "Некорректные данные: \(detail)"
+        case .extraction(let detail): "Не удалось распаковать модели (\(detail)). Скачайте их ещё раз."
+        case .missingFile(let path): "Не найден файл модели: \(path). Скачайте модели ещё раз."
+        case .invalidData(let detail): "Не удалось прочитать данные о моделях (\(detail)). Попробуйте позже."
         case .paused: "Загрузка приостановлена."
         case .cancelled: "Загрузка отменена."
-        case .network(let detail): "Ошибка сети: \(detail)"
+        case .network(let detail): "Нет связи с сервером моделей: \(detail)"
         }
     }
 }

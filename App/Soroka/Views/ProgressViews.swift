@@ -27,7 +27,7 @@ struct ModelPreparationSection: View {
             } header: {
                 Text(title)
             } footer: {
-                Text("Один раз после установки моделей или обновления macOS: Core AI и Neural Engine собирают модели под этот Mac. Время — примерное; потом модели загружаются за доли секунды.")
+                Text("Это происходит один раз после установки моделей или обновления macOS: Core AI и Neural Engine собирают модели под этот Mac. Время указано примерно. Потом модели загружаются за доли секунды.")
             }
         }
     }
@@ -54,7 +54,7 @@ struct ModelPreparationOverall: View {
             .monospacedDigit()
             .animation(.snappy, value: summary.readyCount)
             if dictationWorks {
-                SetupStatusLabel(state: .done, text: "Диктовка уже работает — пока на CPU, затем быстрее")
+                SetupStatusLabel(state: .done, text: "Диктовка уже работает: пока на CPU, потом быстрее")
                     .font(.callout)
             }
         }
@@ -114,7 +114,7 @@ struct ModelPreparationRowView: View {
     private var subtitle: String {
         switch row.state {
         case .waiting: "В очереди"
-        case .preparing: row.unit == "neuralEngine" ? "Собираю для Neural Engine" : "Собираю для этого Mac"
+        case .preparing: row.unit == "neuralEngine" ? "Собираю для Neural Engine…" : "Собираю для этого Mac…"
         case .bridged: "Уже работает на CPU, Neural Engine готовится"
         case .ready: "Готово"
         case .failed(let message): "Не удалось: \(message)"
@@ -145,7 +145,7 @@ struct ModelPreparationBadge: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: "cpu").foregroundStyle(.secondary).frame(width: 20)
-                Text(summary.bridgedOnly ? "Ускоряю модели" : "Готовлю модели")
+                Text(summary.bridgedOnly ? "Ускоряю модели…" : "Готовлю модели…")
                 Spacer(minLength: 4)
                 PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
                     .foregroundStyle(.secondary)

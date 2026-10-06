@@ -163,7 +163,7 @@ final class AppModel {
             if hotkeyTask == nil { listenForHotkey() }
             if phase == .needsSetup { phase = .ready }
         } catch {
-            phase = .failed(String(describing: error))
+            phase = .failed(error.localizedDescription)
         }
     }
 
@@ -209,7 +209,7 @@ final class AppModel {
             }
             _ = CoreAIRunner.prewarm(later)
         } catch {
-            phase = .failed(String(describing: error))
+            phase = .failed(error.localizedDescription)
         }
     }
 
@@ -249,7 +249,7 @@ final class AppModel {
                                         stepDirectory: ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused"))
         }
         guard let found = ModelLocator.gigaAM() else {
-            throw SorokaError.modelNotFound("распознавание (\(ModelLocator.modelsDirectory.path))")
+            throw SorokaError.modelNotFound("распознавание, папка \(ModelLocator.modelsDirectory.path)")
         }
         // Static-shape asset → Neural Engine; dynamic assets run fastest on CPU (ANE re-specializes per length).
         return try GigaAMEngine(modelURL: found.url, quantization: found.quantization,
@@ -505,7 +505,7 @@ final class AppModel {
                 #if DEBUG
                 DevTools.shared.dictationCancelled()
                 #endif
-                phase = .failed(String(describing: error))
+                phase = .failed(error.localizedDescription)
             }
         case let .released(eventTime, _):
             guard phase == .listening else { return }
@@ -539,7 +539,7 @@ final class AppModel {
                 #if DEBUG
                 DevTools.shared.dictationCancelled()
                 #endif
-                lastText = "Ошибка: \(error)"
+                lastText = "Ошибка: \(error.localizedDescription)"
             }
             phase = .ready
             if restartPending { await restartEngine() }

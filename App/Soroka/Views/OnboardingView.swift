@@ -138,14 +138,14 @@ struct OnboardingView: View {
     private func content(for step: OnboardingStep) -> some View {
         switch step {
         case .welcome:
-            OnboardingPageText("Удерживайте клавишу и говорите: текст появится в любом поле, пока вы говорите. Soroka также расшифровывает звонки и показывает живые субтитры.")
+            OnboardingPageText("Удерживайте клавишу и говорите: текст появляется в любом поле по ходу речи. Ещё Soroka расшифровывает звонки и показывает субтитры.")
             Form {
                 Section {
                     feature("waveform", "Диктовка", "По-русски и по-английски, в любом приложении")
-                    feature("phone", "Звонки", "Расшифровка по ролям, поиск и экспорт")
+                    feature("phone", "Звонки", "Расшифровка по участникам, поиск и экспорт")
                     feature("lock", "Всё остаётся на этом Mac", "Распознавание работает без сети. Звук не сохраняется.")
                     feature("hand.raised", "Только нужные разрешения",
-                            "Для диктовки: микрофон и вставка текста, для клавиши Fn ещё мониторинг ввода. Доступ к звуку звонков Soroka запросит при первой записи.")
+                            "Для диктовки нужны микрофон и Универсальный доступ, для клавиши Fn ещё «Мониторинг ввода». Доступ к звуку звонков Soroka запросит при первой записи.")
                 }
             }
             .formStyle(.grouped)
@@ -185,7 +185,7 @@ struct OnboardingView: View {
                         Button("Открыть Системные настройки") { SystemSettingsPane.accessibility.open() }
                     }
                 } footer: {
-                    Text("Системные настройки → Конфиденциальность и безопасность → Универсальный доступ → включите Soroka.")
+                    Text("Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ** и включите Soroka.")
                 }
             }
             .formStyle(.grouped)
@@ -354,7 +354,7 @@ struct DictationStatus: View {
                         PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
-                        Text("В первый раз до пары минут. Диктовка заработает раньше.").font(.caption).foregroundStyle(.secondary)
+                        Text("Первый раз это занимает до 2\u{00A0}минут. Диктовка заработает раньше.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
             } icon: { ProgressView().controlSize(.small) }

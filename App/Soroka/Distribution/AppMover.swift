@@ -25,7 +25,7 @@ enum AppMover {
         let alert = NSAlert()
         alert.messageText = "Переместить Soroka в папку «Программы»?"
         alert.informativeText = isOnDiskImage(source)
-            ? "Soroka запущена прямо с образа диска. Чтобы разрешения macOS и обновления работали, приложение должно лежать в папке «Программы»."
+            ? "Soroka запущена с образа диска. Чтобы разрешения macOS и обновления работали, приложение должно лежать в папке «Программы»."
             : "Soroka запущена не из папки «Программы». Чтобы разрешения macOS и обновления работали, приложение должно лежать там."
         alert.addButton(withTitle: "Переместить и перезапустить")
         alert.addButton(withTitle: "Не перемещать")
@@ -137,7 +137,7 @@ enum AppMover {
         alert.informativeText = """
         \(error.localizedDescription)
 
-        Закройте Soroka и перетащите её значок в папку «Программы» в Finder (из окна образа диска — на ярлык «Applications»). \
+        Закройте Soroka и перетащите её значок в папку «Программы» в Finder или на ярлык «Applications» в окне образа диска. \
         Если там уже есть старая версия, замените её. Затем откройте Soroka из папки «Программы».
         """
         alert.addButton(withTitle: "Открыть «Программы»")

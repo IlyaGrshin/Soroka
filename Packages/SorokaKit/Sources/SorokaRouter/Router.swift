@@ -21,8 +21,8 @@ public enum RouteTask: String, Sendable, Codable, CaseIterable, Hashable {
         case .dictation: "Диктовка"
         case .captions: "Субтитры"
         case .postCall: "Расшифровка после звонка"
-        case .speakersLive: "Говорящие в субтитрах"
-        case .speakersOffline: "Говорящие после звонка"
+        case .speakersLive: "Собеседники в субтитрах"
+        case .speakersOffline: "Собеседники после звонка"
         case .vad: "Детектор речи"
         case .endOfTurn: "Конец фразы"
         }
