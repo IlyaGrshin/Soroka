@@ -179,15 +179,31 @@ final class CaptionsModel {
             lines[last].speaker = speaker
             return
         }
+        // GigaAM marks a change of speaker in dialogue with a dash; the line break already says it.
+        if let last = lines.indices.last { lines[last].text = Self.trimmingDialogueDash(lines[last].text, leading: false) }
         lines.append(Line(id: nextID, speaker: speaker, text: ""))
         nextID += 1
         if lines.count > 30 { lines.removeFirst(lines.count - 30) }
     }
 
+    /// Drops a dialogue dash ("— ", "– ", "- ") at the start of a speaker's line or dangling at the end of the previous one.
+    static func trimmingDialogueDash(_ text: String, leading: Bool) -> String {
+        let dashes: Set<Character> = ["—", "–", "-"]
+        if leading {
+            var rest = Substring(text).drop { $0 == " " }
+            if let first = rest.first, dashes.contains(first) { rest = rest.dropFirst().drop { $0 == " " } }
+            return String(rest)
+        }
+        var rest = Substring(text)
+        while let last = rest.last, last == " " { rest = rest.dropLast() }
+        if let last = rest.last, dashes.contains(last) { rest = rest.dropLast(); while rest.last == " " { rest = rest.dropLast() } }
+        return String(rest)
+    }
+
     func appendCommitted(_ piece: String) {
         if lines.isEmpty { startLine(speaker: nil) }
         var text = lines[lines.count - 1].text + piece
-        if lines[lines.count - 1].text.isEmpty { text = String(text.drop { $0 == " " }) }
+        if lines[lines.count - 1].text.isEmpty { text = Self.trimmingDialogueDash(text, leading: true) }
         // Long monologues: keep the tail (the panel shows the last lines anyway).
         if text.count > 1200 { text = String(text.suffix(900)) }
         lines[lines.count - 1].text = text
@@ -212,7 +228,9 @@ struct CaptionsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(model.lines.isEmpty ? [CaptionsModel.Line(id: -1, speaker: nil, text: "")] : model.lines) { line in
                             CaptionLine(speaker: line.speaker, text: line.text,
-                                        volatile: line.id == (model.lines.last?.id ?? -1) ? model.volatile : "")
+                                        volatile: line.id == (model.lines.last?.id ?? -1)
+                                            ? (line.text.isEmpty ? CaptionsModel.trimmingDialogueDash(model.volatile, leading: true) : model.volatile)
+                                            : "")
                                 .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
                                                         removal: .opacity))
                         }
@@ -288,7 +306,7 @@ struct CaptionLine: View {
                 \(Text(text.prefix(settledCount)))\
                 \(Text(text.dropFirst(settledCount)).customAttribute(CaptionSolidify()))\
                 \(Text(volatile.prefix(freshTail)).foregroundStyle(.secondary))\
-                \(Text(volatile.dropFirst(freshTail)).foregroundStyle(.secondary).customAttribute(CaptionAppear()))
+                \(Text(volatile.dropFirst(freshTail)).foregroundStyle(.secondary))
                 """)
                 .foregroundStyle(.primary)
                 .fontWeight(.medium)
@@ -338,10 +356,9 @@ struct CaptionLine: View {
 }
 
 struct CaptionSolidify: TextAttribute {}
-struct CaptionAppear: TextAttribute {}
 
-/// Draws caption runs: plain runs as is, `CaptionSolidify` from tail opacity to full, `CaptionAppear` fading in
-/// while rising a few points. `progress` is the animatable 0 → 1 of the latest update.
+/// Draws caption runs: plain runs as is, `CaptionSolidify` from tail opacity to full (the only word animation —
+/// new tail words just appear). `progress` is the animatable 0 → 1 of the latest update.
 struct CaptionTextRenderer: TextRenderer, Animatable {
     var progress: Double
 
@@ -356,11 +373,6 @@ struct CaptionTextRenderer: TextRenderer, Animatable {
                 if run[CaptionSolidify.self] != nil {
                     var c = context
                     c.opacity = 0.55 + 0.45 * progress
-                    c.draw(run)
-                } else if run[CaptionAppear.self] != nil {
-                    var c = context
-                    c.opacity = progress
-                    c.translateBy(x: 0, y: (1 - progress) * 5)
                     c.draw(run)
                 } else {
                     context.draw(run)
