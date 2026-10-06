@@ -108,6 +108,11 @@ final class CallController {
         detectTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
         }
+        // The captions panel's close button: ends captions-only mode; during a recording it only hides the panel.
+        captions.onClose = { [weak self] in
+            guard let self else { return }
+            if case .captioning = phase { Task { await self.stopCaptions() } } else { captions.hide() }
+        }
     }
 
     /// Reloads the calls list in the background (metadata only; see `refreshList()`).

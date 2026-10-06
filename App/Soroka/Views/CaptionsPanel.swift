@@ -13,6 +13,11 @@ final class CaptionsPanel {
     private var defaultsObserver: NSObjectProtocol?
     private static let frameName = "SorokaCaptionsPanel"
     private static let defaultSize = NSSize(width: 720, height: 132)
+    /// The panel's close button (shown on hover when the panel takes clicks).
+    var onClose: (() -> Void)? {
+        get { model.onClose }
+        set { model.onClose = newValue }
+    }
 
     init() {
         panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.defaultSize),
@@ -29,7 +34,8 @@ final class CaptionsPanel {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.isMovableByWindowBackground = true
-        panel.minSize = NSSize(width: 360, height: 72)
+        // Two lines of the largest text size plus the speaker label.
+        panel.minSize = NSSize(width: 360, height: 104)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
         let glass = NSGlassEffectView()
@@ -73,7 +79,8 @@ final class CaptionsPanel {
                            display: true)
         }
         panel.setFrameAutosaveName(Self.frameName)
-        panel.alphaValue = 0
+        // Shown again while still on screen (captions restarted, or fading out): no blink through transparent.
+        if !panel.isVisible { panel.alphaValue = 0 }
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.25
@@ -188,6 +195,8 @@ final class CaptionsModel {
     /// When `preparing` began (elapsed time when no estimate is known).
     var preparingSince = Date()
     var textSize = CaptionsTextSize.medium
+    /// The close button's action (`CaptionsPanel.onClose`).
+    @ObservationIgnored var onClose: (() -> Void)?
     private var nextID = 0
 
     func reset() {
@@ -249,13 +258,19 @@ struct CaptionsView: View {
     let model: CaptionsModel
     var preparation = ModelPreparation.shared
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Height of the lines' stack; a growth that is not a new line (the current line wrapped) is absorbed by `lift`
+    /// and eased away, so the text scrolls up smoothly instead of jumping a whole line.
+    @State private var contentHeight: CGFloat = 0
+    @State private var measuredLastLine: Int?
+    @State private var lift: CGFloat = 0
 
     var body: some View {
         Group {
             if model.preparing {
                 VStack(spacing: 4) {
                     Label("Готовлю модели…", systemImage: "cpu")
-                        .symbolEffect(.pulse, options: .repeating)
+                        .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
                     CaptionsPreparingDetail(preparation: preparation, since: model.preparingSince)
                         .font(.callout)
                 }
@@ -263,7 +278,7 @@ struct CaptionsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.lines.allSatisfy({ $0.text.isEmpty }) && model.volatile.isEmpty {
                 Label("Слушаю собеседников…", systemImage: "waveform")
-                    .symbolEffect(.variableColor.iterative.dimInactiveLayers)
+                    .symbolEffect(.variableColor.iterative.dimInactiveLayers, isActive: !reduceMotion)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -272,18 +287,22 @@ struct CaptionsView: View {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(model.lines.isEmpty ? [CaptionsModel.Line(id: -1, speaker: nil, text: "")] : model.lines) { line in
+                            let last = line.id == (model.lines.last?.id ?? -1)
                             CaptionLine(speaker: line.speaker, text: line.text, engines: line.engines,
-                                        volatile: line.id == (model.lines.last?.id ?? -1)
+                                        volatile: last
                                             ? (line.text.isEmpty ? CaptionsModel.trimmingDialogueDash(model.volatile, leading: true) : model.volatile)
                                             : "")
-                                .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
-                                                        removal: .opacity))
+                                .accessibilityAddTraits(last ? .updatesFrequently : [])
+                                .transition(reduceMotion ? .opacity
+                                            : .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // Only line insertions/removals and speaker labels animate here; text changes animate per run in
                     // `CaptionLine` (a whole-line cross-fade made shown words blink).
-                    .animation(.smooth(duration: 0.35), value: model.lines.map(\.id))
+                    .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.35), value: model.lines.map(\.id))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { absorbGrowth(to: $0) }
+                    .offset(y: lift)
                 }
                 .defaultScrollAnchor(.bottom)
                 .defaultScrollAnchor(.bottom, for: .sizeChanges)
@@ -301,22 +320,43 @@ struct CaptionsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .overlay(alignment: .topTrailing) {
+            // Click-through panels get no hover: these appear only while the panel can be moved.
             if !model.clickThrough && hovering {
-                Button("Пропускать клики", systemImage: "pin") {
-                    UserDefaults.standard.set(true, forKey: SettingsKey.captionsClickThrough)
+                HStack(spacing: 6) {
+                    Button("Пропускать клики", systemImage: "pin") {
+                        UserDefaults.standard.set(true, forKey: SettingsKey.captionsClickThrough)
+                    }
+                    .help("Закрепить субтитры: клики пойдут сквозь них. Отменить можно в Настройках → Звонки.")
+                    if let close = model.onClose {
+                        Button("Закрыть субтитры", systemImage: "xmark", action: close)
+                            .help("Закрыть субтитры. Запись звонка, если она идёт, продолжится.")
+                    }
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .help("Закрепить субтитры: клики пойдут сквозь них. Отменить можно в Настройках → Звонки.")
                 .padding(8)
                 .transition(.opacity)
             }
         }
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.15), value: hovering)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Субтитры")
+    }
+
+    /// The stack grew without a new line (the current line wrapped): keep the text where it was for a frame, then
+    /// ease it up. Only the offset animates; the words themselves never re-render.
+    private func absorbGrowth(to height: CGFloat) {
+        let old = contentHeight
+        let lastLine = model.lines.last?.id
+        contentHeight = height
+        defer { measuredLastLine = lastLine }
+        guard !reduceMotion, old > 0, height > old, lastLine == measuredLastLine else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { lift += height - old }
+        withAnimation(.smooth(duration: 0.3)) { lift = 0 }
     }
 }
 
@@ -364,11 +404,16 @@ struct CaptionLine: View {
         VStack(alignment: .leading, spacing: 2) {
             if let speaker {
                 let s = Speaker.remote(speaker)
-                // Debug engine names in brackets are diagnostics, not UI copy.
-                Text(verbatim: engines.isEmpty ? s.label : "\(s.label) (\(engines.joined(separator: " → ")))")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(s.tint)
-                    .transition(.opacity.combined(with: .move(edge: .leading)))
+                // Colour only on the dot: palette colours on glass fail contrast as text.
+                HStack(spacing: 6) {
+                    Circle().fill(s.tint).frame(width: 7, height: 7)
+                    // Debug engine names in brackets are diagnostics, not UI copy.
+                    Text(verbatim: engines.isEmpty ? s.label : "\(s.label) (\(engines.joined(separator: " → ")))")
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                }
+                .transition(.opacity)
             }
             Text("""
                 \(Text(text.prefix(settledCount)))\
@@ -384,6 +429,7 @@ struct CaptionLine: View {
                 .textRenderer(CaptionTextRenderer(progress: progress))
         }
         .animation(.smooth(duration: 0.3), value: speaker)
+        .accessibilityElement(children: .combine)
         // One restart per update even when committed text and tail change together.
         .onChange(of: LineContent(text: text, volatile: volatile)) { old, new in restart(from: old, to: new) }
     }
