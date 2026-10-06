@@ -562,7 +562,7 @@ final class CallController {
     }
 
     /// Speaker turns for the post-call pass by the `speakers.offline` route: Nemotron 3 Diarization offline
-    /// (`nemotron_diar_offline_fp16`; the 79 MB streaming asset under memory pressure); nil when not installed
+    /// (`nemotron_diar_low_pal6`, 79 MB, pinned in Bench/cells.json; `offline_fp16` if routed); nil when not installed
     /// (the live "Собеседники" segments are kept).
     private func finalPassTurns(_ audio: [Float]) async throws -> [SpeakerTurn]? {
         guard let route = Routing.route(.speakersOffline), route.choice.engine == "nemotron_diar" else { return nil }

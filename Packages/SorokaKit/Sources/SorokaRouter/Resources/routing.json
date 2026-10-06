@@ -878,6 +878,19 @@
    "condition": "normal",
    "choices": [
     {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
      "model": "nemotron_diar_offline_fp16",
      "engine": "nemotron_diar",
      "variant": "offline_fp16",
@@ -890,24 +903,11 @@
       "file": "nemotron_diar_offline_fp16.aimodel",
       "bridge": "0.5"
      }
-    },
-    {
-     "model": "nemotron_diar_low_pal6",
-     "engine": "nemotron_diar",
-     "variant": "low_pal6",
-     "compute": "ane",
-     "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
-      "nemotron_diar/mel_filters.f32"
-     ],
-     "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
-     }
     }
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "fastest within δ 1.0 DER: ytru 13.8 (best 13.1), ami_fa 13.2 (best 13.2), latency 1.0, 190 MB",
+    "summary": "pinned: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
      "Tools/convert/nemotron_diar/RESULTS.md §4",
@@ -923,6 +923,19 @@
    "condition": "lowPower",
    "choices": [
     {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
      "model": "nemotron_diar_offline_fp16",
      "engine": "nemotron_diar",
      "variant": "offline_fp16",
@@ -935,24 +948,11 @@
       "file": "nemotron_diar_offline_fp16.aimodel",
       "bridge": "0.5"
      }
-    },
-    {
-     "model": "nemotron_diar_low_pal6",
-     "engine": "nemotron_diar",
-     "variant": "low_pal6",
-     "compute": "ane",
-     "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
-      "nemotron_diar/mel_filters.f32"
-     ],
-     "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
-     }
     }
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "fastest within δ 1.0 DER: ytru 13.8 (best 13.1), ami_fa 13.2 (best 13.2), latency 1.0, 190 MB",
+    "summary": "pinned: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
      "Tools/convert/nemotron_diar/RESULTS.md §4",
@@ -968,6 +968,19 @@
    "condition": "hot",
    "choices": [
     {
+     "model": "nemotron_diar_low_pal6",
+     "engine": "nemotron_diar",
+     "variant": "low_pal6",
+     "compute": "ane",
+     "files": [
+      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/mel_filters.f32"
+     ],
+     "parameters": {
+      "file": "nemotron_diar_low_pal6.aimodel"
+     }
+    },
+    {
      "model": "nemotron_diar_offline_fp16",
      "engine": "nemotron_diar",
      "variant": "offline_fp16",
@@ -980,24 +993,11 @@
       "file": "nemotron_diar_offline_fp16.aimodel",
       "bridge": "0.5"
      }
-    },
-    {
-     "model": "nemotron_diar_low_pal6",
-     "engine": "nemotron_diar",
-     "variant": "low_pal6",
-     "compute": "ane",
-     "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
-      "nemotron_diar/mel_filters.f32"
-     ],
-     "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
-     }
     }
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "fastest within δ 1.0 DER: ytru 13.8 (best 13.1), ami_fa 13.2 (best 13.2), latency 1.0, 190 MB",
+    "summary": "pinned: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
      "Tools/convert/nemotron_diar/RESULTS.md §4",
@@ -1042,7 +1042,7 @@
    ],
    "evidence": {
     "objective": "size",
-    "summary": "lightest within δ 1.0 DER: ytru 13.1 (best 13.1), ami_fa 13.8 (best 13.2), latency 40.3, 79 MB",
+    "summary": "pinned: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_low_pal6)",
     "rulePick": "nemotron_diar_low_pal6",
     "sources": [
      "Tools/convert/nemotron_diar/RESULTS.md §4",
@@ -1788,7 +1788,7 @@
     "ytru": 13.1,
     "ami_fa": 13.2
    },
-   "note": "pyannote community-1 (ytru 16.2, ami_fa 38.3) is bench-only since the stage-2 cleanup.",
+   "note": "pyannote community-1 (ytru 16.2, ami_fa 38.3) is bench-only since the stage-2 cleanup. offline_fp16 stays a candidate (used if a dev setup has it and the pin is lifted).",
    "conditionMeasurements": null,
    "candidates": [
     {

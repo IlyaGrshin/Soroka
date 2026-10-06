@@ -6,7 +6,7 @@ import SorokaDelivery
 /// models/<path> take precedence. `SOROKA_MODELS` overrides the directory (e.g. Tools/convert/gigaam/out).
 ///
 /// Shipping set (stage-2 cleanup, 2026-10-06): GigaAM v3 e2e_rnnt pal6 (+ Swift decoder weights), Parakeet Unified EN
-/// (split assets), Nemotron 3 Diarization (live low_pal6 / post-call offline_fp16), Silero VAD, Smart Turn.
+/// (split assets), Nemotron 3 Diarization (low_pal6 for live and post-call), Silero VAD, Smart Turn.
 /// GigaAM ctc, Parakeet Ultra, pyannote, LS-EEND and Whisper are bench-only (`SorokaReference`, Bench/README.md).
 enum ModelLocator {
     static var modelsDirectory: URL {

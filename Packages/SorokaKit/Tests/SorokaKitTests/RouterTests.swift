@@ -184,7 +184,7 @@ import SorokaCore
         #expect(everything.route(task: .captions, language: .ru)?.choice.double("hop") == 0.32)
         #expect(everything.route(task: .captions, language: .ru, conditions: [.hot])?.choice.double("hop") == 0.64)
         #expect(everything.route(task: .speakersLive)?.choice.model == "nemotron_diar_low_pal6")
-        #expect(everything.route(task: .speakersOffline)?.choice.model == "nemotron_diar_offline_fp16")
+        #expect(everything.route(task: .speakersOffline)?.choice.model == "nemotron_diar_low_pal6")
         #expect(everything.route(task: .speakersOffline, conditions: [.lowMemory])?.choice.model == "nemotron_diar_low_pal6")
         #expect(everything.route(task: .vad, language: .ru)?.choice.engine == "silero_vad")
         // Nothing installed: built-in fallbacks only.
