@@ -258,19 +258,19 @@ private func worstMenu(_ phase: CallController.Phase, detected: CallDetector.Act
     let seconds: [Double] = [0, 0.4, 0.6, 59.4, 59.6, 3599.6, 36_000, 360_000, -5]
     let bytes: [Int64] = [0, 1, -1_048_576, 999_999_999, 1_099_511_627_776 * 3]
     Form {
-        Section("TimeFormat.duration / clock") {
+        Section("TimeFormat.duration / clock" as String) {
             ForEach(seconds, id: \.self) { s in
                 LabeledContent(String(s)) { Text(verbatim: "\(TimeFormat.duration(s))  |  \(TimeFormat.clock(s))") }
             }
         }
-        Section("ApproxDuration.text / spent / elapsed") {
+        Section("ApproxDuration.text / spent / elapsed" as String) {
             ForEach(seconds, id: \.self) { s in
                 LabeledContent(String(s)) {
                     Text(verbatim: "\(ApproxDuration.text(s))  |  \(ApproxDuration.spent(s))  |  \(ApproxDuration.elapsed(s))")
                 }
             }
         }
-        Section("fileSize / callCount") {
+        Section("fileSize / callCount" as String) {
             ForEach(bytes, id: \.self) { b in LabeledContent(String(b)) { Text(verbatim: b.fileSize) } }
             ForEach([0, 1, 2, 5, 11, 21, 101, 9999], id: \.self) { n in
                 LabeledContent(String(n)) { Text(verbatim: CallsBrowser.callCount(n)) }

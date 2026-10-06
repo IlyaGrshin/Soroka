@@ -820,6 +820,17 @@
         }
       }
     },
+    "Диктовка не сработала. Попробуйте ещё раз." : {
+      "comment" : "Dictation status after an error",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation didn’t work. Try again."
+          }
+        }
+      }
+    },
     "Диктовка уже работает: пока на CPU, потом быстрее" : {
       "localizations" : {
         "en" : {
@@ -877,6 +888,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wait for the call recording to finish."
+          }
+        }
+      }
+    },
+    "Дольше обычного, продолжаю…" : {
+      "comment" : "Model preparation is past its estimate (own line in the menu)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taking longer than usual, still working…"
           }
         }
       }
@@ -1044,6 +1066,26 @@
         }
       }
     },
+    "Закрыть субтитры" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close Captions"
+          }
+        }
+      }
+    },
+    "Закрыть субтитры. Запись звонка, если она идёт, продолжится." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close captions. A call recording, if one is running, continues."
+          }
+        }
+      }
+    },
     "Замены" : {
       "localizations" : {
         "en" : {
@@ -1100,6 +1142,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record calls automatically"
+          }
+        }
+      }
+    },
+    "Запись или субтитры остановились с ошибкой. Попробуйте ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording or captions stopped with an error. Try again."
           }
         }
       }
@@ -1587,6 +1639,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Back"
+          }
+        }
+      }
+    },
+    "Назад (⌘[)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back (⌘[)"
           }
         }
       }
@@ -2118,6 +2180,17 @@
         }
       }
     },
+    "Переименовать «%@»" : {
+      "comment" : "Tooltip of a participant chip; the argument is the participant’s name",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename “%@”"
+          }
+        }
+      }
+    },
     "Переименовать «%@»…" : {
       "localizations" : {
         "en" : {
@@ -2273,6 +2346,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connecting…"
+          }
+        }
+      }
+    },
+    "Подробнее" : {
+      "comment" : "Opens the full error text",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details"
           }
         }
       }
@@ -2851,12 +2935,13 @@
         }
       }
     },
-    "Скопировать" : {
+    "Скопировано" : {
+      "comment" : "Shown and announced after copying text",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy"
+            "value" : "Copied"
           }
         }
       }
@@ -2887,6 +2972,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy text"
+          }
+        }
+      }
+    },
+    "Скопировать текст ошибки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Error Text"
           }
         }
       }
@@ -3098,12 +3193,34 @@
         }
       }
     },
+    "Так уже зовут участника «%@». Введите другое имя." : {
+      "comment" : "Rename form: the name is taken by another participant",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is already another participant’s name. Enter a different name."
+          }
+        }
+      }
+    },
     "Текст" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text"
+          }
+        }
+      }
+    },
+    "Текст ошибки" : {
+      "comment" : "Title of the error details popover",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error text"
           }
         }
       }
