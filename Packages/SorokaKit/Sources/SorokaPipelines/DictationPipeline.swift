@@ -39,6 +39,19 @@ public struct DictationOptions: Sendable {
     public var incompletePause: Double = 0.35
 
     public init() {}
+
+    /// Post-processing of recognized text (filler removal), as applied to every segment.
+    public func postProcess(_ text: String) -> String {
+        guard removeFillers else { return text }
+        let remover = language == .ru ? FillerRemover.russian : FillerRemover.english
+        return remover.apply(text, removeDiscourseFillers: removeDiscourseFillers)
+    }
+
+    /// Discourse fillers removed by `postProcess` (live insertion holds them back while they are the last words).
+    public var removedFillerPhrases: [String] {
+        guard removeFillers, removeDiscourseFillers else { return [] }
+        return (language == .ru ? FillerRemover.russian : FillerRemover.english).discourseFillers
+    }
 }
 
 /// Finalized text, delivered while the key is still held so the app can insert it immediately.
@@ -63,10 +76,19 @@ public struct DictationSegment: Sendable {
 public struct DictationPartial: Sendable, Equatable {
     public var stable: String
     public var volatile: String
+    /// Index of the open segment this hypothesis is for (its `DictationSegment.index` once committed).
+    public var segment: Int
+    /// Streaming partials: the newest hypothesis as raw recognizer words (before filler removal); the first `agreed`
+    /// match the previous hypothesis (LocalAgreement-2) — the input of live insertion. Empty otherwise.
+    public var words: [String]
+    public var agreed: Int
 
-    public init(stable: String = "", volatile: String = "") {
+    public init(stable: String = "", volatile: String = "", segment: Int = 0, words: [String] = [], agreed: Int = 0) {
         self.stable = stable
         self.volatile = volatile
+        self.segment = segment
+        self.words = words
+        self.agreed = agreed
     }
 
     public var text: String { stable.isEmpty ? volatile : volatile.isEmpty ? stable : stable + " " + volatile }
@@ -238,11 +260,7 @@ public actor DictationPipeline {
                                segments: pending.count, speculativeHit: speculativeHit, trace: trace)
     }
 
-    private func postProcess(_ text: String) -> String {
-        guard options.removeFillers else { return text }
-        let remover = options.language == .ru ? FillerRemover.russian : FillerRemover.english
-        return remover.apply(text, removeDiscourseFillers: options.removeDiscourseFillers)
-    }
+    private func postProcess(_ text: String) -> String { options.postProcess(text) }
 
     /// Records a recognized segment and delivers every consecutive finished one, in order.
     private func segmentDone(_ index: Int, _ transcription: Transcription?) {
@@ -363,7 +381,7 @@ public actor DictationPipeline {
         speculation = nil
         speculationGeneration += 1
         resetLive()
-        segmentContinuation?.yield(.partial(DictationPartial()))
+        segmentContinuation?.yield(.partial(DictationPartial(segment: pending.count + 1)))
         let pass = DevProbe.nextPass()
         enqueue(recognize(segment, pass: pass), range: range, turn: turn, pass: pass)
     }
@@ -372,7 +390,7 @@ public actor DictationPipeline {
     private func adoptSpeculation(turn: Bool = false) {
         guard let spec = speculation else { return }
         resetLive()
-        segmentContinuation?.yield(.partial(DictationPartial()))
+        segmentContinuation?.yield(.partial(DictationPartial(segment: pending.count + 1)))
         enqueue(spec.task, range: spec.start..<spec.end, turn: turn, pass: spec.pass)
         committed = spec.end
         speechSinceCommit = false
@@ -403,7 +421,7 @@ public actor DictationPipeline {
             // The speculation decodes the same open segment: one more hypothesis for the live text.
             liveReady(liveEpoch, text)
         } else {
-            segmentContinuation?.yield(.partial(DictationPartial(stable: postProcess(text))))
+            segmentContinuation?.yield(.partial(DictationPartial(stable: postProcess(text), segment: pending.count)))
         }
     }
 
@@ -462,7 +480,8 @@ public actor DictationPipeline {
         }
         livePrevious = words
         let partial = DictationPartial(stable: postProcess(words[..<agreed].joined(separator: " ")),
-                                       volatile: postProcess(words[agreed...].joined(separator: " ")))
+                                       volatile: postProcess(words[agreed...].joined(separator: " ")),
+                                       segment: pending.count, words: words, agreed: agreed)
         guard !partial.isEmpty else { return }
         segmentContinuation?.yield(.partial(partial))
     }

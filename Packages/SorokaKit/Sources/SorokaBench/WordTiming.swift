@@ -43,8 +43,12 @@ enum WordTiming {
         private var partialWords: [String] = []
         /// Position → (word, time it got that word, ms since the first sample).
         private var shown: [Int: (key: String, ms: Double)] = [:]
-        /// Position → time its segment was delivered (inserted into the field).
+        /// Position → time it landed in the field (its live chunk, else its segment's insertion; delivery time
+        /// unless `landed` reports the insertion).
         private var segmentAt: [Int: Double] = [:]
+        private var segmentRanges: [Int: Range<Int>] = [:]
+        /// Live insertion: segment index → (its first `words` words in the field, when).
+        private var chunks: [Int: [(words: Int, ms: Double)]] = [:]
         private var partialUpdates = 0
         private var rewrites = 0
 
@@ -52,7 +56,12 @@ enum WordTiming {
             switch event {
             case .segment(let segment):
                 let words = WordTiming.words(segment.text)
-                for i in segmentWords.count..<segmentWords.count + words.count { segmentAt[i] = ms }
+                let range = segmentWords.count..<segmentWords.count + words.count
+                segmentRanges[segment.index] = range
+                for i in range { segmentAt[i] = ms }
+                for chunk in chunks[segment.index] ?? [] {
+                    for i in range.lowerBound..<range.lowerBound + min(chunk.words, range.count) { segmentAt[i] = min(segmentAt[i]!, chunk.ms) }
+                }
                 segmentWords += words
                 partialWords = []
                 refresh(at: ms, cleared: true)
@@ -69,6 +78,18 @@ enum WordTiming {
                     refresh(at: ms, cleared: false)
                 }
             }
+        }
+
+        /// Live insertion: the first `words` words of segment `index` are in the field.
+        mutating func chunkInserted(segment index: Int, words: Int, at ms: Double) {
+            chunks[index, default: []].append((words, ms))
+        }
+
+        /// The rest of segment `index` landed in the field at `ms` (words not inserted earlier by a chunk).
+        mutating func landed(segment index: Int, at ms: Double) {
+            guard let range = segmentRanges[index] else { return }
+            let early = (chunks[index] ?? []).map(\.words).max() ?? 0
+            for i in range where i - range.lowerBound >= early { segmentAt[i] = ms }
         }
 
         private mutating func refresh(at ms: Double, cleared: Bool) {
