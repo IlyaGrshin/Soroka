@@ -22,9 +22,12 @@ public struct InsertionResult: Sendable {
 public final class TextInserter: Sendable {
     private let pasteboardApps = Mutex<Set<String>>([])
     public let clipboardRestoreDelay: Duration
+    /// Upper bound (seconds) of each Accessibility call to the focused element.
+    public let messagingTimeout: Float
 
-    public init(clipboardRestoreDelay: Duration = .milliseconds(250)) {
+    public init(clipboardRestoreDelay: Duration = .milliseconds(250), messagingTimeout: Float = 0.25) {
         self.clipboardRestoreDelay = clipboardRestoreDelay
+        self.messagingTimeout = messagingTimeout
     }
 
     public static var hasAccessibilityPermission: Bool { AXIsProcessTrusted() }
@@ -35,28 +38,35 @@ public final class TextInserter: Sendable {
     }
 
     /// Text of the focused element (the document or message being edited) plus its window title, capped at
-    /// `maxLength` characters from the end — the source of context terms for recognition biasing.
+    /// `maxLength` UTF-16 units from the end — the source of context terms for recognition biasing.
+    /// Synchronous Accessibility IPC (bounded by `messagingTimeout` per call): call it off the main thread.
     public func focusedText(maxLength: Int = 20_000) -> String? {
         guard let element = focusedElement() else { return nil }
         var parts: [String] = []
         if let window = attribute(element, kAXWindowAttribute), let title = attribute(window as! AXUIElement, kAXTitleAttribute) as? String {
             parts.append(title)
         }
-        if let value = attribute(element, kAXValueAttribute) as? String { parts.append(String(value.suffix(maxLength))) }
+        // Only the tail of a long document crosses the IPC boundary (the whole value as a fallback).
+        if let count = characterCount(element),
+           let tail = string(element, CFRange(location: max(0, count - maxLength), length: min(count, maxLength))) {
+            parts.append(tail)
+        } else if let value = attribute(element, kAXValueAttribute) as? String {
+            parts.append(String(value.suffix(maxLength)))
+        }
         return parts.isEmpty ? nil : parts.joined(separator: "\n")
     }
 
     /// Text immediately left of the cursor in the focused element (for spacing/capitalization), if readable.
     public func precedingText(maxLength: Int = 64) -> String? {
-        guard let element = focusedElement(),
-              let value = attribute(element, kAXValueAttribute) as? String,
-              let rangeValue = attribute(element, kAXSelectedTextRangeAttribute) else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(rangeValue as! AXValue, .cfRange, &range) else { return nil }
+        guard let element = focusedElement(), let caret = selectedRange(element) else { return nil }
+        let start = max(0, caret.location - maxLength)
+        if let text = string(element, CFRange(location: start, length: caret.location - start)) { return text }
+        // Apps without kAXStringForRange (some Electron / web fields): cut it out of the whole value.
+        guard let value = attribute(element, kAXValueAttribute) as? String else { return nil }
         let utf16 = value.utf16
-        let end = min(range.location, utf16.count)
-        let start = max(0, end - maxLength)
-        let startIndex = utf16.index(utf16.startIndex, offsetBy: start)
+        let end = min(caret.location, utf16.count)
+        let from = max(0, end - maxLength)
+        let startIndex = utf16.index(utf16.startIndex, offsetBy: from)
         let endIndex = utf16.index(utf16.startIndex, offsetBy: end)
         return String(utf16[startIndex..<endIndex])
     }
@@ -89,14 +99,13 @@ public final class TextInserter: Sendable {
     /// is put back where it was and false is returned.
     @MainActor
     public func replaceBeforeCaret(_ old: String, with new: String) -> Bool {
-        guard !frontmostUsesPasteboard(), let element = focusedElement(),
-              let value = attribute(element, kAXValueAttribute) as? String,
-              let rangeValue = attribute(element, kAXSelectedTextRangeAttribute) else { return false }
-        var caret = CFRange()
-        guard AXValueGetValue(rangeValue as! AXValue, .cfRange, &caret), caret.length == 0 else { return false }
-        let utf16 = Array(value.utf16), oldUnits = Array(old.utf16), newUnits = Array(new.utf16)
+        guard !frontmostUsesPasteboard(), let element = focusedElement(), let caret = selectedRange(element),
+              caret.length == 0, let count = characterCount(element) else { return false }
+        let oldUnits = Array(old.utf16), newUnits = Array(new.utf16)
         let start = caret.location - oldUnits.count
-        guard start >= 0, caret.location <= utf16.count, Array(utf16[start..<caret.location]) == oldUnits else { return false }
+        guard start >= 0, caret.location <= count,
+              let before = string(element, CFRange(location: start, length: oldUnits.count)),
+              Array(before.utf16) == oldUnits else { return false }
         func select(_ location: Int, _ length: Int) -> Bool {
             var range = CFRange(location: location, length: length)
             guard let axRange = AXValueCreate(.cfRange, &range) else { return false }
@@ -104,31 +113,64 @@ public final class TextInserter: Sendable {
         }
         guard select(start, oldUnits.count) else { return false }
         guard AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, new as CFString) == .success,
-              let after = attribute(element, kAXValueAttribute) as? String else {
+              let countAfter = characterCount(element) else {
             _ = select(caret.location, 0)
             return false
         }
-        let units = Array(after.utf16)
-        let landed = start + newUnits.count <= units.count && Array(units[start..<start + newUnits.count]) == newUnits
-            && units.count == utf16.count - oldUnits.count + newUnits.count
-        if !landed, Array(units) == utf16 { _ = select(caret.location, 0) } // nothing changed: drop the selection
+        let landed = countAfter == count - oldUnits.count + newUnits.count
+            && string(element, CFRange(location: start, length: newUnits.count)).map { Array($0.utf16) == newUnits } == true
+        // Nothing changed: drop the selection.
+        if !landed, countAfter == count,
+           string(element, CFRange(location: start, length: oldUnits.count)).map({ Array($0.utf16) == oldUnits }) == true {
+            _ = select(caret.location, 0)
+        }
         return landed
     }
 
-    /// Sets the selected text and verifies it landed by reading the value back.
+    /// Sets the selected text and verifies it landed by the field's length changing.
     func insertViaAccessibility(_ text: String) -> Bool {
         guard let element = focusedElement() else { return false }
         var settable: DarwinBoolean = false
         guard AXUIElementIsAttributeSettable(element, kAXSelectedTextAttribute as CFString, &settable) == .success,
               settable.boolValue else { return false }
-        let before = (attribute(element, kAXValueAttribute) as? String)?.utf16.count
+        let before = characterCount(element)
         guard AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success else {
             return false
         }
-        guard let before, let after = (attribute(element, kAXValueAttribute) as? String)?.utf16.count else {
-            return false
-        }
+        guard let before, let after = characterCount(element) else { return false }
         return after != before || text.isEmpty
+    }
+
+    /// Length of the element's text in UTF-16 units: `kAXNumberOfCharacters`, else the length of the whole value.
+    private func characterCount(_ element: AXUIElement) -> Int? {
+        if let number = attribute(element, kAXNumberOfCharactersAttribute) as? NSNumber { return number.intValue }
+        return (attribute(element, kAXValueAttribute) as? String)?.utf16.count
+    }
+
+    /// Text in `range` (UTF-16 units): `kAXStringForRange`, else cut out of the whole value. nil if out of bounds.
+    private func string(_ element: AXUIElement, _ range: CFRange) -> String? {
+        guard range.location >= 0, range.length >= 0 else { return nil }
+        var cfRange = range
+        if let axRange = AXValueCreate(.cfRange, &cfRange) {
+            var value: CFTypeRef?
+            if AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString,
+                                                          axRange, &value) == .success,
+               let text = value as? String, text.utf16.count == range.length {
+                return text
+            }
+        }
+        guard let whole = attribute(element, kAXValueAttribute) as? String else { return nil }
+        let utf16 = whole.utf16
+        guard range.location + range.length <= utf16.count else { return nil }
+        let from = utf16.index(utf16.startIndex, offsetBy: range.location)
+        let to = utf16.index(from, offsetBy: range.length)
+        return String(utf16[from..<to])
+    }
+
+    private func selectedRange(_ element: AXUIElement) -> CFRange? {
+        guard let value = attribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var range = CFRange()
+        return AXValueGetValue(value as! AXValue, .cfRange, &range) ? range : nil
     }
 
     @MainActor
@@ -162,10 +204,17 @@ public final class TextInserter: Sendable {
         if !items.isEmpty { pasteboard.writeObjects(items) }
     }
 
+    /// The focused element, with every later call to it bounded by `messagingTimeout` (a hung app costs at most that
+    /// per call instead of the 6 s default, on the main thread for insertion). The timeout is set on the element, not
+    /// on the system-wide object (that would change the process-wide default).
     private func focusedElement() -> AXUIElement? {
         let system = AXUIElementCreateSystemWide()
-        guard let value = attribute(system, kAXFocusedUIElementAttribute) else { return nil }
-        return (value as! AXUIElement)
+        guard let value = attribute(system, kAXFocusedUIElementAttribute), CFGetTypeID(value) == AXUIElementGetTypeID() else {
+            return nil
+        }
+        let element = value as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, messagingTimeout)
+        return element
     }
 
     private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {

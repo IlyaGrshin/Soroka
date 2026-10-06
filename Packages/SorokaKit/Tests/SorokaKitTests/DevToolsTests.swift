@@ -72,8 +72,7 @@ import SorokaText
         let audio = PipelineTests.audio()
         var options = DictationOptions()
         options.minSegment = 0.5
-        let pipeline = DictationPipeline(engine: FakeEngine(), source: FileAudioSource(samples: audio, speed: 20),
-                                         options: options)
+        let pipeline = DictationPipeline(engine: FakeEngine(), source: ScriptedAudioSource(samples: audio), options: options)
         DevProbe.beginSession()
         DevProbe.mark(.fnDown)
         let stream = try await pipeline.begin(trace: TraceContext())
@@ -89,7 +88,6 @@ import SorokaText
             }
             return timeline
         }
-        try await Task.sleep(for: .seconds(Double(audio.count) / 16_000 / 20 + 0.5))
         DevProbe.mark(.fnUp)
         _ = try await pipeline.end(trace: TraceContext())
         _ = await consumer.value

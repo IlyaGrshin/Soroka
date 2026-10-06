@@ -31,8 +31,10 @@ public final class TemporaryAudioSpool: @unchecked Sendable {
         try? handle.close()
     }
 
+    /// The spooled audio. The file is memory-mapped (clean, file-backed pages), so the only resident copy is the
+    /// returned array — not a read buffer plus the array. Blocking I/O: call it off the main thread.
     public func samples() throws -> [Float] {
-        try Data(contentsOf: url).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        try Data(contentsOf: url, options: .alwaysMapped).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     }
 
     public func delete() {

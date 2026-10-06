@@ -216,6 +216,12 @@ public actor DictationPipeline {
 
     /// Call on hotkey release. Returns once text is ready for insertion.
     public func end(trace incoming: TraceContext) async throws -> DictationResult {
+        // The segment stream always finishes, also when a segment's recognition throws: its consumer (the app's
+        // insertion task) must not wait forever, nor wake up in the next dictation.
+        defer {
+            segmentContinuation?.finish()
+            segmentContinuation = nil
+        }
         trace = trace.merging(incoming)
         await source.stopCapture()
         await captureTask?.value
@@ -250,7 +256,6 @@ public actor DictationPipeline {
         }
         flushSegments()
         segmentContinuation?.finish()
-        segmentContinuation = nil
 
         let raw = parts.filter { !$0.isEmpty }.joined(separator: " ")
         let text = postProcess(raw)

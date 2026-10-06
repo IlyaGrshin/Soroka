@@ -19,7 +19,12 @@ public actor CallTranscriber {
     public private(set) var vadFrames = 0
     public private(set) var speechFrames = 0
 
+    /// Audio still needed (the open segment, its pre-roll and what the VAD has not seen): `samples[0]` is call sample
+    /// `base`. Older audio is dropped as segments are cut, so a long call does not keep its whole recording here.
     private var samples: [Float] = []
+    private var base = 0
+    /// Call samples received so far.
+    private var end: Int { base + samples.count }
     private var committed = 0
     private var vadPosition = 0
     private var silenceRun = 0
@@ -41,7 +46,7 @@ public actor CallTranscriber {
         await vad.reset()
         normalizer.reset()
         for await chunk in chunks { try await append(chunk.samples) }
-        if speech || committed < samples.count { cut(at: samples.count) }
+        if speech || committed < end { cut(at: end) }
         var out: [TranscriptSegment] = []
         for t in tasks {
             let result = try await t.task.value
@@ -58,8 +63,9 @@ public actor CallTranscriber {
     private func append(_ chunk: [Float]) async throws {
         samples += chunk
         let frame = vad.frameSize
-        while vadPosition + frame <= samples.count {
-            var window = Array(samples[vadPosition..<vadPosition + frame])
+        defer { trimConsumed(frame: frame) }
+        while vadPosition + frame <= end {
+            var window = Array(samples[vadPosition - base..<vadPosition - base + frame])
             if normalizeVADInput { window = normalizer.process(window) }
             let p = try await vad.speechProbability(window)
             vadPosition += frame
@@ -79,10 +85,23 @@ public actor CallTranscriber {
         }
     }
 
+    /// Drops audio no future segment can include: before the open segment (`committed`) while in speech; otherwise
+    /// before the next speech start's 200 ms pre-roll, keeping `maxSegment` of the non-speech tail for the final cut.
+    /// Trims in ≥ 30 s steps so the copy is rare.
+    private func trimConsumed(frame: Int) {
+        let preRoll = vadPosition - frame - 3_200
+        let keep = speech ? committed : min(max(committed, preRoll - Int(maxSegment * 16_000)), preRoll)
+        let drop = min(keep, end) - base
+        guard drop >= 30 * 16_000 else { return }
+        samples.removeFirst(drop)
+        base += drop
+    }
+
     private func cut(at end: Int) {
+        committed = max(committed, base) // a long non-speech tail: only its retained part
         guard end > committed else { return }
         let start = committed
-        let segment = Array(samples[start..<end])
+        let segment = Array(samples[start - base..<end - base])
         committed = end
         speech = false
         silenceRun = 0

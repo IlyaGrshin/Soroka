@@ -5,18 +5,18 @@ import SorokaAudio
 import SorokaInference
 import SorokaMetrics
 import SorokaPipelines
+import Synchronization
 
 /// Always returns the same P(complete); counts calls.
-final class FixedTurnDetector: TurnDetector, @unchecked Sendable {
+final class FixedTurnDetector: TurnDetector, Sendable {
     let probability: Float
-    private let lock = NSLock()
-    private var count = 0
-    var calls: Int { lock.withLock { count } }
+    private let count = Mutex(0)
+    var calls: Int { count.withLock { $0 } }
 
     init(_ probability: Float) { self.probability = probability }
 
     func completionProbability(_ samples: [Float]) async throws -> Float {
-        lock.withLock { count += 1 }
+        count.withLock { $0 += 1 }
         return probability
     }
 }
@@ -39,8 +39,7 @@ final class FixedTurnDetector: TurnDetector, @unchecked Sendable {
         options.removeFillers = false
         options.minSegment = 0.5
         configure(&options)
-        let speed = 10.0
-        let pipeline = DictationPipeline(engine: FakeEngine(), source: FileAudioSource(samples: audio, speed: speed),
+        let pipeline = DictationPipeline(engine: FakeEngine(), source: ScriptedAudioSource(samples: audio),
                                          turnDetector: detector, options: options)
         let stream = try await pipeline.begin(trace: TraceContext())
         let collector = Task { () -> [DictationSegment] in
@@ -48,7 +47,6 @@ final class FixedTurnDetector: TurnDetector, @unchecked Sendable {
             for await event in stream { if case .segment(let s) = event { got.append(s) } }
             return got
         }
-        try await Task.sleep(for: .seconds(Double(audio.count) / 16_000 / speed + 0.5))
         _ = try await pipeline.end(trace: TraceContext())
         return await collector.value
     }

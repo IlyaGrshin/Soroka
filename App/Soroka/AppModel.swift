@@ -355,6 +355,7 @@ final class AppModel {
                 let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials
                 let replacements = vocabulary.replacements
                 let pipelineOptions = options
+                insertionTask?.cancel() // never two consumers inserting at once
                 insertionTask = Task { @MainActor in
                     var lastInserted: Timestamp?
                     var cursor = LiveInsertionCursor(policy: liveEnabled ? .fine : .off,
@@ -486,6 +487,11 @@ final class AppModel {
                             }
                         }
                     }
+                    // Cancelled: the dictation failed. Nothing more goes into the field (not even into the next dictation's).
+                    if Task.isCancelled {
+                        hud.hide()
+                        return lastInserted
+                    }
                     if let landed = await perform(cursor.finish(), segment: cursor.segment) { lastInserted = landed.at }
                     if liveEnabled {
                         PerfRecorder.shared.record("dictation.live_chunks", Double(cursor.chunks))
@@ -498,8 +504,13 @@ final class AppModel {
                 #if DEBUG
                 DevTools.shared.snapshotField(inserter)
                 #endif
-                // Names/terms from the field being edited; the first segment is ≥ 1.5 s away, so this is off the critical path.
-                await updateBias(context: vocabulary.useFieldText ? ContextTerms.extract(from: inserter.focusedText() ?? "") : [])
+                // Names/terms from the field being edited (the first segment is ≥ 1.5 s away). Not awaited: the key
+                // release must not queue behind it, and the Accessibility read + extraction run off the main thread.
+                let useFieldText = vocabulary.useFieldText
+                Task { [weak self] in
+                    let context = useFieldText ? await Self.fieldTerms(inserter) : []
+                    await self?.updateBias(context: context)
+                }
             } catch {
                 overlay.cancel()
                 #if DEBUG
@@ -534,6 +545,9 @@ final class AppModel {
                                                   labels: devLabels())
                 #endif
             } catch {
+                // The segment stream is finished; stop the insertion task so it inserts nothing more.
+                insertionTask?.cancel()
+                insertionTask = nil
                 overlay.cancel()
                 #if DEBUG
                 DevTools.shared.dictationCancelled()
@@ -545,8 +559,12 @@ final class AppModel {
         case .cancelled:
             guard phase == .listening else { return }
             // Dictation key + another key (chord): stop capturing. Segments already inserted stay (the app's undo removes them).
-            _ = try? await pipeline.end(trace: TraceContext())
-            _ = await insertionTask?.value
+            do {
+                _ = try await pipeline.end(trace: TraceContext())
+                _ = await insertionTask?.value
+            } catch {
+                insertionTask?.cancel()
+            }
             overlay.cancel()
             #if DEBUG
             DevTools.shared.dictationCancelled()
@@ -574,6 +592,12 @@ final class AppModel {
         ]
     }
     #endif
+
+    /// Names/terms in the focused field (Accessibility IPC to the app + extraction), off the main actor.
+    @concurrent
+    private nonisolated static func fieldTerms(_ inserter: TextInserter) async -> [String] {
+        ContextTerms.extract(from: inserter.focusedText() ?? "")
+    }
 
     /// Rebuilds the recognizer's phrase-boosting tree when the phrase list changed (off the main thread).
     func updateBias(context: [String] = []) async {

@@ -12,6 +12,11 @@ import SorokaMetrics
 /// Outputs are written into preallocated `NDArray`s reused per input shape: on ANE/GPU, letting the runtime
 /// allocate outputs leaks ~18 KB of IOSurface per call (macOS 27.0) and aborts the process after ~10k calls.
 /// Callers should bucket dynamic dimensions so the set of shapes stays small.
+///
+/// `run` calls are serialized by the runner (`AsyncGate`: overlapping calls into one ANE model can hang in Core AI),
+/// so every engine on a runner shares one queue, and a call never finds its shape's buffers checked out by another
+/// (which would send it down the leaking runtime-allocated path). Engines get runners from `shared(…)`: one runner
+/// per asset and load options for as long as any engine holds it.
 public actor CoreAIRunner {
     public let url: URL
     public let functionName: String
@@ -27,9 +32,11 @@ public actor CoreAIRunner {
     public nonisolated let loadSource: ModelLoadSource
     /// True while a Neural-Engine runner is serving from its CPU bridge (see `init(…cpuBridgeAfter:)`).
     public private(set) var isBridgedOnCPU = false
-    /// Output buffers keyed by input-shape signature. A set is checked out for the duration of a call,
-    /// so re-entrant calls on the actor never share buffers.
+    /// Output buffers keyed by input-shape signature. A set is checked out for the duration of a `run`; runs are
+    /// serialized by `gate`, so a call never finds its set missing because another call holds it.
     private var outputCache: [String: [String: NDArray]] = [:]
+    /// One `run` at a time; a cancelled waiter leaves the queue and throws `CancellationError`.
+    private nonisolated let gate = AsyncGate()
 
     /// - Parameters:
     ///   - only: load just these functions (each specialization option set compiles what it loads).
@@ -284,6 +291,8 @@ public actor CoreAIRunner {
     /// Runs the function with Float32 inputs and returns the requested output as Float32 + shape.
     public func run(inputs: [String: (values: [Float], shape: [Int])], output: String,
                     function name: String? = nil) async throws -> (values: [Float], shape: [Int]) {
+        try await gate.acquire()
+        defer { gate.release() }
         guard let function = name.map({ functions[$0] }) ?? self.function else {
             throw SorokaError.invalidModel("\(url.lastPathComponent) has no function '\(name ?? "")'")
         }
@@ -298,12 +307,11 @@ public actor CoreAIRunner {
 
         if var buffer = outputCache.removeValue(forKey: key)?[output] {
             // Only the requested output is preallocated (our assets have one output per function).
+            defer { outputCache[key] = [output: buffer] } // also after a failed call: the buffer is still good
             var views = InferenceFunction.MutableViews()
             views.insert(&buffer, for: output)
             _ = try await function.run(inputs: arrays, outputViews: views)
-            let result = (Self.floats(from: buffer), buffer.shape)
-            outputCache[key] = [output: buffer]
-            return result
+            return (Self.floats(from: buffer), buffer.shape)
         }
         // First call with this shape: let the runtime allocate, then keep same-shaped buffers for reuse.
         var outputs = try await function.run(inputs: arrays)
