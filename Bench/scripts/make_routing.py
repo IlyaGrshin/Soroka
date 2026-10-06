@@ -17,7 +17,9 @@ Per cell (task, language) and condition (normal | lowPower | hot | lowMemory):
   4. a pin in cells.json overrides the pick (the rule's pick and the reason stay in the evidence);
   5. fallbacks, in order: the other qualified candidates (same objective), then measured ones by quality gap, then
      unmeasured ones as listed. The app takes the first installed one.
-Condition parameters (e.g. a longer captions hop when hot) are merged into every choice of that condition's cell.
+Condition parameters (e.g. a longer captions hop when hot) are merged into every choice of that condition's cell;
+their measured effect (`conditionMeasurements`: compute per audio second, word latency, WER, flicker vs normal, with
+run ids) goes into that condition's evidence.
 
 usage: python3 scripts/make_routing.py [--results results] [--cells cells.json] \
            [--out ../Packages/SorokaKit/Sources/SorokaRouter/Resources/routing.json] [--check]
@@ -142,6 +144,7 @@ def build_cell(cell: dict, cfg: dict, runs: list[dict]) -> tuple[list[dict], dic
     evidence = {
         "metric": metric, "delta": delta, "sets": cell.get("sets", []), "best": best,
         "note": cell.get("note"),
+        "conditionMeasurements": cell.get("conditionMeasurements"),
         "candidates": [{
             "model": st["cand"]["model"], "parameters": st["cand"].get("parameters", {}), "sizeMB": st["size"],
             "qualified": st["qualified"], "gap": st["gap"], "latency": st["latency"],
@@ -195,7 +198,13 @@ def build_cell(cell: dict, cfg: dict, runs: list[dict]) -> tuple[list[dict], dic
                    + f", {primary['size']} MB")
         else:
             how = "no candidate measured: first listed"
-        sources = sorted({v.get("run") or v.get("source") for st in stats for v in st["meas"].values()})
+        sources = {v.get("run") or v.get("source") for st in stats for v in st["meas"].values()}
+        # Measured cost / latency / quality of the condition's parameters (cells.json `conditionMeasurements`).
+        cond_meas = [m for m in cell.get("conditionMeasurements", []) if m.get("condition") == cond]
+        for m in cond_meas:
+            how += f"; {cond} {m['summary']}"
+            sources |= set(m.get("runs", []))
+        sources = sorted(sources)
         cells.append({
             "task": cell["task"], "language": cell["language"], "condition": cond,
             "choices": choices,
