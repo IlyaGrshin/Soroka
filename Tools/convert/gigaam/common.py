@@ -10,8 +10,8 @@ import torch
 from torch import nn
 
 ROOT = Path(__file__).resolve().parent
-CACHE = ROOT.parent / ".cache"
-OUT = ROOT / "out"
+CACHE = Path(os.environ.get("GIGAAM_CACHE", ROOT.parent / ".cache"))  # e.g. the main checkout's, from a worktree
+OUT = Path(os.environ.get("GIGAAM_OUT", ROOT / "out"))
 os.environ.setdefault("HF_HOME", str(CACHE / "hf"))
 
 REPO_ID = "ai-sage/GigaAM-v3"

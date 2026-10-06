@@ -12,6 +12,8 @@ for the M4 Neural Engine without "unsupported dequantize_lut":
   pal4     4-bit LUT, per-tensor
   pal4g    4-bit LUT, per-grouped-channel, group 16
   pal4mix  pal4g, but subsampling convs, blocks 0 and 15 and the joint's encoder projection at 6-bit g16
+  <v>_v2   (e.g. pal6_v2, shipped) the same LUT with every encoder nn.Linear as a 1x1 conv: the v1 assets' 10–30 s buckets
+           never compiled for the Neural Engine (silent GPU fallback with LUT weights → garbage); see RESULTS_palettize.md
 Torch-level KMeansPalettizer (before export) — the LUT ends up behind reshapes; the ANE compiler reports
 "Unsupported mps.dequantize_lut op for this ANE architecture" and the first ANE inference aborts the process:
   tpal6    KMeansPalettizerConfig.presets.w6 (group 16)
@@ -119,13 +121,19 @@ def palettize_program(program, variant: str, sensitive: set[int] | None = None):
 def build(variant: str) -> None:
     from coreai_torch import TorchConverter
     from export_rnnt import StaticEncoder, examples, export_program, io_names, metadata
-    d = OUT.parent / f"e2e_rnnt_{variant}"
+    d = OUT.parent / f"e2e_rnnt_{variant}"  # pal6_v2 -> e2e_rnnt_pal6_v2
     d.mkdir(parents=True, exist_ok=True)
     path = d / ENC_NAME
     if path.exists():  # never overwrite
         path = path.with_name(f"{path.stem}_{time.strftime('%H%M%S')}.aimodel")
+    v2 = variant.endswith("_v2")  # ANE fix (2026-10-06): linears as 1x1 convs (+ blocked attention in rnnt_common)
+    variant = variant.removesuffix("_v2")
     asr, _ = load_asr()
     enc = Encoder(asr).eval()
+    if v2:
+        from probe_buckets import LinearConv, linears_to_convs
+        linears_to_convs(enc.layers)
+        enc.proj = LinearConv(enc.proj)
     sensitive = sensitive_fingerprints(enc)
     if variant.startswith("t"):
         enc = palettize(enc, variant)
@@ -143,7 +151,8 @@ def build(variant: str) -> None:
     if not variant.startswith("t"):
         program = palettize_program(program, variant, sensitive)
     m = metadata("fp16_ane")
-    m.model_description = m.model_description.replace("(fp16_ane)", f"({variant} weights, fp16 activations; ANE)")
+    m.model_description = m.model_description.replace(
+        "(fp16_ane)", f"({variant} weights, fp16 activations; ANE{'; linears as 1x1 convs, blocked attention' if v2 else ''})")
     program.save_asset(path, m)
     for name in LINKS:
         link = d / name

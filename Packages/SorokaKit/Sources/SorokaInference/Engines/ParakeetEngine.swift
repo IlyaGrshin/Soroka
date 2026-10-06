@@ -19,7 +19,9 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     /// not ready within this time (first launch after install / OS update: ANE compiler service). nil = wait for the ANE.
     public var cpuBridgeAfter: Duration? = .seconds(2)
 
-    /// Assets per use. Split layout (`Tools/convert/parakeet/split.py`, `parakeet_unified_en_v2/`):
+    /// Assets per use. Shared layout (`split.py build ane …`, `parakeet_unified_en_v3/`): `<base>_ane_<q>.aimodel` holds
+    /// the offline buckets and the streaming window over one weight set (ANE) + `<base>_step_fp16.aimodel`.
+    /// Split layout (`Tools/convert/parakeet/split.py`, `parakeet_unified_en_v2/`):
     /// `<base>_offline_<q>.aimodel` (static offline buckets, ANE), `<base>_stream_<q>.aimodel` (static streaming window,
     /// ANE), `<base>_step_fp16.aimodel` (decoder + joint, CPU); `modelURL` may name any of them, missing parts fall back
     /// to `modelURL`. Legacy layout: one asset holds every function (Parakeet Unified 10 functions: its weights were not
@@ -31,17 +33,20 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
 
         public static func resolve(_ url: URL) -> Assets {
             let name = url.deletingPathExtension().lastPathComponent
-            guard let role = ["_offline_", "_stream_", "_step_"].lazy.compactMap({ name.range(of: $0) }).first else {
+            guard let role = ["_ane_", "_offline_", "_stream_", "_step_"].lazy.compactMap({ name.range(of: $0) }).first else {
                 return Assets(offline: url, stream: url, step: url)
             }
             let base = name[..<role.lowerBound], quant = name[role.upperBound...]
             let directory = url.deletingLastPathComponent()
-            func sibling(_ file: String) -> URL {
+            func existing(_ file: String) -> URL? {
                 let candidate = directory.appending(path: file)
-                return FileManager.default.fileExists(atPath: candidate.path) ? candidate : url
+                return FileManager.default.fileExists(atPath: candidate.path) ? candidate : nil
             }
-            return Assets(offline: sibling("\(base)_offline_\(quant).aimodel"), stream: sibling("\(base)_stream_\(quant).aimodel"),
-                          step: sibling("\(base)_step_fp16.aimodel"))
+            // One shared ANE asset (offline buckets + streaming window, one weight set) wins over the per-use assets.
+            let shared = existing("\(base)_ane_\(quant).aimodel")
+            return Assets(offline: shared ?? existing("\(base)_offline_\(quant).aimodel") ?? url,
+                          stream: shared ?? existing("\(base)_stream_\(quant).aimodel") ?? url,
+                          step: existing("\(base)_step_fp16.aimodel") ?? url)
         }
 
         public var all: [URL] { Array(Set([offline, stream, step])).sorted { $0.path < $1.path } }
@@ -219,8 +224,14 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     /// Hot loop: decoder outputs are passed back as the next inputs without conversion; argmax runs on float16.
     private func decode(_ rows: [Float16], frames: Int, state: inout DecoderState, stepper: CoreAIRunner,
                         stats: inout DecodeStats?) async throws -> [Int] {
+        try await decodeTimed(rows, frames: frames, state: &state, stepper: stepper, stats: &stats).map(\.token)
+    }
+
+    /// Greedy decoding with the encoder frame (80 ms, relative to `rows`) each token was emitted at.
+    private func decodeTimed(_ rows: [Float16], frames: Int, state: inout DecoderState, stepper: CoreAIRunner,
+                             stats: inout DecodeStats?) async throws -> [(token: Int, frame: Int)] {
         let wanted = durations.isEmpty ? ["token_logits"] : ["token_logits", "duration_logits"]
-        var tokens: [Int] = []
+        var tokens: [(token: Int, frame: Int)] = []
         var t = 0
         var symbols = 0
         while t < frames {
@@ -230,7 +241,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             if stats != nil { stats?.add(logits: CoreAIRunner.floats(from: out[0]), blank: blankID, chosen: k) }
             var advance = durations.isEmpty ? 0 : durations[Self.argmax(out[1])]
             if k != blankID {
-                tokens.append(k)
+                tokens.append((k, t))
                 state = try await predict(k, state, stepper)
                 symbols += 1
             }
@@ -317,6 +328,12 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
 
     /// One live stream: feed 16 kHz audio, get newly finalized text per hop. Every hop re-encodes the
     /// [left | chunk | right] window (no encoder cache) and decodes only the chunk frames, carrying decoder state.
+    ///
+    /// Word API (`push` / `finishWords`, live captions): committed words with stream-relative times (seconds since the
+    /// first fed sample; a word spans its tokens' emission frames, 80 ms each) and a volatile tail — the word still
+    /// open at the chunk end plus a greedy decode of the lookahead frames (right context) from a copy of the decoder
+    /// state, so a word is shown ~one hop after it is spoken instead of after the 560 ms lookahead. A word is
+    /// committed once the next word starts (or at `finishWords`), so committed words never change.
     public final class Stream: @unchecked Sendable {
         static let frameSamples = 1280
         let engine: ParakeetEngine
@@ -331,6 +348,12 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         private var bufferStart = 0
         private var decodedUntil = 0
         public private(set) var text = ""
+        /// Finalized tokens grouped into words; the last one may still continue in the next hop.
+        private var words = WordAssembler()
+        /// Volatile tail after the last hop (open word + lookahead hypothesis).
+        public private(set) var volatile: [StreamWord] = []
+        /// Decode the lookahead frames into `volatile` (live captions); off for plain text streaming.
+        public var volatileTail = true
 
         init(engine: ParakeetEngine, latency: StreamingLatency, encoder: CoreAIRunner, stepper: CoreAIRunner, state: DecoderState) {
             self.engine = engine
@@ -372,6 +395,20 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             return try await hop(final: true)
         }
 
+        /// `feed` with words: committed words (stream-relative times) and the current volatile tail.
+        public func push(_ samples: [Float]) async throws -> StreamUpdate {
+            _ = try await feed(samples)
+            return StreamUpdate(committed: words.takeCommitted(), volatile: volatile)
+        }
+
+        /// `finish` with words: commits everything left (the open word included).
+        public func finishWords() async throws -> StreamUpdate {
+            _ = try await finish()
+            words.close()
+            volatile = []
+            return StreamUpdate(committed: words.takeCommitted(), volatile: [])
+        }
+
         private func hop(final: Bool, chunks: Int = 1) async throws -> String {
             let (left, chunk, right) = latency.context
             let F = Self.frameSamples
@@ -402,11 +439,73 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             decodedUntil = bufferStart + to * F
             let rows = ParakeetEngine.rows(encoded.values, stride: encodedFrames, range: from..<to, hidden: engine.hidden)
             var noStats: DecodeStats?
-            let tokens = try await engine.decode(rows, frames: to - from, state: &state, stepper: stepper, stats: &noStats)
+            let tokens = try await engine.decodeTimed(rows, frames: to - from, state: &state, stepper: stepper, stats: &noStats)
+            let offset = bufferStart + from * F
+            for (token, frame) in tokens { words.add(piece: engine.piece(token), frame: frame, offsetSamples: offset) }
+            if volatileTail, !final, usable > to {
+                // Lookahead frames: greedy hypothesis from a copy of the decoder state (not carried over).
+                var scratch = state
+                let ahead = ParakeetEngine.rows(encoded.values, stride: encodedFrames, range: to..<usable, hidden: engine.hidden)
+                let guessed = try await engine.decodeTimed(ahead, frames: usable - to, state: &scratch, stepper: stepper,
+                                                           stats: &noStats)
+                var tail = words.openTail()
+                for (token, frame) in guessed { tail.add(piece: engine.piece(token), frame: frame, offsetSamples: bufferStart + to * F) }
+                tail.close()
+                volatile = tail.takeCommitted()
+            } else {
+                volatile = words.open.map { [$0] } ?? []
+            }
             PerfRecorder.shared.record("live.hop_ms[\(engine.descriptor.variantKey)@\(latency.rawValue)]", start.milliseconds(to: .now()))
-            let piece = engine.detokenize(tokens)
+            let piece = engine.detokenize(tokens.map(\.token))
             text += piece
             return piece
+        }
+    }
+
+    /// Piece text of a token for word assembly (nil: special / out of range, skipped like `detokenize`).
+    func piece(_ token: Int) -> String? {
+        token < pieces.count && !skipIDs.contains(token) ? pieces[token] : nil
+    }
+
+    /// Groups streamed pieces into words ("▁" starts one) with stream-relative times: a token emitted at encoder
+    /// frame `frame` of a decoded range starting at absolute sample `offsetSamples` lies at
+    /// `(offsetSamples + frame · 1280) / 16000` s; a word spans [first token's frame, last token's frame + 80 ms).
+    /// The last word stays `open` (it may continue with the next hop's pieces) until the next word starts or `close`.
+    struct WordAssembler: Sendable {
+        static let frameSeconds = 0.08
+        private(set) var committed: [StreamWord] = []
+        private(set) var open: StreamWord?
+
+        mutating func add(piece: String?, frame: Int, offsetSamples: Int) {
+            guard let piece else { return }
+            let time = Double(offsetSamples) / 16_000 + Double(frame) * Self.frameSeconds
+            let body = piece.replacingOccurrences(of: "▁", with: "")
+            if piece.hasPrefix("▁") || open == nil {
+                close()
+                open = StreamWord(text: body, start: time, end: time + Self.frameSeconds)
+            } else {
+                open?.text += body
+                open?.end = time + Self.frameSeconds
+            }
+        }
+
+        /// Commits the open word.
+        mutating func close() {
+            if let word = open, !word.text.isEmpty { committed.append(word) }
+            open = nil
+        }
+
+        /// Words committed since the last call.
+        mutating func takeCommitted() -> [StreamWord] {
+            defer { committed = [] }
+            return committed
+        }
+
+        /// A scratch assembler that continues the open word (volatile hypothesis).
+        func openTail() -> WordAssembler {
+            var tail = WordAssembler()
+            tail.open = open
+            return tail
         }
     }
 }

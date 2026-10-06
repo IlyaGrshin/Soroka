@@ -1,12 +1,16 @@
 """Parakeet Unified EN for the Neural Engine, split per use, 6-bit LUT encoder weights (see RESULTS_split.md).
 
-    .venv/bin/python split.py build stream encoder_stream_560ms          # live captions (ANE)    -> 501 MB
+    # shipped (v3): one ANE asset, offline buckets + streaming window, one weight set -> ~555 MB
+    .venv/bin/python split.py build ane encoder_5s,encoder_15s,encoder_30s,encoder_stream_560ms
     .venv/bin/python split.py build step decoder,joint --fp16            # decoder + joint (CPU)  -> 16 MB
+    # v2 (superseded): per-use assets
+    .venv/bin/python split.py build stream encoder_stream_560ms          # live captions (ANE)    -> 501 MB
     .venv/bin/python split.py build offline encoder_5s,encoder_15s,encoder_30s   # dictation / post-call (ANE) -> ~550 MB
     .venv/bin/python split.py ir <name> <fn,...>                          # IR census only (no save)
     options: --variant pal6|pal6c|pal8 (default pal6 = 6-bit LUT, per-grouped-channel g16), --suffix X
 
-Writes out/parakeet_unified_en_v2/parakeet_unified_en_<name>_<variant>.aimodel (never overwrites) + front-end symlinks.
+Writes out/parakeet_unified_en_v3/parakeet_unified_en_<name>_<variant>.aimodel (never overwrites) + front-end symlinks
+(PARAKEET_SPLIT_DIR=<dir name> for another directory under out/).
 Run each build in its own process. PARAKEET_CACHE / PARAKEET_OUT point a worktree at the main checkout's data.
 
 Differences from palettize.py (whose 10-function asset never ran on the ANE — GPU fallback, 9.6 GB .aimodelc, ~25 s
@@ -37,7 +41,7 @@ import export
 from export import DecoderFn, JointFn, build_asset, metadata
 from palettize import LINKS, _fingerprint, palettize_program
 
-DEST = OUT / "parakeet_unified_en_v2"
+DEST = OUT / os.environ.get("PARAKEET_SPLIT_DIR", "parakeet_unified_en_v3")
 KMEANS = CACHE / "kmeans"
 
 
@@ -66,11 +70,13 @@ def main():
     fp16 = "--fp16" in sys.argv
     variant = "fp16" if fp16 else (sys.argv[sys.argv.index("--variant") + 1] if "--variant" in sys.argv else "pal6")
     spec = SPECS["unified"]
-    if any(f in export.OFFLINE_BUCKETS for f in fns):
+    if any(export.static_frames(f) for f in fns):  # offline buckets and streaming windows (both take `length`)
         import torch
         export.LENGTH_DTYPE = torch.float32  # fp16 `length` input: stays inside the ANE region
         import fastconformer
-        fastconformer.SUB_LAYOUT = "ft"  # time-last subsampling: its pad mask was applied to wrong frames on the ANE
+        # Time-last subsampling: in [1, C, T, F] the ANE applied the pad mask to the wrong frames — offline buckets
+        # (WER 31 %) and the streaming window's padded ramp-up / final hops (1-layer probe: corr −0.05 → 0.99996).
+        fastconformer.SUB_LAYOUT = "ft"
     t0 = time.time()
     program = build_asset(spec, "fp16", fns, conv_linears=not fp16, const_mask=True)
     if not fp16:

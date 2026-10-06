@@ -90,7 +90,36 @@ The app only needs the streaming window (captions); calls use Parakeet Ultra. `P
 5. The streaming window uses the same `[1,C,T,F]` subsampling mask: only ramp-up / final hops are padded, so it may
    be wrong there too (steady-state WER is fine) — check with a padded window before relying on it.
 
+## v3: one shared ANE asset (2026-10-06, `split.py build ane …`, `out/parakeet_unified_en_v3/`)
+
+`parakeet_unified_en_ane_pal6.aimodel`: `encoder_5s/15s/30s` + `encoder_stream_560ms` over one pal6 weight set (all
+fixes: linears as 1×1 convs, constant chunk mask, blocked rel-shift, fp16 `length`, **time-last subsampling in the
+streaming window too**) + `parakeet_unified_en_step_fp16.aimodel` (decoder/joint, CPU). `ParakeetEngine.Assets`
+prefers `<base>_ane_<q>.aimodel` for offline and stream.
+
+* Streaming window, 1-layer probe, padded ramp-up window (300 of 616 mel frames, LS-other), ANE vs CPU: `[1,C,T,F]`
+  (v2 stream asset) corr min **−0.05** / mean 0.69 → time-last corr min **0.99996**. So the v2 stream asset was wrong
+  on the first hops (and the final hop) of every stream.
+* Offline compile: 4 ANE regions (all functions), `.aimodelc` 653 MB. First ANE load (cold ANE compiler):
+  **ANELargeModelCompilerService ~22 min, state U for most of it** (the bench was killed at 10 min by the watchdog; the
+  service finished on its own, no reboot). Afterwards warm loads: stream 0.35 s (aot), buckets 20–40 ms (aotCache).
+* ANE vs CPU on real speech: stream 0.9995, 5 s 0.9998, 15 s 0.9992, 30 s 0.9994 (corr min over valid frames).
+
+| | v2 (stream 501 + offline 553 + step 16 MB) | **v3 (576 MB incl. step)** |
+|---|---|---|
+| offline WER FLEURS-en / LS clean / LS other (100) | legacy 4.08 / 1.61 / 3.35 (GPU) | **4.13 / 1.56 / 3.35** (ANE) |
+| offline encoder P50 / P95 | – | 25 / 58 ms |
+| streaming 560 ms WER (100) | 5.89 / 2.26 / 4.46 | **5.94 / 2.26 / 4.22** |
+| hop compute P50 / P95 | 14.4 / 15.9 ms | 13–17 / 14–31 ms |
+
+Live captions (`soroka-bench asr-stream --volatile 0|1`, simulated real time, 160 ms feeds, 30-item subsets):
+the stream now returns words with times (`push` → `StreamUpdate`) and a volatile tail (open word + greedy guess over the
+lookahead frames from a copy of the decoder state). Word end → first shown P50 / P95: FLEURS 498 / 578 → **100 / 192 ms**,
+LS clean 503 / 584 → **101 / 186 ms**; committed (a word commits when the next one starts) 742 / 1149–1388 ms;
+flicker 55 → 56 (FLEURS), 42 → 54 (LS) rewritten words/min; committed-text WER unchanged (5.01 / 2.98).
+Results: `Bench/results/parakeet_v3_1006/`.
+
 ## Open
 
-* Parakeet offline v2: `coreai-build compile` + first ANE load on an idle machine, then WER / latency on the ANE.
-* GigaAM rnnt pal6 also palettizes linears behind `transpose`: check its ANE vs CPU outputs (it compiles; WER was fine).
+* ~~Parakeet offline v2 on the ANE~~ → v3 above. ~~GigaAM linears behind `transpose`~~ → `pal6_v2`
+  (gigaam/RESULTS_palettize.md «ANE re-check»).

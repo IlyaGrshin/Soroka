@@ -31,6 +31,7 @@ BUCKETS = {f"encoder_{s}s": bucket_frames(s) for s in ANE_BUCKETS_S}  # mel fram
 MIN_FRAMES, MAX_FRAMES = 16, 4000             # dynamic `encoder` bounds (same as e2e_ctc)
 MAX_SYMBOLS = 10                              # RNNTGreedyDecoding.max_symbols_per_step
 NEG = -10000.0                                # masked attention score (GigaAM forward_attention)
+ATT_MAX_SCORES = 16 * 375 * 375               # attention scores per query block (15 s bucket: one block)
 
 
 def load_asr(revision: str = REVISION):
@@ -96,11 +97,19 @@ class Encoder(nn.Module):
         q = attn.linear_q(qk_in).view(1, t, h, dk).transpose(1, 2)
         k = attn.linear_k(qk_in).view(1, t, h, dk).transpose(1, 2)
         v = attn.linear_v(x).view(1, t, h, dk).transpose(1, 2)
-        scores = torch.matmul(q, k.transpose(-2, -1)) * (1.0 / dk ** 0.5)
-        if key_bias is not None:
-            scores = scores + key_bias
-        p = torch.softmax(scores, dim=-1)
-        out = torch.matmul(p, v).transpose(1, 2).reshape(1, t, h * dk)
+        kt = k.transpose(-2, -1)
+        # Static long buckets (20/30 s): queries in row blocks of ≤ ATT_MAX_SCORES scores (same math, the softmax is over
+        # keys) — smaller Neural Engine tiles; a precaution, the full [1, 16, T, T] graph compiles too
+        # (gigaam/RESULTS_palettize.md «ANE re-check»).
+        r = t if not isinstance(t, int) or h * t * t <= ATT_MAX_SCORES else max(1, ATT_MAX_SCORES // (h * t))
+        outs = []
+        for i0 in range(0, t, r) if isinstance(t, int) else [0]:
+            qi = q[:, :, i0: i0 + r] if r != t else q
+            scores = torch.matmul(qi, kt) * (1.0 / dk ** 0.5)
+            if key_bias is not None:
+                scores = scores + key_bias
+            outs.append(torch.matmul(torch.softmax(scores, dim=-1), v))
+        out = (outs[0] if len(outs) == 1 else torch.cat(outs, dim=2)).transpose(1, 2).reshape(1, t, h * dk)
         return attn.linear_out(out)
 
     def _conv(self, conv, x, valid):

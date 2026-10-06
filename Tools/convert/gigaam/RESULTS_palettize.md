@@ -16,6 +16,33 @@ look-up tables (LUT). Script: `palettize_rnnt.py`. Apple M4, macOS 27.0 (26A428)
   (presets `w6`/`w8`) produces assets that **abort the process on the first ANE inference**
   (`ANERegion.mm:414 … Code=-19`), the same crash as the int4 Whisper repro.
 
+## ANE re-check after the forced reboot (2026-10-06) → `pal6_v2`
+
+Symptom: the shipped pal6 asset's 10–30 s buckets returned garbage on the ANE (empty text), 5 s and every bucket on
+the CPU were correct; the app routed > 5 s to a CPU runner (`GigaAMRNNTEngine.aneMaxFrames` = 499).
+
+| check (FLEURS-ru clip, ANE vs CPU of the same asset, per-frame corr over valid frames) | result |
+|---|---|
+| shipped v1 asset, offline compile | all 5 buckets get an ANE region (no GPU fallback in the package) |
+| shipped v1 asset, `encoder_10s`, loaded from the warm ANE compiler cache | **corr mean 0.34, min −0.02** (garbage) |
+| same graph rebuilt from the same code (16 layers, `encoder_5s,encoder_10s`), fresh ANE compile | corr min **0.993** (OK, but the Parakeet LUT-behind-`transpose` signature) |
+| 2 layers, linears as 1×1 convs, blocked attention, `encoder_30s` (22 s of speech) | corr min **0.9995**, mean 0.9999 |
+
+1. The garbage is not in the graph: a freshly compiled program of the same graph is correct. The ANE programs of the
+   long buckets that the system had cached (compiled around the machine-wide ANE hang / forced reboot) are bad and
+   survive a coreai-cache purge (that cache is not the ANE compiler's). Any new asset (new program hashes) avoids
+   them; `pal6_v2` is one.
+2. Same patterns as Parakeet: palettized `nn.Linear` weights sit behind a `transpose` (corr 0.993 vs CPU) →
+   `pal6_v2` turns every encoder linear (+ the joint's encoder projection) into a 1×1 conv (`probe_buckets.LinearConv`).
+   GigaAM's subsampling already runs time-last (`[1, C, T]` conv1d), so no layout fix is needed; it has rotary (not
+   Transformer-XL) attention, so no relative shift.
+3. Attention runs queries in row blocks of ≤ 16·375² scores for the 20/30 s buckets (`rnnt_common.ATT_MAX_SCORES`;
+   exact, 5–15 s unchanged). Note: it was added while bisecting on a misread region listing (the ANE regions are
+   nested in `binary_0.llir.bundle/<first>/h16g/*.mlir.bc`); the v1 graph also compiles every bucket, so the blocks
+   are a precaution (smaller ANE tiles), not a proven fix.
+4. `pal6_v2`: 177 MB (v1 162 MB). Build: `palettize_rnnt.py build pal6_v2` → `out/e2e_rnnt_pal6_v2/`.
+   Probes: `probe_buckets.py build|feats` + `soroka-bench runner-load --features --dump` + `parakeet/ane_compare.py diff`.
+
 ## Variants and results
 
 Latency = `palettize_rnnt.py probe` (one ANE load per process, median of 20 calls after 3 warm-ups, model call
