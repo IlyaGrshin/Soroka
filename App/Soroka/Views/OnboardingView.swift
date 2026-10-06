@@ -37,6 +37,9 @@ struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var step: OnboardingStep?
+    /// Direction of the last step change: pages slide in from the side they come from.
+    @State private var forward = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SettingsKey.onboardingCompleted) private var completed = false
     @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
 
@@ -47,13 +50,14 @@ struct OnboardingView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            List(OnboardingStep.allCases, selection: $step) { item in
+            List(OnboardingStep.allCases, selection: Binding(get: { step }, set: { if let new = $0 { go(to: new) } })) { item in
                 Label {
                     HStack {
                         Text(item.title)
                         Spacer()
                         if let state = state(of: item), state != .optional {
                             Image(systemName: state.symbol).foregroundStyle(state.color)
+                                .contentTransition(.symbolEffect(.replace))
                                 .accessibilityLabel(state == .done ? Text("готово") : Text("требуется"))
                         }
                     }
@@ -71,9 +75,13 @@ struct OnboardingView: View {
                     content(for: current)
                 }
                 .id(current)
+                .transition(pageTransition)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
                 navigation(current)
             }
         }
+        .animation(.smooth(duration: 0.3), value: states)
         .frame(width: 780, height: 540)
         .task {
             if step == nil { step = completed ? firstUnfinishedStep : .welcome }
@@ -94,6 +102,32 @@ struct OnboardingView: View {
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
 
+    /// Sidebar status icons: a grant shows up with a cross-fade, not a cut.
+    private var states: [SetupState?] { OnboardingStep.allCases.map(state(of:)) }
+
+    private var pageTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                           removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
+    }
+
+    private func go(to new: OnboardingStep) {
+        let current = step ?? .welcome
+        guard new != current else { return }
+        let animation: Animation = reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.3)
+        let isForward = new.rawValue > current.rawValue
+        if isForward == forward {
+            withAnimation(animation) { step = new }
+            return
+        }
+        // The leaving page takes its transition from its last render: show the new direction first, then move.
+        forward = isForward
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(10))
+            withAnimation(animation) { step = new }
+        }
+    }
+
     private var firstUnfinishedStep: OnboardingStep {
         OnboardingStep.allCases.first { state(of: $0) == .missing } ?? .tryIt
     }
@@ -112,12 +146,14 @@ struct OnboardingView: View {
     private func navigation(_ current: OnboardingStep) -> some View {
         HStack {
             if let previous = OnboardingStep(rawValue: current.rawValue - 1) {
-                Button("Назад") { step = previous }
-                    .keyboardShortcut(.cancelAction)
+                // ⌘[ like Back in Finder and Safari; Esc no longer pages back by accident.
+                Button("Назад") { go(to: previous) }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .help("Назад (⌘[)")
             }
             Spacer()
             if let next = OnboardingStep(rawValue: current.rawValue + 1) {
-                Button(current == .welcome ? "Начать" : "Продолжить") { step = next }
+                Button(current == .welcome ? "Начать" : "Продолжить") { go(to: next) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             } else {

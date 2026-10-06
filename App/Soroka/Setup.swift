@@ -304,7 +304,8 @@ extension Permissions.SystemAudio {
 }
 
 extension Int64 {
-    var fileSize: String { formatted(.byteCount(style: .file)) }
+    /// «0 байт» / «0 bytes», not «Zero kB».
+    var fileSize: String { formatted(.byteCount(style: .file, spellsOutZero: false)) }
 }
 
 /// The app's own name as the user sees it: "Soroka", or "Soroka Dev" in Debug builds (`CFBundleDisplayName`,

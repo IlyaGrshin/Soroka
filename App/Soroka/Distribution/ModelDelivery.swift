@@ -91,6 +91,10 @@ final class ModelDelivery {
     }
 
     private var run: Task<Void, Never>?
+    #if DEBUG
+    /// Built by `preview(…)`: state is fixed, nothing is fetched.
+    @ObservationIgnored private var isPreview = false
+    #endif
 
     private init() {
         let info = Bundle.main.infoDictionary ?? [:]
@@ -183,6 +187,9 @@ final class ModelDelivery {
 
     /// Loads the signed manifest (no-op while loading or already loaded, unless `force`).
     func refresh(force: Bool = false) async {
+        #if DEBUG
+        if isPreview { return }
+        #endif
         installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
         freeBytes = Self.freeSpace()
         guard unavailableReason == nil else {
@@ -276,6 +283,25 @@ final class ModelDelivery {
             .volumeAvailableCapacityForImportantUsage
     }
 }
+
+#if DEBUG
+extension ModelDelivery {
+    /// Previews: a delivery frozen in one state (no network; `refresh()` does nothing). `progress` and `stages` are
+    /// keyed by pack id (`catalog.packs`).
+    static func preview(activity: Activity, stages: [String: Stage] = [:], progress: [String: DownloadProgress] = [:],
+                        notice: String? = nil, manifestState: ManifestState = .idle, freeBytes: Int64? = nil) -> ModelDelivery {
+        let delivery = ModelDelivery()
+        delivery.isPreview = true
+        delivery.activity = activity
+        delivery.stages = stages
+        delivery.progress = progress
+        delivery.notice = notice
+        delivery.manifestState = manifestState
+        delivery.freeBytes = freeBytes
+        return delivery
+    }
+}
+#endif
 
 extension ModelDelivery.ManifestState {
     var failureText: String? {

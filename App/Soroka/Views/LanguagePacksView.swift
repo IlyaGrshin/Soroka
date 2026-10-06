@@ -4,7 +4,8 @@ import SwiftUI
 /// Language selection with sizes, download progress and errors: onboarding «Языки» and Settings → Модели.
 struct LanguagePacksSection: View {
     @Environment(AppModel.self) private var model
-    @State private var delivery = ModelDelivery.shared
+    /// `ModelDelivery.shared`; previews pass `ModelDelivery.preview(…)`.
+    var delivery = ModelDelivery.shared
     /// Settings shows installed state, updates and an explicit Apply for removals.
     var showsManagement = false
 
@@ -193,7 +194,8 @@ private struct PackProgress: View {
     }
 
     private func detail(_ progress: DownloadProgress?, waiting: Bool) -> String {
-        guard let progress else {
+        // No size yet (the archive's headers have not arrived): «0 bytes of 0 bytes» says nothing.
+        guard let progress, progress.totalBytes > 0 else {
             return waiting ? String(localized: "В очереди", comment: "Model preparation state") : String(localized: "Подключение…", comment: "Download state")
         }
         var parts = [String(localized: "\(progress.receivedBytes.fileSize) из \(progress.totalBytes.fileSize)", comment: "Downloaded of total, e.g. «12 MB of 80 MB»")]
@@ -202,7 +204,7 @@ private struct PackProgress: View {
             parts.append(String(localized: "\(Int64(progress.bytesPerSecond).fileSize)/с", comment: "Download speed, e.g. «5 MB/s»"))
             if let eta = progress.eta {
                 let left = Duration.seconds(eta.rounded(.up)).formatted(
-                    .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2))
+                    .units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2)).nonBreaking
                 parts.append(String(localized: "осталось \(left)", comment: "Time left, e.g. «≈ 40 s left»"))
             }
         }

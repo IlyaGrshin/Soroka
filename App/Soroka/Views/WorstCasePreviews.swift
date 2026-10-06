@@ -1,6 +1,7 @@
 #if DEBUG
 import SorokaAudio
 import SorokaCalls
+import SorokaDelivery
 import SwiftUI
 
 // Worst-case data for the UI (break-ui). Preview-only: nothing here ships.
@@ -310,5 +311,51 @@ private func worstMenu(_ phase: CallController.Phase, detected: CallDetector.Act
                            },
                            title: "Планёрка")
     NavigationStack { WorstCase.detail(t) }.frame(width: 480, height: 420)
+}
+#endif
+
+#if DEBUG
+// MARK: Languages (model delivery states)
+
+@MainActor
+private func worstLanguages(_ delivery: ModelDelivery) -> some View {
+    Form { LanguagePacksSection(delivery: delivery, showsManagement: true) }
+        .formStyle(.grouped)
+        .frame(width: 560, height: 640)
+        .environment(AppModel(autoStart: false))
+}
+
+@MainActor
+private var packIDs: [String] { ModelLocator.catalog.packs.map(\.id) }
+
+#Preview("WC 17 · Языки: ошибка загрузки") {
+    worstLanguages(.preview(
+        activity: .failed("The network connection was lost. (NSURLErrorDomain error -1005; https://models.example.com/packs/gigaam_v3_e2e_rnnt_fp16_ane-2026.10.06.aar)"),
+        stages: packIDs.first.map { [$0: .downloading] } ?? [:],
+        progress: packIDs.first.map { [$0: DownloadProgress(packID: $0, receivedBytes: 0, totalBytes: 0, bytesPerSecond: 0)] } ?? [:],
+        freeBytes: 0))
+}
+
+#Preview("WC 18 · Языки: пауза") {
+    let ids = packIDs
+    return worstLanguages(.preview(
+        activity: .paused,
+        stages: Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($0.element, $0.offset == 0 ? .downloading : .waiting) }),
+        progress: ids.first.map { [$0: DownloadProgress(packID: $0, receivedBytes: 987_654_321, totalBytes: 1_234_567_890, bytesPerSecond: 0)] }
+            ?? [:],
+        freeBytes: 1_099_511_627_776 * 3))
+}
+
+#Preview("WC 19 · Языки: огромное ETA, повтор") {
+    let ids = packIDs
+    return worstLanguages(.preview(
+        activity: .running,
+        stages: Dictionary(uniqueKeysWithValues: ids.enumerated().map {
+            ($0.element, $0.offset == 0 ? .downloading : $0.offset == 1 ? .extracting : .waiting)
+        }),
+        progress: ids.first.map { [$0: DownloadProgress(packID: $0, receivedBytes: 12_345, totalBytes: 9_876_543_210, bytesPerSecond: 1_024)] }
+            ?? [:],
+        notice: "The request timed out. Повторная попытка 12 через 4 мин 59 с…",
+        freeBytes: 123_456))
 }
 #endif

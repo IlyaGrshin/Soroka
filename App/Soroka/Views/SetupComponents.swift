@@ -27,6 +27,7 @@ enum SetupState {
 struct SetupStatusLabel: View {
     let state: SetupState
     let text: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// `text` is shown as is: pass an already localized string.
     init(state: SetupState, text: String) {
@@ -43,8 +44,11 @@ struct SetupStatusLabel: View {
             Text(text)
         } icon: {
             Image(systemName: state.symbol).foregroundStyle(state.color)
+                // A permission granted in System Settings: the checkmark lands with a small bounce.
+                .symbolEffect(.bounce, value: !reduceMotion && state == .done)
         }
         .contentTransition(.symbolEffect(.replace))
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.3), value: state)
     }
 }
 
