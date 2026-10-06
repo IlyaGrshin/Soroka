@@ -944,7 +944,8 @@
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.aimodel",
+      "bridge": "1.0"
      }
     },
     {
@@ -977,7 +978,7 @@
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.7, same as low_pal6; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; plan.md «Постобработка Nemotron», Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
      "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
@@ -1003,7 +1004,8 @@
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.aimodel",
+      "bridge": "1.0"
      }
     },
     {
@@ -1036,7 +1038,7 @@
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.7, same as low_pal6; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; plan.md «Постобработка Nemotron», Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
      "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
@@ -1062,7 +1064,8 @@
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.aimodel",
+      "bridge": "1.0"
      }
     },
     {
@@ -1095,7 +1098,7 @@
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.7, same as low_pal6; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; plan.md «Постобработка Nemotron», Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
      "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
@@ -1121,7 +1124,8 @@
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.aimodel",
+      "bridge": "1.0"
      }
     },
     {
@@ -1154,7 +1158,7 @@
    ],
    "evidence": {
     "objective": "size",
-    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.7, same as low_pal6; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_low_pal6)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; plan.md «Постобработка Nemotron», Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_low_pal6)",
     "rulePick": "nemotron_diar_low_pal6",
     "sources": [
      "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
@@ -1943,7 +1947,9 @@
     },
     {
      "model": "nemotron_diar_very_low_pal6",
-     "parameters": {},
+     "parameters": {
+      "bridge": "1.0"
+     },
      "sizeMB": 79,
      "qualified": true,
      "gap": 0.0,

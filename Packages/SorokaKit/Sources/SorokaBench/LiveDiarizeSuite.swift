@@ -11,6 +11,7 @@ import SorokaReference
 /// (per-frame label latency, compute per audio second). Score with `Bench/scripts/score_live_diar.py`.
 ///
 ///   soroka-bench live-diarize --manifest Bench/manifests/diar_ru.jsonl --out Bench/results/live_diar/<run>
+///       --labeller nemotron  --nemotron-dir …/nemotron_diar [--nemotron-file nemotron_diar_very_low_pal6.aimodel] (the app's)
 ///       --labeller lseend    --lseend-dir …/ls_eend [--lseend-file ls_eend_ami_step_fp16.aimodel]
 ///       --labeller embedding --pyannote-dir …/pyannote [--compute cpu|ane] [--segmenter seg|vad --vad <silero>]
 ///       smoothing: [--min-turn 0.5] [--tolerance 0.2] [--max-pending 1.5] [--margin 0.1] [--threshold 0.5]
@@ -39,7 +40,11 @@ enum LiveDiarizeSuite {
         let kind = args.string("labeller", default: "embedding")
         var lseend: LSEENDDiarizer?
         var pyannote: PyannoteDiarizer?
-        if kind == "lseend" {
+        var nemotron: NemotronDiarizer?
+        if kind == "nemotron" {
+            nemotron = try await NemotronDiarizer(directory: URL(filePath: try args.require("nemotron-dir")),
+                                                  file: args.string("nemotron-file", default: "nemotron_diar_very_low_pal6.aimodel"))
+        } else if kind == "lseend" {
             lseend = try await LSEENDDiarizer(directory: URL(filePath: try args.require("lseend-dir")),
                                               file: args.string("lseend-file", default: "ls_eend_ami_step_fp16.aimodel"))
         } else {
@@ -65,7 +70,9 @@ enum LiveDiarizeSuite {
             let url = item.audio.hasPrefix("/") ? URL(filePath: item.audio) : manifest.deletingLastPathComponent().appending(path: item.audio)
             let audio = try AudioFileLoader.load(url)
             let labeller: any LiveSpeakerLabeller
-            if let lseend {
+            if let nemotron {
+                labeller = try NemotronLabeller(diarizer: nemotron, smoothing: smoothing)
+            } else if let lseend {
                 labeller = try LSEENDLabeller(diarizer: lseend, smoothing: smoothing)
             } else if args.string("segmenter") == "vad" {
                 var vad: any VoiceActivityDetector = EnergyVAD()

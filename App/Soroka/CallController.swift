@@ -646,7 +646,7 @@ final class CallController {
         let diarizer = try await NemotronDiarizer(directory: Routing.directory(route.choice),
                                                   file: route.choice.string("file") ?? ModelLocator.nemotronOfflineFile,
                                                   computeUnit: Routing.computeUnit(route.choice))
-        return try await CallFinalPass.diarize(audio, nemotron: diarizer, bridge: route.choice.double("bridge") ?? 0.5)
+        return try await CallFinalPass.diarize(audio, nemotron: diarizer, bridge: route.choice.double("bridge") ?? 1.0)
     }
 
     func search(_ query: String) {

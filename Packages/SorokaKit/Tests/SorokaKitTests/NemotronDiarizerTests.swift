@@ -22,6 +22,23 @@ import Testing
         #expect(abs(bridged[0].end - 0.09) < 1e-9 && bridged[0].speaker == 0)
     }
 
+    /// Post-call bridge (route `speakers.offline`, 1.0 s): a 0.8 s pause of one speaker stays one turn, a pause with
+    /// another speaker inside does not, and a 1.2 s pause still splits.
+    @Test func exclusiveBridgeOfPostCallRoute() {
+        func probs(_ spans: [(Int, Range<Int>)], frames: Int) -> [[Float]] {
+            var p = [[Float]](repeating: [Float](repeating: 0.05, count: 8), count: frames)
+            for (speaker, range) in spans { for t in range { p[t][speaker] = 0.9 } }
+            return p
+        }
+        let pause = probs([(0, 0..<100), (0, 180..<300)], frames: 300)
+        #expect(NemotronDiarizer.exclusiveTurns(pause, bridge: 0.5).count == 2)
+        let one = NemotronDiarizer.exclusiveTurns(pause, bridge: 1.0)
+        #expect(one.count == 1 && abs(one[0].end - 3.0) < 1e-9)
+        #expect(NemotronDiarizer.exclusiveTurns(probs([(0, 0..<100), (0, 220..<300)], frames: 300), bridge: 1.0).count == 2)
+        let other = probs([(0, 0..<100), (1, 120..<150), (0, 180..<300)], frames: 300)
+        #expect(NemotronDiarizer.exclusiveTurns(other, bridge: 1.0).map(\.speaker) == [0, 1, 0])
+    }
+
     @Test func fifoFillsThenPopsIntoCacheThenCompresses() {
         let config = NemotronDiarizer.Config.low
         var cache = Cache(config: config, silence: [Float](repeating: -1, count: Self.d))

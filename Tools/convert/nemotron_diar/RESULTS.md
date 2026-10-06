@@ -155,3 +155,17 @@ zsh run_swift.sh nemotron_diar_low_fp16.aimodel ane ru ami ytru   # soroka-bench
 .venv/bin/python postproc.py out/swift/<run>/<set> --set <set> --bridge 0.5
 .venv/bin/python der.py --set ami [--collar 0 --ref-dir out/fa_rttm] <runs…>;  zsh score.sh <set> <runs…>
 ```
+
+## 8. Post-processing tuning (2026-10-07, very_low_pal6, YT-RU; `plan.md` «Постобработка Nemotron»)
+
+`postproc.py` now has NeMo-style hysteresis (`--onset/--offset`), `--pad-onset/--pad-offset`, `--min-on`, the bridge
+(= min_duration_off), the post-call app mode (`--exclusive`) and a replay of the live smoother (`--live`, matches the
+Swift `NemotronLabeller` on 99.97 % of frames). `tune_postproc.py <probs run> --mode exclusive|overlap|live
+[--grid bridge] [--constrain]` grid-searches with leave-one-video-out folds (fast frame DER, = pyannote ±0.1).
+
+- Post-call (`--normalize --exclusive`): only the bridge matters. 0.5 → 1.0 s: DER 10.7 → 10.1 (miss 4.6 → 2.9,
+  FA 2.4 → 3.4, confusion 3.8 = 3.8, flips unchanged); held-out 10.2. Hysteresis/pads/min-on add ≤ 0.1 and raise
+  confusion. Shipped as the `speakers.offline` route parameter `bridge 1.0`.
+- Live labels as shown (`soroka-bench live-diarize --labeller nemotron`): DER 12.3 (miss 8.1 / FA 1.8 / conf 2.4),
+  change F1 0.76, 5.0 flips/min, label P50 0.74 s. Causal fills cut DER to ≈ 9.2–9.4 but always raise confusion
+  (+0.1–0.4); not adopted. The old 13.0 "live" figure was offline turns with a 0.5 s bridge (needs future frames).
