@@ -86,6 +86,10 @@ final class AppModel {
     private(set) var dictationRoute: Route?
     /// Follows the routing conditions: a different model restarts the engine at the next safe point (between dictations).
     private var routeWatch: Task<Void, Never>?
+    /// Loads Smart Turn after the recognizer and attaches it to the running pipeline (dictation never waits for it).
+    private var turnAttach: Task<Void, Never>?
+    /// The dictation recognizer's main asset and compute unit (`PreparationEstimates` keys), when routed.
+    private(set) var dictationAsset: (file: String, unit: String)?
     /// Live insertion pacing per app (measured insertion cost; pasteboard apps get bigger, rarer chunks).
     private var livePacing = LiveInsertionPacing()
     #if DEBUG
@@ -122,7 +126,13 @@ final class AppModel {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.refreshPermissions()
-                Task { await self.restartEngine() }
+                // Another pack (e.g. English while Russian dictation runs) leaves dictation alone: only the new
+                // models are prepared in the background. A different dictation model reloads the recognizer.
+                if self.pipeline != nil, !self.starting, self.dictationModelUnchanged {
+                    self.prepareInBackground()
+                } else {
+                    Task { await self.restartEngine() }
+                }
             }
         }
     }
@@ -193,23 +203,68 @@ final class AppModel {
             mic.keepWarm = MicKeepWarm.current.duration
             try mic.warmUp()
             let vad = try await Routing.makeVAD()
-            // Semantic end of utterance (Settings → Диктовка → Smart Turn); loading it needs a restart.
-            let turnDetector = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection) ? try await Routing.makeTurnDetector() : nil
-            pipeline = DictationPipeline(engine: engine, source: mic, vad: vad, turnDetector: turnDetector)
+            // Smart Turn (Settings → Диктовка) is attached once its model is ready: its first Neural Engine
+            // preparation takes about a minute and dictation works without it meanwhile.
+            let pipeline = DictationPipeline(engine: engine, source: mic, vad: vad)
+            self.pipeline = pipeline
             // The hotkey listener survives engine restarts (its event stream has a single consumer).
             try hotkey.start(key: dictationKey) // no-op when already listening to this key
             if hotkeyTask == nil { listenForHotkey() }
+            if let asset = dictationAsset, let since = startingSince {
+                PreparationEstimates().recordReady(file: asset.file, unit: asset.unit, seconds: Date.now.timeIntervalSince(since))
+            }
             phase = .ready
             watchRoute()
-            // Specialize the models calls/captions need in the background, so starting captions doesn't wait for
-            // the first Neural Engine compile (routed live speakers and EN captions: Nemotron, Parakeet Unified).
-            let later = [Routing.route(.speakersLive), Routing.route(.captions, .en)].compactMap { route in
-                route.flatMap { $0.choice.files.isEmpty ? nil : ModelPrewarmRequest(url: Routing.url($0.choice),
-                                                                                     computeUnit: Routing.computeUnit($0.choice)) }
-            }
-            _ = CoreAIRunner.prewarm(later)
+            prepareInBackground()
         } catch {
             phase = .failed(error.localizedDescription)
+        }
+    }
+
+    /// The routed dictation model is the one running (a pack change needs no recognizer reload).
+    private var dictationModelUnchanged: Bool {
+        guard DictationEngineChoice.effective == .auto, let current = dictationRoute else { return false }
+        let route = Routing.route(.dictation, .ru) ?? Routing.route(.dictation, .en)
+        return route?.choice.model == current.choice.model
+    }
+
+    /// After the recognizer: the models dictation can do without for now, in `PreparationOrder` (end of phrase,
+    /// the other language's recognizer, speaker labels), one at a time in the background. Starting captions or a
+    /// call then finds them ready instead of waiting for the first Neural Engine compile.
+    private func prepareInBackground() {
+        let turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
+        let languages = Set(ModelLocator.installedLanguages.compactMap(RouteLanguage.init(rawValue:)))
+        let items = PreparationOrder.background(dictation: dictationRoute?.language ?? .ru, languages: languages,
+                                                turnDetection: turnDetection)
+        let dictationFiles = Set(dictationRoute?.choice.files ?? [])
+        var seen = Set<URL>()
+        let requests = items.compactMap { item -> ModelPrewarmRequest? in
+            guard let route = Routing.route(item.task, item.language), let file = route.choice.files.first,
+                  !dictationFiles.contains(file) else { return nil }
+            let url = Routing.url(route.choice)
+            guard seen.insert(url).inserted else { return nil }
+            return ModelPrewarmRequest(url: url, computeUnit: Routing.computeUnit(route.choice))
+        }
+        _ = CoreAIRunner.prewarm(requests)
+        attachTurnDetector(enabled: turnDetection)
+    }
+
+    /// Loads Smart Turn (waits for its prewarm above instead of compiling it twice) and hands it to the pipeline
+    /// that is running then; a restart in between drops it.
+    private func attachTurnDetector(enabled: Bool) {
+        turnAttach?.cancel()
+        turnAttach = nil
+        guard enabled, let pipeline else { return }
+        turnAttach = Task { [weak self] in
+            if await pipeline.hasTurnDetector { return }
+            do {
+                guard let detector = try await Routing.makeTurnDetector(), !Task.isCancelled,
+                      let self, self.pipeline === pipeline else { return }
+                await pipeline.setTurnDetector(detector)
+                log.info("end-of-phrase detector attached")
+            } catch {
+                log.error("end-of-phrase detector: \(String(describing: error), privacy: .public)")
+            }
         }
     }
 
@@ -221,6 +276,8 @@ final class AppModel {
             return
         }
         restartPending = false
+        turnAttach?.cancel()
+        turnAttach = nil
         pipeline = nil
         engine = nil
         biasEngine = nil
@@ -234,10 +291,14 @@ final class AppModel {
     private func makeEngine() throws -> any ASREngine {
         let preferred = DictationEngineChoice.effective.rawValue
         dictationRoute = nil
+        dictationAsset = nil
         // Russian first; with only the English pack installed, dictation runs in English.
         if preferred == "auto", let route = Routing.route(.dictation, .ru) ?? Routing.route(.dictation, .en) {
             log.info("dictation route: \(route.label, privacy: .public)")
             dictationRoute = route
+            if let file = route.choice.files.first {
+                dictationAsset = ((file as NSString).lastPathComponent, String(describing: Routing.computeUnit(route.choice)))
+            }
             return try Routing.makeASR(route.choice)
         }
         if preferred == "parakeet", let found = ModelLocator.parakeetUltra() {

@@ -72,6 +72,37 @@ final class FixedTurnDetector: TurnDetector, Sendable {
         #expect(segments.allSatisfy { !$0.atRelease })
     }
 
+    /// Dictation starts without Smart Turn (its first preparation takes about a minute) and gets it attached later.
+    @Test func detectorAttachedLaterIsUsedFromTheNextDictation() async throws {
+        var options = DictationOptions()
+        options.removeFillers = false
+        options.minSegment = 0.5
+        options.turnDetection = true
+        let audio = Self.audio(pause: 0.3)
+        let source = ScriptedAudioSource(samples: audio)
+        let pipeline = DictationPipeline(engine: FakeEngine(), source: source, options: options)
+        #expect(await !pipeline.hasTurnDetector)
+        func dictate() async throws -> [DictationSegment] {
+            let stream = try await pipeline.begin(trace: TraceContext())
+            let collector = Task { () -> [DictationSegment] in
+                var got: [DictationSegment] = []
+                for await event in stream { if case .segment(let s) = event { got.append(s) } }
+                return got
+            }
+            _ = try await pipeline.end(trace: TraceContext())
+            return await collector.value
+        }
+        // Without a detector the setting does nothing: the short pauses are not cut.
+        let before = try await dictate()
+        #expect(before.allSatisfy { !$0.turnCommit })
+        let detector = FixedTurnDetector(0.95)
+        await pipeline.setTurnDetector(detector)
+        #expect(await pipeline.hasTurnDetector)
+        let after = try await dictate()
+        #expect(detector.calls >= 3)
+        #expect(after.filter(\.turnCommit).count == 3)
+    }
+
     @Test func incompleteTurnWaitsForLongerPause() async throws {
         // 0.5 s pauses would be cut by minPause; "incomplete" stretches the cut pause to 0.8 s.
         let detector = FixedTurnDetector(0.1)

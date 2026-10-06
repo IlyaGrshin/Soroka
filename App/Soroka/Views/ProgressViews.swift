@@ -140,39 +140,173 @@ struct ModelPreparationRowView: View {
     }
 }
 
-/// Compact line for the menu: «Готовлю модели… осталось ≈ 40 с» with a thin bar. A preparation running past its
-/// estimate says so under the bar (the long phrase does not fit next to the title).
-struct ModelPreparationBadge: View {
-    let summary: ModelPreparation.Summary
+// MARK: - Setup (first run)
+
+/// The first-run wait in a form (onboarding «Языки»): one bar from the download to «Диктовка готова», one line of
+/// stage text with the total time left, then a quiet line for the models still preparing in the background.
+struct SetupProgressSection: View {
+    @Environment(AppModel.self) private var model
+    var delivery = ModelDelivery.shared
+    var preparation = ModelPreparation.shared
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            if let reading = SetupProgress.shared.reading(model: model, delivery: delivery, preparation: preparation,
+                                                          at: context.date) {
+                Section {
+                    SetupProgressContent(reading: reading)
+                } footer: {
+                    if reading.stage == .preparing {
+                        Text("Это происходит один раз после установки моделей или обновления macOS. Потом диктовка запускается за доли секунды.")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Bar, stage and time left; «Диктовка готова» with the background line once dictation works.
+struct SetupProgressContent: View {
+    let reading: SetupReading
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if reading.isWaiting {
+                ProgressView(value: min(max(reading.fraction, 0), 1))
+                    .progressViewStyle(.linear)
+                    .tint(reading.failed ? .orange : nil)
+                    .animation(.smooth, value: reading.fraction)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(reading.stage.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: reading.stage.text)
+                    Spacer(minLength: 8)
+                    if !reading.overdue { SetupETAText(reading: reading) }
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                if reading.overdue {
+                    // The long phrase gets its own line instead of squeezing the stage.
+                    Text("Дольше обычного, продолжаю…", comment: "Model preparation is past its estimate (own line in the menu)")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                if case .dictationFailed(let message) = reading.stage {
+                    SetupStatusLabel(state: .missing, text: message).font(.callout).lineLimit(3)
+                }
+            } else {
+                SetupStatusLabel(state: reading.stage == .ready ? .done : .missing, text: reading.stage.text)
+                if let background = reading.background {
+                    BackgroundPreparationLine(background: background)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The total time left of a waiting setup; nothing while paused or failed.
+struct SetupETAText: View {
+    let reading: SetupReading
+
+    var body: some View {
+        switch reading.stage {
+        case .downloading, .unpacking, .preparing:
+            PreparationETAText(remaining: reading.remaining, overdue: reading.overdue)
+                .lineLimit(1)
+                .layoutPriority(1)
+        default:
+            EmptyView()
+        }
+    }
+}
+
+/// «Модели для звонков и субтитров готовятся в фоне, осталось ≈ 3 мин»: secondary, no bar (nothing waits for it).
+struct BackgroundPreparationLine: View {
+    let background: SetupReading.Background
+
+    var body: some View {
+        Label {
+            Text(background.text)
+                .contentTransition(.numericText(countsDown: true))
+                .animation(.snappy, value: background.text)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "cpu").foregroundStyle(.secondary)
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
+        .help("Первая подготовка моделей под этот Mac. Диктовка уже работает. Если начать звонок раньше, субтитры могут появиться не сразу.")
+    }
+}
+
+/// The same wait in the menu and on the «Попробуйте» step: the stage, a thin bar, the time left under it (the menu is
+/// ≈ 300 pt: the stage keeps its whole line).
+struct SetupProgressBadge: View {
+    let reading: SetupReading
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "cpu").foregroundStyle(.secondary).frame(width: 20)
-                Text(summary.bridgedOnly ? "Ускоряю модели…" : "Готовлю модели…")
+                Image(systemName: symbol)
+                    .foregroundStyle(reading.failed ? .orange : .secondary)
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+                Text(reading.stage.text)
                     .lineLimit(1)
-                Spacer(minLength: 4)
-                if !summary.overdue {
-                    PreparationETAText(remaining: summary.remaining, overdue: false)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                }
+                    .truncationMode(.tail)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: reading.stage.text)
             }
-            ProgressView(value: min(max(summary.fraction, 0), 1))
+            ProgressView(value: min(max(reading.fraction, 0), 1))
                 .progressViewStyle(.linear)
                 .controlSize(.small)
-                .animation(.smooth, value: summary.fraction)
-            if summary.overdue {
-                Text("Дольше обычного, продолжаю…", comment: "Model preparation is past its estimate (own line in the menu)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 26)
+                .tint(reading.failed ? .orange : nil)
+                .animation(.smooth, value: reading.fraction)
+            Group {
+                if reading.overdue {
+                    Text("Дольше обычного, продолжаю…", comment: "Model preparation is past its estimate (own line in the menu)")
+                } else {
+                    SetupETAText(reading: reading)
+                }
             }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.leading, 26)
         }
         .font(.callout)
-        .help("Первая подготовка моделей под этот Mac (после установки или обновления macOS). Диктовка работает уже сейчас, если модель запущена на CPU.")
+        .monospacedDigit()
+        .help(reading.stage.text)
         .accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        switch reading.stage {
+        case .downloading, .unpacking, .paused: "arrow.down.circle"
+        case .downloadFailed, .dictationFailed: "exclamationmark.circle"
+        case .preparing, .waitingForSetup, .ready: "cpu"
+        }
+    }
+}
+
+/// Menu and «Попробуйте»: the setup badge while dictation is not ready yet, then the quiet background line.
+struct SetupStatusLine: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            if let reading = SetupProgress.shared.reading(model: model, at: context.date) {
+                if reading.isWaiting {
+                    SetupProgressBadge(reading: reading)
+                } else if let background = reading.background {
+                    BackgroundPreparationLine(background: background)
+                }
+            }
+        }
     }
 }
 
@@ -338,12 +472,6 @@ private func samplePreparation(bridged: Bool = false) -> ModelPreparation {
     Form { ModelPreparationSection(preparation: samplePreparation(bridged: true), dictationWorks: true) }
         .formStyle(.grouped)
         .frame(width: 560, height: 420)
-}
-
-#Preview("Подготовка — меню") {
-    if let summary = samplePreparation().summary {
-        ModelPreparationBadge(summary: summary).padding().frame(width: 330)
-    }
 }
 
 #Preview("Обработка звонка") {

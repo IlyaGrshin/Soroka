@@ -239,17 +239,30 @@ enum ModelFamily: Equatable {
         }
     }
 
-    /// Cold preparation time measured on M4 (macOS 27.0) — approximate, shown with «≈». Neural Engine: GigaAM rnnt
-    /// JIT 60–120 s, Parakeet EN 20 s – several minutes, Nemotron 30–60 s, Smart Turn ~2 s, Silero < 1 s.
+    /// Cold preparation time, Neural Engine: the first launch of a release build (M4, macOS 27.0, 2026-10-06):
+    /// GigaAM 69 s, Parakeet EN 75 s, Nemotron 35 s, Smart Turn 61 s (the compiler service was cold; warm ~2 s).
+    /// Approximate, shown with «≈»; replaced by this Mac's own measurement after the first preparation.
     func seedSeconds(unit: String) -> Double {
         let ane = unit == "neuralEngine" || unit == "default"
         switch self {
-        case .russian: return ane ? 90 : 5
-        case .english: return ane ? 120 : unit == "gpu" ? 25 : 10
-        case .speakers: return ane ? 45 : 5
-        case .endOfTurn: return 2
+        case .russian: return ane ? 70 : 5
+        case .english: return ane ? 75 : unit == "gpu" ? 25 : 10
+        case .speakers: return ane ? 35 : 5
+        case .endOfTurn: return ane ? 60 : 2
         case .voiceActivity: return 1
         case .other: return ane ? 60 : 10
+        }
+    }
+
+    /// Seconds from loading this dictation recognizer to dictation working. On the Neural Engine the recognizers
+    /// serve from the CPU after `cpuBridgeAfter` (2 s) plus a cold CPU specialization (GigaAM 4.2 s), VAD and the
+    /// microphone; elsewhere they wait for the whole preparation.
+    func seedReadySeconds(unit: String) -> Double {
+        let ane = unit == "neuralEngine" || unit == "default"
+        switch self {
+        case .russian: return ane ? 8 : seedSeconds(unit: unit) + 1
+        case .english: return ane ? 14 : seedSeconds(unit: unit) + 1
+        default: return seedSeconds(unit: unit)
         }
     }
 }
@@ -272,9 +285,27 @@ struct PreparationEstimates: @unchecked Sendable {
     /// A fresh preparation (not a cache hit) took `seconds`; averaged with the previous measurement.
     func record(file: String, unit: String, seconds: Double) {
         guard seconds >= 0.5 else { return }
+        store(key(file: file, unit: unit), seconds)
+    }
+
+    /// Time from loading the dictation recognizer `file` to dictation working (`seedReadySeconds` until measured).
+    func readySeconds(file: String, unit: String) -> Double {
+        let measured = (defaults.dictionary(forKey: Self.defaultsKey) as? [String: Double])?[key(file: file, unit: "ready:" + unit)]
+        return measured ?? ModelFamily(file: file).seedReadySeconds(unit: unit)
+    }
+
+    /// A cold start of dictation took `seconds` (warm starts, under `readyMinimum`, say nothing about the next cold one).
+    func recordReady(file: String, unit: String, seconds: Double) {
+        guard seconds >= Self.readyMinimum else { return }
+        store(key(file: file, unit: "ready:" + unit), seconds)
+    }
+
+    /// Below this a dictation start was warm (cache hits take well under a second; the CPU bridge waits 2 s first).
+    static let readyMinimum = 1.5
+
+    private func store(_ key: String, _ seconds: Double) {
         var table = defaults.dictionary(forKey: Self.defaultsKey) as? [String: Double] ?? [:]
-        let k = key(file: file, unit: unit)
-        table[k] = table[k].map { ($0 + seconds) / 2 } ?? seconds
+        table[key] = table[key].map { ($0 + seconds) / 2 } ?? seconds
         defaults.set(table, forKey: Self.defaultsKey)
     }
 

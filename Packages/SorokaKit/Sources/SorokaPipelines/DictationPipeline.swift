@@ -121,7 +121,8 @@ public actor DictationPipeline {
     public let source: any AudioSource
     public var options: DictationOptions
     private let vad: any VoiceActivityDetector
-    private let turnDetector: (any TurnDetector)?
+    /// Smart Turn; attached when its model is ready (`setTurnDetector`), so dictation never waits for it.
+    private var turnDetector: (any TurnDetector)?
 
     private var samples: [Float] = []
     /// Samples already handed to the recognizer.
@@ -173,6 +174,13 @@ public actor DictationPipeline {
     public func setOptions(_ options: DictationOptions) {
         self.options = options
     }
+
+    /// Attaches (or removes) the end-of-phrase detector; used from the next audio chunk on.
+    public func setTurnDetector(_ detector: (any TurnDetector)?) {
+        turnDetector = detector
+    }
+
+    public var hasTurnDetector: Bool { turnDetector != nil }
 
     /// Starts a capture. The returned stream yields each finalized segment as soon as it (and all earlier ones)
     /// are recognized; it finishes after `end` has delivered the last segment.

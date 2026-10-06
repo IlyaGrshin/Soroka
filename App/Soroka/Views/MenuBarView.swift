@@ -11,11 +11,9 @@ struct MenuBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             StatusHeader(phase: model.phase)
-            if let summary = ModelPreparation.shared.summary {
-                ModelPreparationBadge(summary: summary)
-            } else if model.phase == .starting, let since = model.startingSince {
-                StartingLine(since: since)
-            }
+            // First-run wait (downloads, then the dictation recognizer) or the quiet background line: the same
+            // reading as onboarding, so there is one time left at a time.
+            SetupStatusLine()
             if model.phase == .needsSetup {
                 SetupSummary()
             } else if !model.lastText.isEmpty {
@@ -410,33 +408,6 @@ struct SystemAudioSilentNotice: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.orange.opacity(0.12), in: .rect(cornerRadius: 12))
-    }
-}
-
-/// The recognizer is loading but nothing is visibly being prepared (warm load, engine restart): elapsed time.
-struct StartingLine: View {
-    let since: Date
-    @State private var shown = false
-
-    var body: some View {
-        ZStack {
-            if shown {
-                HStack(spacing: 6) {
-                    Image(systemName: "hourglass").foregroundStyle(.secondary).frame(width: 20)
-                    Text("Загружаю распознавание…")
-                    Spacer()
-                    ElapsedText(since: since).foregroundStyle(.secondary)
-                }
-                .font(.callout)
-                .transition(.opacity)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        // Warm loads take a fraction of a second: show the line only if it lasts.
-        .task {
-            try? await Task.sleep(for: .seconds(1))
-            withAnimation(.easeOut(duration: 0.2)) { shown = true }
-        }
     }
 }
 

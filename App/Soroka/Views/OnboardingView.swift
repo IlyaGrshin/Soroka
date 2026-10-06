@@ -296,12 +296,12 @@ private struct DictationKeyStep: View {
 }
 
 private struct LanguagesStep: View {
-    @Environment(AppModel.self) private var model
-
     var body: some View {
         Form {
             LanguagePacksSection()
-            ModelPreparationSection(dictationWorks: model.dictationWorks)
+            // One bar for the whole wait (downloads, then the dictation recognizer); per-model detail lives in
+            // Settings → Модели.
+            SetupProgressSection()
         }
         .formStyle(.grouped)
         .contentMargins(.horizontal, 0, for: .scrollContent)
@@ -332,18 +332,19 @@ private struct TryItStep: View {
             }
             .frame(minHeight: 140)
             .padding(.horizontal, 20)
-        HStack {
+        HStack(alignment: .firstTextBaseline) {
             DictationStatus(phase: model.phase)
             Spacer()
-            if let summary = ModelPreparation.shared.summary, model.phase != .starting {
-                // Dictation already works (CPU bridge); the faster Neural Engine models are still being prepared.
-                ModelPreparationBadge(summary: summary).frame(maxWidth: 280)
-            }
             if !model.tryItText.isEmpty {
                 Button("Очистить") { model.tryItText = "" }.controlSize(.small)
             }
         }
         .padding(.horizontal, 20)
+        // The same wait as on «Языки» (downloads still running, or the recognizer being prepared), then the quiet
+        // background line once dictation works.
+        SetupStatusLine()
+            .frame(maxWidth: 420, alignment: .leading)
+            .padding(.horizontal, 20)
         .onAppear {
             model.tryItActive = true
             focused = true
@@ -363,17 +364,8 @@ struct DictationStatus: View {
         case .listening: Label("Слушаю…", systemImage: "waveform").symbolEffect(.variableColor.iterative).foregroundStyle(.red)
         case .processing: Label("Распознаю…", systemImage: "ellipsis")
         case .starting:
-            Label {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Готовлю модели для этого Mac…")
-                    if let summary = ModelPreparation.shared.summary {
-                        PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        Text("Первый раз это занимает до 2\u{00A0}минут. Диктовка заработает раньше.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            } icon: { ProgressView().controlSize(.small) }
+            // Progress and time left: `SetupStatusLine` under it.
+            Label("Готовлю диктовку…", systemImage: "hourglass").foregroundStyle(.secondary)
         case .needsSetup: SetupStatusLabel(state: .missing, localized: "Настройка не завершена")
         case .failed(let message): SetupStatusLabel(state: .missing, text: message).lineLimit(2)
         }

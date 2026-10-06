@@ -6,16 +6,17 @@ struct LanguagePacksSection: View {
     @Environment(AppModel.self) private var model
     /// `ModelDelivery.shared`; previews pass `ModelDelivery.preview(…)`.
     var delivery = ModelDelivery.shared
-    /// Settings shows installed state, updates and an explicit Apply for removals.
+    /// Settings shows installed state, updates, an explicit Apply for removals and a bar per pack. Onboarding shows
+    /// one bar for the whole setup instead (`SetupProgressSection`).
     var showsManagement = false
 
     var body: some View {
         Section {
             ForEach(delivery.languagePacks) { pack in
-                LanguageRow(pack: pack, delivery: delivery)
+                LanguageRow(pack: pack, delivery: delivery, showsProgress: showsManagement)
             }
             ForEach(delivery.requiredPacks) { pack in
-                RequiredPackRow(pack: pack, delivery: delivery)
+                RequiredPackRow(pack: pack, delivery: delivery, showsProgress: showsManagement)
             }
         } header: {
             Text("Языки распознавания")
@@ -100,6 +101,7 @@ struct LanguagePacksSection: View {
 private struct LanguageRow: View {
     let pack: PackSpec
     let delivery: ModelDelivery
+    let showsProgress: Bool
 
     var body: some View {
         let selected = Binding {
@@ -118,7 +120,7 @@ private struct LanguageRow: View {
                 Spacer(minLength: 12)
                 PackStatus(id: pack.id, delivery: delivery)
             }
-            PackProgress(id: pack.id, delivery: delivery)
+            if showsProgress { PackProgress(id: pack.id, delivery: delivery) }
         }
     }
 }
@@ -127,6 +129,7 @@ private struct LanguageRow: View {
 private struct RequiredPackRow: View {
     let pack: PackSpec
     let delivery: ModelDelivery
+    let showsProgress: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -140,7 +143,7 @@ private struct RequiredPackRow: View {
                     Image(systemName: "checkmark.square.fill").foregroundStyle(.tint)
                 }
             }
-            PackProgress(id: pack.id, delivery: delivery)
+            if showsProgress { PackProgress(id: pack.id, delivery: delivery) }
         }
     }
 }

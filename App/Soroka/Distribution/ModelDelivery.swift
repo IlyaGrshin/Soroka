@@ -85,6 +85,18 @@ final class ModelDelivery {
     private(set) var notice: String?
     /// Free space on the models volume (refreshed with the manifest).
     private(set) var freeBytes: Int64?
+    /// Packs of the current (or last) run in download order, with their download sizes: the setup progress
+    /// (`SetupProgress`) counts bytes and «1 из 3» against them. Cleared by Cancel.
+    private(set) var runSteps: [RunStep] = []
+    /// Last measured transfer rate of this run (kept between packs, so the next pack's ETA starts from it).
+    private(set) var measuredRate: Double?
+    /// The last run installed everything it planned (the next `apply` is a new run).
+    @ObservationIgnored private var runComplete = false
+
+    struct RunStep: Equatable {
+        let id: String
+        let bytes: Int64
+    }
 
     var selection: Set<String> {
         didSet { UserDefaults.standard.set(selection.sorted(), forKey: Self.languagesKey) }
@@ -224,10 +236,17 @@ final class ModelDelivery {
                 return
             }
             for step in plan.steps { stages[step.id] = .waiting }
+            if !plan.steps.isEmpty {
+                // A resumed run keeps its packs (and the bytes already counted); a new one starts over.
+                let steps = plan.steps.map { RunStep(id: $0.id, bytes: $0.downloadBytes) }
+                if runComplete || !Set(steps.map(\.id)).isSubset(of: Set(runSteps.map(\.id))) { runSteps = steps }
+                runComplete = false
+            }
             do {
                 try await downloader.apply(plan) { event in
                     Task { @MainActor in Self.shared.handle(event) }
                 }
+                runComplete = true
                 activity = .idle
                 notice = nil
             } catch DeliveryError.paused {
@@ -236,6 +255,7 @@ final class ModelDelivery {
                 activity = .idle
                 progress = [:]
                 stages = [:]
+                runSteps = []
             } catch {
                 deliveryLog.error("apply: \(String(describing: error), privacy: .public)")
                 activity = .failed(error.localizedDescription)
@@ -253,6 +273,7 @@ final class ModelDelivery {
             activity = .idle
             progress = [:]
             stages = [:]
+            runSteps = []
         }
         Task { await downloader.cancel() }
     }
@@ -260,7 +281,9 @@ final class ModelDelivery {
     private func handle(_ event: DeliveryEvent) {
         switch event {
         case .started(let pack, _): stages[pack] = .downloading
-        case .progress(let value): progress[value.packID] = value
+        case .progress(let value):
+            progress[value.packID] = value
+            if value.bytesPerSecond > 1 { measuredRate = value.bytesPerSecond }
         case .retrying(_, let attempt, let delay, let reason):
             let wait = Duration.seconds(delay.rounded(.up)).formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated))
             notice = "\(reason) " + String(localized: "Повторная попытка \(attempt) через \(wait)…", comment: "Download retry: attempt number, then the wait, e.g. «4 s»")
@@ -289,12 +312,15 @@ extension ModelDelivery {
     /// Previews: a delivery frozen in one state (no network; `refresh()` does nothing). `progress` and `stages` are
     /// keyed by pack id (`catalog.packs`).
     static func preview(activity: Activity, stages: [String: Stage] = [:], progress: [String: DownloadProgress] = [:],
-                        notice: String? = nil, manifestState: ManifestState = .idle, freeBytes: Int64? = nil) -> ModelDelivery {
+                        notice: String? = nil, manifestState: ManifestState = .idle, freeBytes: Int64? = nil,
+                        runSteps: [(id: String, bytes: Int64)] = []) -> ModelDelivery {
         let delivery = ModelDelivery()
         delivery.isPreview = true
         delivery.activity = activity
         delivery.stages = stages
         delivery.progress = progress
+        delivery.runSteps = runSteps.map { RunStep(id: $0.id, bytes: $0.bytes) }
+        delivery.measuredRate = progress.values.map(\.bytesPerSecond).max().flatMap { $0 > 1 ? $0 : nil }
         delivery.notice = notice
         delivery.manifestState = manifestState
         delivery.freeBytes = freeBytes
