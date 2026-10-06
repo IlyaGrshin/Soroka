@@ -127,7 +127,7 @@ batch: весь клип одним буфером, пресет `.longDictation
 | Диктовка до готовности ANE (мост на CPU) | GigaAM на CPU 4.2 с с нуля, 27 мс на 5 с звука | готово ≤ 2 с | `runner-load --compute cpu` | `plan.md` «Первый запуск: AOT…», 2026-10-06 |
 | Загрузка из кэша: GigaAM / Parakeet v3 | GigaAM P50 1.6 / P95 188 мс; Parakeet поток 0.35 с, корзины 20–40 мс | ≤ 150 мс (ASR) | `soroka-bench model-load` / `runner-load` | `plan.md` «Замеры на свободной машине», 2026-10-05; `Tools/convert/parakeet/RESULTS_split.md` v3 |
 | Утечка памяти Core AI на ANE | 1.3 КБ на вызов (с переиспользованием выходов) | ≈ 0 | `soroka-bench leak --model <x> --compute ane --calls 3000` | `Bench/README.md` «Core AI findings» |
-| Тесты SorokaKit | 192 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-10-07 |
+| Тесты SorokaKit | 215 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-10-07 |
 
 ## 5. Модели в продукте
 
