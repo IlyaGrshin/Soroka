@@ -10,6 +10,7 @@ DMG с перетаскиванием в «Программы», подпись 
 | нотаризация | профиль notarytool `soroka-notary` в связке ключей |
 | домен | `SOROKA_HOST_DOMAIN` в `project.yml` = `ilyagrshn.com` |
 | обновления | `https://soroka-tail.<домен>/appcast.xml` + DMG — публичный бакет R2 `soroka-tail` |
+| ссылка для людей | `https://soroka.<домен>/download` — Worker `soroka-site` (`Tools/cloudflare/site-worker`) отдаёт последний стабильный DMG из `soroka-tail` по appcast.xml, `/download/beta` — с бета-каналом; после `publish.sh` ничего обновлять не нужно |
 | модели | `https://soroka-nest.<домен>` — Worker перед приватным бакетом R2 `soroka-nest` (`SorokaModelsURL` в Info.plist) |
 
 ## Выпустить версию

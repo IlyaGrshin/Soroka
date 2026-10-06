@@ -1,0 +1,14 @@
+# soroka-site: friendly links on soroka.ilyagrshn.com, served from the public R2 bucket `soroka-tail` (DMGs + appcast).
+#   /download        latest stable DMG (from appcast.xml, so every Tools/publish.sh updates it automatically)
+#   /download/beta   latest DMG including the beta channel
+#   /                → /download
+# Deploy: npx wrangler@latest deploy   (from this directory)
+name = "soroka-site"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+routes = [{ pattern = "soroka.ilyagrshn.com", custom_domain = true }]
+
+[[r2_buckets]]
+binding = "TAIL"
+bucket_name = "soroka-tail"

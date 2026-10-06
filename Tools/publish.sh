@@ -32,6 +32,7 @@ put "$appcast" appcast.xml application/xml "public, max-age=300"
 
 (( dry )) && exit 0
 echo "published: https://soroka-tail.$domain/Soroka-$version.dmg"
+echo "download:  https://soroka.$domain/download  (latest stable, Tools/cloudflare/site-worker)"
 echo "feed:      https://soroka-tail.$domain/appcast.xml"
 if command -v curl >/dev/null; then
   curl -fsI "https://soroka-tail.$domain/appcast.xml" >/dev/null && echo "feed reachable" || echo "warning: feed not reachable yet"
