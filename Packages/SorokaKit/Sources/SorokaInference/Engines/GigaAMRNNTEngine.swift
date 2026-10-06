@@ -37,17 +37,20 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     private let blankID = 1024
     private let hidden = 320
     private let maxSymbolsPerStep = 10
-    private var encoder: CoreAIRunner?
-    /// Buckets above `aneMaxFrames` run on this CPU specialization of the same asset (diagnostics / workaround).
-    /// 2026-10-06: the v1 pal6 asset's 10–30 s ANE programs cached around a forced reboot returned garbage; the
-    /// `pal6_v2` asset (new programs, linears as 1×1 convs) is correct on the ANE in every bucket (FLEURS-ru 100: 4.95).
-    private var cpuEncoder: CoreAIRunner?
+    /// Loaded runners, set once by `prepare()`. They come from `CoreAIRunner.shared`: concurrent `prepare` calls and
+    /// other engines on the same asset (dictation, calls) share one load and one encoder `run` queue.
+    private let runners = Mutex<Runners?>(nil)
+    private struct Runners: Sendable {
+        var encoder: CoreAIRunner
+        var stepper: CoreAIRunner
+        /// Buckets above `aneMaxFrames` run on this CPU specialization of the same asset (diagnostics / workaround).
+        /// 2026-10-06: the v1 pal6 asset's 10–30 s ANE programs cached around a forced reboot returned garbage; the
+        /// `pal6_v2` asset (new programs, linears as 1×1 convs) is correct on the ANE in every bucket (FLEURS-ru 100: 4.95).
+        var cpuEncoder: CoreAIRunner?
+    }
     /// Largest input (frames) sent to the ANE encoder (default: all buckets); `SOROKA_ANE_MAX_FRAMES` overrides
-    /// (499 = only the 5 s bucket on the ANE, longer inputs on the CPU).
+    /// (499 = only the 5 s bucket on the ANE, longer inputs on the CPU). Set before `prepare()`.
     public var aneMaxFrames = ProcessInfo.processInfo.environment["SOROKA_ANE_MAX_FRAMES"].flatMap(Int.init) ?? 2999
-    private var stepper: CoreAIRunner?
-    /// One encoder call at a time (captions, both call channels and language ID share the engine).
-    private let encoderGate = AsyncGate()
     /// Swift prediction network + joint (nil when `rnnt_step_weights.f16` is absent).
     private let math: RNNTStepMath?
     /// Phrase tokenizer (Viterbi with `vocab_scores.json`, else longest match over `vocab.json`).
@@ -130,14 +133,17 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     public var biasPhraseCount: Int { biasStorage.withLock { $0?.phraseCount ?? 0 } }
 
     public func prepare() async throws {
-        if encoder == nil {
-            encoder = try await CoreAIRunner(url: encoderURL, computeUnit: encoderUnit,
-                                             only: Set(Self.buckets.map(\.function)), cpuBridgeAfter: cpuBridgeAfter)
-        }
-        if stepper == nil { stepper = try await CoreAIRunner(url: stepURL, computeUnit: .cpu, only: ["decoder", "joint"]) }
-        if cpuEncoder == nil, encoderUnit == .neuralEngine, aneMaxFrames < Self.buckets.last!.frames {
-            let long = Set(Self.buckets.filter { $0.frames > aneMaxFrames }.map(\.function))
-            cpuEncoder = try await CoreAIRunner(url: encoderURL, computeUnit: .cpu, only: long)
+        if runners.withLock({ $0 == nil }) {
+            let encoder = try await CoreAIRunner.shared(url: encoderURL, computeUnit: encoderUnit,
+                                                        only: Set(Self.buckets.map(\.function)), cpuBridgeAfter: cpuBridgeAfter)
+            let stepper = try await CoreAIRunner.shared(url: stepURL, computeUnit: .cpu, only: ["decoder", "joint"])
+            var cpuEncoder: CoreAIRunner?
+            if encoderUnit == .neuralEngine, aneMaxFrames < Self.buckets.last!.frames {
+                let long = Set(Self.buckets.filter { $0.frames > aneMaxFrames }.map(\.function))
+                cpuEncoder = try await CoreAIRunner.shared(url: encoderURL, computeUnit: .cpu, only: long)
+            }
+            let loaded = Runners(encoder: encoder, stepper: stepper, cpuEncoder: cpuEncoder)
+            runners.withLock { $0 = $0 ?? loaded }
         }
         let start = Timestamp.now()
         _ = try await transcribe([Float](repeating: 0, count: 16_000), language: .ru)
@@ -185,7 +191,11 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     /// `collectStats`: also return the decode's confidence statistics (language ID).
     func recognize(_ samples: [Float], collectStats: Bool = false)
         async throws -> (tokens: [Int], frames: [Int], encoderMs: Double, decodeMs: Double, stats: DecodeStats?)? {
-        guard let encoder, let stepper else { throw SorokaError.invalidModel("GigaAMRNNTEngine.prepare() not called") }
+        guard let loaded = runners.withLock({ $0 }) else { throw SorokaError.invalidModel("GigaAMRNNTEngine.prepare() not called") }
+        let encoder = loaded.encoder, stepper = loaded.stepper
+        // An obsolete pass (superseded speculation, live partial) stops before it takes the encoder (the runner's gate
+        // also drops it while queued) and before decoding.
+        try Task.checkCancellation()
         let (features, frames) = frontend.features(samples)
         guard frames >= 16, let bucket = Self.buckets.first(where: { frames <= $0.frames }) else { return nil }
         let start = Timestamp.now()
@@ -194,14 +204,13 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
             padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames, with: features[m * frames..<(m + 1) * frames])
         }
         let input = padded
-        let runner = bucket.frames > aneMaxFrames ? (cpuEncoder ?? encoder) : encoder
-        let encoded = try await encoderGate.run {
-            try await runner.run(inputs: ["features": (input, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
-                                  output: "encoded", function: bucket.function)
-        }
+        let runner = bucket.frames > aneMaxFrames ? (loaded.cpuEncoder ?? encoder) : encoder
+        let encoded = try await runner.run(inputs: ["features": (input, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
+                                           output: "encoded", function: bucket.function)
         let stride = encoded.shape[2]
         let valid = min(Self.encodedLength(frames), stride)
         let encoderMs = start.milliseconds(to: .now())
+        try Task.checkCancellation()
 
         let decodeStart = Timestamp.now()
         let decoded: (tokens: [Int], frames: [Int])

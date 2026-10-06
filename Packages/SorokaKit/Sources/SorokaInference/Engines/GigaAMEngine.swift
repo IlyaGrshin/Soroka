@@ -2,6 +2,7 @@ import CoreAI
 import Foundation
 import SorokaCore
 import SorokaMetrics
+import Synchronization
 
 /// GigaAM-v3 (Sber, MIT) CTC models exported to Core AI by `Tools/convert/gigaam`.
 /// Model directory layout: `<name>.aimodel`, `frontend.json`, `mel_filters.f32`, `vocab.json`.
@@ -18,7 +19,9 @@ public final class GigaAMEngine: ASREngine, @unchecked Sendable {
 
     private let frontend: LogMelFrontend
     private let decoder: CTCGreedyDecoder
-    private var runner: CoreAIRunner?
+    /// Set by `prepare()`; shared with other engines on the same asset (`CoreAIRunner.shared`, which also serializes
+    /// its `run` calls).
+    private let loaded = Mutex<CoreAIRunner?>(nil)
 
     public init(modelURL: URL, quantization: String, stride: Int = 4, inputName: String = "features",
                 outputName: String = "logits", computeUnit: ComputeUnitKind? = nil) throws {
@@ -38,11 +41,12 @@ public final class GigaAMEngine: ASREngine, @unchecked Sendable {
     }
 
     public func prepare() async throws {
-        if runner == nil {
-            defer { if ProcessInfo.processInfo.environment["SOROKA_DEBUG"] != nil { print("runner loaded:", runner?.functionNames ?? []) } }
+        if loaded.withLock({ $0 == nil }) {
             let only = ProcessInfo.processInfo.environment["SOROKA_ONLY_FUNCS"].map { Set($0.split(separator: ",").map(String.init)) }
-            runner = try await CoreAIRunner(url: modelURL, computeUnit: computeUnit,
-                                            expectFrequentReshapes: expectFrequentReshapes, only: only)
+            let runner = try await CoreAIRunner.shared(url: modelURL, computeUnit: computeUnit,
+                                                       expectFrequentReshapes: expectFrequentReshapes, only: only)
+            loaded.withLock { $0 = $0 ?? runner }
+            if ProcessInfo.processInfo.environment["SOROKA_DEBUG"] != nil { print("runner loaded:", runner.functionNames) }
         }
         let start = Timestamp.now()
         _ = try await transcribe([Float](repeating: 0, count: 16_000), language: .ru)
@@ -50,7 +54,7 @@ public final class GigaAMEngine: ASREngine, @unchecked Sendable {
     }
 
     public func transcribe(_ samples: [Float], language: Language?) async throws -> Transcription {
-        guard let runner else { throw SorokaError.invalidModel("GigaAMEngine.prepare() not called") }
+        guard let runner = loaded.withLock({ $0 }) else { throw SorokaError.invalidModel("GigaAMEngine.prepare() not called") }
         let rate = frontend.config.sampleRate
         let duration = Double(samples.count) / Double(rate)
         let buckets = staticBuckets(runner)

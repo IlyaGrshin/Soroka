@@ -3,6 +3,7 @@ import Foundation
 import SorokaAudio
 import SorokaCore
 import SorokaMetrics
+import Synchronization
 
 /// NVIDIA FastConformer transducers exported by `Tools/convert/parakeet`:
 /// Parakeet Ultra (TDT, 25 languages incl. ru/en) and Parakeet Unified EN (RNN-T).
@@ -60,10 +61,14 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     private let maxSymbolsPerStep = 10
     let hidden = 640
     private let layers = 2
-    private var encoder: CoreAIRunner?
-    private var stepper: CoreAIRunner?
-    /// One offline encoder call at a time: overlapping calls into this ANE model hung inside Core AI (`AsyncGate`).
-    private let encoderGate = AsyncGate()
+    /// Runners set by `prepare` / `prepareStreaming`, from `CoreAIRunner.shared`: concurrent preparation shares one
+    /// load, and each runner serializes its own `run` calls (overlapping calls into an ANE model hung in Core AI).
+    private let loaded = Mutex(Runners())
+    private struct Runners: Sendable {
+        var encoder: CoreAIRunner?
+        var stepper: CoreAIRunner?
+        var stream: [StreamingLatency: CoreAIRunner] = [:]
+    }
 
     public init(modelURL: URL, quantization: String, encoderUnit: ComputeUnitKind? = .neuralEngine) throws {
         let directory = modelURL.deletingLastPathComponent()
@@ -94,12 +99,13 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     ]
 
     public func prepare() async throws {
-        if encoder == nil {
+        if loaded.withLock({ $0.encoder == nil }) {
             let staticNames = Set(Self.buckets.map(\.function))
             let ane = encoderUnit == .neuralEngine
-            encoder = try await CoreAIRunner(url: assets.offline, computeUnit: encoderUnit,
-                                             only: ane ? staticNames : staticNames.union(["encoder"]),
-                                             cpuBridgeAfter: ane ? cpuBridgeAfter : nil)
+            let encoder = try await CoreAIRunner.shared(url: assets.offline, computeUnit: encoderUnit,
+                                                        only: ane ? staticNames : staticNames.union(["encoder"]),
+                                                        cpuBridgeAfter: ane ? cpuBridgeAfter : nil)
+            loaded.withLock { $0.encoder = $0.encoder ?? encoder }
         }
         try await prepareStepper()
         let start = Timestamp.now()
@@ -120,7 +126,10 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     }
 
     func transcribe(_ samples: [Float], language: Language?, stats: inout DecodeStats?) async throws -> Transcription {
-        guard let encoder, let stepper else { throw SorokaError.invalidModel("ParakeetEngine.prepare() not called") }
+        let runners = loaded.withLock { $0 }
+        guard let encoder = runners.encoder, let stepper = runners.stepper else {
+            throw SorokaError.invalidModel("ParakeetEngine.prepare() not called")
+        }
         let duration = AudioFormat.duration(ofSamples: samples.count)
         if samples.count > 30 * 16_000 {
             var parts: [Transcription] = []
@@ -133,6 +142,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             return Transcription(text: parts.map(\.text).filter { !$0.isEmpty }.joined(separator: " "),
                                  language: parts.first?.language, audioDuration: duration)
         }
+        try Task.checkCancellation()
         let (features, frames) = frontend.features(samples)
         guard frames >= 9 else { return .empty(duration: duration) }
 
@@ -153,20 +163,17 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             // An odd count rounded up gives the same masks (every stride-2 stage keeps ceil(n / 2) frames) and stays
             // exact as an fp16 `length` input above 2048 (split offline asset: fp16 length).
             let length = Float(frames + frames % 2)
-            let out = try await encoderGate.run {
-                try await encoder.run(inputs: ["features": (input, [1, 128, bucket.frames]), "length": ([length], [1])],
-                                      output: "encoded", function: bucket.function)
-            }
+            let out = try await encoder.run(inputs: ["features": (input, [1, 128, bucket.frames]), "length": ([length], [1])],
+                                            output: "encoded", function: bucket.function)
             encoded = out.values
             encodedFrames = out.shape[2]
         } else {
-            let out = try await encoderGate.run {
-                try await encoder.run(inputs: ["features": (features, [1, 128, frames])], output: "encoded", function: "encoder")
-            }
+            let out = try await encoder.run(inputs: ["features": (features, [1, 128, frames])], output: "encoded", function: "encoder")
             encoded = out.values
             encodedFrames = out.shape[2]
         }
         let encoderMs = start.milliseconds(to: .now())
+        try Task.checkCancellation()
 
         let decodeStart = Timestamp.now()
         let frameCount = min(validEncoded, encodedFrames)
@@ -300,20 +307,22 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     /// Loads the static streaming encoder for `latency` (on `encoderUnit`) in addition to the offline functions.
     public func prepareStreaming(_ latency: StreamingLatency) async throws {
         try await prepareStepper()
-        if streamRunners[latency] == nil {
-            streamRunners[latency] = try await CoreAIRunner(url: assets.stream, computeUnit: encoderUnit, only: [latency.function],
-                                                            cpuBridgeAfter: encoderUnit == .neuralEngine ? cpuBridgeAfter : nil)
+        if loaded.withLock({ $0.stream[latency] == nil }) {
+            let runner = try await CoreAIRunner.shared(url: assets.stream, computeUnit: encoderUnit, only: [latency.function],
+                                                       cpuBridgeAfter: encoderUnit == .neuralEngine ? cpuBridgeAfter : nil)
+            loaded.withLock { $0.stream[latency] = $0.stream[latency] ?? runner }
         }
     }
 
     private func prepareStepper() async throws {
-        if stepper == nil { stepper = try await CoreAIRunner(url: assets.step, computeUnit: .cpu, only: ["decoder", "joint"]) }
+        guard loaded.withLock({ $0.stepper == nil }) else { return }
+        let stepper = try await CoreAIRunner.shared(url: assets.step, computeUnit: .cpu, only: ["decoder", "joint"])
+        loaded.withLock { $0.stepper = $0.stepper ?? stepper }
     }
 
-    private var streamRunners: [StreamingLatency: CoreAIRunner] = [:]
-
     public func makeStream(_ latency: StreamingLatency) async throws -> Stream {
-        guard let encoder = streamRunners[latency], let stepper else {
+        let runners = loaded.withLock { $0 }
+        guard let encoder = runners.stream[latency], let stepper = runners.stepper else {
             throw SorokaError.invalidModel("prepareStreaming(\(latency.rawValue)) not called")
         }
         return Stream(engine: self, latency: latency, encoder: encoder, stepper: stepper,

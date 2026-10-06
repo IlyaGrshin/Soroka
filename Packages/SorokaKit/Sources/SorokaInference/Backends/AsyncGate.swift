@@ -1,35 +1,86 @@
 import Foundation
+import Synchronization
 
-/// FIFO async mutex. Concurrent `run` calls into one Core AI model on the Neural Engine can hang inside the runtime
-/// (seen with Parakeet: 15 overlapping encoder calls from `CallTranscriber` segments + language ID, 0 % CPU, never
-/// returning), so each engine passes its encoder calls through a gate: one at a time, in arrival order.
-public actor AsyncGate {
-    private var busy = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+/// Async mutex for model calls. Concurrent `run` calls into one Core AI model on the Neural Engine can hang inside the
+/// runtime (seen with Parakeet: 15 overlapping encoder calls from `CallTranscriber` segments + language ID, 0 % CPU,
+/// never returning), so `CoreAIRunner.run` passes through a gate: one call at a time.
+///
+/// Waiters are served in arrival order, except that urgent ones (task priority ≥ `.userInitiated`: dictation segments
+/// and the speculative tail) go ahead of the rest (live partial passes, call segments). A waiter whose task is
+/// cancelled leaves the queue at once and throws `CancellationError`, so an obsolete pass never occupies the model.
+public final class AsyncGate: Sendable {
+    private struct Waiter {
+        var id: UInt64
+        var urgent: Bool
+        var continuation: CheckedContinuation<Void, any Error>
+    }
+
+    private struct State {
+        var busy = false
+        var waiters: [Waiter] = []
+        var nextID: UInt64 = 0
+    }
+
+    private let state = Mutex(State())
 
     public init() {}
 
-    public func acquire() async {
-        guard busy else { busy = true; return }
-        await withCheckedContinuation { waiters.append($0) }
+    /// Waits for the gate. Throws `CancellationError` (without taking the gate) if the task is or gets cancelled first.
+    public func acquire() async throws {
+        let urgent = Task.currentPriority >= .userInitiated
+        let id = state.withLock { s in
+            s.nextID &+= 1
+            return s.nextID
+        }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                // Checked under the lock: a cancellation handler that already ran found no waiter to remove.
+                let granted: Bool? = state.withLock { s in
+                    if Task.isCancelled { return false }
+                    if !s.busy {
+                        s.busy = true
+                        return true
+                    }
+                    s.waiters.append(Waiter(id: id, urgent: urgent, continuation: continuation))
+                    return nil
+                }
+                switch granted {
+                case true?: continuation.resume()
+                case false?: continuation.resume(throwing: CancellationError())
+                case nil: break
+                }
+            }
+        } onCancel: {
+            let removed = state.withLock { s -> CheckedContinuation<Void, any Error>? in
+                guard let index = s.waiters.firstIndex(where: { $0.id == id }) else { return nil }
+                return s.waiters.remove(at: index).continuation
+            }
+            removed?.resume(throwing: CancellationError())
+        }
     }
 
+    /// Hands the gate to the next waiter (urgent first), or frees it.
     public func release() {
-        if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
+        let next = state.withLock { s -> CheckedContinuation<Void, any Error>? in
+            guard !s.waiters.isEmpty else {
+                s.busy = false
+                return nil
+            }
+            let index = s.waiters.firstIndex(where: \.urgent) ?? 0
+            return s.waiters.remove(at: index).continuation
+        }
+        next?.resume()
     }
+
+    /// Number of tasks waiting (tests, diagnostics).
+    public var waiting: Int { state.withLock { $0.waiters.count } }
 }
 
 extension AsyncGate {
     /// Runs `body` while holding the gate.
-    public nonisolated func run<T>(_ body: () async throws -> sending T) async throws -> sending T {
-        await acquire()
-        do {
-            let result = try await body()
-            await release()
-            return result
-        } catch {
-            await release()
-            throw error
-        }
+    public func run<T>(_ body: () async throws -> sending T) async throws -> sending T {
+        try await acquire()
+        defer { release() }
+        return try await body()
     }
 }
