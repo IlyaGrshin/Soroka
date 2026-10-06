@@ -292,7 +292,7 @@ enum ApproxDuration {
     static func text(_ seconds: Double) -> String {
         let step: Double = seconds > 120 ? 30 : seconds > 60 ? 10 : seconds > 10 ? 5 : 1
         let rounded = max(1, (seconds / step).rounded(.up) * step)
-        return "≈\u{00A0}" + Duration.seconds(rounded).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated,
+        return "≈\u{00A0}" + Duration.seconds(rounded).formatted(.units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated,
                                                                  maximumUnitCount: 2)).nonBreaking
     }
 
