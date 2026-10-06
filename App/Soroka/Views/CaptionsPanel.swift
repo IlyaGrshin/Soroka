@@ -81,6 +81,10 @@ final class CaptionsPanel {
     /// Committed caption text (with word times for RU captions) plus the current volatile tail. Words whose
     /// speaker is not known yet stay in the secondary-styled tail until the labels catch up.
     func update(_ update: LiveCaptions.Update) {
+        #if DEBUG
+        // Which recognizer produced this text (auto captions report the language they switched to).
+        if let language = update.language { model.currentEngine = language == .en ? "Parakeet EN" : "GigaAM RU" }
+        #endif
         if !update.words.isEmpty {
             apply(aligner.add(words: update.words))
         } else if !update.committed.isEmpty {
@@ -160,7 +164,12 @@ final class CaptionsModel {
         /// Live diarization index (`Speaker.remote`), nil when speakers are not separated.
         var speaker: Int?
         var text: String
+        /// Debug builds: recognizers whose text is in this line, in order (shown next to the speaker).
+        var engines: [String] = []
     }
+
+    /// Debug builds: the recognizer of the latest caption text.
+    var currentEngine: String?
 
     var lines: [Line] = []
     var volatile = ""
@@ -207,6 +216,7 @@ final class CaptionsModel {
         // Long monologues: keep the tail (the panel shows the last lines anyway).
         if text.count > 1200 { text = String(text.suffix(900)) }
         lines[lines.count - 1].text = text
+        if let engine = currentEngine, lines[lines.count - 1].engines.last != engine { lines[lines.count - 1].engines.append(engine) }
     }
 }
 
@@ -227,7 +237,7 @@ struct CaptionsView: View {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(model.lines.isEmpty ? [CaptionsModel.Line(id: -1, speaker: nil, text: "")] : model.lines) { line in
-                            CaptionLine(speaker: line.speaker, text: line.text,
+                            CaptionLine(speaker: line.speaker, text: line.text, engines: line.engines,
                                         volatile: line.id == (model.lines.last?.id ?? -1)
                                             ? (line.text.isEmpty ? CaptionsModel.trimmingDialogueDash(model.volatile, leading: true) : model.volatile)
                                             : "")
@@ -281,6 +291,8 @@ struct CaptionsView: View {
 struct CaptionLine: View {
     let speaker: Int?
     let text: String
+    /// Debug builds: recognizer(s) of this line, shown in brackets after the speaker.
+    var engines: [String] = []
     let volatile: String
 
     /// Committed characters already shown solid; the rest of `text` is solidifying.
@@ -297,7 +309,7 @@ struct CaptionLine: View {
         VStack(alignment: .leading, spacing: 2) {
             if let speaker {
                 let s = Speaker.remote(speaker)
-                Text(s.label)
+                Text(engines.isEmpty ? s.label : "\(s.label) (\(engines.joined(separator: " → ")))")
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(s.tint)
                     .transition(.opacity.combined(with: .move(edge: .leading)))
