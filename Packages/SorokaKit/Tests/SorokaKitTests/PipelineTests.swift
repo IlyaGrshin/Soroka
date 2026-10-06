@@ -5,22 +5,64 @@ import SorokaCore
 import SorokaInference
 import SorokaMetrics
 import SorokaPipelines
+import Synchronization
 
 /// Returns "s<seconds>" per segment; the first segment is the slowest, so completion order is reversed.
-final class FakeEngine: ASREngine, @unchecked Sendable {
+final class FakeEngine: ASREngine, Sendable {
     let descriptor = EngineDescriptor(id: "fake", languages: [.ru], backend: .system, quantization: "none",
                                       sizeBytes: 0, streaming: false)
-    private var calls = 0
-    private let lock = NSLock()
+    private let calls = Mutex(0)
 
     func prepare() async throws {}
 
     func transcribe(_ samples: [Float], language: Language?) async throws -> Transcription {
-        let call = lock.withLock { calls += 1; return calls }
+        let call = calls.withLock { calls in
+            calls += 1
+            return calls
+        }
         try await Task.sleep(for: .milliseconds(call == 1 ? 150 : 10))
         let speech = samples.filter { abs($0) > 0.05 }.count
         let seconds = Int((Double(speech) / 16_000).rounded())
         return Transcription(text: seconds > 0 ? "Фраза \(seconds)." : "", audioDuration: Double(samples.count) / 16_000)
+    }
+}
+
+/// Every recognition fails (a model error mid-dictation).
+final class FailingEngine: ASREngine, Sendable {
+    struct Failure: Error {}
+    let descriptor = EngineDescriptor(id: "failing", languages: [.ru], backend: .system, quantization: "none",
+                                      sizeBytes: 0, streaming: false)
+    func prepare() async throws {}
+    func transcribe(_ samples: [Float], language: Language?) async throws -> Transcription { throw Failure() }
+}
+
+/// Test-controlled microphone: the whole recording is in the stream as soon as the capture starts (no wall-clock
+/// pacing); the stream ends at `stopCapture`, i.e. the key release. Segments are still cut while the key is "held",
+/// because the pipeline processes the buffered chunks before `end` stops the capture.
+final class ScriptedAudioSource: AudioSource, Sendable {
+    let samples: [Float]
+    private let continuation = Mutex<AsyncStream<AudioChunk>.Continuation?>(nil)
+
+    init(samples: [Float]) { self.samples = samples }
+
+    func startCapture() async throws -> AsyncStream<AudioChunk> {
+        let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
+        let chunk = 10 * AudioFormat.samplesPerMillisecond
+        var position = 0
+        while position < samples.count {
+            let end = min(position + chunk, samples.count)
+            continuation.yield(AudioChunk(samples: Array(samples[position..<end]), startSample: position))
+            position = end
+        }
+        self.continuation.withLock { $0 = continuation }
+        return stream
+    }
+
+    func stopCapture() async {
+        continuation.withLock {
+            $0?.finish()
+            $0 = nil
+        }
     }
 }
 
@@ -40,8 +82,7 @@ final class FakeEngine: ASREngine, @unchecked Sendable {
         var options = DictationOptions()
         options.minSegment = 0.5
         options.removeFillers = false
-        let pipeline = DictationPipeline(engine: FakeEngine(), source: FileAudioSource(samples: audio, speed: 20),
-                                         options: options)
+        let pipeline = DictationPipeline(engine: FakeEngine(), source: ScriptedAudioSource(samples: audio), options: options)
         var trace = TraceContext()
         trace.mark(.hotkeyDown)
         let stream = try await pipeline.begin(trace: trace)
@@ -50,14 +91,33 @@ final class FakeEngine: ASREngine, @unchecked Sendable {
             for await event in stream { if case .segment(let s) = event { got.append(s) } }
             return got
         }
-        try await Task.sleep(for: .seconds(Double(audio.count) / 16_000 / 20 + 0.5))
         let result = try await pipeline.end(trace: TraceContext())
         let segments = await collector.value
         let texts = segments.map { $0.text }
         let indices = segments.map { $0.index }
         #expect(texts == ["Фраза 1.", "Фраза 2.", "Фраза 3."])
         #expect(indices == indices.sorted())
+        #expect(segments.filter { !$0.atRelease }.count >= 2) // cut at pauses, not only at the release
         #expect(result.text == "Фраза 1. Фраза 2. Фраза 3.")
+    }
+
+    /// A failing recognition makes `end` throw, and the segment stream still finishes (the app's insertion task
+    /// waits on it), also for the next dictation on the same pipeline.
+    @Test(.timeLimit(.minutes(1))) func failedEndFinishesTheSegmentStream() async throws {
+        var options = DictationOptions()
+        options.minSegment = 0.5
+        let pipeline = DictationPipeline(engine: FailingEngine(), source: ScriptedAudioSource(samples: Self.audio()),
+                                         options: options)
+        for _ in 0..<2 {
+            let stream = try await pipeline.begin(trace: TraceContext())
+            let collector = Task { () -> Int in
+                var segments = 0
+                for await event in stream { if case .segment = event { segments += 1 } }
+                return segments
+            }
+            await #expect(throws: FailingEngine.Failure.self) { try await pipeline.end(trace: TraceContext()) }
+            #expect(await collector.value == 0)
+        }
     }
 }
 
@@ -71,7 +131,9 @@ final class FakeEngine: ASREngine, @unchecked Sendable {
         options.removeFillers = false
         options.minSegment = 0.5
         options.streamingPartials = streaming
-        // Streaming: passes every 0.32 s of audio, spaced by the fake engine's compute (150 ms first call).
+        // Streaming: passes every 0.32 s of audio, spaced by the fake engine's compute (150 ms first call). Paced in
+        // wall time on purpose: live passes are spaced by measured compute time (`partialMaxDuty`), so a recording
+        // delivered all at once would yield a single pass.
         let speed: Double = streaming ? 2 : 10
         let pipeline = DictationPipeline(engine: FakeEngine(), source: FileAudioSource(samples: audio, speed: speed),
                                          options: options)
