@@ -1,0 +1,300 @@
+{
+  "date" : "2026-10-07T15:27:40Z",
+  "environment" : {
+    "appVersion" : "dev",
+    "chip" : "Apple M4",
+    "gitSHA" : "unknown",
+    "osBuild" : "Version 27.0 (Build 26A428)",
+    "powerSource" : "normal",
+    "thermalState" : "nominal"
+  },
+  "labels" : {
+    "drop_start_ms" : "0",
+    "engine" : "gigaam_v3_e2e_rnnt@coreai:fp16_ane",
+    "incremental" : "true",
+    "insert_target" : "ax",
+    "lead_in" : "file",
+    "live_insert" : "min_words=1 min_interval=0.0 hold=1 punct_hold=2",
+    "manifest" : "tts_paused_ru.jsonl",
+    "partial_hop" : "0.32",
+    "release_delay_ms" : "250",
+    "smart_turn" : "off",
+    "speculative" : "true",
+    "streaming_partials" : "1",
+    "turn_text" : "1",
+    "vad" : "\/Users\/grshn\/Library\/Application Support\/Soroka\/models\/silero_vad\/silero_vad_v6_fp32_explicit.aimodel"
+  },
+  "metrics" : {
+    "asr.decode_ms[gigaam_v3_e2e_rnnt@coreai:fp16_ane]" : {
+      "count" : 210,
+      "max" : 14.7255,
+      "mean" : 3.9016742063492087,
+      "min" : 0.5439583333333332,
+      "p50" : 3.4406968543935172,
+      "p95" : 7.703315525635392,
+      "p99" : 12.174773233061059
+    },
+    "asr.encoder_ms[gigaam_v3_e2e_rnnt@coreai:fp16_ane]" : {
+      "count" : 210,
+      "max" : 29.558625,
+      "mean" : 14.715282142857138,
+      "min" : 6.7665,
+      "p50" : 17.59347834406181,
+      "p95" : 26.194291854143387,
+      "p99" : 28.083826320235804
+    },
+    "asr.rnnt_deferred[gigaam_v3_e2e_rnnt@coreai:fp16_ane]" : {
+      "count" : 210,
+      "max" : 6,
+      "mean" : 1.2,
+      "min" : 0,
+      "p50" : 1.0018346799983697,
+      "p95" : 3.0232116413898793,
+      "p99" : 4.034487655117983
+    },
+    "asr.rtfx[gigaam_v3_e2e_rnnt@coreai:fp16_ane]" : {
+      "count" : 210,
+      "max" : 369.2736226020924,
+      "mean" : 144.26093973785885,
+      "min" : 14.406978380152887,
+      "p50" : 139.3790363564566,
+      "p95" : 288.17595674094645,
+      "p99" : 355.1457264894569
+    },
+    "asr.segment_ms[gigaam_v3_e2e_rnnt@coreai:fp16_ane]" : {
+      "count" : 210,
+      "max" : 44.96370833333333,
+      "mean" : 19.668385714285712,
+      "min" : 7.514625,
+      "p50" : 21.044394709797544,
+      "p95" : 35.305947863520736,
+      "p99" : 42.231120413675335
+    },
+    "dictation.asr_tail_ms" : {
+      "count" : 4,
+      "max" : 0.069,
+      "mean" : 0.04939583333333333,
+      "min" : 0.025125,
+      "p50" : 0.04583214558202665,
+      "p95" : 0.069,
+      "p99" : 0.069
+    },
+    "dictation.capture_tail_ms" : {
+      "count" : 4,
+      "max" : 0.059416666666666666,
+      "mean" : 0.03667708333333333,
+      "min" : 0.011708333333333333,
+      "p50" : 0.031091137485285525,
+      "p95" : 0.059416666666666666,
+      "p99" : 0.059416666666666666
+    },
+    "dictation.e2e_ms" : {
+      "count" : 4,
+      "max" : 1.7409166666666664,
+      "mean" : 1.3652916666666666,
+      "min" : 0.9778333333333332,
+      "p50" : 1.2594695101928843,
+      "p95" : 1.7409166666666664,
+      "p99" : 1.7409166666666664
+    },
+    "dictation.first_buffer_ms" : {
+      "count" : 4,
+      "max" : 0.54875,
+      "mean" : 0.3428645833333333,
+      "min" : 0.15779166666666666,
+      "p50" : 0.21428073385819912,
+      "p95" : 0.54875,
+      "p99" : 0.54875
+    },
+    "dictation.first_word_ok" : {
+      "count" : 4,
+      "max" : 1,
+      "mean" : 1,
+      "min" : 1,
+      "p50" : 1,
+      "p95" : 1,
+      "p99" : 1
+    },
+    "dictation.hotkey_latency_ms" : {
+      "count" : 4,
+      "max" : 0.0003333333333333333,
+      "mean" : 0.00025,
+      "min" : 0.000125,
+      "p50" : 0.0003333333333333333,
+      "p95" : 0.0003333333333333333,
+      "p99" : 0.0003333333333333333
+    },
+    "dictation.insert_calls_per_item" : {
+      "count" : 4,
+      "max" : 24,
+      "mean" : 20.25,
+      "min" : 16,
+      "p50" : 20.023019482825344,
+      "p95" : 24,
+      "p99" : 24
+    },
+    "dictation.insert_ms" : {
+      "count" : 4,
+      "max" : 1.07075,
+      "mean" : 0.8611875,
+      "min" : 0.5852916666666667,
+      "p50" : 0.8629297754814528,
+      "p95" : 1.07075,
+      "p99" : 1.07075
+    },
+    "dictation.live_chunks_per_item" : {
+      "count" : 4,
+      "max" : 21,
+      "mean" : 17.25,
+      "min" : 13,
+      "p50" : 17.07605674852476,
+      "p95" : 21,
+      "p99" : 21
+    },
+    "dictation.live_corrected" : {
+      "count" : 1,
+      "max" : 1,
+      "mean" : 1,
+      "min" : 1,
+      "p50" : 1,
+      "p95" : 1,
+      "p99" : 1
+    },
+    "dictation.live_divergences_per_item" : {
+      "count" : 4,
+      "max" : 1,
+      "mean" : 0.25,
+      "min" : 0,
+      "p50" : 0.0101,
+      "p95" : 1,
+      "p99" : 1
+    },
+    "dictation.live_identical" : {
+      "count" : 4,
+      "max" : 1,
+      "mean" : 1,
+      "min" : 1,
+      "p50" : 1,
+      "p95" : 1,
+      "p99" : 1
+    },
+    "dictation.partial_ms" : {
+      "count" : 150,
+      "max" : 45.03908333333333,
+      "mean" : 19.537192499999996,
+      "min" : 7.538041666666666,
+      "p50" : 21.044394709797544,
+      "p95" : 34.6102812111761,
+      "p99" : 43.07996593399021
+    },
+    "dictation.partial_rewrites_per_min" : {
+      "count" : 4,
+      "max" : 41.95926454733529,
+      "mean" : 34.8553033396129,
+      "min" : 25.05441505770345,
+      "p50" : 31.962014023915927,
+      "p95" : 41.95926454733529,
+      "p99" : 41.95926454733529
+    },
+    "dictation.partial_updates_per_s" : {
+      "count" : 4,
+      "max" : 3.787989160523325,
+      "mean" : 3.6322679068634915,
+      "min" : 3.4241033912194716,
+      "p50" : 3.6523690430481937,
+      "p95" : 3.787989160523325,
+      "p99" : 3.787989160523325
+    },
+    "dictation.post_ms" : {
+      "count" : 4,
+      "max" : 0.6450416666666666,
+      "mean" : 0.4547083333333334,
+      "min" : 0.3275,
+      "p50" : 0.3353087952657762,
+      "p95" : 0.6450416666666666,
+      "p99" : 0.6450416666666666
+    },
+    "dictation.segment_ready_ms" : {
+      "count" : 12,
+      "max" : 0.3532916666666666,
+      "mean" : 0.25825694444444447,
+      "min" : 0.11629166666666665,
+      "p50" : 0.2693858141510903,
+      "p95" : 0.3532916666666666,
+      "p99" : 0.3532916666666666
+    },
+    "dictation.segments_per_item" : {
+      "count" : 4,
+      "max" : 3,
+      "mean" : 3,
+      "min" : 3,
+      "p50" : 3,
+      "p95" : 3,
+      "p99" : 3
+    },
+    "dictation.speculation_ms" : {
+      "count" : 60,
+      "max" : 42.24966666666666,
+      "mean" : 20.266365972222218,
+      "min" : 9.841958333333332,
+      "p50" : 20.629736996174433,
+      "p95" : 36.37575338973328,
+      "p99" : 42.24966666666666
+    },
+    "dictation.speculative_hit" : {
+      "count" : 4,
+      "max" : 1,
+      "mean" : 1,
+      "min" : 1,
+      "p50" : 1,
+      "p95" : 1,
+      "p99" : 1
+    },
+    "dictation.speech_end_to_segment_ms" : {
+      "count" : 12,
+      "max" : 231.8987083333333,
+      "mean" : 223.92258680555554,
+      "min" : 219.0237083333333,
+      "p50" : 222.48566049121953,
+      "p95" : 231.8987083333333,
+      "p99" : 231.8987083333333
+    },
+    "dictation.turn_commit" : {
+      "count" : 12,
+      "max" : 1,
+      "mean" : 1,
+      "min" : 1,
+      "p50" : 1,
+      "p95" : 1,
+      "p99" : 1
+    },
+    "dictation.turn_text_wait_ms" : {
+      "count" : 12,
+      "max" : 0.09670833333333333,
+      "mean" : 0.06693402777777778,
+      "min" : 0.039125,
+      "p50" : 0.06116317595060837,
+      "p95" : 0.09670833333333333,
+      "p99" : 0.09670833333333333
+    },
+    "dictation.word_inserted_ms" : {
+      "count" : 108,
+      "max" : 2488.9146666666675,
+      "mean" : 752.107998842592,
+      "min" : 0,
+      "p50" : 771.7448644551406,
+      "p95" : 1281.9285240517934,
+      "p99" : 2129.38344842479
+    },
+    "dictation.word_visible_ms" : {
+      "count" : 108,
+      "max" : 453.27616666666665,
+      "mean" : 124.50377006172842,
+      "min" : 0,
+      "p50" : 93.6143672601572,
+      "p95" : 369.5660671192921,
+      "p99" : 420.6006576646243
+    }
+  },
+  "suite" : "perf-dictation"
+}

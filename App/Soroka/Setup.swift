@@ -13,6 +13,8 @@ enum SettingsKey {
     static let liveInsertion = "liveInsertion"
     static let turnDetection = "turnDetection"
     static let turnThreshold = "turnThreshold"
+    /// End of phrase also from the hypothesis text (. ? ! / comma, «и», «на»…), fused with Smart Turn. Off by default.
+    static let turnTextCue = "turnTextCue"
     static let captionsEnabled = "captionsEnabled"
     /// Live captions language ("auto" — detected per speaker, default | "ru" | "en"), read by the captions pipeline.
     static let captionsLanguage = "captionsLanguage"
@@ -42,6 +44,7 @@ enum SettingsKey {
             liveInsertion: true,
             turnDetection: false,
             turnThreshold: Float(0.7),
+            turnTextCue: false,
             captionsEnabled: true,
             captionsLanguage: "auto",
             captionsClickThrough: true,

@@ -37,6 +37,14 @@ public struct DictationOptions: Sendable {
     public var turnCheckPause: Double = 0.2
     public var turnThreshold: Float = 0.7
     public var incompletePause: Double = 0.35
+    /// Text cue at the same check (`TurnTextRule`, Russian): the speculative hypothesis started at `speculativePause`
+    /// is awaited and its ending read (. ? ! → complete; comma, conjunction, preposition, hesitation → incomplete).
+    /// Fused with the detector by `TurnPolicy`; works without the detector too (text only). Off by default.
+    public var turnTextCue = false
+    /// Fused: the text says "complete" and the detector reaches this → commit now (below it: `minPause`).
+    public var turnTextThreshold: Float = 0.7
+    /// Fused: the text gives no clue → wait `incompletePause` (true) or `minPause` (false); never commits early.
+    public var turnHoldOnNeutral = true
 
     public init() {}
 
@@ -52,6 +60,54 @@ public struct DictationOptions: Sendable {
         guard removeFillers, removeDiscourseFillers else { return [] }
         return (language == .ru ? FillerRemover.russian : FillerRemover.english).discourseFillers
     }
+}
+
+/// End-of-phrase decision at the turn check from the detector's P(complete) and the text cue (either may be absent).
+public enum TurnPolicy {
+    public struct Decision: Equatable, Sendable {
+        /// Commit the segment now.
+        public var commit: Bool
+        /// Not now: wait `incompletePause` instead of `minPause`.
+        public var hold: Bool
+
+        public init(commit: Bool, hold: Bool) {
+            self.commit = commit
+            self.hold = hold
+        }
+    }
+
+    /// - Text unfinished (comma, «и», «на», «ну»…): wait `incompletePause`, whatever the detector says.
+    /// - Text finished (. ? !): commit now if P ≥ `turnTextThreshold`, otherwise the plain `minPause` (never the long
+    ///   wait: GigaAM puts a period on most truncated phrases too, but a finished phrase scored low by the detector is
+    ///   what made Smart Turn's P95 0.7 s).
+    /// - Text without a clue: never early (such checks are mostly mid-phrase); `incompletePause` if
+    ///   `turnHoldOnNeutral`, else `minPause`.
+    /// - No text (speculation missing or text cue off): the detector alone (P ≥ `turnThreshold` → now, else wait).
+    /// - No detector: the text alone (finished → now).
+    public static func decide(probability: Float?, cue: TurnTextCue?, options: DictationOptions) -> Decision {
+        if cue == .incomplete { return Decision(commit: false, hold: true) }
+        switch (probability, cue) {
+        case let (p?, nil): return Decision(commit: p >= options.turnThreshold, hold: p < options.turnThreshold)
+        case let (p?, .complete?): return Decision(commit: p >= options.turnTextThreshold, hold: false)
+        case (_?, _): return Decision(commit: false, hold: options.turnHoldOnNeutral)
+        case (nil, let cue): return Decision(commit: cue == .complete, hold: false)
+        }
+    }
+}
+
+/// One end-of-phrase check (bench and developer tools): where, what each signal said, what was decided.
+public struct TurnCheck: Sendable {
+    /// Sample at the check; the open segment starts at `segmentStart` and becomes segment `segment` when committed.
+    public var sample: Int
+    public var segmentStart: Int
+    public var segment: Int
+    public var probability: Float?
+    public var cue: TurnTextCue?
+    /// Raw speculative hypothesis of the open segment (only with the text cue).
+    public var text: String
+    public var decision: TurnPolicy.Decision
+    /// Length of the pause the check was in (s), filled when speech resumes or the key is released.
+    public var pause: Double?
 }
 
 /// Finalized text, delivered while the key is still held so the app can insert it immediately.
@@ -144,6 +200,8 @@ public actor DictationPipeline {
     /// The turn detector already ran in the current pause; `turnIncomplete` = it said "not finished".
     private var turnChecked = false
     private var turnIncomplete = false
+    /// Every end-of-phrase check of the current session (a few per dictation).
+    public private(set) var turnChecks: [TurnCheck] = []
     private var releasing = false
     /// Next sample index the VAD has not seen (frames are processed exactly once, in order).
     private var vadPosition = 0
@@ -203,6 +261,7 @@ public actor DictationPipeline {
         lastSpeechAt = .now()
         turnChecked = false
         turnIncomplete = false
+        turnChecks.removeAll()
         releasing = false
         vadPosition = 0
         finished.removeAll()
@@ -241,6 +300,7 @@ public actor DictationPipeline {
         DevProbe.mark(.captureStopped, a: samples.count)
         releasing = true
         resetLive()
+        closeTurnCheck()
 
         var speculativeHit = false
         if let spec = speculation, spec.start == committed, !speechAfterSpeculation {
@@ -328,7 +388,9 @@ public actor DictationPipeline {
         let minPause = Int(options.minPause * 16_000)
         let minSegment = Int(options.minSegment * 16_000)
         let speculativePause = Int(options.speculativePause * 16_000)
-        let useTurn = options.turnDetection && turnDetector != nil
+        let useDetector = options.turnDetection && turnDetector != nil
+        let useText = options.turnTextCue && options.speculativeTail
+        let useTurn = useDetector || useText
         let turnCheckPause = Int(options.turnCheckPause * 16_000)
         let incompletePause = Int(options.incompletePause * 16_000)
         while position + frame <= samples.count {
@@ -338,6 +400,7 @@ public actor DictationPipeline {
                     devInSpeech = true
                     DevProbe.mark(.speechStart, a: position)
                 }
+                if silenceRun > 0 { closeTurnCheck() }
                 silenceRun = 0
                 speechSinceCommit = true
                 lastSpeechAt = .now()
@@ -357,16 +420,34 @@ public actor DictationPipeline {
                 // Cut in the middle of the pause once it is long enough and the segment is worth sending.
                 let cut = position + frame - silenceRun / 2
                 var turnCommit = false
-                if useTurn, let turnDetector, speechSinceCommit, !turnChecked, silenceRun >= turnCheckPause,
-                   cut - committed >= minSegment {
+                if useTurn, speechSinceCommit, !turnChecked, silenceRun >= turnCheckPause, cut - committed >= minSegment {
                     turnChecked = true
-                    let start = Timestamp.now()
-                    let window = Array(samples[max(committed, position + frame - SmartTurnDetector.windowSamples)..<(position + frame)])
-                    let probability = (try? await turnDetector.completionProbability(window)) ?? 0
-                    PerfRecorder.shared.record("dictation.turn_ms", start.milliseconds(to: .now()))
-                    DevProbe.mark(.turnCheck, value: start.milliseconds(to: .now()), value2: Double(probability))
-                    turnCommit = probability >= options.turnThreshold
-                    turnIncomplete = !turnCommit
+                    var probability: Float?
+                    if useDetector, let turnDetector {
+                        let start = Timestamp.now()
+                        let window = Array(samples[max(committed, position + frame - SmartTurnDetector.windowSamples)..<(position + frame)])
+                        let p = (try? await turnDetector.completionProbability(window)) ?? 0
+                        probability = p
+                        PerfRecorder.shared.record("dictation.turn_ms", start.milliseconds(to: .now()))
+                        DevProbe.mark(.turnCheck, value: start.milliseconds(to: .now()), value2: Double(p))
+                    }
+                    // Text cue: the speculative pass over this very segment (started at `speculativePause`) is the
+                    // segment's text if it is committed now, so waiting for it costs the commit nothing.
+                    var cue: TurnTextCue?
+                    var text = ""
+                    if useText, let spec = speculation, spec.start == committed, !speechAfterSpeculation {
+                        let start = Timestamp.now()
+                        if let result = try? await spec.task.value {
+                            text = result.text
+                            cue = TurnTextRule.cue(text, russian: options.language == .ru)
+                        }
+                        PerfRecorder.shared.record("dictation.turn_text_wait_ms", start.milliseconds(to: .now()))
+                    }
+                    let decision = TurnPolicy.decide(probability: probability, cue: cue, options: options)
+                    turnCommit = decision.commit
+                    turnIncomplete = decision.hold
+                    turnChecks.append(TurnCheck(sample: position + frame, segmentStart: committed, segment: pending.count,
+                                                probability: probability, cue: cue, text: text, decision: decision))
                     PerfRecorder.shared.record("dictation.turn_commit", turnCommit ? 1 : 0)
                 }
                 let pause = useTurn && turnIncomplete ? max(minPause, incompletePause) : minPause
@@ -386,6 +467,12 @@ public actor DictationPipeline {
             vadPosition = position
         }
         maybeStartLivePass()
+    }
+
+    /// The pause of the last turn check ended (speech resumed or the key was released): record its length.
+    private func closeTurnCheck() {
+        guard let last = turnChecks.indices.last, turnChecks[last].pause == nil else { return }
+        turnChecks[last].pause = Double(silenceRun) / 16_000
     }
 
     private func commit(upTo end: Int, turn: Bool = false) {

@@ -416,6 +416,13 @@ final class AppModel {
             options.removeFillers = removeFillers
             options.turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
             options.turnThreshold = UserDefaults.standard.float(forKey: SettingsKey.turnThreshold)
+            // Text cue fused with Smart Turn (off by default, Tools/convert/smart_turn/RESULTS.md «Text cue»):
+            // `defaults write com.grshn.soroka turnTextCue -bool YES`; with it, unfinished phrases wait 0.7 s.
+            if UserDefaults.standard.bool(forKey: SettingsKey.turnTextCue) {
+                options.turnTextCue = true
+                options.turnTextThreshold = options.turnThreshold
+                options.incompletePause = 0.7
+            }
             // Live text every ~0.3 s (default); `defaults write com.grshn.soroka streamingPartials -bool NO` → 1 s partials.
             options.streamingPartials = UserDefaults.standard.object(forKey: "streamingPartials") as? Bool
                 ?? dictationRoute?.choice.bool("streamingPartials") ?? true

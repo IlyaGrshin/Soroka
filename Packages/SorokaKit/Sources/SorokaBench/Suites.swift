@@ -144,6 +144,11 @@ enum DictationPerfSuite {
                 options.turnThreshold = Float(args.double("turn-threshold", default: Double(options.turnThreshold)))
                 options.turnCheckPause = args.double("turn-pause", default: options.turnCheckPause)
                 options.incompletePause = args.double("incomplete-pause", default: options.minPause)
+                // --turn-text 1: text cue from the speculative hypothesis (TurnTextRule), alone or fused with
+                // --smart-turn; --turn-text-threshold 0.3 (P needed when the text says complete), --turn-hold-neutral 0|1
+                options.turnTextCue = args.string("turn-text") == "1"
+                options.turnTextThreshold = Float(args.double("turn-text-threshold", default: Double(options.turnTextThreshold)))
+                if let v = args.string("turn-hold-neutral") { options.turnHoldOnNeutral = v != "0" }
                 if let v = args.string("streaming-partials") { options.streamingPartials = v != "0" }
                 options.partialHop = args.double("partial-hop", default: options.partialHop)
                 options.partialInterval = args.double("partial-interval", default: options.partialInterval)
@@ -278,6 +283,15 @@ enum DictationPerfSuite {
                         "segments": segments.map { ["index": $0.index, "text": $0.text, "start": $0.range.lowerBound,
                                                     "end": $0.range.upperBound, "at_release": $0.atRelease,
                                                     "turn": $0.turnCommit] },
+                        "turn_checks": await pipeline.turnChecks.map { check -> [String: Any] in
+                            var row: [String: Any] = ["sample": check.sample, "segment_start": check.segmentStart,
+                                                      "segment": check.segment, "text": check.text,
+                                                      "commit": check.decision.commit, "hold": check.decision.hold]
+                            if let p = check.probability { row["p"] = Double(p) }
+                            if let cue = check.cue { row["cue"] = cue.rawValue }
+                            if let pause = check.pause { row["pause"] = pause }
+                            return row
+                        },
                     ]
                     let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys, .withoutEscapingSlashes])
                     dump.append(String(decoding: data, as: UTF8.self))
@@ -325,8 +339,9 @@ enum DictationPerfSuite {
                                          "vad": args.string("vad", default: "energy"),
                                          "release_delay_ms": args.string("release-delay", default: "0"),
                                          "smart_turn": args.string("smart-turn") == nil ? "off" :
-                                             "t=\(args.string("turn-threshold", default: "0.7")) check=\(args.string("turn-pause", default: "0.2")) incomplete=\(args.string("incomplete-pause", default: "min"))",
+                                             "t=\(args.string("turn-threshold", default: "0.7")) text=\(args.string("turn-text", default: "0"))/\(args.string("turn-text-threshold", default: "0.3")) check=\(args.string("turn-pause", default: "0.2")) incomplete=\(args.string("incomplete-pause", default: "min"))",
                                          "manifest": manifestURL.lastPathComponent,
+                                         "turn_text": args.string("turn-text", default: "0"),
                                          "streaming_partials": args.string("streaming-partials", default: "1"),
                                          "partial_hop": args.string("partial-hop", default: "0.32"),
                                          "lead_in": args.string("lead-in", default: "file"),
