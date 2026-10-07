@@ -222,11 +222,12 @@ public enum CallDetector {
         "org.mozilla.firefox", "com.hnc.Discord", "com.skype.skype", "ru.yandex.desktop.telemost",
     ]
 
-    /// Processes from `knownApps` currently running audio input.
+    /// Processes from `knownApps` currently running audio input (one Core Audio scan; the app listens for changes
+    /// with `CallMonitor` instead of polling this).
     public static func activeCalls() -> [ActiveCall] {
         processObjects().compactMap { object in
             guard isRunningInput(object), let bundle = string(object, kAudioProcessPropertyBundleID),
-                  knownApps.contains(where: { bundle.hasPrefix($0) }) else { return nil }
+                  isCallApp(bundle) else { return nil }
             return ActiveCall(bundleID: bundle, pid: pid(object))
         }
     }

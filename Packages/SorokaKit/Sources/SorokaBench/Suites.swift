@@ -601,6 +601,43 @@ enum CallsSuite {
     }
 }
 
+/// Watches for calls the way the app does and prints each change with its latency:
+///   soroka-bench call-watch [--mode events|poll] [--seconds 600]
+/// `events`: `CallMonitor` (Core Audio listeners, the app since 2026-10-07); `poll`: the old 3 s scan, for comparing
+/// idle wake-ups (`top -l 2 -s 60 -stats pid,command,idlew -pid <pid>`).
+enum CallWatchSuite {
+    static func run(_ args: Arguments) async throws {
+        let seconds = args.double("seconds", default: 600)
+        let started = Timestamp.now()
+        let stamp: @Sendable () -> String = { String(format: "%7.1f s", started.milliseconds(to: .now()) / 1_000) }
+        let describe: @Sendable (CallDetector.ActiveCall?) -> String = { call in
+            call.map { "\($0.bundleID) pid=\($0.pid)" } ?? "no call"
+        }
+        print("pid \(getpid()), watching for \(Int(seconds)) s")
+        if args.string("mode", default: "events") == "poll" {
+            var last: CallDetector.ActiveCall??
+            var scans = 0
+            while started.milliseconds(to: .now()) < seconds * 1_000 {
+                let call = CallDetector.activeCalls().first
+                scans += 1
+                if last != .some(call) { print("\(stamp())  \(describe(call))  (poll: up to 3 s late)") }
+                last = .some(call)
+                try await Task.sleep(for: .seconds(3))
+            }
+            print("\(scans) scans")
+        } else {
+            let monitor = CallMonitor()
+            monitor.start { call in print("\(stamp())  \(describe(call))") }
+            try await Task.sleep(for: .seconds(seconds))
+            monitor.stop()
+            print("\(monitor.scans) scans")
+            if let detect = PerfRecorder.shared.snapshot()["calls.detect_ms"] {
+                print(String(format: "event → detected: n=%d p50 %.0f ms, max %.0f ms", detect.count, detect.p50, detect.max))
+            }
+        }
+    }
+}
+
 /// Simulated call: two files as the mic ("Я") and app ("Собеседники") channels, transcribed by role,
 /// stored (LZFSE JSON) and exported as Markdown.
 ///   soroka-bench call-sim --mic a.wav --system b.wav --engine gigaam --model … [--vad <silero>] [--speed 100]

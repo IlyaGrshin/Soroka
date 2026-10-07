@@ -25,7 +25,19 @@ final class CallController {
         case failed(String)
     }
 
-    var phase: Phase = .idle
+    var phase: Phase = .idle {
+        didSet {
+            guard phase != oldValue else { return }
+            switch phase {
+            case .recording, .captioning, .processing: activity.hold()
+            case .idle, .failed: activity.release()
+            }
+            // A call that began during the previous call's post-call pass starts now.
+            if phase == .idle { autoStartIfNeeded() }
+        }
+    }
+    /// No App Nap and no idle system sleep while a call is recorded, captioned or processed; nothing while idle.
+    private let activity = ActivityAssertion(options: ActivityAssertion.call, reason: "Call recording or live captions")
     /// Post-call processing progress while `phase == .processing`.
     private(set) var postCall: PostCallStatus?
     /// A recording or captions are starting (recognizers / speaker models loading); nil otherwise.
@@ -38,7 +50,10 @@ final class CallController {
         didSet { UserDefaults.standard.set(captionsEnabled, forKey: SettingsKey.captionsEnabled) }
     }
     var autoStart = UserDefaults.standard.bool(forKey: SettingsKey.autoStartCallRecording) {
-        didSet { UserDefaults.standard.set(autoStart, forKey: SettingsKey.autoStartCallRecording) }
+        didSet {
+            UserDefaults.standard.set(autoStart, forKey: SettingsKey.autoStartCallRecording)
+            autoStartIfNeeded() // turned on during a call: record it now
+        }
     }
     /// Live captions language, "auto" (default: detected from the first speech and per speaker) | "ru" | "en";
     /// stored in `SettingsKey.captionsLanguage` (also written by Settings via `@AppStorage`, so it is read from the
@@ -69,6 +84,12 @@ final class CallController {
     private var askingSystemAudio = false
     /// Auto-start was declined at the explanation for this call app process: don't ask again for it.
     private var declinedPID: pid_t?
+    /// The call being recorded, and a call the user stopped while it was still going: not auto-started again until
+    /// its app releases the microphone.
+    private var recordingPID: pid_t?
+    private var stoppedPID: pid_t?
+    /// An auto-start is on its way (`start` has not set `startingSince` yet): a second event must not start another.
+    private var autoStartPending = false
 
     let store = CallStore()
     let index = try? CallIndex()
@@ -83,8 +104,10 @@ final class CallController {
     private var spool: TemporaryAudioSpool?
     private(set) var startedAt = Date()
     private var appName = ""
-    /// Polls for call apps every 3 s; the Core Audio process scan runs off the main thread.
-    private var detectTask: Task<Void, Never>?
+    /// Core Audio reports when a call app takes or releases the microphone (no polling while idle).
+    private let monitor = CallMonitor()
+    /// Auto-stop grace: the call app has not used the microphone since this task started.
+    private var missingTask: Task<Void, Never>?
     /// Per-language recognizers of calls (RU: GigaAM e2e_rnnt, EN: Parakeet Unified).
     private var recognizers: CallRecognizers?
     /// RU engine (captions + calls), kept loaded between calls.
@@ -107,24 +130,15 @@ final class CallController {
         NotificationCenter.default.addObserver(forName: .modelPacksChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.releaseEngines() }
         }
-        detectTask = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                let call = await Self.firstActiveCall()
-                self?.poll(detected: call)
-            }
+        // Reports arrive on the monitor's queue in order; the main queue keeps that order.
+        monitor.start { [weak self] call in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.detectedChanged(call) } }
         }
         // The captions panel's close button: ends captions-only mode; during a recording it only hides the panel.
         captions.onClose = { [weak self] in
             guard let self else { return }
             if case .captioning = phase { Task { await self.stopCaptions() } } else { captions.hide() }
         }
-    }
-
-    /// `CallDetector.activeCalls()` walks every audio process over Core Audio IPC: kept off the main actor.
-    @concurrent
-    private nonisolated static func firstActiveCall() async -> CallDetector.ActiveCall? {
-        CallDetector.activeCalls().first
     }
 
     /// Reloads the calls list in the background (metadata only; see `refreshList()`).
@@ -145,22 +159,36 @@ final class CallController {
         isLoadingList = false
     }
 
-    private var missingSince: Date?
-
-    private func poll(detected call: CallDetector.ActiveCall?) {
+    /// The call app using the microphone changed (`CallMonitor`): auto-start / auto-stop.
+    private func detectedChanged(_ call: CallDetector.ActiveCall?) {
         detected = call
-        if autoStart, phase == .idle, let call = detected, call.pid != declinedPID, !askingSystemAudio {
-            Task { await start(call) }
-        }
-        // Auto-stop only in auto mode and only after the app has not used the mic for a while
+        if call?.pid != stoppedPID { stoppedPID = nil }
+        autoStartIfNeeded()
+        // Auto-stop only in auto mode and only after the app has not used the mic for 15 s
         // (muting in the call app can briefly release the input).
-        if autoStart, case .recording = phase {
-            if detected == nil {
-                missingSince = missingSince ?? Date()
-                if Date().timeIntervalSince(missingSince!) > 15 { Task { await stop() } }
-            } else {
-                missingSince = nil
-            }
+        guard autoStart, case .recording = phase, call == nil else {
+            missingTask?.cancel()
+            missingTask = nil
+            return
+        }
+        guard missingTask == nil else { return }
+        missingTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard !Task.isCancelled, let self else { return }
+            missingTask = nil
+            guard autoStart, case .recording = phase, detected == nil else { return }
+            callLog.info("auto-stop: the call app released the microphone 15 s ago")
+            await stop()
+        }
+    }
+
+    private func autoStartIfNeeded() {
+        guard autoStart, phase == .idle, startingSince == nil, !autoStartPending, !askingSystemAudio,
+              let call = detected, call.pid != declinedPID, call.pid != stoppedPID else { return }
+        autoStartPending = true
+        Task {
+            await start(call)
+            autoStartPending = false
         }
     }
 
@@ -437,6 +465,7 @@ final class CallController {
             self.mic = mic
             self.tap = tap
             self.spool = spool
+            recordingPID = call.pid
             phase = .recording(app: appName)
         } catch {
             // Ending the streams also ends the channel transcribers, the spool writer and the captions tasks.
@@ -528,6 +557,11 @@ final class CallController {
     func stop() async {
         if case .captioning = phase { return await stopCaptions() }
         guard case .recording = phase else { return }
+        missingTask?.cancel()
+        missingTask = nil
+        // Stopped while the call app still uses the microphone (the «Стоп» button): don't auto-start it again.
+        if let pid = recordingPID, detected?.pid == pid { stoppedPID = pid }
+        recordingPID = nil
         let stoppedAt = Date()
         let callSeconds = stoppedAt.timeIntervalSince(startedAt)
         postCall = PostCallStatus(stage: .finishing, audioSeconds: callSeconds, startedAt: stoppedAt,

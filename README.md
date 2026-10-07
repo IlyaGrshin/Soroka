@@ -17,9 +17,9 @@ App/Soroka/              menu-bar app: dictation (AppModel), calls (CallControll
                          Distribution/: Sparkle updates, move to /Applications, settings migration
 App/SorokaTestHost/      text field that timestamps insertions (automated latency stand)
 Packages/SorokaKit/      all logic, SwiftPM:
-  SorokaCore             timestamps, languages, transcription types
+  SorokaCore             timestamps, languages, transcription types, App Nap activity holder
   SorokaMetrics          TraceContext, latency histograms, signposts, budgets, perf reports
-  SorokaAudio            warm mic with pre-roll, process-tap capture, call detector, VAD, ring buffer, tee
+  SorokaAudio            warm mic with pre-roll, process-tap capture, event-driven call monitor, VAD, ring buffer, tee
   SorokaInference        Core AI runner (validated inputs, buffer reuse, cache recovery), log-mel frontend,
                          engines: GigaAM e2e_rnnt, Parakeet Unified EN (offline + streaming), Apple SpeechTranscriber,
                          Silero VAD, Smart Turn, Nemotron 3 Diarization, RU/EN language ID from decoder confidence

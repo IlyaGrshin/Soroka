@@ -20,6 +20,7 @@ do {
     case "leak": try await LeakSuite.run(args)
     case "asr-stream": try await StreamSuite.run(args)
     case "calls": CallsSuite.run(args)
+    case "call-watch": try await CallWatchSuite.run(args)
     case "call-sim": try await CallSimSuite.run(args)
     case "diarize": try await DiarizeSuite.run(args)
     case "live-diarize": try await LiveDiarizeSuite.run(args)

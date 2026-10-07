@@ -30,6 +30,8 @@ final class AppModel {
             guard phase != oldValue else { return }
             log.info("phase → \(String(describing: self.phase), privacy: .public)")
             startingSince = phase == .starting ? .now : nil
+            // Held from the key press (`handle(.pressed)`) until the text is in; released by any other phase.
+            if phase != .listening, phase != .processing { activity.release() }
         }
     }
     /// When the recognizer started loading (`phase == .starting`): the menu shows the elapsed time / ETA.
@@ -63,6 +65,11 @@ final class AppModel {
     let vocabulary = Vocabulary()
 
     private let mic = MicSource(backend: .configured)
+    /// No App Nap / timer coalescing while a dictation runs (key down → text inserted); nothing while idle.
+    private let activity = ActivityAssertion(options: ActivityAssertion.dictation, reason: "Dictation")
+    /// The previous key press (or launch): a press after `idleGap` also records `dictation.hotkey_after_idle_ms`.
+    private var lastPress = Timestamp.now()
+    private static let idleGap: Double = 300
     private let hotkey = FnKeyMonitor()
     private let inserter = TextInserter()
     private let hud = PartialHUD()
@@ -388,6 +395,15 @@ final class AppModel {
         case let .pressed(eventTime, callbackTime):
             log.info("dictation key down (phase \(String(describing: self.phase), privacy: .public))")
             guard phase == .ready else { return }
+            activity.hold()
+            // The hop from the hotkey thread to the main actor: App Nap would show up here, not in the
+            // event → callback metric. Recorded separately for the first press after ≥ 5 min without one.
+            let handlerTime = Timestamp.now()
+            PerfRecorder.shared.record("dictation.hotkey_main_ms", callbackTime.milliseconds(to: handlerTime))
+            if lastPress.milliseconds(to: eventTime) > Self.idleGap * 1_000 {
+                PerfRecorder.shared.record("dictation.hotkey_after_idle_ms", eventTime.milliseconds(to: handlerTime))
+            }
+            lastPress = eventTime
             #if DEBUG
             DevTools.shared.dictationBegan(fnDown: eventTime)
             devInserted = ""

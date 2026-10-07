@@ -9,6 +9,10 @@ enum MetricLabels {
     static func title(_ key: MetricKey) -> String {
         if let metric = Metric(rawValue: key.base) { return title(metric) }
         return switch key.base {
+        case "dictation.hotkey_main_ms": String(localized: "Клавиша → главный поток", comment: "Latency metric")
+        case "dictation.hotkey_after_idle_ms":
+            String(localized: "Нажатие после простоя → обработчик", comment: "Latency metric, first key press after 5 min idle")
+        case "calls.detect_ms": String(localized: "Обнаружение звонка", comment: "Latency metric: Core Audio event → call detected")
         case "dictation.segment_insert_ms": String(localized: "Вставка фрагмента при диктовке", comment: "Latency metric")
         case "dictation.live_chunks": String(localized: "Фрагментов вставлено во время речи", comment: "Count metric, per dictation")
         case "dictation.live_divergences": String(localized: "Расхождения вставки во время речи", comment: "Count metric, per dictation")

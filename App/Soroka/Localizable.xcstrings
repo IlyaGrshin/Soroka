@@ -1626,6 +1626,17 @@
         }
       }
     },
+    "Клавиша → главный поток" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key → main thread"
+          }
+        }
+      }
+    },
     "Конец фразы" : {
       "localizations" : {
         "en" : {
@@ -1968,6 +1979,17 @@
         }
       }
     },
+    "Нажатие после простоя → обработчик" : {
+      "comment" : "Latency metric, first key press after 5 min idle",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key press after idle → handler"
+          }
+        }
+      }
+    },
     "Нажатие → первый звук (микрофон был выключен)" : {
       "comment" : "Latency metric",
       "localizations" : {
@@ -2306,6 +2328,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "About"
+          }
+        }
+      }
+    },
+    "Обнаружение звонка" : {
+      "comment" : "Latency metric: Core Audio event → call detected",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call detection"
           }
         }
       }

@@ -59,6 +59,8 @@ zsh scripts/run_live_diar.sh ytru <run> --labeller lseend --lseend-dir @LSEEND@ 
 zsh scripts/score_live_diar.sh ytru <run> [<run> …] [-v]
 # calls list load (metadata from the index vs decoding every transcript)
 soroka-bench calls-list [--calls 1000] [--segments 300]
+# call detection as the app does it (Core Audio listeners) or the old 3 s poll: prints each change, scans, event → detected
+soroka-bench call-watch [--mode events|poll] [--seconds 600]   # idle wake-ups: top -l 1 -stats pid,command,idlew -pid <pid>
 # model load path as the app does it: aot / aotCache / cache / jit + ms (fresh binary name = empty cache namespace)
 soroka-bench runner-load --model <x.aimodel> --compute ane|cpu [--only f1,f2] [--prewarm 1] [--cpu-bridge 0]
                         [--features <raw f16 input> --length <n> --dump <raw f32 output>]   # compare with Python
