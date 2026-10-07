@@ -1,0 +1,15 @@
+[project]
+name = "soroka-coreml-probe-smart-turn"
+version = "0.1.0"
+description = "Probe: Smart Turn v3.2 -> Core ML .mlpackage on the Neural Engine (macOS 26 question)"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "coremltools",
+    "torch==2.13.0",
+    "transformers==4.57.3",
+    "numpy",
+    "soundfile",
+]
+
+[tool.uv]
+package = false

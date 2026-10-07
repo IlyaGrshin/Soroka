@@ -1,0 +1,179 @@
+"""Probe: GigaAM v3 e2e_rnnt encoder (the shipped pal6_v2 graph) -> Core ML .mlpackage (macOS 15 opset).
+
+    uv run export.py --buckets 5 [--layers 2] [--variants fp16 pal6]     # -> out/enc_<variant>_<L>l_<s>s.mlpackage/.mlmodelc
+    uv run export.py --buckets 5 10 15 20 30 --variants pal6 --multi      # one multifunction package, weights shared
+
+Graph = ../palettize_rnnt.py `build pal6_v2`: rnnt_common.Encoder (pad-masked static bucket, int32 `length`, rotary
+attention in query blocks for 20/30 s, time-last masks) with every encoder nn.Linear and the joint's encoder projection
+as a 1x1 conv (probe_buckets.LinearConv). IO = the Core AI asset's encoder_<N>s function:
+    features fp16 [1, 64, T_bucket], length int32 [1]  ->  encoded fp16 [1, 320, T'].
+pal6 = coremltools palettize_weights, k-means 6-bit, per_grouped_channel, group 16, weight threshold 1024 - the same
+settings as coreai_opt's palettize_weights in palettize_rnnt.py, and the same clustering code (kmeans1d for blocks with
+>= 10k fp16 values, sklearn KMeans(random_state=0) otherwise), applied after conversion on fp16 weights.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import common  # noqa: E402  (sets HF_HOME to Tools/convert/.cache/hf)
+import coremltools as ct  # noqa: E402
+import coremltools.optimize.coreml as cto  # noqa: E402
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+from probe_buckets import LinearConv, linears_to_convs  # noqa: E402
+from rnnt_common import BUCKETS, Encoder, load_asr  # noqa: E402
+
+from coremltools.converters.mil import Builder as mb  # noqa: E402
+from coremltools.converters.mil.frontend.torch.ops import _get_inputs  # noqa: E402
+from coremltools.converters.mil.frontend.torch.torch_op_registry import register_torch_op  # noqa: E402
+
+OUT = HERE / "out"
+
+
+# coremltools 9.0 folds aten::Int on a constant with int(x.val); with numpy 2.x a shape-(1,) array no longer converts
+# to a Python scalar (TypeError). Same converter, but through .item().
+@register_torch_op(torch_alias=["int"], override=True)
+def _int(context, node):
+    (x,) = _get_inputs(context, node, expected=1)
+    if x.can_be_folded_to_const():
+        res = mb.const(val=np.int32(np.asarray(x.val).reshape(-1)[0]), name=node.name)
+    else:
+        res = mb.cast(x=mb.squeeze(x=x) if len(x.shape) else x, dtype="int32", name=node.name)
+    context.add(res, node.name)
+
+
+TARGET = ct.target.macOS15
+
+
+class StaticEncoder(torch.nn.Module):
+    def __init__(self, enc):
+        super().__init__()
+        self.enc = enc
+
+    def forward(self, features, length):
+        return self.enc(features, length)
+
+
+def du(p: Path) -> int:
+    return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else p.stat().st_size
+
+
+def encoder(layers: int | None) -> Encoder:
+    asr, _ = load_asr()
+    enc = Encoder(asr).eval()
+    if layers is not None:
+        enc.layers = enc.layers[:layers]
+    linears_to_convs(enc.layers)
+    enc.proj = LinearConv(enc.proj)
+    return enc
+
+
+def convert(enc: Encoder, seconds: int) -> ct.models.MLModel:
+    t = BUCKETS[f"encoder_{seconds}s"]
+    example = (torch.randn(1, common.N_MELS, t), torch.tensor([t - 37], dtype=torch.int32))
+    with torch.no_grad():
+        traced = torch.jit.trace(StaticEncoder(enc).eval(), example, check_trace=False)
+    return ct.convert(
+        traced,
+        inputs=[ct.TensorType("features", shape=(1, common.N_MELS, t), dtype=np.float16),
+                ct.TensorType("length", shape=(1,), dtype=np.int32)],
+        outputs=[ct.TensorType("encoded", dtype=np.float16)],
+        convert_to="mlprogram",
+        minimum_deployment_target=TARGET,
+        compute_precision=ct.precision.FLOAT16,
+    )
+
+
+# The buckets share every weight: memoize the k-means per (weight bytes, settings) so each bucket after the first reuses
+# the clusters instead of re-running them (~11 min per 16-layer bucket otherwise). Same result as running it again.
+from coremltools.optimize.coreml import _quantization_passes as _qp  # noqa: E402
+import hashlib  # noqa: E402
+
+_orig_compress = _qp.palettize_weights.blockwise_compress
+_memo: dict = {}
+
+
+def _memo_compress(original_data, mode, nbits, block_sizes, *a, **kw):
+    key = (hashlib.sha1(np.ascontiguousarray(original_data).tobytes()).hexdigest(), original_data.shape,
+           str(original_data.dtype), mode, nbits, tuple(block_sizes), repr(a), repr(sorted(kw.items())))
+    if key not in _memo:
+        _memo[key] = _orig_compress(original_data, mode, nbits, block_sizes, *a, **kw)
+    return _memo[key]
+
+
+_qp.palettize_weights.blockwise_compress = staticmethod(_memo_compress)
+
+
+def pal6(m: ct.models.MLModel) -> ct.models.MLModel:
+    g = cto.OpPalettizerConfig(mode="kmeans", nbits=6, granularity="per_grouped_channel", group_size=16,
+                               weight_threshold=1024)
+    return cto.palettize_weights(m, cto.OptimizationConfig(global_config=g))
+
+
+def save(m: ct.models.MLModel, stem: str, sizes: dict) -> Path:
+    pkg = OUT / f"{stem}.mlpackage"
+    subprocess.run(["rm", "-rf", str(pkg), str(OUT / f"{stem}.mlmodelc")], check=True)
+    m.save(str(pkg))
+    subprocess.run(["xcrun", "coremlcompiler", "compile", str(pkg), str(OUT)], check=True, capture_output=True)
+    mlc = OUT / f"{stem}.mlmodelc"
+    ops: dict[str, int] = {}
+    for fn in m._mil_program.functions.values():
+        for op in fn.operations:
+            ops[op.op_type] = ops.get(op.op_type, 0) + 1
+    sizes[stem] = {"mlpackage": du(pkg), "mlmodelc": du(mlc), "ops": ops}
+    print(f"  {stem}: mlpackage {du(pkg) / 1e6:.1f} MB, mlmodelc {du(mlc) / 1e6:.1f} MB", flush=True)
+    return pkg
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--buckets", nargs="+", type=int, default=[5])
+    ap.add_argument("--layers", type=int)
+    ap.add_argument("--variants", nargs="+", default=["fp16", "pal6"])
+    ap.add_argument("--multi", action="store_true", help="also save one multifunction package of all buckets")
+    args = ap.parse_args()
+    OUT.mkdir(exist_ok=True)
+    sizes_path = OUT / "sizes.json"
+    sizes = json.loads(sizes_path.read_text()) if sizes_path.exists() else {}
+    enc = encoder(args.layers)
+    tag = f"{args.layers or 16}l"
+    for s in args.buckets:
+        t0 = time.time()
+        fp16 = convert(enc, s)
+        print(f"[{s}s] converted in {time.time() - t0:.0f}s", flush=True)
+        for v in args.variants:
+            t0 = time.time()
+            m = fp16 if v == "fp16" else pal6(fp16)
+            if v != "fp16":
+                print(f"[{s}s] {v} in {time.time() - t0:.0f}s", flush=True)
+            save(m, f"enc_{v}_{tag}_{s}s", sizes)
+    if args.multi:  # one package, one function per bucket; identical const weights are deduplicated by coremltools
+        for v in args.variants:
+            desc = ct.utils.MultiFunctionDescriptor()
+            for s in args.buckets:
+                desc.add_function(str(OUT / f"enc_{v}_{tag}_{s}s.mlpackage"), src_function_name="main",
+                                  target_function_name=f"encoder_{s}s")
+            desc.default_function_name = f"encoder_{args.buckets[0]}s"
+            stem = f"enc_{v}_{tag}_multi"
+            pkg = OUT / f"{stem}.mlpackage"
+            subprocess.run(["rm", "-rf", str(pkg), str(OUT / f"{stem}.mlmodelc")], check=True)
+            t0 = time.time()
+            ct.utils.save_multifunction(desc, str(pkg))
+            subprocess.run(["xcrun", "coremlcompiler", "compile", str(pkg), str(OUT)], check=True,
+                           capture_output=True)
+            sizes[stem] = {"mlpackage": du(pkg), "mlmodelc": du(OUT / f"{stem}.mlmodelc")}
+            print(f"  {stem}: mlpackage {du(pkg) / 1e6:.1f} MB, mlmodelc {du(OUT / f'{stem}.mlmodelc') / 1e6:.1f} MB "
+                  f"({time.time() - t0:.0f}s)", flush=True)
+    sizes_path.write_text(json.dumps(sizes, indent=1) + "\n")
+
+
+if __name__ == "__main__":
+    main()
