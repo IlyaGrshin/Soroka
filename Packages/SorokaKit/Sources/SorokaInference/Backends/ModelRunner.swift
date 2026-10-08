@@ -80,31 +80,24 @@ public enum ModelRuntime {
     /// A model backend exists on this OS (Core ML is everywhere; kept for callers that gate on it).
     public static var isAvailable: Bool { true }
 
-    static func unavailable() -> SorokaError { .unsupported("this model needs macOS 27 (Core AI)") }
+    public static func unavailable() -> SorokaError { .unsupported("this model needs macOS 27 (Core AI)") }
 
-    /// Asset for the active runtime. Core ML: `<name>.aimodel` → `<name>.mlmodelc` next to it when present; without one,
-    /// the Core AI asset where Core AI runs (a forced Core ML runtime on 27 keeps models that have no Core ML variant),
-    /// else the missing `.mlmodelc` (so the load reports `modelNotFound`). Other URLs are returned unchanged.
-    public static func asset(for url: URL) -> URL {
-        asset(for: url, runtime: active, coreAIAvailable: native == .coreAI) { FileManager.default.fileExists(atPath: $0.path) }
-    }
+    /// Asset for the active runtime. Core ML: `<name>.aimodel` → `<name>.mlmodelc` next to it (missing → the load reports
+    /// `modelNotFound`, routing sees the model as not installed). Every shipped model has a Core ML sibling, so a Core ML
+    /// runtime forced on macOS 27 behaves as macOS 26 does (no mixed Core AI / Core ML mode). Other URLs are unchanged.
+    public static func asset(for url: URL) -> URL { asset(for: url, runtime: active) }
 
-    static func asset(for url: URL, runtime: Kind, coreAIAvailable: Bool, exists: (URL) -> Bool) -> URL {
+    static func asset(for url: URL, runtime: Kind) -> URL {
         guard runtime == .coreML, url.pathExtension == "aimodel" else { return url }
-        let coreML = url.deletingPathExtension().appendingPathExtension("mlmodelc")
-        if exists(coreML) || !coreAIAvailable { return coreML }
-        return url
+        return url.deletingPathExtension().appendingPathExtension("mlmodelc")
     }
 
-    /// Relative model paths (routing / pack layout) to try, in order, for the active runtime (see `asset(for:)`).
-    public static func candidates(_ relative: String) -> [String] {
-        candidates(relative, runtime: active, coreAIAvailable: native == .coreAI)
-    }
+    /// Relative model path (routing / pack layout) for the active runtime (see `asset(for:)`), as a list to try.
+    public static func candidates(_ relative: String) -> [String] { candidates(relative, runtime: active) }
 
-    static func candidates(_ relative: String, runtime: Kind, coreAIAvailable: Bool) -> [String] {
+    static func candidates(_ relative: String, runtime: Kind) -> [String] {
         guard runtime == .coreML, relative.hasSuffix(".aimodel") else { return [relative] }
-        let coreML = String(relative.dropLast("aimodel".count)) + "mlmodelc"
-        return coreAIAvailable ? [coreML, relative] : [coreML]
+        return [String(relative.dropLast("aimodel".count)) + "mlmodelc"]
     }
 
     /// Shared runner per asset and load options (`CoreAIRunner.shared` / `CoreMLRunner.shared`). `url` may name the

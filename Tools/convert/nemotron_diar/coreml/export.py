@@ -13,9 +13,9 @@ einsum attention, RoPE rotate-half as a grouped 1x1 conv, LayerNorm by hand), st
 IO: embeds fp16 [1, N, 512], mask fp16 [1, N] -> probs fp16 [1, 8N, 8]. Opset macOS 15, compiled for macOS 26.0.
 pal6 = palettize_weights after conversion with the settings of ../export.py (k-means 6 bit, per_grouped_channel, group
 16, threshold 1024) and its guards: RoPE tables, the rotate-half kernel and the proj / hidden / spk weights stay fp16;
-weights with non-finite values or |w| > 100 and LUTs with NaN centroids are skipped. Like the Core AI asset, matrices with
-|w| >= 6.5504 stay fp16: coreai_opt's k-means rounds in fp16 via w * 1e4, which overflows there and gave NaN LUTs for 4
-FF2 matrices (coremltools' k-means would palettize them: 77.9 MB, fp32 agreement 99.81 vs 99.84 % of frames,
+weights with non-finite values or |w| > 100 and LUTs with NaN centroids are skipped. Like the Core AI asset, the weights
+coreai_opt could not cluster stay fp16 (`kept_fp16_by_coreai`: its kmeans1d rounding overflows for |w| > 6.5504; 4 FF2
+matrices; coremltools' k-means would palettize them: 77.9 MB, fp32 agreement 99.81 vs 99.84 % of frames,
 coreml_probe/RESULTS.md). K-means results are
 memoized in out/kmeans_memo.pkl: the first run takes ~4 min, later runs (other configs: the same weights) seconds.
 """
@@ -50,6 +50,14 @@ def fingerprint(a) -> str:
     return hashlib.sha1(np.sort(np.asarray(a, np.float16).ravel()).tobytes()).hexdigest()
 
 
+def kept_fp16_by_coreai(data) -> bool:
+    """True for a weight the Core AI asset keeps in fp16: coreai_opt clusters a 16-channel group with kmeans1d when it
+    has >= 10 000 fp16 values, and its rounding (w * 1e4 in fp16) overflows for |w| > 6.5504, which gives a non-finite
+    LUT that the export rejects. Smaller groups go through sklearn without that rounding."""
+    w = np.asarray(data, np.float32)
+    return w.size // max(1, w.shape[0]) * 16 >= 10_000 and float(np.abs(w).max()) >= COREAI_FP16_LIMIT
+
+
 def du(p: Path) -> int:
     return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
 
@@ -66,7 +74,7 @@ def pal6(m, skip: set[str]):
         if not np.isfinite(f).all() or np.abs(f).max() > 100:
             stats["non_weights"] += 1
             return None
-        if np.abs(f).max() >= COREAI_FP16_LIMIT:
+        if kept_fp16_by_coreai(data):
             stats["fp16_like_coreai"] += 1
             return None
         res = orig(data, mode, nbits, block_sizes, *a, **kw)

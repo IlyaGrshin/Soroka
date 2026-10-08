@@ -19,23 +19,18 @@ import Testing
         let aimodel = URL(filePath: "/m/gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel")
         let mlmodelc = URL(filePath: "/m/gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc")
         // Core AI runtime: unchanged.
-        #expect(ModelRuntime.asset(for: aimodel, runtime: .coreAI, coreAIAvailable: true) { _ in true } == aimodel)
-        // Core ML with the sibling present: the sibling.
-        #expect(ModelRuntime.asset(for: aimodel, runtime: .coreML, coreAIAvailable: true) { $0 == mlmodelc } == mlmodelc)
-        // Forced Core ML on 27, no Core ML variant: keeps the Core AI asset.
-        #expect(ModelRuntime.asset(for: aimodel, runtime: .coreML, coreAIAvailable: true) { _ in false } == aimodel)
-        // macOS 26 without the variant: the missing .mlmodelc (the load reports modelNotFound).
-        #expect(ModelRuntime.asset(for: aimodel, runtime: .coreML, coreAIAvailable: false) { _ in false } == mlmodelc)
+        #expect(ModelRuntime.asset(for: aimodel, runtime: .coreAI) == aimodel)
+        // Core ML (macOS 26, or forced on 27): always the sibling, present or not (missing = not installed).
+        #expect(ModelRuntime.asset(for: aimodel, runtime: .coreML) == mlmodelc)
         // Other files are never mapped.
         let f32 = URL(filePath: "/m/smart_turn/mel_filters.f32")
-        #expect(ModelRuntime.asset(for: f32, runtime: .coreML, coreAIAvailable: false) { _ in true } == f32)
+        #expect(ModelRuntime.asset(for: f32, runtime: .coreML) == f32)
 
         let relative = "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
         let sibling = "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
-        #expect(ModelRuntime.candidates(relative, runtime: .coreAI, coreAIAvailable: true) == [relative])
-        #expect(ModelRuntime.candidates(relative, runtime: .coreML, coreAIAvailable: true) == [sibling, relative])
-        #expect(ModelRuntime.candidates(relative, runtime: .coreML, coreAIAvailable: false) == [sibling])
-        #expect(ModelRuntime.candidates("x/vocab.json", runtime: .coreML, coreAIAvailable: false) == ["x/vocab.json"])
+        #expect(ModelRuntime.candidates(relative, runtime: .coreAI) == [relative])
+        #expect(ModelRuntime.candidates(relative, runtime: .coreML) == [sibling])
+        #expect(ModelRuntime.candidates("x/vocab.json", runtime: .coreML) == ["x/vocab.json"])
     }
 
     @Test func functionOrderIsNumeric() {

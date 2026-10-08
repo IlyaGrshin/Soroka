@@ -44,6 +44,21 @@ import Testing
         #expect(assets.all.count == 2)
     }
 
+    /// A macOS 26 pack has only the `.mlmodelc` files: the Core AI names still resolve (each runner maps its URL), so the
+    /// step is the step asset, not the encoder asset.
+    @Test func coreMLPackLayoutResolvesByTheMLModelcSiblings() throws {
+        let dir = try Self.directory(["p_ane_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
+        let url = dir.appending(path: "p_ane_pal6.aimodel")
+        let assets = ParakeetEngine.Assets.resolve(url) {
+            FileManager.default.fileExists(atPath: ModelRuntime.asset(for: $0, runtime: .coreML).path)
+        }
+        #expect(assets.offline == url && assets.stream == url)
+        #expect(assets.step.lastPathComponent == "p_step_fp16.aimodel")
+        // The same directory seen by Core AI (no .aimodel): nothing found, everything falls back to the given asset.
+        let coreAI = ParakeetEngine.Assets.resolve(url) { FileManager.default.fileExists(atPath: $0.path) }
+        #expect(coreAI.step == url)
+    }
+
     /// Stream word times: token at frame f of a range starting at sample s → (s + 1280 f) / 16000 s; a word spans its
     /// first token's frame to its last token's frame + 80 ms; the last word stays open until the next one starts.
     @Test func streamWordTimesFromEmissionFrames() {

@@ -37,7 +37,7 @@ enum SettingsKey {
     /// Microphone between dictations: `MicKeepWarm` raw value.
     static let micKeepWarm = "micKeepWarm"
     /// Debug builds only: model runtime ("coreai" | "coreml", `ModelRuntime.Kind`), read once at launch. "coreml" runs
-    /// the models that have a Core ML variant through Core ML (the macOS 26 path) on macOS 27.
+    /// every model through Core ML (the macOS 26 path) on macOS 27: models without their `.mlmodelc` count as missing.
     static let modelRuntime = "modelRuntime"
 
     static func registerDefaults() {

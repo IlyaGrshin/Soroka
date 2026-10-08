@@ -121,6 +121,51 @@ enum RuntimeParityModels {
 
     static func covered(_ segments: [Range<Int>], _ sample: Int) -> Bool { segments.contains { $0.contains(sample) } }
 
+    // MARK: - Encoder functions (Parakeet buckets + streaming window)
+
+    /// `--kind encoder --model <x.aimodel> [--calls 50] [--gap-ms 0]`: warm latency of every function of a multifunction
+    /// encoder asset on each runtime (Neural Engine, inputs zero-filled, a mid-length `length`), calls alternating.
+    static func encoder(_ args: Arguments) async throws {
+        let model = URL(filePath: try args.require("model"))
+        let (coreAI, aiLoad) = try await loaded(.coreAI) { try await ModelRuntime.load(url: model, computeUnit: .neuralEngine) }
+        let (coreML, mlLoad) = try await loaded(.coreML) { try await ModelRuntime.load(url: model, computeUnit: .neuralEngine) }
+        print(String(format: "load: Core AI %.0f ms, Core ML %.0f ms", aiLoad, mlLoad))
+        let calls = args.int("calls", default: 50)
+        let gap = args.int("gap-ms", default: 0)
+        var summary: [String: Any] = ["loadMs": ["coreai": aiLoad, "coreml": mlLoad]]
+        for function in coreML.functionNames where coreAI.functionNames.contains(function) {
+            var times: [String: [Double]] = ["coreai": [], "coreml": []]
+            for _ in 0..<calls {
+                for (name, runner) in [("coreai", coreAI), ("coreml", coreML)] {
+                    let shape = try await inputShape(runner, function: function)
+                    let inputs: [String: (values: [Float], shape: [Int])] = [
+                        "features": ([Float](repeating: 0.1, count: shape.reduce(1, *)), shape),
+                        "length": ([Float(shape.last! * 3 / 4)], [1]),
+                    ]
+                    if gap > 0 { try await Task.sleep(for: .milliseconds(gap)) }
+                    let start = Timestamp.now()
+                    _ = try await runner.run(inputs: inputs, output: "encoded", function: function)
+                    times[name]!.append(start.milliseconds(to: .now()))
+                }
+            }
+            let p = times.mapValues { ["p50": percentile($0, 0.5), "p95": percentile($0, 0.95)] }
+            summary[function] = p
+            print(String(format: "%@: P50 / P95 Core AI %.2f / %.2f ms, Core ML %.2f / %.2f ms", function, p["coreai"]!["p50"]!,
+                         p["coreai"]!["p95"]!, p["coreml"]!["p50"]!, p["coreml"]!["p95"]!))
+        }
+        try write(summary, args, suite: "runtime-parity-encoder")
+    }
+
+    /// `features` shape of one function: the static bucket length is in the function name's bucket table.
+    static func inputShape(_ runner: any ModelRunner, function: String) async throws -> [Int] {
+        let frames: [String: Int] = ["encoder_5s": 500, "encoder_10s": 1000, "encoder_15s": 1500, "encoder_20s": 2000,
+                                     "encoder_30s": 3000, "encoder_stream_560ms": 616]
+        guard let t = frames[function], let mels = runner.inputShape("features")?[1] else {
+            throw SorokaError.invalidModel("\(function): unknown static input")
+        }
+        return [1, mels, t]
+    }
+
     // MARK: - Smart Turn
 
     static func turn(_ args: Arguments) async throws {
