@@ -17,6 +17,8 @@ Bench/.venv/
 __pycache__/
 *.aimodel
 *.aimodelc
+*.mlmodelc
+*.mlpackage
 .claude/
 .wrangler/
 dist/
