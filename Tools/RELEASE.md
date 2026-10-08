@@ -78,11 +78,14 @@ $B/generate_keys -x sparkle_private.key   # резервная копия при
 Модели не входят в DMG. Онбординг (шаг «Языки») и Настройки → Модели скачивают пакеты с
 `https://soroka-nest.<домен>` — Worker `Tools/cloudflare/nest-worker` перед приватным бакетом R2 `soroka-nest`.
 
-| пакет | состав | скачать / на диске (0.2.0, 2026-10-06) | AOT h16g (отложено) |
-|---|---|---|---|
-| `core` (всегда) | Silero VAD, Smart Turn, Nemotron 3 Diarization low_pal6 | 102.8 / 102 МБ, 2 части | +16 МБ |
-| `ru` | GigaAM v3 e2e_rnnt pal6_v2 + шаг decoder/joint + веса Swift-декодера, front-end | 176.2 / 175.8 МБ, 2 части | +205 МБ |
-| `en` | Parakeet Unified EN v3 (один ANE-ассет: stream + offline) + шаг | 620.8 / 604.5 МБ, 7 частей | +684 МБ |
+| пакет | состав | скачать / на диске, Core AI (0.2.1, 2026-10-08) | то же, Core ML (macOS 26) | AOT h16g (отложено) |
+|---|---|---|---|---|
+| `core` (всегда) | Silero VAD, Smart Turn, Nemotron 3 Diarization very_low_pal6 | 102.8 / 102 МБ, 2 части | 104.9 / 102.8 МБ, 2 части | +16 МБ |
+| `ru` | GigaAM v3 e2e_rnnt pal6_v2 + шаг decoder/joint + веса Swift-декодера, front-end | 176.2 / 175.8 МБ, 2 части | 180.4 / 178.3 МБ, 2 части | +205 МБ |
+| `en` | Parakeet Unified EN v3 (один ANE-ассет: stream + offline) + шаг | 620.8 / 604.5 МБ, 7 частей | 570.4 / 561.3 МБ, 6 частей | +684 МБ |
+
+`approxBytes` в `packs.json` — размер скачивания из последнего манифеста (приложение показывает его, пока манифест
+не загружен); после сборки новых пакетов обновите его вместе с этой таблицей.
 
 Состав задаёт `Packages/SorokaKit/Sources/SorokaDelivery/Resources/packs.json` (пути внутри папки моделей, в
 последнем компоненте можно `*`, `exclude` убирает лишнее). Новое имя файла Parakeet меняет только этот файл. Версия

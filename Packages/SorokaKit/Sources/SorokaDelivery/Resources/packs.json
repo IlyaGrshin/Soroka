@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "about": "Downloadable model packs. `files` are paths relative to the models directory (the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh); the last component may be a glob (*, ?, [...]), `exclude` filters matched names. The app installs a pack into models/<id>/<path>. AOT add-ons are found automatically: <name>.<arch>.aimodelc next to an included <name>.aimodel becomes a per-architecture add-on. Versions are content hashes computed by soroka-pack; approxBytes is shown before the signed manifest is loaded. `title`/`detail` are Russian (the fallback); `titles`/`details` map language codes to the text shown in that UI language and are copied into the manifest. Tools/pack_models.sh builds and publishes (Tools/RELEASE.md, «Модели»). `runtimes` (optional) lists a pack's files for another model runtime: \"coreml\" = the Core ML `.mlmodelc` siblings of the Core AI assets for macOS 26 (Tools/convert/<model>/coreml), built by soroka-pack as a variant of the same pack (own version and archive) that only the Core ML runtime installs; its `minAppVersion` is the first app with the Core ML runtime (older apps ignore the key and install the base files).",
+  "about": "Downloadable model packs. `files` are paths relative to the models directory (the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh); the last component may be a glob (*, ?, [...]), `exclude` filters matched names. The app installs a pack into models/<id>/<path>. AOT add-ons are found automatically: <name>.<arch>.aimodelc next to an included <name>.aimodel becomes a per-architecture add-on. Versions are content hashes computed by soroka-pack; approxBytes is the download (archive) size from the latest manifest, rounded to MB; it is shown before the signed manifest is loaded (as the download and, roughly, the disk size). `title`/`detail` are Russian (the fallback); `titles`/`details` map language codes to the text shown in that UI language and are copied into the manifest. Tools/pack_models.sh builds and publishes (Tools/RELEASE.md, «Модели»). `runtimes` (optional) lists a pack's files for another model runtime: \"coreml\" = the Core ML `.mlmodelc` siblings of the Core AI assets for macOS 26 (Tools/convert/<model>/coreml), built by soroka-pack as a variant of the same pack (own version and archive) that only the Core ML runtime installs; its `minAppVersion` is the first app with the Core ML runtime (older apps ignore the key and install the base files).",
   "packs": [
     {
       "id": "core",
@@ -11,7 +11,7 @@
       "languages": [],
       "required": true,
       "minAppVersion": "0.2.1",
-      "approxBytes": 301000000,
+      "approxBytes": 103000000,
       "files": [
         "silero_vad/silero_vad_v6_fp32_explicit.aimodel",
         "smart_turn/smart_turn_v3_2_fp16.aimodel",
@@ -87,7 +87,7 @@
       "languages": ["en"],
       "required": false,
       "minAppVersion": "0.1.0",
-      "approxBytes": 1157000000,
+      "approxBytes": 621000000,
       "files": [
         "parakeet_unified_en/parakeet_unified_en_*.aimodel",
         "parakeet_unified_en/mel_filters.f32",
@@ -97,7 +97,7 @@
       "exclude": ["*_[0-9][0-9][0-9][0-9][0-9][0-9].aimodel", "*_fp32*.aimodel", "*_int[48]*.aimodel"],
       "runtimes": {
         "coreml": {
-          "approxBytes": 565000000,
+          "approxBytes": 570000000,
           "minAppVersion": "0.2.1",
           "files": [
             "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
