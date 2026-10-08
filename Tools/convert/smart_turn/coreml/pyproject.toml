@@ -1,0 +1,15 @@
+[project]
+name = "soroka-coreml-smart-turn"
+version = "0.1.0"
+description = "Smart Turn v3.2 -> Core ML (macOS 26 path): production export of the fp16 asset"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "coremltools",
+    "torch==2.13.0",
+    "transformers==4.57.3",
+    "numpy",
+    "soundfile",
+]
+
+[tool.uv]
+package = false
