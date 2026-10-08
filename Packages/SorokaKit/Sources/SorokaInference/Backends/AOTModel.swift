@@ -19,6 +19,7 @@ public enum AOTModel {
     /// Requires: Neural-Engine runner without `expectFrequentReshapes`, an `.aimodelc` for this device's architecture
     /// whose `metadata.json` `sourceHash` matches the source asset's `main.hash` (i.e. built from this very `.aimodel`),
     /// no crash recorded while loading it, and `SOROKA_AOT` ≠ `0`.
+    @available(macOS 27, *)
     public static func compiledURL(for url: URL, options: SpecializationOptions,
                                    architecture: String = AIModel.deviceArchitectureName,
                                    guardDirectory: URL = CrashGuard.defaultDirectory) -> URL? {
@@ -89,20 +90,21 @@ public enum ModelLoadSource: String, Sendable {
 /// One model to specialize ahead of use (`CoreAIRunner.prewarm`).
 public struct ModelPrewarmRequest: Sendable, Hashable {
     public var url: URL
-    public var computeUnit: ComputeUnitKind?
+    public var computeUnit: ComputeUnit?
     public var expectFrequentReshapes: Bool
     /// Functions to load (nil = all). Loading validates the cache entry; functions are released afterwards.
     public var only: Set<String>?
 
-    public init(url: URL, computeUnit: ComputeUnitKind?, expectFrequentReshapes: Bool = false, only: Set<String>? = nil) {
+    public init(url: URL, computeUnit: ComputeUnit?, expectFrequentReshapes: Bool = false, only: Set<String>? = nil) {
         self.url = url
         self.computeUnit = computeUnit
         self.expectFrequentReshapes = expectFrequentReshapes
         self.only = only
     }
 
+    @available(macOS 27, *)
     var options: SpecializationOptions {
-        var options = computeUnit.map { SpecializationOptions(preferredComputeUnitKind: $0) } ?? .default
+        var options = computeUnit.map { SpecializationOptions(preferredComputeUnitKind: $0.coreAI) } ?? .default
         options.expectFrequentReshapes = expectFrequentReshapes
         return options
     }
@@ -110,6 +112,7 @@ public struct ModelPrewarmRequest: Sendable, Hashable {
 
 /// Serializes loads of the same (asset, options): a runner created while a prewarm is specializing its asset waits
 /// for it and then hits the cache, instead of running a second multi-GB specialization in parallel.
+@available(macOS 27, *)
 actor SpecializationGate {
     static let shared = SpecializationGate()
     struct Key: Hashable {

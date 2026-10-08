@@ -1,5 +1,6 @@
 import CoreAI
 
+@available(macOS 27, *)
 extension NDArray {
     /// Contiguous NDArray filled with one memcpy. `NDArray(scalars:shape:)` copies element by element through a
     /// generic Sequence (~35 ns/element: 155 ms for Whisper's 4.6 M-element KV cache).

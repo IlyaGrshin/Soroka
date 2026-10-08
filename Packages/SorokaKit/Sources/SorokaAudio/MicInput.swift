@@ -42,7 +42,7 @@ final class EngineMicInput: MicInput {
 
     init(_ context: MicInputContext, pinDevice: Bool) throws {
         let input = engine.inputNode
-        input.withAudioUnit { unit in
+        let configure = { (unit: AudioUnit?) in
             guard let unit else { return }
             if pinDevice, var device = context.device {
                 AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
@@ -51,6 +51,11 @@ final class EngineMicInput: MicInput {
             var frames = context.ioBufferFrames
             AudioUnitSetProperty(unit, kAudioDevicePropertyBufferFrameSize, kAudioUnitScope_Global, 0,
                                  &frames, UInt32(MemoryLayout<UInt32>.size))
+        }
+        if #available(macOS 27, *) {
+            input.withAudioUnit { configure($0) }
+        } else {
+            configure(input.audioUnit)
         }
         let rate = input.outputFormat(forBus: 0).sampleRate
         guard rate > 0 else { throw SorokaError.audio("No microphone input (0 Hz)") }
@@ -67,8 +72,12 @@ final class EngineMicInput: MicInput {
             return noErr
         }
         engine.attach(sink)
-        try engine.connectNode(input, to: sink, format: AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate,
-                                                                  channels: 1, interleaved: false))
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)
+        if #available(macOS 27, *) {
+            try engine.connectNode(input, to: sink, format: format)
+        } else {
+            engine.connect(input, to: sink, format: format)
+        }
         engine.prepare()
         // The engine stops itself on a configuration change (device rate/format, device gone) and posts this.
         let onReconfigure = context.onReconfigure

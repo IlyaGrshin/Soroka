@@ -1,7 +1,6 @@
 import AppKit
 import Observation
 import os
-import CoreAI
 import SorokaAudio
 import SorokaCore
 import SorokaInference
@@ -253,7 +252,7 @@ final class AppModel {
             guard seen.insert(url).inserted else { return nil }
             return ModelPrewarmRequest(url: url, computeUnit: Routing.computeUnit(route.choice))
         }
-        _ = CoreAIRunner.prewarm(requests)
+        _ = ModelRuntime.prewarm(requests)
         attachTurnDetector(enabled: turnDetection)
     }
 

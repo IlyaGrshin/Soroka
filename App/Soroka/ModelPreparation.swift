@@ -1,4 +1,3 @@
-import CoreAI
 import Foundation
 import Observation
 import SorokaInference
@@ -273,7 +272,7 @@ struct PreparationEstimates: @unchecked Sendable {
     static let defaultsKey = "modelPreparationSeconds"
     var defaults: UserDefaults = .standard
     var osBuild: String = Self.currentOSBuild
-    var architecture: String = AIModel.deviceArchitectureName
+    var architecture: String = ModelRuntime.deviceArchitectureName ?? "none"
 
     private func key(file: String, unit: String) -> String { [file, unit, osBuild, architecture].joined(separator: "|") }
 

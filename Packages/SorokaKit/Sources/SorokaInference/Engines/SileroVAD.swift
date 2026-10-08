@@ -4,6 +4,7 @@ import SorokaAudio
 
 /// Silero VAD v6 (MIT) via Core AI, explicit-state asset from `Tools/convert/silero_vad`.
 /// 512-sample windows (32 ms) with a 64-sample context; CPU-only (~66 µs/window, ANE/GPU are ~10× slower).
+@available(macOS 27, *)
 public actor SileroVAD: VoiceActivityDetector {
     public nonisolated let frameSize = 512
     private let runner: CoreAIRunner

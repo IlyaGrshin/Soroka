@@ -17,9 +17,10 @@ import SorokaMetrics
 /// so every engine on a runner shares one queue, and a call never finds its shape's buffers checked out by another
 /// (which would send it down the leaking runtime-allocated path). Engines get runners from `shared(…)`: one runner
 /// per asset and load options for as long as any engine holds it.
-public actor CoreAIRunner {
-    public let url: URL
-    public let functionName: String
+@available(macOS 27, *)
+public actor CoreAIRunner: ModelRunner {
+    public nonisolated let url: URL
+    public nonisolated let functionName: String
     /// Primary function (replaced once when a CPU bridge hands over to the Neural Engine).
     private var function: InferenceFunction
     /// All functions of the asset (multi-function assets, e.g. static-shape buckets `main_s5` … `main_s30`).
@@ -275,7 +276,7 @@ public actor CoreAIRunner {
 
     /// Prewarms several assets with the same compute unit (all functions).
     @discardableResult
-    public static func prewarm(urls: [URL], computeUnit: ComputeUnitKind?,
+    public static func prewarm(urls: [URL], computeUnit: ComputeUnit?,
                                priority: TaskPriority = .utility) -> Task<Void, Never> {
         prewarm(urls.map { ModelPrewarmRequest(url: $0, computeUnit: computeUnit) }, priority: priority)
     }
@@ -290,7 +291,7 @@ public actor CoreAIRunner {
 
     /// Runs the function with Float32 inputs and returns the requested output as Float32 + shape.
     public func run(inputs: [String: (values: [Float], shape: [Int])], output: String,
-                    function name: String? = nil) async throws -> (values: [Float], shape: [Int]) {
+                    function name: String?) async throws -> (values: [Float], shape: [Int]) {
         try await gate.acquire()
         defer { gate.release() }
         guard let function = name.map({ functions[$0] }) ?? self.function else {
@@ -443,4 +444,18 @@ public actor CoreAIRunner {
         return out
     }
 
+    /// `AIModel.deviceArchitectureName` (AOT add-ons).
+    public static var deviceArchitectureName: String { AIModel.deviceArchitectureName }
+}
+
+@available(macOS 27, *)
+extension ComputeUnit {
+    /// The Core AI compute unit.
+    public var coreAI: ComputeUnitKind {
+        switch self {
+        case .cpu: .cpu
+        case .gpu: .gpu
+        case .neuralEngine: .neuralEngine
+        }
+    }
 }

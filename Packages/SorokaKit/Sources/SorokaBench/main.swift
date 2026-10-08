@@ -11,29 +11,40 @@ import Foundation
 ///       (~/Library/Application Support/Soroka-Dev/dataset/dictation/*/manifest.jsonl); a directory works too
 let args = Arguments(CommandLine.arguments)
 
-do {
-    switch args.command {
-    case "asr": try await ASRSuite.run(args)
-    case "perf-dictation": try await DictationPerfSuite.run(args)
-    case "model-load": try await ModelLoadSuite.run(args)
-    case "runner-load": try await RunnerLoadSuite.run(args)
-    case "leak": try await LeakSuite.run(args)
-    case "asr-stream": try await StreamSuite.run(args)
-    case "calls": CallsSuite.run(args)
-    case "call-watch": try await CallWatchSuite.run(args)
-    case "call-sim": try await CallSimSuite.run(args)
-    case "diarize": try await DiarizeSuite.run(args)
-    case "live-diarize": try await LiveDiarizeSuite.run(args)
-    case "search": try SearchSuite.run(args)
-    case "calls-list": try CallsListSuite.run(args)
-    case "call-vad": try await CallVADSuite.run(args)
-    case "mic-start": try await MicStartSuite.run(args)
-    case "lid": try await LIDSuite.run(args)
-    case "call-mix": try await CallMixSuite.run(args)
-    default:
-        print("usage: soroka-bench <asr|perf-dictation|model-load> [options]  (see Bench/README.md)")
-    }
-} catch {
-    FileHandle.standardError.write(Data("error: \(String(reflecting: error))\n".utf8))
+// The models run on Core AI (macOS 27); the bench has no macOS 26 path yet.
+if #available(macOS 27, *) {
+    await run(args)
+} else {
+    FileHandle.standardError.write(Data("soroka-bench needs macOS 27 (Core AI)\n".utf8))
     exit(1)
+}
+
+@available(macOS 27, *)
+func run(_ args: Arguments) async {
+    do {
+        switch args.command {
+        case "asr": try await ASRSuite.run(args)
+        case "perf-dictation": try await DictationPerfSuite.run(args)
+        case "model-load": try await ModelLoadSuite.run(args)
+        case "runner-load": try await RunnerLoadSuite.run(args)
+        case "leak": try await LeakSuite.run(args)
+        case "asr-stream": try await StreamSuite.run(args)
+        case "calls": CallsSuite.run(args)
+        case "call-watch": try await CallWatchSuite.run(args)
+        case "call-sim": try await CallSimSuite.run(args)
+        case "diarize": try await DiarizeSuite.run(args)
+        case "live-diarize": try await LiveDiarizeSuite.run(args)
+        case "search": try SearchSuite.run(args)
+        case "calls-list": try CallsListSuite.run(args)
+        case "call-vad": try await CallVADSuite.run(args)
+        case "mic-start": try await MicStartSuite.run(args)
+        case "lid": try await LIDSuite.run(args)
+        case "call-mix": try await CallMixSuite.run(args)
+        default:
+            print("usage: soroka-bench <asr|perf-dictation|model-load> [options]  (see Bench/README.md)")
+        }
+    } catch {
+        FileHandle.standardError.write(Data("error: \(String(reflecting: error))\n".utf8))
+        exit(1)
+    }
 }

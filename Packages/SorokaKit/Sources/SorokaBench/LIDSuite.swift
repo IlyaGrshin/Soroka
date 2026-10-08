@@ -11,6 +11,7 @@ import SorokaMetrics
 /// frames were seen (like the live decision window). Writes one row per (item, duration) with both recognizers'
 /// `DecodeStats`, the identifier's decision and timings → `<out>/<stamp>-lid/features.jsonl`
 /// (fit/score: `Bench/scripts/lid_eval.py`).
+@available(macOS 27, *)
 enum LIDSuite {
     struct Row: Encodable {
         var set: String

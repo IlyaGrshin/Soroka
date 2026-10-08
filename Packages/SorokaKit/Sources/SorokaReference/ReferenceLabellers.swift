@@ -12,6 +12,7 @@ import SorokaMetrics
 // MARK: - LS-EEND
 
 /// LS-EEND frames (100 ms) → smoothed spans. `minTurn: 0` reproduces the old per-frame argmax behaviour.
+@available(macOS 27, *)
 public final class LSEENDLabeller: LiveSpeakerLabeller, @unchecked Sendable {
     let stream: LSEENDDiarizer.Stream
     var smoother: SpeakerTurnSmoother
@@ -157,6 +158,7 @@ public struct OnlineSpeakerClusters: Sendable {
 /// the 10 s context, overlap excluded), local speakers are matched to running centroids, and the mapped activity
 /// is averaged on a 100 ms grid over all windows that saw it. A grid frame is final `latency` seconds after it
 /// was heard, then `SpeakerTurnSmoother` confirms turns.
+@available(macOS 27, *)
 public final class EmbeddingLabeller: LiveSpeakerLabeller, @unchecked Sendable {
     public enum Segmenter: Sendable {
         case segmentation

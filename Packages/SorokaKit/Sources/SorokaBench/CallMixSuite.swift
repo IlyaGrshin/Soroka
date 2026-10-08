@@ -16,6 +16,7 @@ import SorokaReference
 ///       [--lid-window 30] [--captions true] [--only id,id] --out <dir>
 /// Writes `<call>.json` (live/final segments with language, caption events, timings); score with
 /// `Bench/scripts/score_call_mix.py <run>`.
+@available(macOS 27, *)
 enum CallMixSuite {
     struct Item: Decodable { var id: String; var kind: String; var app: String; var mic: String; var ref: String }
 
@@ -196,6 +197,7 @@ enum CallMixSuite {
 
 /// Collects caption updates with the audio time at which they were produced; lets the feeder wait until each
 /// chunk was consumed (labels then reach the captions before the next chunk, like in real time).
+@available(macOS 27, *)
 actor CaptionCollector {
     private(set) var events: [CallMixSuite.Caption] = []
     private var time = 0.0

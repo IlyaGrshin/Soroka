@@ -2,6 +2,7 @@ import CoreAI
 import Foundation
 import Synchronization
 
+@available(macOS 27, *)
 extension CoreAIRunner {
     /// A runner for these load parameters, shared by every engine that asks while one holds it: engines of the same
     /// model (dictation and calls both use GigaAM e2e_rnnt) keep one copy in memory and one `run` queue on the ANE.
@@ -63,10 +64,12 @@ private struct SharedRunnerKey: Hashable {
     let cpuBridgeAfter: String
 }
 
+@available(macOS 27, *)
 private struct WeakRunner {
     weak var runner: CoreAIRunner?
 }
 
+@available(macOS 27, *)
 private enum SharedRunners {
     enum Slot {
         case loading(Task<CoreAIRunner, any Error>)

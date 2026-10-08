@@ -6,7 +6,7 @@ let package = Package(
     // User-facing messages (errors, speaker labels, export headings, routing names) are written in Russian and
     // translated in each target's Resources/Localizable.xcstrings; logs and `description` stay English.
     defaultLocalization: "ru",
-    platforms: [.macOS("27.0")],
+    platforms: [.macOS("26.0")],
     products: [
         .library(name: "SorokaKit", targets: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",

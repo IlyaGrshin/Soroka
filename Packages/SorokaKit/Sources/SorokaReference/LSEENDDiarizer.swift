@@ -9,6 +9,7 @@ import SorokaMetrics
 /// LS-EEND (MIT) streaming end-to-end diarization on Core AI (CPU), port of
 /// `Tools/convert/diarization/ls_eend_stream.py`: 8 kHz logmel23 + causal cumulative mean normalization + splice ±7,
 /// one model step per 100 ms with explicit recurrent state; outputs lag by 9 steps (0.9 s) + 70 ms splice lookahead.
+@available(macOS 27, *)
 public final class LSEENDDiarizer: @unchecked Sendable {
     static let rate = 8_000.0, win = 200, hop = 80, nFFT = 256, context = 7, sub = 10, delay = 9, mels = 23, bins = 129
     static let stateNames = ["enc_kv", "enc_scale", "enc_conv", "cnn_buf", "dec_kv", "dec_scale"]

@@ -8,6 +8,7 @@ import SorokaMetrics
 /// Whisper large-v3-turbo (and the RU fine-tune) exported by `Tools/convert/whisper`: three single-function assets
 /// `<stem>_<variant>_{encoder,cross_kv,decoder}.aimodel`, explicit KV cache, greedy decoding.
 /// Reference baseline for the bench only (not shipped): CPU-only, fixed 30 s window.
+@available(macOS 27, *)
 public final class WhisperEngine: ASREngine, @unchecked Sendable {
     public let descriptor: EngineDescriptor
     private let prefix: String

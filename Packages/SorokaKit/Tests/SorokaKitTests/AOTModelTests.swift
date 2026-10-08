@@ -18,14 +18,17 @@ import Testing
         return (asset, compiled, dir.appending(path: "guard"))
     }
 
-    static let ane = SpecializationOptions(preferredComputeUnitKind: .neuralEngine)
+    @available(macOS 27, *)
+    static var ane: SpecializationOptions { SpecializationOptions(preferredComputeUnitKind: .neuralEngine) }
 
+    @available(macOS 27, *)
     @Test func picksMatchingArchitectureForNeuralEngine() throws {
         let f = try Self.fixture()
         #expect(AOTModel.compiledURL(for: f.asset, options: Self.ane, architecture: "h16g", guardDirectory: f.guardDir) == f.compiled)
         #expect(AOTModel.compiledURL(for: f.asset, options: Self.ane, architecture: "h15g", guardDirectory: f.guardDir) == nil)
     }
 
+    @available(macOS 27, *)
     @Test func onlyForNeuralEngineWithoutReshapes() throws {
         let f = try Self.fixture()
         let cpu = SpecializationOptions(preferredComputeUnitKind: .cpu)
@@ -36,11 +39,13 @@ import Testing
         #expect(AOTModel.compiledURL(for: f.asset, options: reshapes, architecture: "h16g", guardDirectory: f.guardDir) == nil)
     }
 
+    @available(macOS 27, *)
     @Test func staleCompiledAssetIsIgnored() throws {
         let f = try Self.fixture(compiledHash: String(repeating: "AB", count: 32))
         #expect(AOTModel.compiledURL(for: f.asset, options: Self.ane, architecture: "h16g", guardDirectory: f.guardDir) == nil)
     }
 
+    @available(macOS 27, *)
     @Test func repeatedUnfinishedLoadsDisableTheCompiledAsset() throws {
         let f = try Self.fixture()
         let guardFile = AOTModel.CrashGuard(directory: f.guardDir)
@@ -53,6 +58,7 @@ import Testing
         #expect(AOTModel.compiledURL(for: f.asset, options: Self.ane, architecture: "h16g", guardDirectory: f.guardDir) == f.compiled)
     }
 
+    @available(macOS 27, *)
     @Test func gateSerializesSameKey() async throws {
         let key = SpecializationGate.Key(path: "/x-\(UUID())", options: Self.ane)
         let log = LogBox()
@@ -65,6 +71,7 @@ import Testing
         #expect(log.items == ["a+", "a-", "b+", "b-"])
     }
 
+    @available(macOS 27, *)
     @Test func resultWithinTimeout() async throws {
         let fast = Task<Int, any Error> { 7 }
         #expect(try await CoreAIRunner.result(of: fast, within: .seconds(5)) == 7)

@@ -1,4 +1,3 @@
-import CoreAI
 import Foundation
 import SorokaCore
 import SorokaMetrics
@@ -14,13 +13,13 @@ public protocol TurnDetector: Sendable {
 /// Static input [1, 80, 800] (last 8 s) → ANE (~1.5 ms/call; CPU fp16 ~3.9 ms).
 public final class SmartTurnDetector: TurnDetector, Sendable {
     public static let windowSamples = 128_000
-    private let runner: CoreAIRunner
+    private let runner: any ModelRunner
     private let frontend: LogMelFrontend
 
-    public init(modelURL: URL, computeUnit: ComputeUnitKind = .neuralEngine) async throws {
+    public init(modelURL: URL, computeUnit: ComputeUnit = .neuralEngine) async throws {
         let filters = try LogMelFrontend.readFloats(modelURL.deletingLastPathComponent().appending(path: "mel_filters.f32"))
         frontend = try LogMelFrontend(config: Self.frontendConfig, filters: filters)
-        runner = try await CoreAIRunner(url: modelURL, computeUnit: computeUnit)
+        runner = try await ModelRuntime.load(url: modelURL, computeUnit: computeUnit)
     }
 
     /// Whisper log-mel, 80 bins; `validFramesOnly` drops the trailing STFT frame (128 000 samples → 800 frames).

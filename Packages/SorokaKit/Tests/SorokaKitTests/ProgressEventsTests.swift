@@ -27,6 +27,7 @@ import Testing
         #expect(!ModelLoadEvents.inProgress.contains { $0.load == load })
     }
 
+    @available(macOS 27, *)
     @Test func prewarmQueuesOnlyExistingFilesAndReportsFailure() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "prewarm-\(UUID().uuidString)")
         let bogus = dir.appending(path: "bogus.aimodel")

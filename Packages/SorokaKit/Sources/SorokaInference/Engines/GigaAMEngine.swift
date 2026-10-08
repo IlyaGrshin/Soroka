@@ -1,4 +1,3 @@
-import CoreAI
 import Foundation
 import SorokaCore
 import SorokaMetrics
@@ -9,7 +8,7 @@ import Synchronization
 public final class GigaAMEngine: ASREngine, @unchecked Sendable {
     public let descriptor: EngineDescriptor
     public let modelURL: URL
-    public let computeUnit: ComputeUnitKind?
+    public let computeUnit: ComputeUnit?
     public var expectFrequentReshapes = false
 
     /// Encoder subsampling factor: one output frame per `stride` feature frames.
@@ -21,10 +20,10 @@ public final class GigaAMEngine: ASREngine, @unchecked Sendable {
     private let decoder: CTCGreedyDecoder
     /// Set by `prepare()`; shared with other engines on the same asset (`CoreAIRunner.shared`, which also serializes
     /// its `run` calls).
-    private let loaded = Mutex<CoreAIRunner?>(nil)
+    private let loaded = Mutex<(any ModelRunner)?>(nil)
 
     public init(modelURL: URL, quantization: String, stride: Int = 4, inputName: String = "features",
-                outputName: String = "logits", computeUnit: ComputeUnitKind? = nil) throws {
+                outputName: String = "logits", computeUnit: ComputeUnit? = nil) throws {
         let directory = modelURL.deletingLastPathComponent()
         self.modelURL = modelURL
         self.stride = stride
@@ -43,7 +42,7 @@ public final class GigaAMEngine: ASREngine, @unchecked Sendable {
     public func prepare() async throws {
         if loaded.withLock({ $0 == nil }) {
             let only = ProcessInfo.processInfo.environment["SOROKA_ONLY_FUNCS"].map { Set($0.split(separator: ",").map(String.init)) }
-            let runner = try await CoreAIRunner.shared(url: modelURL, computeUnit: computeUnit,
+            let runner = try await ModelRuntime.shared(url: modelURL, computeUnit: computeUnit,
                                                        expectFrequentReshapes: expectFrequentReshapes, only: only)
             loaded.withLock { $0 = $0 ?? runner }
             if ProcessInfo.processInfo.environment["SOROKA_DEBUG"] != nil { print("runner loaded:", runner.functionNames) }
@@ -94,7 +93,7 @@ public final class GigaAMEngine: ASREngine, @unchecked Sendable {
     }
 
     /// `main_s5`, `main_s10`, … → sorted (seconds, function) pairs; empty for dynamic-shape assets.
-    func staticBuckets(_ runner: CoreAIRunner) -> [(seconds: Int, function: String)] {
+    func staticBuckets(_ runner: any ModelRunner) -> [(seconds: Int, function: String)] {
         runner.functionNames.compactMap { name in
             guard name.hasPrefix("main_s"), let s = Int(name.dropFirst(6)) else { return nil }
             return (s, name)

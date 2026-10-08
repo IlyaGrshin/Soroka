@@ -17,6 +17,7 @@ import SorokaReference
 ///       smoothing: [--min-turn 0.5] [--tolerance 0.2] [--max-pending 1.5] [--margin 0.1] [--threshold 0.5]
 ///       embedding: [--hop 0.5] [--latency 1.0] [--min-speech 1.0] [--min-new 2.0] [--min-update 2.0]
 ///                  [--new-speaker 0.35] [--update 0.45] [--max-speakers 4] [--vad-window 2.0]
+@available(macOS 27, *)
 enum LiveDiarizeSuite {
     struct Item: Decodable {
         var id: String

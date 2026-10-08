@@ -98,6 +98,7 @@ run xcodebuild archive -project Soroka.xcodeproj -scheme Soroka -configuration R
   -archivePath "$build/Soroka.xcarchive" \
   -clonedSourcePackagesDirPath "$build/SourcePackages" \
   -derivedDataPath "$build/DerivedData" \
+  ARCHS=arm64 \
   ${sparkle_key:+SPARKLE_PUBLIC_ED_KEY=$sparkle_key}
 step "export (Developer ID)"
 run xcodebuild -exportArchive -archivePath "$build/Soroka.xcarchive" -exportPath "$build/export" \

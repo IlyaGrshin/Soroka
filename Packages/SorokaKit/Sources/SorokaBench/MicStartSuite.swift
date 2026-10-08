@@ -13,6 +13,7 @@ import SorokaMetrics
 ///   soroka-bench mic-start [--backend avengine|avengine-input|auhal|all] [--idle stop|stop-prepared|pause|all]
 ///                          [--cycles 10] [--gap 1.0] [--io 256] [--level-seconds 3]
 ///   soroka-bench mic-start --compare avengine,auhal [--compare-seconds 3]   same audio through two backends
+@available(macOS 27, *)
 enum MicStartSuite {
     static func run(_ args: Arguments) async throws {
         if args.string("compare") != nil { return try await compare(args) }

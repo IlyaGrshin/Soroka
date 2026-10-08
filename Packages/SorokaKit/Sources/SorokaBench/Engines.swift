@@ -4,6 +4,7 @@ import SorokaInference
 import SorokaReference
 
 /// Builds an engine from `--engine` / `--model` / `--compute` options.
+@available(macOS 27, *)
 enum EngineFactory {
     static func make(_ args: Arguments) throws -> any ASREngine {
         let name = args.string("engine", default: "gigaam")
@@ -49,7 +50,7 @@ enum EngineFactory {
             return engine
         case "whisper":
             return try WhisperEngine(encoderURL: URL(filePath: try args.require("model")),
-                                     encoderUnit: computeUnit(args.string("compute")) ?? .cpu)
+                                     encoderUnit: (computeUnit(args.string("compute")) ?? .cpu).coreAI)
         case "apple":
             return SpeechTranscriberEngine(language: args.string("lang") == "ru" ? .ru : .en)
         case "apple-dictation":
@@ -59,7 +60,7 @@ enum EngineFactory {
         }
     }
 
-    static func computeUnit(_ name: String?) -> ComputeUnitKind? {
+    static func computeUnit(_ name: String?) -> ComputeUnit? {
         switch name {
         case "ane": .neuralEngine
         case "gpu": .gpu

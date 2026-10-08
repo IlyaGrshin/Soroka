@@ -1,5 +1,4 @@
 import Accelerate
-import CoreAI
 import Foundation
 import SorokaCore
 import SorokaMetrics
@@ -31,7 +30,7 @@ public final class NemotronDiarizer: @unchecked Sendable {
     static let preemphasis: Float = 0.97, logGuard = Float(pow(2.0, -24.0))
 
     public let config: Config
-    let runner: CoreAIRunner
+    let runner: any ModelRunner
     let window: [Float]      // [512], Hann(400) from the checkpoint, centered
     let melFilters: [Float]  // [128 × 257]
     let preEncode: [Float]   // [512 × 1024] (row-major, no bias)
@@ -41,8 +40,8 @@ public final class NemotronDiarizer: @unchecked Sendable {
     ///   - directory: folder with the step asset and `window.f32`, `mel_filters.f32`, `pre_encode.f32`, `silence.f32`.
     ///   - computeUnit: the step is ANE-friendly (static shapes, channels-first layout): ~21 ms per step on M4 (fp16).
     public init(directory: URL, file: String = "nemotron_diar_low_fp16.aimodel",
-                computeUnit: ComputeUnitKind? = .neuralEngine) async throws {
-        let runner = try await CoreAIRunner(url: directory.appending(path: file), computeUnit: computeUnit)
+                computeUnit: ComputeUnit? = .neuralEngine) async throws {
+        let runner = try await ModelRuntime.load(url: directory.appending(path: file), computeUnit: computeUnit)
         guard let n = runner.inputShape("mask")?.last, let config = Config.all.first(where: { $0.staticFrames == n }) else {
             throw SorokaError.invalidModel("\(file): unknown static length \(String(describing: runner.inputShape("mask")))")
         }

@@ -1,4 +1,3 @@
-import CoreAI
 import Foundation
 import Observation
 import os
@@ -36,7 +35,7 @@ enum Routing {
     /// Directory of the choice's first file (engines that load a folder of assets).
     static func directory(_ choice: ModelChoice) -> URL { url(choice).deletingLastPathComponent() }
 
-    static func computeUnit(_ choice: ModelChoice) -> ComputeUnitKind {
+    static func computeUnit(_ choice: ModelChoice) -> ComputeUnit {
         switch choice.compute {
         case .ane: .neuralEngine
         case .cpu: .cpu
@@ -62,9 +61,11 @@ enum Routing {
                              stepDirectory: choice.string("stepDirectory").map { ModelLocator.resolve($0) ?? ModelLocator.modelsDirectory.appending(path: $0) })
     }
 
-    /// Silero (routed) or the energy VAD.
+    /// Silero (routed; Core AI, macOS 27) or the energy VAD.
     static func makeVAD() async throws -> any VoiceActivityDetector {
-        if let route = route(.vad), route.choice.engine == "silero_vad" { return try await SileroVAD(modelURL: url(route.choice)) }
+        if #available(macOS 27, *), let route = route(.vad), route.choice.engine == "silero_vad" {
+            return try await SileroVAD(modelURL: url(route.choice))
+        }
         return EnergyVAD()
     }
 

@@ -10,6 +10,7 @@ import SorokaMetrics
 /// 10 s windows / 1 s step → powerset segmentation → per-(chunk, local speaker) WeSpeaker embeddings →
 /// AHC + VBx (PLDA) clustering → constrained assignment → aggregation → binarization.
 /// Offline (post-call). Clustering is O(n³) in the number of embeddings: fine for meetings up to ~30 min.
+@available(macOS 27, *)
 public final class PyannoteDiarizer: @unchecked Sendable {
     static let sampleRate = 16_000, window = 160_000, step = 16_000, localSpeakers = 3, frames = 589, classes = 7
 

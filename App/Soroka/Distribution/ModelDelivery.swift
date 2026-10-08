@@ -1,9 +1,9 @@
-import CoreAI
 import Foundation
 import Observation
 import os
 import Security
 import SorokaDelivery
+import SorokaInference
 import SorokaMetrics
 
 private let deliveryLog = Logger(subsystem: "com.grshn.soroka", category: "delivery")
@@ -118,7 +118,7 @@ final class ModelDelivery {
         configuration = ModelDownloader.Configuration(
             baseURL: base, hmacKey: NestCredentials.hmacKey, packKey: NestCredentials.packKey,
             manifestPublicKey: publicKey, appVersion: version, modelsDirectory: ModelLocator.modelsDirectory,
-            architecture: AIModel.deviceArchitectureName)
+            architecture: ModelRuntime.deviceArchitectureName)
         downloader = ModelDownloader(configuration: configuration)
         installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
         if let saved = UserDefaults.standard.stringArray(forKey: Self.languagesKey) {

@@ -7,12 +7,13 @@ import Foundation
 /// Calls are capped (default 3000) because runtime-allocated outputs leak IOSurfaces and abort the process at ~10k.
 ///
 ///   soroka-bench leak --model Tools/convert/silero_vad/out/silero_vad_v6_fp32_explicit.aimodel --compute ane --calls 3000
+@available(macOS 27, *)
 enum LeakSuite {
     static func run(_ args: Arguments) async throws {
         let url = URL(filePath: try args.require("model"))
         let calls = min(args.int("calls", default: 3000), 5000)
         let options = EngineFactory.computeUnit(args.string("compute"))
-            .map { SpecializationOptions(preferredComputeUnitKind: $0) } ?? .default
+            .map { SpecializationOptions(preferredComputeUnitKind: $0.coreAI) } ?? .default
         let model = try await AIModel.specialize(contentsOf: url, options: options)
         guard let function = try model.loadFunction(named: "main") else { return }
 

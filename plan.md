@@ -1877,6 +1877,144 @@ macOS 15. Замеры на M4 и macOS 27, в тех же сессиях, чт�
 `packs.json` по ОС, `CoreMLRunner` за протоколом раннера, прогоны полных наборов через Swift-конвейер, M1–M3 и
 настоящая macOS 26.
 
+### macOS 26: аудит API и шов раннера (2026-10-08)
+
+Решение пользователя (2026-10-08): приложение должно работать на macOS 26. Модели получат путь через Core ML (отдельная
+работа); здесь аудит всего остального, шов раннера и сборка с целью 26.0. Метод: `MACOSX_DEPLOYMENT_TARGET` /
+`platforms` 26.0, сборка всех целей пакета (включая bench и тесты) и приложения, сбор ошибок `only available in
+macOS 27.0 or newer`. Модели не запускались (ANE занят другим агентом), так что поведение на 27 проверено только
+тестами и сборкой.
+
+**(a) Core AI (ожидаемо).** Core AI (`CoreAI` + `CoreAIDelegates`) целиком macOS 27: `InferenceFunction`(+`Descriptor`,
+`MutableViews`), `NDArray`/`ScalarType`, `SpecializationOptions`, `ComputeUnitKind`, `AIModel`
+(`specialize`, `deviceArchitectureName`), `AIModelCache`. Где используется:
+- `SorokaInference/Backends`: `CoreAIRunner` (всё), `SharedRunners`, `AOTModel.compiledURL`, `SpecializationGate`,
+  `ModelPrewarmRequest.options`, `NDArray+Fast`.
+- Движки: `ComputeUnitKind` в API (`GigaAMEngine`, `GigaAMRNNTEngine`, `ParakeetEngine`, `SmartTurnDetector`,
+  `NemotronDiarizer`); `NDArray` в пошаговом декодере (`GigaAMRNNTEngine.decodeCoreAI/decodeSwift`,
+  `ParakeetEngine.DecoderState/predict/decodeTimed/argmax`, `Stream.state`) и в состоянии `SileroVAD`.
+- `SorokaReference` (Whisper, pyannote, LS-EEND, метки), `SorokaBench` (`LeakSuite`, `RunnerLoadSuite`, `EngineFactory`),
+  тесты (`AOTModelTests`, `SmartTurnTests`, `ProgressEventsTests`).
+- Приложение: `AppModel` (`CoreAIRunner.prewarm`), `Routing.computeUnit` (`ComputeUnitKind`), `Routing.makeVAD`
+  (`SileroVAD`), `ModelDelivery` и `PreparationEstimates` (`AIModel.deviceArchitectureName`).
+
+**(b) Другие API macOS 27.** Всего два, оба в `SorokaAudio/MicInput.swift` (`EngineMicInput.init`):
+`AVAudioIONode.withAudioUnit` (стр. 45) и `AVAudioEngine.connectNode(_:to:format:)` (бросающий, стр. 70). Исправлено:
+`if #available(macOS 27, *)`, на 26 прежние `audioUnit` и `connect(_:to:format:)` (на 27 они устарели, поведение то
+же). В приложении (SwiftUI, AppKit, Charts, Speech, Sparkle, CoreAudio process tap, `CATapDescription` с bundle ID,
+`SpeechTranscriber`/`DictationTranscriber`, AppleArchive, CryptoKit) API новее 26 нет: всё собирается без условий.
+Foundation Models не используется.
+
+Побочная находка: с целью 26.0 Xcode собирает и x86_64 (macOS 27 только для Apple silicon, 26 ещё для Intel), а
+`Float16` на x86_64 недоступен. Решение: `ARCHS: arm64` в `project.yml`, `ARCHS=arm64` в `Tools/release.sh`
+(архив) и в команде сборки агентов (`xcodebuild … -target Soroka … ARCHS=arm64`): цели пакета берут ARCHS не из
+проекта, а из командной строки. `build_dev.sh` собирает активную архитектуру, его менять не нужно.
+
+**(c) Поведение, которое компилируется, но на 26 может отличаться** (нужен живой тест на Mac с 26):
+- Fn/🌐. «macOS 27 не шлёт CGEvent, когда 🌐 = „действие не требуется“, и удаляет `AppleFnUsageType`»
+  (`Bench/README.md`, `FnKeyMonitor`, `Permissions.fnKeyUsage`) измерено на 27. На 26 ключ, вероятно, остаётся (0), а
+  flagsChanged keycode 63 приходит: `FnKeyMonitor` слушает и tap, и IOHIDManager с дедупликацией, это надо
+  проверить (нет двойных нажатий, удержание и отпускание). Кнопка «„Действие не требуется“ уже выбрано» на 26,
+  скорее всего, не покажется.
+- Активный CGEvent tap для правых ⌥/⌘ «только с Универсальным доступом» (2026-10-06) проверен на 27; на 26 повторить
+  (`TapProbe`).
+- Звук звонков: глобальный process tap и вывод «tap по bundle ID браузера не даёт звука» (`CallController`,
+  `captionsBundleTap`) измерены на 27. `CATapDescription(bundleIDs:)` есть с 26, глобальный tap с 14.2. Разрешение
+  «Запись системного звука» (`NSAudioCaptureUsageDescription`) то же.
+- Микрофон: «AVAudioEngine поднимает приватный агрегат вход+выход» и выбор бэкенда (`MicSource`, 2026-10-07)
+  мерились на 27; на 26 перемерить `soroka-bench mic-start` (bench на 26 пока не запускается, см. ниже).
+- Названия Системных настроек в текстах: «Конфиденциальность и безопасность», «Универсальный доступ», «Мониторинг
+  ввода», «Микрофон», «Запись экрана и системного звука» → список «Только запись системного звука», «Клавиатура» →
+  «Нажатие клавиши 🌐» / «Нажатие клавиши Fn» → «действие не требуется» (`OnboardingView`, `SettingsView`,
+  `SetupComponents`, `MenuBarView`, `Setup.swift`, `SorokaCore/Errors.swift`). Сверены с loctables 27; на этой машине
+  нет 26, сверить на 26 (`/System/Library/ExtensionKit/Extensions/*Settings*.appex`). Ссылки `x-apple.systempreferences:`
+  (`SystemSettingsPane`) те же с 13.
+- `CaretLocator`: «kAXErrorCannotComplete у системного элемента», «TextEdit отвечает на строку выше» найдены на 27;
+  перекрёстная проверка в коде переживёт и другое поведение, но каретку проверить вживую.
+- `SpeechTranscriber`/`DictationTranscriber` (API 26): «RU только у DictationTranscriber» и качество измерены на 27;
+  `isSupported` проверяет локали во время работы, на 26 состав локалей может быть другим.
+- AOT `.aimodelc`, архитектура `h16g`, утечка IOSurface, кэш специализации, `NSIRD_*` во временной папке: только
+  Core AI. На 26 `ModelRuntime.deviceArchitectureName` = nil, значит add-on паков не скачиваются.
+- Sparkle и сайт: `LSMinimumSystemVersion` берётся из цели (станет 26.0), в appcast нет `sparkle:minimumSystemVersion`,
+  `site-worker` отдаёт последний DMG всем. Сборку с целью 26 нельзя публиковать, пока на 26 не работают модели:
+  пользователь 26 скачает приложение, в котором распознавание бросает «не поддерживается». Перед публикацией
+  решить: либо релиз только вместе с Core ML путём, либо `sparkle:minimumSystemVersion` + текст на сайте. Intel-Мак
+  на 26 приложение (arm64) не запустит, на сайте нужно «Apple silicon».
+
+**Что изменено (рабочее дерево агента, без коммита).**
+- Цель 26.0: `project.yml`, `Package.swift`; `ARCHS=arm64` (см. выше).
+- `SorokaInference/Backends/ModelRunner.swift` (новый, без `import CoreAI`): `ComputeUnit` (своё перечисление; имена
+  случаев как у `ComputeUnitKind`, так что ключи `String(describing:)` в `ModelLoadEvents` и общих раннерах те же),
+  протокол `ModelRunner` (путь Float32) и фабрика `ModelRuntime` (`shared`, `load`, `prewarm`,
+  `deviceArchitectureName`, `isAvailable`): на 27 отдаёт `CoreAIRunner`, на 26 бросает
+  `SorokaError.unsupported` (prewarm ничего не делает).
+- `CoreAIRunner`, `SharedRunners`, `NDArray+Fast`, `AOTModel.compiledURL`, `SpecializationGate`: `@available(macOS 27, *)`;
+  `CoreAIRunner: ModelRunner`, `ComputeUnit.coreAI`. Логика раннера не тронута (у `run` убрано значение по умолчанию
+  `function: nil`, его даёт расширение протокола).
+- Движки хранят `any ModelRunner` и грузят через `ModelRuntime`; `ComputeUnit` вместо `ComputeUnitKind` в API.
+  Пошаговые декодеры на `NDArray` остались как есть, помечены `@available(macOS 27, *)`; вход в них один раз на
+  вызов (`recognize`, `transcribe`, `makeStream`) или на шаг потока (`Stream.hop`): `#available` + приведение
+  `stepper as? CoreAIRunner`. Состояние декодера потока Parakeet хранится в `Any` и распаковывается раз на шаг (раз в
+  0.56 с). Внутренние циклы по токенам на 27 байт в байт прежние.
+- `SileroVAD` целиком `@available(macOS 27, *)`: `Routing.makeVAD` на 26 берёт `EnergyVAD`.
+- `SorokaReference` и все наборы `soroka-bench`: `@available(macOS 27, *)`; bench на 26 пишет «needs macOS 27» и
+  выходит. Тесты Core AI помечены `@available` (у Swift Testing это допустимо на `@Test`, не на `@Suite`).
+- Приложение: `import CoreAI` убран из `AppModel`, `Routing`, `ModelDelivery`, `ModelPreparation`; prewarm через
+  `ModelRuntime.prewarm`, архитектура через `ModelRuntime.deviceArchitectureName` (в оценках подготовки `"none"`).
+
+**Проверка.** `swift build --build-tests` (все цели, включая bench) с целью 26.0: 0 ошибок, одно старое
+предупреждение (`Suites.swift:278`). `swift test`: 192 теста в 36 наборах, все прошли (паритет Smart Turn пропущен
+по окружению, как и раньше). Приложение (`xcodegen generate`, `xcodebuild -target Soroka -configuration Debug
+ARCHS=arm64`): BUILD SUCCEEDED, `minos 26.0`, `CoreAI.framework` слинкован как `LC_LOAD_WEAK_DYLIB` (на 26 загрузчик
+его не потребует). На 26 запуск не проверялся (нет машины); на 27 модели не запускались (ANE занят), перед слиянием
+стоит прогнать `perf-dictation` на эталонных манифестах: ожидается та же скорость (отличие: вызов `run` через
+экзистенциал и одно приведение типа на распознавание).
+
+**Шов раннера: что движки используют сегодня** (то, что должен дать `CoreMLRunner`):
+1. Загрузка: общий раннер на (ассет, функция, вычислитель, reshapes, `only`, мост) — `CoreAIRunner.shared`
+   (`SharedRunners.swift`): одна копия в памяти и одна очередь `run` на ассет для диктовки и звонков; слабый реестр.
+   Собственный раннер: `SmartTurnDetector`, `NemotronDiarizer`, `SileroVAD`.
+2. Подгрузка только части функций (`only`): бакеты энкодера `encoder_5s…30s` (GigaAM, Parakeet), `decoder`/`joint`,
+   окно потока `encoder_stream_560ms`; мультифункциональные ассеты (`main_s5…`).
+3. Мост на CPU (`cpuBridgeAfter`, 2 с): ANE грузится в фоне, пока отвечает CPU-специализация, потом подмена; события
+   `ModelLoadEvents` (`queued/started/cpuBridged/ready(source, ms)/failed`) кормят «Готовлю модели…»
+   (`ModelPreparation`, `SetupProgress`). `prewarm` по одному ассету за раз, `SpecializationGate` не даёт грузить
+   один ассет дважды.
+4. Путь Float32 (`ModelRunner.run`): входы приводятся к объявленному типу (fp32/fp16/int32) с проверкой формы
+   (Core AI падает без ошибки), выходные буферы переиспользуются по ключу формы входа, выходы с шагом (ANE)
+   собираются в плотный массив, вызовы сериализуются `AsyncGate` (приоритет, отмена в очереди). Используют:
+   энкодеры GigaAM CTC/RNNT (`features` + `length`), Parakeet (бакеты, динамический `encoder`, окно потока), Smart
+   Turn, Nemotron.
+5. Пошаговый путь на `NDArray` (`call(name, [String: NDArray], outputs:)`, без очереди, только CPU-раннеры):
+   GigaAM RNNT (`decoder`: token int32 [1,1], h/c fp16 [1,1,320]; `joint`: encoder_frame fp16 [1,320], decoder_out),
+   Parakeet (h/c [2,1,640], `token_logits` + `duration_logits`), Silero (audio [1,576] + state [2,1,128]);
+   помощники `NDArray.copying/overwrite`, `CoreAIRunner.floats(from:)`, `ParakeetEngine.argmax`.
+6. Вычислитель: `ComputeUnit` из `routing.json` (`Routing.computeUnit`); на Core ML: neuralEngine →
+   `.cpuAndNeuralEngine`, cpu → `.cpuOnly`, gpu → `.cpuAndGPU`.
+7. AOT и архитектура: `AOTModel` (`.aimodelc` под `h16g`, `CrashGuard`), `deviceArchitectureName` для add-on паков.
+   У Core ML аналог `.mlmodelc` без привязки к чипу (компилируется при сборке пака) + кэш компиляции ANE в системе;
+   мост на CPU нужен и там (первая компиляция ANE).
+8. Интроспекция: `functionNames`, `inputShape` (Nemotron определяет конфиг по длине `mask`), `inputNames`,
+   `outputNames`, `loadSource`, `loadMilliseconds`, `isBridgedOnCPU` (bench, DevTools).
+
+**Решение по шву.** Протокол уже выделен для пунктов 1–4, 6, 8 (`ModelRunner` + `ModelRuntime`): `CoreMLRunner`
+реализует его и подключается в `ModelRuntime` веткой `else` у `#available(macOS 27, *)`. Пункт 5 (тензоры) в протокол
+сознательно не вынесен: обёртка `NDArray` в нейтральный тензор добавила бы упаковку на каждом шаге декодера на 27.
+Предложение для 26: уйти от тензоров вовсе. GigaAM уже умеет `DecodeMode.swift` (LSTM и joint в Swift,
+`RNNTStepMath`); на 26 ему нужен только пересчёт близких логитов (`exactLogits`) без Core AI (fp32 в Swift или
+`joint` через `run`). Parakeet получает такой же Swift-шаг (экспорт весов LSTM 2×640 и joint, как
+`export_rnnt_weights.py`). Silero на 26 идёт через `run` с двумя выходами (нужен `runMany`-аналог в протоколе) или
+Core ML state. Тогда протокол остаётся только Float32, а `NDArray` живёт лишь в ветке 27.
+
+**Осталось (оценка, агенто-дни).** Core ML раннер: загрузка/компиляция/кэш, мост на CPU, переиспользование выходов
+(`outputBackings`), очередь, события — 1.5–2. Конвертация пяти моделей в Core ML + паритет (пробы Silero, Smart
+Turn, энкодер GigaAM уже есть) — 2–4. Пошаговые декодеры на 26 (GigaAM Swift-путь, Swift-шаг Parakeet, Silero) — 2.
+Доставка: паки по рантайму (`packs.json` с полем рантайма/минимальной ОС, `soroka-pack`, манифест, `InstallPlan`; на
+26 сейчас скачались бы бесполезные `.aimodel`) — 1. Роутинг: ячейки `cells.json` для Core ML на 26 и bench на 26
+(сейчас выходит сразу) — 1. Приложение: понятное сообщение вместо «не поддерживается», оценки подготовки по
+рантайму, живые проверки из (c) на Mac с 26 — 1 + железо. Релиз: `sparkle:minimumSystemVersion`, сайт, «Apple
+silicon» — 0.5. Итого ~9–11 агенто-дней и Mac (или VM) с macOS 26 для живых проверок.
+
 ### Тексты интерфейса: глоссарий и правила (2026-10-06)
 Правила: обращение на «вы», повелительное наклонение для действий, до ~20 слов в предложении, без «просто/очень/легко»;
 тире и дефис как знак препинания не используем (только в диапазонах «5–10»); «…» для состояний ожидания; единицы

@@ -31,6 +31,7 @@ enum Output {
 }
 
 /// Accuracy + throughput: transcribe every manifest item once (after warm-up), dump hypotheses.
+@available(macOS 27, *)
 enum ASRSuite {
     static func run(_ args: Arguments) async throws {
         let manifestURL = try ManifestItem.resolve(args.require("manifest"))
@@ -80,6 +81,7 @@ enum ASRSuite {
 
 /// Critical-path latency of push-to-talk with real-time audio replay.
 /// Simulates: Fn down → audio plays in real time → Fn up right after the last sample → text ready.
+@available(macOS 27, *)
 enum DictationPerfSuite {
     static func run(_ args: Arguments) async throws {
         let manifestURL = try ManifestItem.resolve(args.require("manifest"))
@@ -354,6 +356,7 @@ enum DictationPerfSuite {
 }
 
 /// Cold (first specialization) vs warm (cache hit) model load times.
+@available(macOS 27, *)
 enum ModelLoadSuite {
     static func run(_ args: Arguments) async throws {
         let repeats = args.int("repeat", default: 10)
@@ -372,13 +375,14 @@ enum ModelLoadSuite {
 
 /// One `CoreAIRunner` load as the app does it: where the model came from (AOT `.aimodelc`, cache, JIT) and how long.
 /// `--prewarm 1` starts `CoreAIRunner.prewarm` first and then creates the runner (it must wait, not specialize twice).
+@available(macOS 27, *)
 enum RunnerLoadSuite {
     static func run(_ args: Arguments) async throws {
         let url = URL(filePath: try args.require("model"))
         let unit = EngineFactory.computeUnit(args.string("compute"))
         let only = args.string("only").map { Set($0.split(separator: ",").map(String.init)) }
         print("device architecture:", AIModel.deviceArchitectureName, "· process:", ProcessInfo.processInfo.processName)
-        print("aimodelc:", AOTModel.compiledURL(for: url, options: unit.map { SpecializationOptions(preferredComputeUnitKind: $0) } ?? .default)?.lastPathComponent ?? "none")
+        print("aimodelc:", AOTModel.compiledURL(for: url, options: unit.map { SpecializationOptions(preferredComputeUnitKind: $0.coreAI) } ?? .default)?.lastPathComponent ?? "none")
         let start = Timestamp.now()
         var prewarm: Task<Void, Never>?
         if args.int("prewarm", default: 0) == 1 {
@@ -386,7 +390,7 @@ enum RunnerLoadSuite {
             try await Task.sleep(for: .milliseconds(20))
         }
         let bridge = args.string("cpu-bridge").flatMap(Int.init).map { Duration.milliseconds($0) }
-        let runner = try await CoreAIRunner(url: url, computeUnit: unit, only: only, cpuBridgeAfter: bridge)
+        let runner = try await CoreAIRunner(url: url, computeUnit: unit?.coreAI, only: only, cpuBridgeAfter: bridge)
         print(String(format: "runner: %@ in %.1f ms (since start %.1f ms), functions %@, on CPU bridge: %@",
                      runner.loadSource.rawValue, runner.loadMilliseconds, start.milliseconds(to: .now()),
                      runner.functionNames.joined(separator: ","), await runner.isBridgedOnCPU ? "yes" : "no"))
@@ -430,6 +434,7 @@ enum RunnerLoadSuite {
 ///   soroka-bench asr-stream --model …/parakeet_unified_en_ane_pal6.aimodel --latency 560ms --manifest … --out dir
 ///                           [--hop 0.16] [--volatile 1|0]   # simulated real time: live.first_seen_ms / live.committed_ms
 ///                           # (word end → first shown / committed), live.flicker_per_min; --volatile 0: no lookahead tail
+@available(macOS 27, *)
 enum StreamSuite {
     static func run(_ args: Arguments) async throws {
         if args.string("engine") == "gigaam-rnnt" { return try await GigaAMStreamSuite.run(args) }
@@ -517,6 +522,7 @@ enum StreamSuite {
 /// (`live.first_seen_ms`: any word first shown at its position) and → committed (`live.committed_ms`); `live.flicker_per_min` = displayed words later rewritten, per audio minute.
 ///   soroka-bench asr-stream --engine gigaam-rnnt --model …/e2e_rnnt_pal6 --step-dir …/e2e_rnnt_fused --hop 0.32
 ///                           [--vad <silero .aimodel>] [--max-window 9.9] [--min-pause 0.4] --manifest … --out dir
+@available(macOS 27, *)
 enum GigaAMStreamSuite {
     static func run(_ args: Arguments) async throws {
         let manifestURL = try ManifestItem.resolve(args.require("manifest"))
@@ -608,6 +614,7 @@ enum GigaAMStreamSuite {
 }
 
 /// Prints audio processes and which of them CallDetector considers an active call (no permissions needed).
+@available(macOS 27, *)
 enum CallsSuite {
     // periphery:ignore:parameters args - same signature as every suite
     static func run(_ args: Arguments) {
@@ -656,6 +663,7 @@ enum CallWatchSuite {
 /// Simulated call: two files as the mic ("Я") and app ("Собеседники") channels, transcribed by role,
 /// stored (LZFSE JSON) and exported as Markdown.
 ///   soroka-bench call-sim --mic a.wav --system b.wav --engine gigaam --model … [--vad <silero>] [--speed 100]
+@available(macOS 27, *)
 enum CallSimSuite {
     static func run(_ args: Arguments) async throws {
         let engine = try EngineFactory.make(args)
@@ -702,6 +710,7 @@ enum CallSimSuite {
 ///       --manifest Bench/manifests/diar_ami.jsonl --out <run dir> [--dump-probs true]
 /// Manifest mode writes <id>.rttm + <id>.json (audio_s, latency, ms_per_audio_s, speakers — the format of
 /// Bench/scripts/score_live_diar.py) per item; `--dump-probs` also writes the 10 ms probabilities <id>.f32 [T, 8].
+@available(macOS 27, *)
 enum DiarizeSuite {
     struct Item: Decodable { var id: String; var audio: String }
 
@@ -803,6 +812,7 @@ enum DiarizeSuite {
 
 /// FTS5 search latency: N synthetic calls × M turns built from real references, then random word queries.
 ///   soroka-bench search --manifest Bench/manifests/golos_farfield_test.jsonl [--calls 1000] [--turns 300]
+@available(macOS 27, *)
 enum SearchSuite {
     static func run(_ args: Arguments) throws {
         let sentences = try ManifestItem.load(URL(filePath: try args.require("manifest"))).compactMap(\.refText)
@@ -840,6 +850,7 @@ enum SearchSuite {
 /// metadata, all on the main thread); "migrate" = first `listMetadata` (files → index, once after the update);
 /// "warm" = later loads (index only); "main" = what is left on the main actor (publishing the list).
 ///   soroka-bench calls-list [--calls 1000] [--segments 300] [--repeat 3]
+@available(macOS 27, *)
 enum CallsListSuite {
     static func run(_ args: Arguments) throws {
         let calls = args.int("calls", default: 1000), perCall = args.int("segments", default: 300)
@@ -893,6 +904,7 @@ enum CallsListSuite {
 ///   soroka-bench call-vad --manifest … --engine parakeet --model … --compute ane --vad <silero> [--diarize <dir>]
 /// `--noise-only true`: 60 s each of digital silence and synthetic noise (white −70/−55/−45, brown −50 dBFS) →
 /// VAD speech frames % and words emitted (false speech).
+@available(macOS 27, *)
 enum CallVADSuite {
     static func run(_ args: Arguments) async throws {
         let engine = try EngineFactory.make(args)

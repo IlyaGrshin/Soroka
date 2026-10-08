@@ -31,7 +31,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     public let descriptor: EngineDescriptor
     let encoderURL: URL
     let stepURL: URL
-    let encoderUnit: ComputeUnitKind
+    let encoderUnit: ComputeUnit
     private let frontend: LogMelFrontend
     let pieces: [String]
     private let blankID = 1024
@@ -41,12 +41,13 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     /// other engines on the same asset (dictation, calls) share one load and one encoder `run` queue.
     private let runners = Mutex<Runners?>(nil)
     private struct Runners: Sendable {
-        var encoder: CoreAIRunner
-        var stepper: CoreAIRunner
+        var encoder: any ModelRunner
+        /// Decoder + joint, called step by step with `NDArray`s (Core AI only for now, see `ModelRunner`).
+        var stepper: any ModelRunner
         /// Buckets above `aneMaxFrames` run on this CPU specialization of the same asset (diagnostics / workaround).
         /// 2026-10-06: the v1 pal6 asset's 10–30 s ANE programs cached around a forced reboot returned garbage; the
         /// `pal6_v2` asset (new programs, linears as 1×1 convs) is correct on the ANE in every bucket (FLEURS-ru 100: 4.95).
-        var cpuEncoder: CoreAIRunner?
+        var cpuEncoder: (any ModelRunner)?
     }
     /// Largest input (frames) sent to the ANE encoder (default: all buckets); `SOROKA_ANE_MAX_FRAMES` overrides
     /// (499 = only the 5 s bucket on the ANE, longer inputs on the CPU). Set before `prepare()`.
@@ -73,7 +74,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     /// - Parameters:
     ///   - directory: `…/gigaam/out/e2e_rnnt` (contains both assets and the front-end files).
     ///   - stepDirectory: where `rnnt_step_weights.f16` / `vocab_scores.json` live (default: `directory`).
-    public init(directory: URL, encoderUnit: ComputeUnitKind = .neuralEngine, stepDirectory: URL? = nil) throws {
+    public init(directory: URL, encoderUnit: ComputeUnit = .neuralEngine, stepDirectory: URL? = nil) throws {
         encoderURL = directory.appending(path: encoderUnit == .neuralEngine ? "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
                                                                               : "gigaam_v3_e2e_rnnt_fp16.aimodel")
         // 3 MB decoder+joint asset when present (bit-identical to the full fp16 asset's functions).
@@ -134,13 +135,13 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
 
     public func prepare() async throws {
         if runners.withLock({ $0 == nil }) {
-            let encoder = try await CoreAIRunner.shared(url: encoderURL, computeUnit: encoderUnit,
+            let encoder = try await ModelRuntime.shared(url: encoderURL, computeUnit: encoderUnit,
                                                         only: Set(Self.buckets.map(\.function)), cpuBridgeAfter: cpuBridgeAfter)
-            let stepper = try await CoreAIRunner.shared(url: stepURL, computeUnit: .cpu, only: ["decoder", "joint"])
-            var cpuEncoder: CoreAIRunner?
+            let stepper = try await ModelRuntime.shared(url: stepURL, computeUnit: .cpu, only: ["decoder", "joint"])
+            var cpuEncoder: (any ModelRunner)?
             if encoderUnit == .neuralEngine, aneMaxFrames < Self.buckets.last!.frames {
                 let long = Set(Self.buckets.filter { $0.frames > aneMaxFrames }.map(\.function))
-                cpuEncoder = try await CoreAIRunner.shared(url: encoderURL, computeUnit: .cpu, only: long)
+                cpuEncoder = try await ModelRuntime.shared(url: encoderURL, computeUnit: .cpu, only: long)
             }
             let loaded = Runners(encoder: encoder, stepper: stepper, cpuEncoder: cpuEncoder)
             runners.withLock { $0 = $0 ?? loaded }
@@ -196,7 +197,8 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         async throws -> (tokens: [Int], frames: [Int], confidences: [Float], encoderMs: Double, decodeMs: Double,
                          stats: DecodeStats?)? {
         guard let loaded = runners.withLock({ $0 }) else { throw SorokaError.invalidModel("GigaAMRNNTEngine.prepare() not called") }
-        let encoder = loaded.encoder, stepper = loaded.stepper
+        guard #available(macOS 27, *), let stepper = loaded.stepper as? CoreAIRunner else { throw ModelRuntime.unavailable() }
+        let encoder = loaded.encoder
         // An obsolete pass (superseded speculation, live partial) stops before it takes the encoder (the runner's gate
         // also drops it while queued) and before decoding.
         try Task.checkCancellation()
@@ -238,6 +240,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     }
 
     /// Original greedy loop: one Core AI `joint` per step and one `decoder` per emitted token.
+    @available(macOS 27, *)
     private func decodeCoreAI(_ rows: [Float16], frames valid: Int, stepper: CoreAIRunner,
                               stats: inout DecodeStats?) async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
         let bias = biasStorage.withLock { $0 }
@@ -285,6 +288,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     /// Greedy loop with the joint in Swift: while nothing is emitted the decoder output is constant, so `jointBlock`
     /// frames can be scored with one sgemm; the block is cut at the first emission. Same decisions as `decodeCoreAI`
     /// (near-ties are re-scored by the Core AI joint).
+    @available(macOS 27, *)
     private func decodeSwift(_ rows: [Float], frames valid: Int, math: RNNTStepMath, stepper: CoreAIRunner,
                              stats: inout DecodeStats?) async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
         let bias = biasStorage.withLock { $0 }
