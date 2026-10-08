@@ -10,6 +10,7 @@ import SorokaMetrics
 ///   soroka-bench runtime-parity --model <dir with both …_fp16_ane.aimodel and …_fp16_ane.mlmodelc> --step-dir <fused>
 ///                               --manifest … [--limit 100] [--calls 50] --out dir
 /// The Core ML engine loads with the CPU bridge off, so its first load includes the ANE compile (one at a time).
+/// Other models: `--kind vad|turn|diar|parakeet` (`RuntimeParityModels`).
 @available(macOS 27, *)
 enum RuntimeParitySuite {
     struct Clip: Codable {
@@ -25,6 +26,11 @@ enum RuntimeParitySuite {
     }
 
     static func run(_ args: Arguments) async throws {
+        switch args.string("kind", default: "gigaam") {
+        case "vad": return try await RuntimeParityModels.vad(args)
+        case "turn": return try await RuntimeParityModels.turn(args)
+        default: break
+        }
         let manifestURL = try ManifestItem.resolve(args.require("manifest"))
         let items = Array(try ManifestItem.load(manifestURL).prefix(args.int("limit", default: 100)))
         let directory = URL(filePath: try args.require("model"))

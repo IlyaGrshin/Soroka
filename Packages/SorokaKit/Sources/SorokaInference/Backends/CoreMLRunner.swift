@@ -278,7 +278,14 @@ public final class CoreMLRunner: ModelRunner {
         return try await io.predict(model, output: output)
     }
 
-    /// Serializes the synchronous step predictions of every decode on this runner (`CoreMLRNNTStep`).
+    /// The active model of `function` for step sessions that call `prediction` directly (CPU step assets, Silero); nil
+    /// while a bridged function has no model yet.
+    func loadedModel(_ function: String) -> MLModel? {
+        state.withLock { $0.models[function]?.model }
+    }
+
+    /// Serializes the synchronous step predictions of every decode on this runner (`CoreMLRNNTStep`,
+    /// `CoreMLTransducerStep`).
     let stepLock = CoreMLRNNTStep.StepLock()
 
     /// A greedy RNN-T step session on this runner's `decoder` and `joint` functions (`cpuOnly` step asset), with its own

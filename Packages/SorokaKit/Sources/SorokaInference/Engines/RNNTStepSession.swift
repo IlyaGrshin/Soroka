@@ -100,11 +100,7 @@ struct CoreMLRNNTStep: RNNTStepSession {
             jointModel = joint
             self.lock = lock
             self.hidden = hidden
-            func array(_ shape: [Int], _ type: MLMultiArrayDataType) throws -> MLMultiArray {
-                let a = try MLMultiArray(shape: shape.map { NSNumber(value: $0) }, dataType: type)
-                a.withUnsafeMutableBytes { raw, _ in _ = raw.initializeMemory(as: UInt8.self, repeating: 0) }
-                return a
-            }
+            let array = CoreMLBuffers.zeros
             let token = try array([1, 1], .int32)
             let h = [try array([1, 1, hidden], .float16), try array([1, 1, hidden], .float16)]
             let c = [try array([1, 1, hidden], .float16), try array([1, 1, hidden], .float16)]
@@ -140,47 +136,23 @@ struct CoreMLRNNTStep: RNNTStepSession {
             lock.lock.lock()
             defer { lock.lock.unlock() }
             let result = try decoder.prediction(from: decoderInputs[i], options: decoderOptions[i])
-            try Self.settle(result, "decoder_out", into: decoderOut)
-            try Self.settle(result, "h_out", into: h[1 - i])
-            try Self.settle(result, "c_out", into: c[1 - i])
+            try CoreMLBuffers.settle(result, "decoder_out", into: decoderOut)
+            try CoreMLBuffers.settle(result, "h_out", into: h[1 - i])
+            try CoreMLBuffers.settle(result, "c_out", into: c[1 - i])
             current = 1 - i
             predicted = true
-            return Self.floats(decoderOut, count: hidden)
+            return CoreMLBuffers.floats16(decoderOut, count: hidden)
         }
 
         func joint(frame values: ArraySlice<Float>, decoderOut external: [Float]) throws -> [Float] {
-            Self.write(values, into: frame)
-            if !predicted { Self.write(external[...], into: externalDecoderOut) }
+            CoreMLBuffers.write(values, into: frame)
+            if !predicted { CoreMLBuffers.write(external[...], into: externalDecoderOut) }
             let inputs = predicted ? jointOwnInputs : jointExternalInputs
             lock.lock.lock()
             defer { lock.lock.unlock() }
             let result = try jointModel.prediction(from: inputs, options: jointOptions)
-            try Self.settle(result, "token_logits", into: logits)
-            return Self.floats(logits, count: logits.count)
-        }
-
-        /// Core ML writes into the output backing; if it handed back another array, copy it there.
-        static func settle(_ result: MLFeatureProvider, _ name: String, into backing: MLMultiArray) throws {
-            guard let array = result.featureValue(for: name)?.multiArrayValue else {
-                throw SorokaError.invalidModel("missing output '\(name)'")
-            }
-            guard array !== backing else { return }
-            let values = CoreMLRunner.floats(from: array)
-            write(values[...], into: backing)
-        }
-
-        static func write(_ values: ArraySlice<Float>, into array: MLMultiArray) {
-            array.withUnsafeMutableBytes { raw, _ in
-                let out = raw.bindMemory(to: Float16.self)
-                for (i, v) in values.enumerated() { out[i] = Float16(v) }
-            }
-        }
-
-        static func floats(_ array: MLMultiArray, count: Int) -> [Float] {
-            array.withUnsafeBytes { raw in
-                let p = raw.bindMemory(to: Float16.self)
-                return (0..<count).map { Float(p[$0]) }
-            }
+            try CoreMLBuffers.settle(result, "token_logits", into: logits)
+            return CoreMLBuffers.floats16(logits, count: logits.count)
         }
     }
 }

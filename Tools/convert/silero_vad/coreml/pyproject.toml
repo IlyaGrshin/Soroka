@@ -1,0 +1,16 @@
+[project]
+name = "soroka-coreml-silero-vad"
+version = "0.1.0"
+description = "Silero VAD v6 -> Core ML (macOS 26 path): production export of the explicit-state fp32 asset"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "coremltools",
+    "torch==2.13.0",
+    "silero-vad>=6.2.3,<6.3",
+    "numpy",
+    "soundfile",
+    "scikit-learn",
+]
+
+[tool.uv]
+package = false
