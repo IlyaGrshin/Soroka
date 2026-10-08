@@ -113,11 +113,13 @@ public struct InstallPlan: Sendable, Hashable {
     /// - Parameters:
     ///   - wanted: pack ids to have installed (required packs are added).
     ///   - architecture: `AIModel.deviceArchitectureName`; nil = no add-ons.
+    ///   - runtime: the model runtime's pack variant to install ("coreml"), nil = the base files (`Pack.resolved(for:)`).
+    ///     A variant has its own version, so switching runtimes updates the pack.
     public static func compute(manifest: PackManifest, wanted: Set<String>, installed: InstalledPacks,
-                               architecture: String?, appVersion: String) -> Self {
+                               architecture: String?, appVersion: String, runtime: String? = nil) -> Self {
         let all = wanted.union(manifest.packs.filter(\.required).map(\.id))
         var plan = Self()
-        for pack in manifest.packs where all.contains(pack.id) {
+        for pack in manifest.packs.map({ $0.resolved(for: runtime) }) where all.contains(pack.id) {
             guard AppVersion.isAtLeast(appVersion, pack.minAppVersion) else {
                 plan.blocked[pack.id] = pack.minAppVersion
                 continue

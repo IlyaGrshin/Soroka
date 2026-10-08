@@ -18,6 +18,14 @@ gigaam="$ROOT/Tools/convert/gigaam/out/e2e_rnnt_pal6_v2"
 [[ -d "$gigaam" ]] || gigaam="$ROOT/Tools/convert/gigaam/out/e2e_rnnt_pal6"
 link gigaam_v3_e2e_rnnt  "$gigaam"   # 6-bit LUT encoder (~170 MB), gigaam/RESULTS_palettize.md
 link gigaam_v3_e2e_rnnt_fused "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_fused"   # Swift RNN-T decoder weights + piece scores
+# GigaAM Core ML (macOS 26 path; Tools/convert/gigaam/coreml/export.py): the .mlmodelc siblings of the two .aimodel,
+# linked into the same directory (ModelRuntime.asset(for:) looks for <name>.mlmodelc next to <name>.aimodel)
+for f in gigaam_v3_e2e_rnnt_fp16_ane gigaam_v3_e2e_rnnt_step_fp16; do
+  src="$ROOT/Tools/convert/gigaam/coreml/out/$f.mlmodelc"
+  if [[ -d "$src" && ( ! -e "$gigaam/$f.mlmodelc" || -L "$gigaam/$f.mlmodelc" ) ]]; then
+    ln -sfn "$src" "$gigaam/$f.mlmodelc" && echo "gigaam_v3_e2e_rnnt/$f.mlmodelc → $src"
+  fi
+done
 # Parakeet Unified EN: v3 = one shared ANE asset (offline buckets + 560 ms streaming window, one weight set) + step;
 # v2 = per-use assets (superseded); legacy single asset last (parakeet/RESULTS_split.md)
 for d in parakeet_unified_en_v3 parakeet_unified_en_v2 parakeet_unified_en_pal6; do

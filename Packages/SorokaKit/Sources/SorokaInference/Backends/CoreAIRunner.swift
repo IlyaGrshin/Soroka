@@ -401,47 +401,15 @@ public actor CoreAIRunner: ModelRunner {
         switch array.scalarType {
         case .float32:
             return array.view(as: Float.self).withUnsafePointer { pointer, shape, strides in
-                gather(pointer, shape: (0..<shape.count).map { shape[$0] }, strides: (0..<strides.count).map { strides[$0] }) { $0 }
+                StridedCopy.gather(pointer, shape: (0..<shape.count).map { shape[$0] }, strides: (0..<strides.count).map { strides[$0] }) { $0 }
             }
         case .float16:
             return array.view(as: Float16.self).withUnsafePointer { pointer, shape, strides in
-                gather(pointer, shape: (0..<shape.count).map { shape[$0] }, strides: (0..<strides.count).map { strides[$0] }) { Float($0) }
+                StridedCopy.gather(pointer, shape: (0..<shape.count).map { shape[$0] }, strides: (0..<strides.count).map { strides[$0] }) { Float($0) }
             }
         default:
             preconditionFailure("Unsupported output scalar type \(array.scalarType)")
         }
-    }
-
-    /// Strided → contiguous copy (`strides` in elements). Contiguous inputs take one pass over the buffer.
-    static func gather<T>(_ pointer: UnsafePointer<T>, shape: [Int], strides: [Int], _ convert: (T) -> Float) -> [Float] {
-        let count = shape.reduce(1, *)
-        var contiguous = true
-        var expected = 1
-        for axis in shape.indices.reversed() where shape[axis] > 1 {
-            if strides[axis] != expected { contiguous = false }
-            expected *= shape[axis]
-        }
-        if contiguous { return UnsafeBufferPointer(start: pointer, count: count).map(convert) }
-        var out = [Float](repeating: 0, count: count)
-        guard count > 0, let last = shape.indices.last else { return out }
-        var index = [Int](repeating: 0, count: shape.count)
-        var offset = 0
-        var i = 0
-        while i < count {
-            // Copy one innermost row, then advance the outer counters.
-            for j in 0..<shape[last] { out[i + j] = convert(pointer[offset + j * strides[last]]) }
-            i += shape[last]
-            var axis = last - 1
-            while axis >= 0 {
-                index[axis] += 1
-                offset += strides[axis]
-                if index[axis] < shape[axis] { break }
-                offset -= strides[axis] * shape[axis]
-                index[axis] = 0
-                axis -= 1
-            }
-        }
-        return out
     }
 
     /// `AIModel.deviceArchitectureName` (AOT add-ons).

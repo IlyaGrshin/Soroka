@@ -21,6 +21,22 @@ public struct PackSpec: Sendable, Codable, Hashable, Identifiable {
     public var files: [String]
     /// File-name globs removed from the matches of `files`.
     public var exclude: [String]?
+    /// The pack's files for another model runtime ("coreml": the `.mlmodelc` assets of macOS 26), packed as a variant
+    /// of the same pack (`PackManifest.Pack.runtimes`). Building variants is not implemented in `soroka-pack` yet
+    /// (plan.md «macOS 26: раннер Core ML и GigaAM»).
+    public var runtimes: [String: RuntimeFiles]?
+
+    public struct RuntimeFiles: Sendable, Codable, Hashable {
+        public var files: [String]
+        public var exclude: [String]?
+        public var approxBytes: Int64?
+
+        public init(files: [String], exclude: [String]? = nil, approxBytes: Int64? = nil) {
+            self.files = files
+            self.exclude = exclude
+            self.approxBytes = approxBytes
+        }
+    }
 
     public init(id: String, title: String, detail: String = "", titles: [String: String]? = nil,
                 details: [String: String]? = nil, languages: [String] = [], required: Bool = false,

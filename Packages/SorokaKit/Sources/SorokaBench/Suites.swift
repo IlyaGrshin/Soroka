@@ -381,6 +381,7 @@ enum RunnerLoadSuite {
         let url = URL(filePath: try args.require("model"))
         let unit = EngineFactory.computeUnit(args.string("compute"))
         let only = args.string("only").map { Set($0.split(separator: ",").map(String.init)) }
+        if url.pathExtension == "mlmodelc" { return try await coreML(url: url, unit: unit, only: only, args: args) }
         print("device architecture:", AIModel.deviceArchitectureName, "· process:", ProcessInfo.processInfo.processName)
         print("aimodelc:", AOTModel.compiledURL(for: url, options: unit.map { SpecializationOptions(preferredComputeUnitKind: $0.coreAI) } ?? .default)?.lastPathComponent ?? "none")
         let start = Timestamp.now()

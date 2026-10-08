@@ -7,6 +7,10 @@ import Foundation
 ///   soroka-bench model-load --model … [--repeat 10] --out dir
 ///   soroka-bench runner-load --model x.aimodel --compute ane|cpu [--only f1,f2] [--prewarm 1]
 ///       one CoreAIRunner load: source (aot/aotCache/cache/jit) + ms; run under a fresh binary name for a cold cache
+///       (a `.mlmodelc` loads through CoreMLRunner: per-function compile/load times)
+///   soroka-bench runtime-parity --model <gigaam dir with .aimodel + .mlmodelc> --step-dir … --manifest …
+///       GigaAM e2e_rnnt on Core ML vs Core AI in one process: encoder parity, transcripts, latency per bucket
+///   SOROKA_RUNTIME=coreml: every suite loads `.mlmodelc` siblings of the Core AI assets (macOS 26 path on 27)
 ///   --manifest dev (asr, perf-dictation, asr-stream, call-vad): the dataset the Debug app captured on this Mac
 ///       (~/Library/Application Support/Soroka-Dev/dataset/dictation/*/manifest.jsonl); a directory works too
 let args = Arguments(CommandLine.arguments)
@@ -27,6 +31,7 @@ func run(_ args: Arguments) async {
         case "perf-dictation": try await DictationPerfSuite.run(args)
         case "model-load": try await ModelLoadSuite.run(args)
         case "runner-load": try await RunnerLoadSuite.run(args)
+        case "runtime-parity": try await RuntimeParitySuite.run(args)
         case "leak": try await LeakSuite.run(args)
         case "asr-stream": try await StreamSuite.run(args)
         case "calls": CallsSuite.run(args)

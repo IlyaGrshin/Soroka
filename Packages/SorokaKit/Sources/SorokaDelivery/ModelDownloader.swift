@@ -56,6 +56,8 @@ public actor ModelDownloader {
         public var modelsDirectory: URL
         /// `AIModel.deviceArchitectureName` (AOT add-ons); nil = none.
         public var architecture: String?
+        /// Model runtime whose pack variants to install ("coreml" on macOS 26, `PackManifest.Pack.runtimes`); nil = base.
+        public var runtime: String?
         public var manifestPath = "manifest/latest.json"
         public var maxRetries = 5
         public var retryBaseDelay = 1.0
@@ -121,7 +123,8 @@ public actor ModelDownloader {
 
     public func plan(_ manifest: PackManifest, wanted: Set<String>) -> InstallPlan {
         InstallPlan.compute(manifest: manifest, wanted: wanted, installed: installedPacks(),
-                            architecture: configuration.architecture, appVersion: configuration.appVersion)
+                            architecture: configuration.architecture, appVersion: configuration.appVersion,
+                            runtime: configuration.runtime)
     }
 
     /// Small object (manifest, signature), retried like the archives.

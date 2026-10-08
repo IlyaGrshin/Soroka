@@ -1,4 +1,3 @@
-import CoreAI
 import Foundation
 import SorokaAudio
 import SorokaCore
@@ -7,7 +6,9 @@ import Synchronization
 
 /// GigaAM-v3 `e2e_rnnt` (MIT) from `Tools/convert/gigaam/out/e2e_rnnt` (see its `model.json`):
 /// encoder buckets `encoder_5s…30s` in `…_fp16_ane.aimodel` on the Neural Engine (padding is masked in-graph, so
-/// buckets don't change the result), prediction network + joint from `…_fp16.aimodel` on CPU, greedy RNN-T.
+/// buckets don't change the result), prediction network + joint from `…_step_fp16.aimodel` on CPU, greedy RNN-T.
+/// On the Core ML runtime (macOS 26) the same functions come from `…_fp16_ane.mlmodelc` / `…_step_fp16.mlmodelc`
+/// (`Tools/convert/gigaam/coreml`).
 ///
 /// Greedy decoding (`DecodeMode`): the original loop calls the Core AI `joint` once per frame (+ once per emitted
 /// token) and `decoder` once per token, ~30 µs of runtime overhead each. With `rnnt_step_weights.f16`
@@ -37,12 +38,12 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     private let blankID = 1024
     private let hidden = 320
     private let maxSymbolsPerStep = 10
-    /// Loaded runners, set once by `prepare()`. They come from `CoreAIRunner.shared`: concurrent `prepare` calls and
+    /// Loaded runners, set once by `prepare()`. They come from `ModelRuntime.shared`: concurrent `prepare` calls and
     /// other engines on the same asset (dictation, calls) share one load and one encoder `run` queue.
     private let runners = Mutex<Runners?>(nil)
     private struct Runners: Sendable {
         var encoder: any ModelRunner
-        /// Decoder + joint, called step by step with `NDArray`s (Core AI only for now, see `ModelRunner`).
+        /// Decoder + joint, called step by step through an `RNNTStepSession` (`CoreAIRNNTStep` / `CoreMLRNNTStep`).
         var stepper: any ModelRunner
         /// Buckets above `aneMaxFrames` run on this CPU specialization of the same asset (diagnostics / workaround).
         /// 2026-10-06: the v1 pal6 asset's 10–30 s ANE programs cached around a forced reboot returned garbage; the
@@ -75,11 +76,19 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     ///   - directory: `…/gigaam/out/e2e_rnnt` (contains both assets and the front-end files).
     ///   - stepDirectory: where `rnnt_step_weights.f16` / `vocab_scores.json` live (default: `directory`).
     public init(directory: URL, encoderUnit: ComputeUnit = .neuralEngine, stepDirectory: URL? = nil) throws {
-        encoderURL = directory.appending(path: encoderUnit == .neuralEngine ? "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
-                                                                              : "gigaam_v3_e2e_rnnt_fp16.aimodel")
-        // 3 MB decoder+joint asset when present (bit-identical to the full fp16 asset's functions).
-        let step = directory.appending(path: "gigaam_v3_e2e_rnnt_step_fp16.aimodel")
-        stepURL = FileManager.default.fileExists(atPath: step.path) ? step : directory.appending(path: "gigaam_v3_e2e_rnnt_fp16.aimodel")
+        // Core ML (`ModelRuntime.asset(for:)`): one `.mlmodelc` per Core AI asset name; its encoder buckets also serve
+        // the CPU (Core ML has no separate fp16 CPU asset).
+        let coreML = ModelRuntime.asset(for: directory.appending(path: "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"))
+        if coreML.pathExtension == "mlmodelc" {
+            encoderURL = coreML
+            stepURL = ModelRuntime.asset(for: directory.appending(path: "gigaam_v3_e2e_rnnt_step_fp16.aimodel"))
+        } else {
+            encoderURL = directory.appending(path: encoderUnit == .neuralEngine ? "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+                                                                                  : "gigaam_v3_e2e_rnnt_fp16.aimodel")
+            // 3 MB decoder+joint asset when present (bit-identical to the full fp16 asset's functions).
+            let step = directory.appending(path: "gigaam_v3_e2e_rnnt_step_fp16.aimodel")
+            stepURL = FileManager.default.fileExists(atPath: step.path) ? step : directory.appending(path: "gigaam_v3_e2e_rnnt_fp16.aimodel")
+        }
         self.encoderUnit = encoderUnit
         frontend = try GigaAMEngine.frontend(directory: directory)
         let vocab = try JSONSerialization.jsonObject(with: Data(contentsOf: directory.appending(path: "vocab.json"))) as? [String: Any]
@@ -92,7 +101,8 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         let scored = FileManager.default.fileExists(atPath: scores.path) ? try SentencePieceEncoder(scoresURL: scores) : nil
         tokenizer = scored.flatMap { $0.pieces == pieces ? $0 : nil } ?? SentencePieceEncoder(pieces: pieces)
         decodeMode = math == nil ? .coreAI : .hybrid
-        descriptor = EngineDescriptor(id: "gigaam_v3_e2e_rnnt", languages: [.ru], backend: .coreAI,
+        descriptor = EngineDescriptor(id: "gigaam_v3_e2e_rnnt", languages: [.ru],
+                                      backend: encoderURL.pathExtension == "mlmodelc" ? .coreML : .coreAI,
                                       quantization: encoderUnit == .neuralEngine ? "fp16_ane" : "fp16",
                                       sizeBytes: GigaAMEngine.directorySize(encoderURL)
                                           + (encoderURL == stepURL ? 0 : GigaAMEngine.directorySize(stepURL)),
@@ -190,6 +200,22 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         return (text, stats)
     }
 
+    /// Encoder output of ≤ 30 s of audio as the decoder sees it: [1, 320, bucket T'] and the valid frame count; nil if
+    /// too short. Diagnostics (runtime parity in the bench).
+    public func encoderOutput(_ samples: [Float]) async throws -> (values: [Float], shape: [Int], valid: Int, function: String)? {
+        guard let loaded = runners.withLock({ $0 }) else { throw SorokaError.invalidModel("GigaAMRNNTEngine.prepare() not called") }
+        let (features, frames) = frontend.features(Array(samples.prefix(30 * 16_000)))
+        guard frames >= 16, let bucket = Self.buckets.first(where: { frames <= $0.frames }) else { return nil }
+        var padded = [Float](repeating: 0, count: 64 * bucket.frames)
+        for m in 0..<64 {
+            padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames, with: features[m * frames..<(m + 1) * frames])
+        }
+        let runner = bucket.frames > aneMaxFrames ? (loaded.cpuEncoder ?? loaded.encoder) : loaded.encoder
+        let encoded = try await runner.run(inputs: ["features": (padded, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
+                                           output: "encoded", function: bucket.function)
+        return (encoded.values, encoded.shape, min(Self.encodedLength(frames), encoded.shape[2]), bucket.function)
+    }
+
     /// Greedy tokens of ≤ 30 s of audio, the encoder frame (40 ms) each was emitted at and its posterior (softmax of
     /// the joint logits at the emission, before biasing); nil if too short.
     /// `collectStats`: also return the decode's confidence statistics (language ID).
@@ -197,7 +223,6 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         async throws -> (tokens: [Int], frames: [Int], confidences: [Float], encoderMs: Double, decodeMs: Double,
                          stats: DecodeStats?)? {
         guard let loaded = runners.withLock({ $0 }) else { throw SorokaError.invalidModel("GigaAMRNNTEngine.prepare() not called") }
-        guard #available(macOS 27, *), let stepper = loaded.stepper as? CoreAIRunner else { throw ModelRuntime.unavailable() }
         let encoder = loaded.encoder
         // An obsolete pass (superseded speculation, live partial) stops before it takes the encoder (the runner's gate
         // also drops it while queued) and before decoding.
@@ -219,56 +244,52 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         try Task.checkCancellation()
 
         let decodeStart = Timestamp.now()
-        let decoded: (tokens: [Int], frames: [Int], confidences: [Float])
         var stats: DecodeStats? = collectStats ? DecodeStats() : nil
         stats?.frames = valid
-        if let math, decodeMode != .coreAI {
-            // Encoder frames as contiguous rows [T, 320] (encoded is [1, 320, T]); values are fp16-exact.
-            var rows = [Float](repeating: 0, count: valid * hidden)
-            encoded.values.withUnsafeBufferPointer { src in
-                rows.withUnsafeMutableBufferPointer { dst in
-                    for d in 0..<hidden { for t in 0..<valid { dst[t * hidden + d] = src[d * stride + t] } }
-                }
+        // Encoder frames as contiguous rows [T, 320] (encoded is [1, 320, T]); values are fp16-exact.
+        var rows = [Float](repeating: 0, count: valid * hidden)
+        encoded.values.withUnsafeBufferPointer { src in
+            rows.withUnsafeMutableBufferPointer { dst in
+                for d in 0..<hidden { for t in 0..<valid { dst[t * hidden + d] = src[d * stride + t] } }
             }
-            decoded = try await decodeSwift(rows, frames: valid, math: math, stepper: stepper, stats: &stats)
+        }
+        let decoded: (tokens: [Int], frames: [Int], confidences: [Float])
+        if let stepper = loaded.stepper as? CoreMLRunner {
+            var step = try stepper.rnntStep(hidden: hidden, vocab: blankID + 1)
+            decoded = try await decode(rows, frames: valid, step: &step, stats: &stats)
+        } else if #available(macOS 27, *), let stepper = loaded.stepper as? CoreAIRunner {
+            var step = CoreAIRNNTStep(runner: stepper, hidden: hidden)
+            decoded = try await decode(rows, frames: valid, step: &step, stats: &stats)
         } else {
-            var rows = [Float16](repeating: 0, count: valid * hidden)
-            for d in 0..<hidden { for t in 0..<valid { rows[t * hidden + d] = Float16(encoded.values[d * stride + t]) } }
-            decoded = try await decodeCoreAI(rows, frames: valid, stepper: stepper, stats: &stats)
+            throw ModelRuntime.unavailable()
         }
         return (decoded.tokens, decoded.frames, decoded.confidences, encoderMs, decodeStart.milliseconds(to: .now()), stats)
     }
 
-    /// Original greedy loop: one Core AI `joint` per step and one `decoder` per emitted token.
-    @available(macOS 27, *)
-    private func decodeCoreAI(_ rows: [Float16], frames valid: Int, stepper: CoreAIRunner,
-                              stats: inout DecodeStats?) async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
-        let bias = biasStorage.withLock { $0 }
-        let zeros = NDArray.copying([Float16](repeating: 0, count: hidden), shape: [1, 1, hidden], scalarType: .float16)
-        var h = zeros, c = zeros
-        func predict(_ token: Int) async throws -> NDArray {
-            let out = try await stepper.call("decoder", ["token": NDArray(scalars: [Int32(token)], shape: [1, 1]), "h": h, "c": c],
-                                             outputs: ["decoder_out", "h_out", "c_out"])
-            h = out[1]; c = out[2]
-            return out[0]
+    private func decode<S: RNNTStepSession>(_ rows: [Float], frames valid: Int, step: inout S, stats: inout DecodeStats?)
+        async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
+        if let math, decodeMode != .coreAI {
+            return try await decodeSwift(rows, frames: valid, math: math, step: &step, stats: &stats)
         }
-        var decoderOut = try await predict(blankID)
+        return try await decodeModelJoint(rows, frames: valid, step: &step, stats: &stats)
+    }
+
+    /// Original greedy loop: one model `joint` per step and one `decoder` per emitted token.
+    private func decodeModelJoint<S: RNNTStepSession>(_ rows: [Float], frames valid: Int, step: inout S,
+                                                      stats: inout DecodeStats?) async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
+        let bias = biasStorage.withLock { $0 }
+        var decoderOut = try await step.predict(blankID)
         var tokens: [Int] = []
         var emittedAt: [Int] = []
         var confidences: [Float] = []
         var state = 0
-        var scores = [Float](repeating: 0, count: blankID + 1)
         for t in 0..<valid {
-            let frame = NDArray.copying(Array(rows[t * hidden..<(t + 1) * hidden]), shape: [1, hidden], scalarType: .float16)
             for _ in 0..<maxSymbolsPerStep {
-                let logits = try await stepper.call("joint", ["encoder_frame": frame, "decoder_out": decoderOut],
-                                                    outputs: ["token_logits"])[0]
-                var k = ParakeetEngine.argmax(logits)
-                let raw = k == blankID ? [] : CoreAIRunner.floats(from: logits)
-                if stats != nil { stats?.add(logits: CoreAIRunner.floats(from: logits), blank: blankID, chosen: k) }
+                let logits = try await step.joint(frame: rows[t * hidden..<(t + 1) * hidden], decoderOut: decoderOut)
+                var k = Self.argmax(logits)
+                if stats != nil { stats?.add(logits: logits, blank: blankID, chosen: k) }
                 if let bias, k != blankID || (biasOverBlank && state != 0) {
-                    scores = CoreAIRunner.floats(from: logits)
-                    k = scores.withUnsafeBufferPointer { bias.choose($0.baseAddress!, blank: blankID, rawBest: k, state: state,
+                    k = logits.withUnsafeBufferPointer { bias.choose($0.baseAddress!, blank: blankID, rawBest: k, state: state,
                                                                      overBlank: biasOverBlank) }
                 }
                 if k == blankID { break }
@@ -276,53 +297,38 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                 tokens.append(k)
                 emittedAt.append(t)
                 let chosen = k
-                confidences.append(raw.isEmpty ? 0 : raw.withUnsafeBufferPointer {
+                confidences.append(logits.withUnsafeBufferPointer {
                     RNNTStepMath.posterior($0.baseAddress!, count: $0.count, of: chosen)
                 })
-                decoderOut = try await predict(k) // state changes only after a non-blank emission
+                decoderOut = try await step.predict(k) // state changes only after a non-blank emission
             }
         }
         return (tokens, emittedAt, confidences)
     }
 
+    /// First index of the largest value (as `ParakeetEngine.argmax`).
+    static func argmax(_ values: [Float]) -> Int {
+        var best = 0
+        for i in values.indices.dropFirst() where values[i] > values[best] { best = i }
+        return best
+    }
+
     /// Greedy loop with the joint in Swift: while nothing is emitted the decoder output is constant, so `jointBlock`
-    /// frames can be scored with one sgemm; the block is cut at the first emission. Same decisions as `decodeCoreAI`
-    /// (near-ties are re-scored by the Core AI joint).
-    @available(macOS 27, *)
-    private func decodeSwift(_ rows: [Float], frames valid: Int, math: RNNTStepMath, stepper: CoreAIRunner,
-                             stats: inout DecodeStats?) async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
+    /// frames can be scored with one sgemm; the block is cut at the first emission. Same decisions as
+    /// `decodeModelJoint` (near-ties are re-scored by the model joint).
+    private func decodeSwift<S: RNNTStepSession>(_ rows: [Float], frames valid: Int, math: RNNTStepMath, step: inout S,
+                                                 stats: inout DecodeStats?) async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
         let bias = biasStorage.withLock { $0 }
         let vocab = math.vocab, n = hidden
         let block = max(1, jointBlock)
-        let coreLSTM = decodeMode == .hybrid
-        // Core AI decoder state (hybrid) and its fp16 output mirrored as Float for the Swift joint.
-        let zeros = NDArray.copying([Float16](repeating: 0, count: n), shape: [1, 1, n], scalarType: .float16)
-        var h = zeros, c = zeros
-        var coreDecoderOut: NDArray?
+        let modelLSTM = decodeMode == .hybrid
         var lstm = math.zeroState()
         var decoderOut = [Float](repeating: 0, count: n)
-        var tokenInput = NDArray(scalars: [Int32(blankID)], shape: [1, 1])
-        func predict(_ token: Int) async throws {
-            if coreLSTM {
-                tokenInput.overwrite(with: [Int32(token)])
-                let out = try await stepper.call("decoder", ["token": tokenInput, "h": h, "c": c],
-                                                 outputs: ["decoder_out", "h_out", "c_out"])
-                h = out[1]; c = out[2]
-                coreDecoderOut = out[0]
-                decoderOut = CoreAIRunner.floats(from: out[0])
-            } else {
-                lstm = math.predict(token, lstm)
-                decoderOut = lstm.decoderOut
-            }
-        }
-        try await predict(blankID)
-        var frameInput = NDArray(shape: [1, n], scalarType: .float16)
-        /// Exact logits of the Core AI joint for frame `t` (near-ties only).
-        func exactLogits(_ t: Int) async throws -> [Float] {
-            frameInput.overwrite(with: rows[t * n..<(t + 1) * n].map(Float16.init))
-            let dec = coreDecoderOut ?? NDArray.copying(decoderOut.map(Float16.init), shape: [1, n], scalarType: .float16)
-            let out = try await stepper.call("joint", ["encoder_frame": frameInput, "decoder_out": dec], outputs: ["token_logits"])[0]
-            return CoreAIRunner.floats(from: out)
+        if modelLSTM {
+            decoderOut = try await step.predict(blankID)
+        } else {
+            lstm = math.predict(blankID, lstm)
+            decoderOut = lstm.decoderOut
         }
 
         var logits = [Float](repeating: 0, count: block * vocab)
@@ -352,7 +358,8 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                 var (k, margin) = logits.withUnsafeMutableBufferPointer { RNNTStepMath.top2($0.baseAddress! + r * vocab, count: vocab) }
                 if margin < tieMargin {
                     deferred += 1
-                    logits.replaceSubrange(r * vocab..<(r + 1) * vocab, with: try await exactLogits(frame))
+                    let exact = try await step.joint(frame: rows[frame * n..<(frame + 1) * n], decoderOut: decoderOut)
+                    logits.replaceSubrange(r * vocab..<(r + 1) * vocab, with: exact)
                     k = logits.withUnsafeMutableBufferPointer { RNNTStepMath.top2($0.baseAddress! + r * vocab, count: vocab).best }
                 }
                 if stats != nil {
@@ -373,7 +380,12 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                 confidences.append(logits.withUnsafeBufferPointer {
                     RNNTStepMath.posterior($0.baseAddress! + r * vocab, count: vocab, of: chosen)
                 })
-                try await predict(k)
+                if modelLSTM {
+                    decoderOut = try await step.predict(k)
+                } else {
+                    lstm = math.predict(k, lstm)
+                    decoderOut = lstm.decoderOut
+                }
                 symbols = r == 0 ? symbols + 1 : 1
                 if symbols >= maxSymbolsPerStep {
                     t = frame + 1

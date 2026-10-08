@@ -115,10 +115,13 @@ final class ModelDelivery {
         let base = (info["SorokaModelsURL"] as? String).flatMap(URL.init(string:)) ?? URL(string: "about:blank")!
         let publicKey = (info["SorokaManifestPublicKey"] as? String).flatMap { Data(base64Encoded: $0) } ?? Data()
         let version = info["CFBundleShortVersionString"] as? String ?? "0"
-        configuration = ModelDownloader.Configuration(
+        var configuration = ModelDownloader.Configuration(
             baseURL: base, hmacKey: NestCredentials.hmacKey, packKey: NestCredentials.packKey,
             manifestPublicKey: publicKey, appVersion: version, modelsDirectory: ModelLocator.modelsDirectory,
             architecture: ModelRuntime.deviceArchitectureName)
+        // macOS 26 (Core ML): the packs' `.mlmodelc` variants where the manifest has them.
+        configuration.runtime = ModelRuntime.active == .coreML ? ModelRuntime.Kind.coreML.rawValue : nil
+        self.configuration = configuration
         downloader = ModelDownloader(configuration: configuration)
         installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
         if let saved = UserDefaults.standard.stringArray(forKey: Self.languagesKey) {
@@ -182,7 +185,8 @@ final class ModelDelivery {
     func plan(_ languages: Set<String>) -> InstallPlan? {
         guard let manifest else { return nil }
         return InstallPlan.compute(manifest: manifest, wanted: wantedPacks(languages), installed: installed,
-                                   architecture: configuration.architecture, appVersion: configuration.appVersion)
+                                   architecture: configuration.architecture, appVersion: configuration.appVersion,
+                                   runtime: configuration.runtime)
     }
 
     /// Download size of the selection before the manifest is loaded (catalog estimates).

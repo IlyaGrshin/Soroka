@@ -1,5 +1,6 @@
 import Foundation
 import SorokaDelivery
+import SorokaInference
 
 /// Finds installed models. Downloaded packs live in ~/Library/Application Support/Soroka/models/<pack>/<path>
 /// (`ModelDownloader`, packs from `packs.json`); development symlinks (`Tools/install_dev_models.sh`) at
@@ -22,9 +23,11 @@ enum ModelLocator {
     /// Pack directories searched after the direct path.
     static var packIDs: [String] { catalog.packs.map(\.id) }
 
-    /// `relative` (a path of the models layout, as in `routing.json`) if installed, directly or inside a pack.
+    /// `relative` (a path of the models layout, as in `routing.json`) if installed, directly or inside a pack. On the
+    /// Core ML runtime (macOS 26, or `modelRuntime` forced in the Dev app) a Core AI asset path `<name>.aimodel`
+    /// resolves to its `<name>.mlmodelc` sibling (`ModelRuntime.candidates`).
     static func resolve(_ relative: String) -> URL? {
-        ModelLayout.resolve(relative, root: modelsDirectory, packIDs: packIDs)
+        ModelRuntime.candidates(relative).lazy.compactMap { ModelLayout.resolve($0, root: modelsDirectory, packIDs: packIDs) }.first
     }
 
     /// Removed from the app (GigaAM ctc, Parakeet Ultra are no longer shipped or routed): always nil. Kept only so

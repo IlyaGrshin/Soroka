@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "about": "Downloadable model packs. `files` are paths relative to the models directory (the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh); the last component may be a glob (*, ?, [...]), `exclude` filters matched names. The app installs a pack into models/<id>/<path>. AOT add-ons are found automatically: <name>.<arch>.aimodelc next to an included <name>.aimodel becomes a per-architecture add-on. Versions are content hashes computed by soroka-pack; approxBytes is shown before the signed manifest is loaded. `title`/`detail` are Russian (the fallback); `titles`/`details` map language codes to the text shown in that UI language and are copied into the manifest. Tools/pack_models.sh builds and publishes (Tools/RELEASE.md, «Модели»).",
+  "about": "Downloadable model packs. `files` are paths relative to the models directory (the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh); the last component may be a glob (*, ?, [...]), `exclude` filters matched names. The app installs a pack into models/<id>/<path>. AOT add-ons are found automatically: <name>.<arch>.aimodelc next to an included <name>.aimodel becomes a per-architecture add-on. Versions are content hashes computed by soroka-pack; approxBytes is shown before the signed manifest is loaded. `title`/`detail` are Russian (the fallback); `titles`/`details` map language codes to the text shown in that UI language and are copied into the manifest. Tools/pack_models.sh builds and publishes (Tools/RELEASE.md, «Модели»). `runtimes` (optional) lists a pack's files for another model runtime: \"coreml\" = the Core ML `.mlmodelc` siblings of the Core AI assets for macOS 26, published as a variant of the same pack (own version and archive) that only the Core ML runtime installs; soroka-pack does not build variants yet (plan.md «macOS 26: раннер Core ML и GigaAM»).",
   "packs": [
     {
       "id": "core",
@@ -43,7 +43,23 @@
         "gigaam_v3_e2e_rnnt_fused/rnnt_step_weights.f16",
         "gigaam_v3_e2e_rnnt_fused/rnnt_step_weights.json",
         "gigaam_v3_e2e_rnnt_fused/vocab_scores.json"
-      ]
+      ],
+      "runtimes": {
+        "coreml": {
+          "approxBytes": 187000000,
+          "files": [
+            "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc",
+            "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_step_fp16.mlmodelc",
+            "gigaam_v3_e2e_rnnt/frontend.json",
+            "gigaam_v3_e2e_rnnt/mel_filters.f32",
+            "gigaam_v3_e2e_rnnt/window.f32",
+            "gigaam_v3_e2e_rnnt/vocab.json",
+            "gigaam_v3_e2e_rnnt_fused/rnnt_step_weights.f16",
+            "gigaam_v3_e2e_rnnt_fused/rnnt_step_weights.json",
+            "gigaam_v3_e2e_rnnt_fused/vocab_scores.json"
+          ]
+        }
+      }
     },
     {
       "id": "en",

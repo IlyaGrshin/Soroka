@@ -35,11 +35,15 @@ public struct PackManifest: Sendable, Codable, Hashable {
         public var archive: Archive
         /// Per-architecture AOT `.aimodelc` (`AIModel.deviceArchitectureName`), extracted into the same directory.
         public var addOns: [AddOn]
+        /// The pack's files for another model runtime, by runtime ("coreml": `.mlmodelc` assets for macOS 26), replacing
+        /// `version`, `files`, `archive` and `installedBytes` there (`resolved(for:)`). Absent in older manifests;
+        /// older apps don't decode the key and keep installing the base (Core AI) files.
+        public var runtimes: [String: Variant]?
 
         public init(id: String, title: String, detail: String = "", titles: [String: String]? = nil,
                     details: [String: String]? = nil, languages: [String] = [], required: Bool = false,
                     version: String, minAppVersion: String = "0.0.0", installedBytes: Int64, files: [File],
-                    archive: Archive, addOns: [AddOn] = []) {
+                    archive: Archive, addOns: [AddOn] = [], runtimes: [String: Variant]? = nil) {
             self.id = id
             self.title = title
             self.detail = detail
@@ -53,6 +57,21 @@ public struct PackManifest: Sendable, Codable, Hashable {
             self.files = files
             self.archive = archive
             self.addOns = addOns
+            self.runtimes = runtimes
+        }
+
+        /// The pack as a `runtime` installs it: its variant's files and archive (no AOT add-ons: those are Core AI),
+        /// or the pack unchanged when it has no variant for that runtime (nil = the base runtime, Core AI).
+        public func resolved(for runtime: String?) -> Pack {
+            guard let runtime, let variant = runtimes?[runtime] else { return self }
+            var pack = self
+            pack.version = variant.version
+            pack.installedBytes = variant.installedBytes
+            pack.files = variant.files
+            pack.archive = variant.archive
+            pack.addOns = []
+            pack.runtimes = nil
+            return pack
         }
 
         public func localizedTitle(languages: [String] = Bundle.main.preferredLocalizations) -> String {
@@ -79,6 +98,21 @@ public struct PackManifest: Sendable, Codable, Hashable {
 
         public init(architecture: String, version: String, installedBytes: Int64, files: [File], archive: Archive) {
             self.architecture = architecture
+            self.version = version
+            self.installedBytes = installedBytes
+            self.files = files
+            self.archive = archive
+        }
+    }
+
+    /// A pack's files for one model runtime (`Pack.runtimes`): its own content hash, files and archive.
+    public struct Variant: Sendable, Codable, Hashable {
+        public var version: String
+        public var installedBytes: Int64
+        public var files: [File]
+        public var archive: Archive
+
+        public init(version: String, installedBytes: Int64, files: [File], archive: Archive) {
             self.version = version
             self.installedBytes = installedBytes
             self.files = files

@@ -64,6 +64,22 @@
 | Smart Turn: фронтенд / модель | 60.4 / 66.4 и 5.7 / 7.2 мс (n 5); весь шаг 67.4 / 72.2 | — | Диагностика | то же |
 | Загрузка модели (из кэша) | 1.9 / 341.8 мс (n 4) | 300 мс, превышен | Диагностика | то же |
 
+### 1c. Диктовка на Core ML (путь macOS 26; замер на macOS 27, `SOROKA_RUNTIME=coreml`)
+
+GigaAM `gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc` + `…_step_fp16.mlmodelc` (`Tools/convert/gigaam/coreml`), тот же
+Swift-декодер. На настоящей macOS 26 не мерили. Источник всех строк: `plan.md` «macOS 26: раннер Core ML и GigaAM»,
+2026-10-08.
+
+| Метрика | Значение | Как мерить |
+|---|---|---|
+| WER / CER FLEURS‑ru (775) / Golos farfield (1915) | 4.44 / 1.48; 5.82 / 2.08 | `SOROKA_RUNTIME=coreml soroka-bench asr --engine gigaam-rnnt --model <dir> --step-dir <fused> --manifest …` → `score.py` |
+| Совпадение с Core AI, FLEURS‑ru 100 | 92/100 текстов; энкодер cos 0.99981 | `soroka-bench runtime-parity --model <dir с .aimodel и .mlmodelc> --step-dir <fused> --manifest manifests/fleurs_ru_test_100.jsonl` |
+| Энкодер подряд, P50 5 / 10 / 15 / 20 / 30 с | 5.99 / 14.27 / 26.95 / 38.72 / 70.95 мс | то же |
+| perf-dictation: энкодер P50; декодер P50 / P95; partial P50 / P95; слово видно P50 / P95 | 5.83; 1.23 / 3.08; 7.33 / 16.91; 50 / 362 мс | команда §1 с `SOROKA_RUNTIME=coreml` |
+| Холодная подготовка ANE (5 корзин) / тёплая загрузка | 115.7 с / 1.1–1.4 с | `soroka-bench runner-load --model <…_fp16_ane.mlmodelc> --compute ane` под новым именем бинаря |
+| Первый запуск с мостом на CPU | ответ 1.6 с, вызов 5 с 53 мс; ANE через 125 с | то же + `--per-function 0 --cpu-bridge 2000` |
+| Размер: энкодер / шаг | 171.8 / 3.18 МБ | `export.py` → `out/sizes.json` |
+
 ### 1b. Конкурент: системная диктовка Apple (`DictationTranscriber`, 0 МБ)
 
 Движок `apple-dictation` (ru-RU ассет `com.apple.siri.asr.assistant.ru_RU` 3100.50009.81609, en-US 3100.50017.81609),
@@ -129,7 +145,7 @@ batch: весь клип одним буфером, пресет `.longDictation
 | Диктовка до готовности ANE (мост на CPU) | GigaAM на CPU 4.2 с с нуля, 27 мс на 5 с звука | готово ≤ 2 с | `runner-load --compute cpu` | `plan.md` «Первый запуск: AOT…», 2026-10-06 |
 | Загрузка из кэша: GigaAM / Parakeet v3 | GigaAM P50 1.6 / P95 188 мс; Parakeet поток 0.35 с, корзины 20–40 мс | ≤ 150 мс (ASR) | `soroka-bench model-load` / `runner-load` | `plan.md` «Замеры на свободной машине», 2026-10-05; `Tools/convert/parakeet/RESULTS_split.md` v3 |
 | Утечка памяти Core AI на ANE | 1.3 КБ на вызов (с переиспользованием выходов) | ≈ 0 | `soroka-bench leak --model <x> --compute ane --calls 3000` | `Bench/README.md` «Core AI findings» |
-| Тесты SorokaKit | 234 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-10-07 |
+| Тесты SorokaKit | 245 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-10-08 |
 
 ## 5. Модели в продукте
 

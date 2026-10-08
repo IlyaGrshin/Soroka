@@ -51,9 +51,11 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
   ANE asset: offline + 560 ms streaming), Nemotron 3 Diarization very_low_pal6 (0.64 s; live + post-call speakers), Silero VAD,
   Smart Turn (off by default). Language ID comes from recognizer confidence. Reference-only models are in
   `SorokaReference` (bench, never in the app). Exporters and parity checks: `Tools/convert/<model>/` (uv).
-- **Inference.** `CoreAIRunner` loads/specializes models (shared runner per asset, serialized `run`, output buffer
-  reuse, cache recovery) and emits `ModelLoadEvents`; engines go through a priority-aware, cancellable `AsyncGate`
-  so stale live passes never delay the dictation tail. A CPU bridge serves dictation while the ANE model compiles.
+- **Inference.** `ModelRuntime` picks the runner: `CoreAIRunner` (`.aimodel`, macOS 27) or `CoreMLRunner` (the
+  `<name>.mlmodelc` sibling, macOS 26; forced on 27 with `SOROKA_RUNTIME=coreml` or the Dev default `modelRuntime`).
+  Both: shared runner per asset, serialized `run`, output buffer reuse, `ModelLoadEvents`; engines go through a
+  priority-aware, cancellable `AsyncGate` so stale live passes never delay the dictation tail. A CPU bridge serves
+  dictation while the ANE model compiles. Step decoders use `RNNTStepSession` (NDArray / MLMultiArray per runtime).
 - **Dictation pipeline** (`SorokaPipelines/DictationPipeline`, an actor): mic ring buffer with pre-roll → VAD
   segments recognized while the key is held → speculative tail on release → streaming partials (0.32 s) → live
   insertion of stable words (`SorokaText/LiveInsertion`) → `SorokaInput/TextInserter` (AX, then pasteboard ⌘V fallback

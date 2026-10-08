@@ -1,0 +1,481 @@
+import CoreML
+import Foundation
+import SorokaCore
+import SorokaMetrics
+import Synchronization
+
+/// Owns the functions of one compiled Core ML model (`.mlmodelc`, multifunction: one `MLModel` per function via
+/// `MLModelConfiguration.functionName`) and runs them on Float32 tensors. The macOS 26 backend (Core AI is macOS 27
+/// only); on 27 it runs when forced (`ModelRuntime.setPreferred`, `SOROKA_RUNTIME=coreml`).
+///
+/// Mirrors `CoreAIRunner` where it matters:
+/// - `run` calls are serialized per runner (`AsyncGate`, urgent first, cancelled waiters leave the queue);
+/// - inputs and outputs live in preallocated `MLMultiArray`s per function and input shape (`outputBackings`), so a
+///   warm call allocates no tensors, and Core ML never sees an input array freed while it still reads it;
+/// - loads emit `ModelLoadEvents`; Neural-Engine loads go through one process-wide gate (one ANE compile at a time);
+/// - CPU bridge: Core ML loads one model at a time per process, so a CPU model cannot be loaded while an ANE compile
+///   runs (measured: the bridge's first call waited 13 s for the 5 s bucket's compile). A Neural-Engine runner allowed
+///   to bridge (`cpuBridgeAfter` set) therefore decides up front: when `ANECompileLog` has no record of this process
+///   having compiled every function of the asset on this OS build, it loads the first function's `cpuOnly` model
+///   (~1 s), returns, and in the background loads the other CPU models, then each ANE function, smallest bucket
+///   first, switching every function to the ANE as soon as it is ready. With a record it loads the ANE models directly
+///   (0.2 s per GigaAM bucket from Core ML's cache). Cold ANE compile of GigaAM on M4 with `.fastPrediction`: 14–40 s
+///   per bucket, ~116 s for all five;
+/// - a function that fails to load on the ANE is loaded on the CPU (`model.coreml_ane_failed`): there is no cache entry
+///   to purge (Core ML keeps its ANE programs in `~/Library/Caches/<bundle ID>/com.apple.e5rt.e5bundlecache` and
+///   recompiles on its own when an entry is stale).
+///
+/// `loadSource`: `.cache` when every function loaded within 1 s (Core ML's ANE program cache), else `.jit` (compiled
+/// now). Core ML has no ahead-of-time add-ons.
+///
+/// A class with locked state rather than an actor, so step sessions and introspection never queue behind a running
+/// prediction; `run` calls are serialized by `gate`, the lock only guards the tables.
+public final class CoreMLRunner: ModelRunner {
+    public let url: URL
+    public let functionName: String
+    public let functionNames: [String]
+    public let loadMilliseconds: Double
+    public let loadSource: ModelLoadSource
+    public let computeUnit: ComputeUnit?
+    /// IO of every function (identical on every compute unit).
+    private let specs: [String: FunctionSpec]
+    private struct State {
+        /// Active model per function (a bridged function is replaced once its ANE model is ready).
+        var models: [String: LoadedModel]
+        /// Functions still served by their CPU bridge model.
+        var bridged: Set<String>
+        /// Preallocated inputs and output backings per function + input shapes (used under `gate` only).
+        var buffers: [String: IOBuffers] = [:]
+    }
+    private let state: Mutex<State>
+    public var isBridgedOnCPU: Bool { state.withLock { !$0.bridged.isEmpty } }
+    private let gate = AsyncGate()
+
+    /// One ANE compile at a time in this process (CLAUDE.md: a full-graph ANE compile can hang the Mac).
+    static let aneLoadGate = AsyncGate()
+
+    /// - Parameters:
+    ///   - only: load just these functions (nil = all).
+    ///   - cpuBridgeAfter: Neural-Engine runners only: non-nil allows the CPU bridge. The duration itself is not used:
+    ///     Core ML cannot load a CPU model during an ANE compile, so the runner decides up front (see the type).
+    public init(url: URL, functionName: String = "main", computeUnit: ComputeUnit? = nil, only: Set<String>? = nil,
+                cpuBridgeAfter: Duration? = nil) async throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { throw SorokaError.modelNotFound(url.path) }
+        let start = Timestamp.now()
+        let unitName = computeUnit.map { String(describing: $0) } ?? "default"
+        let load = ModelLoadEvents.makeLoad(url: url, unit: unitName)
+        ModelLoadEvents.emit(load, .started)
+        let names: [String]
+        let specs: [String: FunctionSpec]
+        var models: [String: LoadedModel] = [:]
+        var bridge = false
+        do {
+            names = try await Self.functionNames(url: url, only: only)
+            specs = try await Self.specs(url: url, functions: names)
+            let units = Self.units(computeUnit)
+            bridge = cpuBridgeAfter != nil && computeUnit == .neuralEngine
+                && !names.allSatisfy { ANECompileLog.shared.contains(url: url, function: $0, units: units) }
+            if bridge {
+                models[names[0]] = try await Self.loadFunction(url: url, name: names[0], units: .cpuOnly)
+                PerfRecorder.shared.record("model.cpu_bridge", 1)
+            } else {
+                for name in names { models[name] = try await Self.loadFunction(url: url, name: name, units: units) }
+            }
+        } catch {
+            ModelLoadEvents.emit(load, .failed(String(describing: error)))
+            throw error
+        }
+        self.url = url
+        self.computeUnit = computeUnit
+        self.functionName = specs[functionName] != nil ? functionName : (names.first ?? functionName)
+        self.functionNames = names.sorted()
+        self.specs = specs
+        self.state = Mutex(State(models: models, bridged: bridge ? Set(names) : []))
+        self.loadMilliseconds = start.milliseconds(to: .now())
+        self.loadSource = loadMilliseconds < 1000 * Double(max(1, names.count)) ? .cache : .jit
+        PerfRecorder.shared.record(.modelLoad, loadMilliseconds)
+        DevProbe.modelLoaded(url.lastPathComponent, computeUnit: unitName,
+                             source: "coreml." + loadSource.rawValue + (bridge ? "+cpuBridge" : ""),
+                             milliseconds: loadMilliseconds)
+        if bridge {
+            ModelLoadEvents.emit(load, .cpuBridged)
+            let units = Self.units(computeUnit)
+            Task { await self.handOver(names, units: units, since: start, load: load) }
+        } else {
+            ModelLoadEvents.emit(load, .ready(source: loadSource, milliseconds: loadMilliseconds))
+        }
+    }
+
+    /// Bridged runner: the remaining CPU models first (a CPU load waits behind any ANE compile), then each function
+    /// on the ANE, switched over as soon as it is ready (a function that fails keeps its CPU model).
+    private func handOver(_ names: [String], units: MLComputeUnits, since start: Timestamp, load: ModelLoad) async {
+        for name in names.dropFirst() where state.withLock({ $0.models[name] == nil }) {
+            if let cpu = try? await Self.loadFunction(url: url, name: name, units: .cpuOnly) {
+                state.withLock { state in
+                    if state.models[name] == nil { state.models[name] = cpu }
+                }
+            }
+        }
+        var failed = false
+        for name in names {
+            do {
+                let model = try await Self.loadFunction(url: url, name: name, units: units)
+                state.withLock { state in
+                    state.models[name] = model
+                    state.bridged.remove(name)
+                }
+            } catch {
+                failed = true
+                _ = state.withLock { $0.bridged.remove(name) } // `run` keeps its CPU model
+            }
+        }
+        if failed { PerfRecorder.shared.record("model.ane_bridge_failed", 1) }
+        PerfRecorder.shared.record("model.ane_ready_ms", start.milliseconds(to: .now()))
+        DevProbe.modelLoaded(url.lastPathComponent, computeUnit: "neuralEngine", source: "aneReady",
+                             milliseconds: start.milliseconds(to: .now()))
+        ModelLoadEvents.emit(load, .ready(source: .jit, milliseconds: start.milliseconds(to: .now())))
+    }
+
+    // MARK: - Loading
+
+    static func units(_ unit: ComputeUnit?) -> MLComputeUnits {
+        switch unit {
+        case .cpu?: .cpuOnly
+        case .gpu?: .cpuAndGPU
+        case .neuralEngine?: .cpuAndNeuralEngine
+        case nil: .all
+        }
+    }
+
+    /// Function names of a compiled model, smallest bucket first (`encoder_5s` before `encoder_10s`); "main" for a
+    /// single-function model.
+    public static func functionNames(url: URL, only: Set<String>?) async throws -> [String] {
+        let all = try await MLModelAsset(url: url).functionNames
+        if all.isEmpty { return ["main"] }
+        let wanted = all.filter { only?.contains($0) ?? true }
+        guard !wanted.isEmpty else {
+            throw SorokaError.invalidModel("\(url.lastPathComponent) has none of \(only?.sorted() ?? []) (has \(all))")
+        }
+        return orderedFunctions(wanted)
+    }
+
+    /// Numeric parts compared as numbers: encoder_5s < encoder_10s < … < encoder_30s, then by name.
+    static func orderedFunctions(_ names: [String]) -> [String] {
+        func number(_ name: String) -> Int { Int(name.filter(\.isNumber)) ?? -1 }
+        return names.sorted { (number($0), $0) < (number($1), $1) }
+    }
+
+    static func specs(url: URL, functions: [String]) async throws -> [String: FunctionSpec] {
+        let asset = try MLModelAsset(url: url)
+        var out: [String: FunctionSpec] = [:]
+        for name in functions {
+            // "main" = a single-function model (see `functionNames`).
+            let description = name == "main" ? try await asset.modelDescription : try await asset.modelDescription(of: name)
+            out[name] = FunctionSpec(description)
+        }
+        return out
+    }
+
+    /// Loads one function. Neural-Engine loads (which may compile) go through `aneLoadGate`; an ANE failure falls back
+    /// to the CPU.
+    static func loadFunction(url: URL, name: String, units: MLComputeUnits) async throws -> LoadedModel {
+        let configuration = MLModelConfiguration()
+        configuration.computeUnits = units
+        // `.fastPrediction`: in the dictation pipeline (passes every 0.32 s, CPU busy in between) the default strategy
+        // ran the 5 s encoder in 15 ms and the decoder step in 0.17–0.22 ms; with it 5.8 ms and 0.04 ms (Core AI: 6.8 ms,
+        // ~0.03 ms). Back-to-back calls were equal either way. Static shapes only, so reshapes are infrequent.
+        // `SOROKA_COREML_SPECIALIZATION=default` restores the default (A/B).
+        if ProcessInfo.processInfo.environment["SOROKA_COREML_SPECIALIZATION"] != "default" {
+            configuration.optimizationHints.specializationStrategy = .fastPrediction
+            configuration.optimizationHints.reshapeFrequency = .infrequent
+        }
+        if name != "main" { configuration.functionName = name } // "main" = a single-function model
+        guard units != .cpuOnly else { return LoadedModel(try await MLModel.load(contentsOf: url, configuration: configuration)) }
+        do {
+            let model = try await aneLoadGate.run {
+                LoadedModel(try await MLModel.load(contentsOf: url, configuration: configuration))
+            }
+            ANECompileLog.shared.record(url: url, function: name, units: units)
+            return model
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if ProcessInfo.processInfo.environment["SOROKA_DEBUG"] != nil {
+                print("Core ML \(url.lastPathComponent)/\(name) failed on \(units.rawValue), using the CPU:", error)
+            }
+            PerfRecorder.shared.record("model.coreml_ane_failed", 1)
+            configuration.computeUnits = .cpuOnly
+            return LoadedModel(try await MLModel.load(contentsOf: url, configuration: configuration))
+        }
+    }
+
+    /// Loads (and so compiles for the ANE and caches) each model in the background, one at a time, like
+    /// `CoreAIRunner.prewarm`; the models are released afterwards, so a later runner loads from Core ML's cache.
+    @discardableResult
+    public static func prewarm(_ requests: [ModelPrewarmRequest], priority: TaskPriority = .utility) -> Task<Void, Never> {
+        let loads = requests.filter { FileManager.default.fileExists(atPath: $0.url.path) }.map { request in
+            (request, ModelLoadEvents.makeLoad(url: request.url, unit: request.computeUnit.map { String(describing: $0) } ?? "default"))
+        }
+        for (_, load) in loads { ModelLoadEvents.emit(load, .queued) }
+        return Task.detached(priority: priority) {
+            for (request, load) in loads {
+                let start = Timestamp.now()
+                ModelLoadEvents.emit(load, .started)
+                do {
+                    let names = try await functionNames(url: request.url, only: request.only)
+                    for name in names { _ = try await loadFunction(url: request.url, name: name, units: units(request.computeUnit)) }
+                    let ms = start.milliseconds(to: .now())
+                    ModelLoadEvents.emit(load, .ready(source: ms < 1000 * Double(names.count) ? .cache : .jit, milliseconds: ms))
+                    PerfRecorder.shared.record("model.prewarm_ms", ms)
+                } catch {
+                    ModelLoadEvents.emit(load, .failed(String(describing: error)))
+                    PerfRecorder.shared.record("model.prewarm_failed", 1)
+                }
+            }
+        }
+    }
+
+    // MARK: - Introspection
+
+    public func inputShape(_ name: String) -> [Int]? { specs[functionName]?.inputs[name]?.shape }
+    public var inputNames: [String] { specs[functionName].map { $0.inputs.keys.sorted() } ?? [] }
+    public var outputNames: [String] { specs[functionName].map { $0.outputs.keys.sorted() } ?? [] }
+
+    // MARK: - Float32 path
+
+    public func run(inputs: [String: (values: [Float], shape: [Int])], output: String,
+                    function name: String?) async throws -> (values: [Float], shape: [Int]) {
+        try await gate.acquire()
+        defer { gate.release() }
+        let name = name ?? functionName
+        guard let spec = specs[name] else {
+            throw SorokaError.invalidModel("\(url.lastPathComponent) has no function '\(name)'")
+        }
+        if state.withLock({ $0.models[name] == nil }) { // bridged: CPU model until the ANE one is ready
+            let cpu = try await Self.loadFunction(url: url, name: name, units: .cpuOnly)
+            state.withLock { state in
+                if state.models[name] == nil { state.models[name] = cpu } // the ANE model may have arrived meanwhile
+            }
+        }
+        let key = name + "|" + inputs.keys.sorted().map { "\($0)=\(inputs[$0]!.shape)" }.joined(separator: ";")
+        let (loaded, cached) = state.withLock { ($0.models[name], $0.buffers[key]) }
+        guard let model = loaded else {
+            throw SorokaError.invalidModel("\(url.lastPathComponent): function '\(name)' is not loaded")
+        }
+        let io: IOBuffers
+        if let cached {
+            io = cached
+        } else {
+            io = try IOBuffers(spec: spec, shapes: inputs.mapValues(\.shape), model: url.lastPathComponent)
+            state.withLock { $0.buffers[key] = io }
+        }
+        for (input, value) in inputs {
+            guard value.values.count == value.shape.reduce(1, *) else {
+                throw SorokaError.invalidModel("input '\(input)': \(value.values.count) values for shape \(value.shape)")
+            }
+            try io.write(input, value.values)
+        }
+        return try await io.predict(model, output: output)
+    }
+
+    /// Serializes the synchronous step predictions of every decode on this runner (`CoreMLRNNTStep`).
+    let stepLock = CoreMLRNNTStep.StepLock()
+
+    /// A greedy RNN-T step session on this runner's `decoder` and `joint` functions (`cpuOnly` step asset), with its own
+    /// preallocated buffers; the calls bypass the `run` queue (they are microseconds, on the CPU).
+    func rnntStep(hidden: Int, vocab: Int) throws -> CoreMLRNNTStep {
+        let (decoder, joint) = state.withLock { ($0.models["decoder"], $0.models["joint"]) }
+        guard let decoder, let joint else {
+            throw SorokaError.invalidModel("\(url.lastPathComponent) has no decoder/joint functions")
+        }
+        return try CoreMLRNNTStep(decoder: decoder.model, joint: joint.model, lock: stepLock, hidden: hidden, vocab: vocab)
+    }
+
+    /// Float32 copy of a multi-array in logical (row-major) order (strided arrays are gathered).
+    public static func floats(from array: MLMultiArray) -> [Float] {
+        let shape = array.shape.map(\.intValue)
+        let strides = array.strides.map(\.intValue)
+        switch array.dataType {
+        case .float16:
+            return array.withUnsafeBytes { raw in
+                StridedCopy.gather(raw.bindMemory(to: Float16.self).baseAddress!, shape: shape, strides: strides) { Float($0) }
+            }
+        case .float32:
+            return array.withUnsafeBytes { raw in
+                StridedCopy.gather(raw.bindMemory(to: Float.self).baseAddress!, shape: shape, strides: strides) { $0 }
+            }
+        case .int32:
+            return array.withUnsafeBytes { raw in
+                StridedCopy.gather(raw.bindMemory(to: Int32.self).baseAddress!, shape: shape, strides: strides) { Float($0) }
+            }
+        default:
+            preconditionFailure("Unsupported output data type \(array.dataType.rawValue)")
+        }
+    }
+}
+
+/// A loaded `MLModel`. Core ML's predictions are thread-safe; the box lets a model cross isolation domains (loads run
+/// in tasks, the runner actor keeps them), which the non-`Sendable` Objective-C class cannot.
+final class LoadedModel: @unchecked Sendable {
+    let model: MLModel
+
+    init(_ model: MLModel) { self.model = model }
+}
+
+/// Which (asset, function, compute units) this process name has loaded on the ANE on this OS build, i.e. which have an
+/// ANE program in Core ML's cache (kept per process name / bundle ID and OS build). A missing record means the next load
+/// compiles (seconds to a minute), so a runner bridges on the CPU first. A stale record (Core ML purged its cache) only
+/// costs the bridge: the load then compiles while the caller waits. Stored in `~/Library/Caches/<process>-coreml-ane.json`.
+final class ANECompileLog: Sendable {
+    static let shared = ANECompileLog(file: URL.cachesDirectory.appending(path: "\(ProcessInfo.processInfo.processName)-coreml-ane.json"))
+
+    private let file: URL
+    private let keys: Mutex<Set<String>>
+
+    init(file: URL) {
+        self.file = file
+        let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+        keys = Mutex(Set(saved))
+    }
+
+    /// Asset path, size and modification date (a re-exported asset compiles again), function, units, OS build.
+    static func key(url: URL, function: String, units: MLComputeUnits) -> String {
+        let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+        let modified = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        return [url.standardizedFileURL.path, String(Int(modified)), function, String(units.rawValue),
+                ProcessInfo.processInfo.operatingSystemVersionString].joined(separator: "|")
+    }
+
+    func contains(url: URL, function: String, units: MLComputeUnits) -> Bool {
+        let key = Self.key(url: url, function: function, units: units)
+        return keys.withLock { $0.contains(key) }
+    }
+
+    func record(url: URL, function: String, units: MLComputeUnits) {
+        let key = Self.key(url: url, function: function, units: units)
+        let snapshot: [String]? = keys.withLock { keys in
+            guard keys.insert(key).inserted else { return nil }
+            return keys.sorted()
+        }
+        if let snapshot, let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: file, options: .atomic) }
+    }
+}
+
+/// Declared IO of one function: multi-array inputs and outputs with their shapes and element types.
+struct FunctionSpec: Sendable, Hashable {
+    enum Scalar: Sendable, Hashable {
+        case float16, float32, int32, other(Int)
+
+        init(_ type: MLMultiArrayDataType) {
+            switch type {
+            case .float16: self = .float16
+            case .float32: self = .float32
+            case .int32: self = .int32
+            default: self = .other(type.rawValue)
+            }
+        }
+
+        var coreML: MLMultiArrayDataType {
+            switch self {
+            case .float16: .float16
+            case .float32: .float32
+            case .int32: .int32
+            case .other(let raw): MLMultiArrayDataType(rawValue: raw) ?? .float32
+            }
+        }
+    }
+
+    struct Array: Sendable, Hashable {
+        var shape: [Int]
+        var scalar: Scalar
+    }
+
+    var inputs: [String: Array]
+    var outputs: [String: Array]
+
+    init(inputs: [String: Array], outputs: [String: Array]) {
+        self.inputs = inputs
+        self.outputs = outputs
+    }
+
+    init(_ description: MLModelDescription) {
+        func arrays(_ features: [String: MLFeatureDescription]) -> [String: Array] {
+            features.compactMapValues { feature in
+                feature.multiArrayConstraint.map { Array(shape: $0.shape.map(\.intValue), scalar: Scalar($0.dataType)) }
+            }
+        }
+        inputs = arrays(description.inputDescriptionsByName)
+        outputs = arrays(description.outputDescriptionsByName)
+    }
+
+    /// Checks an input against the declaration (rank, static dims) and returns the declared element type.
+    func validate(_ name: String, shape: [Int], model: String) throws -> Scalar {
+        guard let declared = inputs[name] else {
+            throw SorokaError.invalidModel("\(model): no multi-array input '\(name)' (has \(inputs.keys.sorted()))")
+        }
+        guard declared.shape.count == shape.count else {
+            throw SorokaError.invalidModel("input '\(name)': rank \(shape.count), model expects \(declared.shape)")
+        }
+        for (dim, (want, got)) in zip(declared.shape, shape).enumerated() where want > 0 && want != got {
+            throw SorokaError.invalidModel("input '\(name)' dim \(dim): \(got), model expects \(want)")
+        }
+        switch declared.scalar {
+        case .float16, .float32, .int32: return declared.scalar
+        case .other(let raw): throw SorokaError.unsupported("input '\(name)' data type \(raw)")
+        }
+    }
+}
+
+/// Preallocated inputs (behind a fixed feature provider) and output backings for one function and input shape set.
+/// Used under the runner's gate only.
+final class IOBuffers: @unchecked Sendable {
+    let arrays: [String: MLMultiArray]
+    let provider: MLFeatureProvider
+    let options = MLPredictionOptions()
+
+    init(spec: FunctionSpec, shapes: [String: [Int]], model: String) throws {
+        var arrays: [String: MLMultiArray] = [:]
+        for (name, shape) in shapes {
+            let scalar = try spec.validate(name, shape: shape, model: model)
+            arrays[name] = try MLMultiArray(shape: shape.map { NSNumber(value: $0) }, dataType: scalar.coreML)
+        }
+        self.arrays = arrays
+        provider = try MLDictionaryFeatureProvider(dictionary: arrays.mapValues { MLFeatureValue(multiArray: $0) })
+        // Static outputs get backings; outputs with dynamic dims are allocated by Core ML.
+        var backings: [String: Any] = [:]
+        for (name, output) in spec.outputs where output.shape.allSatisfy({ $0 > 0 }) {
+            backings[name] = try MLMultiArray(shape: output.shape.map { NSNumber(value: $0) }, dataType: output.scalar.coreML)
+        }
+        options.outputBackings = backings
+    }
+
+    /// Writes Float32 values into the input array, converted to its element type.
+    func write(_ name: String, _ values: [Float]) throws {
+        guard let array = arrays[name] else { throw SorokaError.invalidModel("unexpected input '\(name)'") }
+        precondition(array.count == values.count)
+        values.withUnsafeBufferPointer { source in
+            array.withUnsafeMutableBytes { raw, _ in
+                switch array.dataType {
+                case .float16:
+                    let out = raw.bindMemory(to: Float16.self)
+                    for i in source.indices { out[i] = Float16(source[i]) }
+                case .int32:
+                    let out = raw.bindMemory(to: Int32.self)
+                    for i in source.indices { out[i] = Int32(source[i]) }
+                default:
+                    let out = raw.bindMemory(to: Float.self)
+                    for i in source.indices { out[i] = source[i] }
+                }
+            }
+        }
+    }
+
+    /// Runs `model` on the preallocated inputs and returns `output` as Float32 + shape.
+    func predict(_ model: LoadedModel, output: String) async throws -> (values: [Float], shape: [Int]) {
+        let result = try await model.model.prediction(from: provider, options: options)
+        guard let array = result.featureValue(for: output)?.multiArrayValue else {
+            throw SorokaError.invalidModel("missing output '\(output)'")
+        }
+        return (CoreMLRunner.floats(from: array), array.shape.map(\.intValue))
+    }
+}

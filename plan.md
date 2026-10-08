@@ -2015,6 +2015,99 @@ Turn, энкодер GigaAM уже есть) — 2–4. Пошаговые де�
 рантайму, живые проверки из (c) на Mac с 26 — 1 + железо. Релиз: `sparkle:minimumSystemVersion`, сайт, «Apple
 silicon» — 0.5. Итого ~9–11 агенто-дней и Mac (или VM) с macOS 26 для живых проверок.
 
+### macOS 26: раннер Core ML и GigaAM (2026-10-08)
+
+Часть 1 перехода на macOS 26: русская диктовка целиком на Core ML. GigaAM v3 e2e_rnnt (энкодер на ANE + шаг
+decoder/joint на CPU + Swift-декодер) работает через Core ML от начала до конца; на macOS 27 этот путь включается
+вручную. Замеры на M4, macOS 27.0 (26A428), от сети, load 2–4; каждая ANE-компиляция шла отдельно, под сторожем
+(`Tools/convert/gigaam/coreml/watchdog.py`); зависаний не было.
+
+**Решения.**
+- **Рантайм.** `ModelRuntime.active`: `SOROKA_RUNTIME` (бенч, тесты), затем `setPreferred` (Dev-приложение читает
+  ключ `modelRuntime`, только Debug), затем ОС: Core AI на 27, Core ML на 26 (на 26 Core AI не включить). Движки и
+  роутинг по-прежнему называют ассет Core AI; `ModelRuntime.asset(for:)` превращает `<имя>.aimodel` в соседний
+  `<имя>.mlmodelc` (та же папка, то же имя). Нет варианта Core ML: на 27 остаётся `.aimodel` (смешанный режим при
+  принудительном Core ML), на 26 путь к отсутствующему `.mlmodelc` (модель «не установлена»). `ModelLocator.resolve`
+  перебирает `ModelRuntime.candidates`, так что роутинг, наличие моделей и prewarm видят тот же файл. Фабрика
+  (`shared`, `load`, `prewarm`) выбирает раннер по расширению. `deviceArchitectureName` на Core ML = nil (AOT-паков нет).
+- **Имена ассетов.** Те же базовые имена, что у Core AI: `gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc`
+  (энкодер pal6, функции `encoder_5s…30s`; «fp16_ane» в имени историческое, как у `.aimodel`) и
+  `gigaam_v3_e2e_rnnt_step_fp16.mlmodelc` (`decoder`, `joint`). Остальные файлы общие (`vocab.json`, `*.f32`,
+  `rnnt_step_weights.f16`). Отгружается скомпилированный `.mlmodelc` (`coremlcompiler --deployment-target 26.0`):
+  на устройстве компилируется только программа ANE, её Core ML кэширует сам.
+- **`CoreMLRunner`** (`SorokaInference/Backends`): по `MLModel` на функцию (`functionName`), `run` сериализован тем же
+  `AsyncGate`; входы и выходы предвыделены на (функция, формы) (`outputBackings`), тёплый вызов тензоров не выделяет;
+  выходы с шагами собираются в плотный массив; общий раннер на ассет (`SharedRunnerRegistry`, теперь общий с Core AI);
+  события `ModelLoadEvents`; загрузки на ANE по одной на процесс. `loadSource`: `.cache`, если все функции
+  загрузились быстрее 1 с, иначе `.jit`. Сбой загрузки на ANE ведёт на CPU (`model.coreml_ane_failed`): чистить нечего,
+  кэш ANE-программ Core ML ведёт сам (`~/Library/Caches/<bundle ID>/com.apple.e5rt.e5bundlecache`). Раннер стал
+  классом с замком вместо actor: шаговые сессии и интроспекция не ждут идущего `prediction`.
+- **`.fastPrediction`** (`MLOptimizationHints.specializationStrategy`) для всех загрузок Core ML. Без него в
+  perf-dictation (проходы каждые 0.32 с, между ними занятый CPU) энкодер 5 с шёл 15.3 мс вместо 6.2 мс подряд, шаг
+  декодера 0.17–0.22 мс, частичные гипотезы P50 20.6 мс против 8.0 у Core AI. С ним: энкодер 5.8 мс, шаг 0.04 мс,
+  partials 7.3 мс. Вызовы подряд (бенч `asr`, `runtime-parity`) одинаковы в обоих режимах. Цена: холодная компиляция
+  ANE вдвое дольше (ниже). `SOROKA_COREML_SPECIALIZATION=default` возвращает обычный режим для A/B.
+- **Мост на CPU.** Core ML грузит модели по одной на процесс: CPU-модель не загрузится, пока идёт ANE-компиляция
+  (замер: первый вызов моста ждал 13.2 с, ровно компиляцию корзины 5 с). Поэтому решение принимается заранее:
+  `ANECompileLog` (`~/Library/Caches/<процесс>-coreml-ane.json`; ключ: путь, дата изменения, функция, вычислитель,
+  сборка ОС) помнит, какие функции этот процесс уже компилировал на ANE. Нет записи для всех функций: раннер грузит
+  CPU-модель первой корзины (~1 с), сразу отвечает, в фоне грузит остальные CPU-модели, затем ANE по корзинам от
+  меньшей к большей и переключает каждую, как только она готова. Есть запись: грузит ANE сразу. Устаревшая запись
+  (Core ML вычистил кэш) стоит только моста: загрузка скомпилирует модель, пока вызывающий ждёт.
+- **Шаговый декодер без `NDArray` на 26.** `RNNTStepSession` (протокол, циклы декодера generic, без экзистенциала):
+  `CoreAIRNNTStep` (NDArray, вызовы те же, что были) и `CoreMLRNNTStep` (все входы и выходы предвыделенные
+  `MLMultiArray`, состояние LSTM в двух наборах буферов попеременно, синхронный `prediction` под замком на раннер).
+  Цикл `.coreAI` (joint моделью на каждый кадр) теперь тоже идёт через сессию: на 27 это лишняя конверсия логитов в
+  Float на кадр, режим не по умолчанию. Режим по умолчанию (`hybrid`) на Core AI делает те же вызовы.
+- **Пакеты.** `packs.json`: необязательный `runtimes.coreml` у пакета (`files`, `exclude`, `approxBytes`); у `ru`
+  объявлены `.mlmodelc` + общие файлы. Манифест: необязательное `Pack.runtimes[runtime]` (`version`, `files`, `archive`,
+  `installedBytes`), старые приложения ключ не декодируют и ставят базовые файлы. `InstallPlan.compute(…, runtime:)`
+  подменяет пакет вариантом (`Pack.resolved(for:)`, без AOT-дополнений); у варианта своя версия, так что смена
+  рантайма = обновление пакета. Приложение передаёт `runtime = "coreml"` на Core ML. **Не сделано (часть 2):**
+  `soroka-pack` не собирает и не публикует варианты, `approxBytes` варианта не показывается, у `core` варианта нет
+  (на 26 он скачает бесполезные `.aimodel`). minAppVersion не менялся, пакеты не собирались.
+- **Экспорт.** `Tools/convert/gigaam/coreml/export.py` (продвинут из `coreml_probe`, проба не тронута): граф pal6_v2
+  с блоками внимания 20/30 с, pal6 как в `palettize_rnnt.py`, опсет macOS 15, мемо k-means (`kmeans_memo.pkl` из
+  пробы → экспорт за ~3 мин). `--check-only --audio <wav>`: torch fp32 против Core ML (CPU) по всем функциям.
+  Паритет с Core AI в Swift-конвейере приложения: `soroka-bench runtime-parity`. `Tools/install_dev_models.sh`
+  ссылается на `.mlmodelc` из `coreml/out` в папку GigaAM.
+
+**Цифры.**
+
+| | Core AI (pal6_v2) | Core ML |
+|---|---|---|
+| Размер: энкодер / шаг | 169.4 / 3.17 МБ | 171.8 / 3.18 МБ (`.mlmodelc`) |
+| torch fp32 → Core ML CPU, клип FLEURS | – | энкодер cos 0.9992 (все корзины), decoder max \|Δ\| 0.019, joint 0.128 |
+| FLEURS‑ru 100, Swift-конвейер (`runtime-parity`) | – | 92/100 текстов совпадают с Core AI; энкодер mean \|Δ\| 0.035, cos 0.99981 (min 0.9906) |
+| WER / CER FLEURS‑ru (775) | 4.41 / 1.46 | 4.44 / 1.48 |
+| WER / CER Golos farfield (1915) | 5.88 / 2.13 | 5.82 / 2.08 |
+| Энкодер подряд, P50 5 / 10 / 15 / 20 / 30 с | 6.95 / 14.74 / 26.31 / 39.70 / 69.49 мс | 5.99 / 14.27 / 26.95 / 38.72 / 70.95 мс |
+| Декодер на фразу, FLEURS‑ru 100 подряд, P50 / P95 | 2.85 / 5.49 мс | 4.24 / 8.18 мс |
+| perf-dictation (tts_paused_ru, Silero, 1+10): энкодер P50, декодер P50 / P95 | 6.77; 0.85 / 1.93 мс | 5.83; 1.23 / 3.08 мс |
+| там же: Fn↑ → текст, partial P50 / P95, слово видно P50 / P95 | 0.22 мс; 7.94 / 16.41; 79 / 362 мс | 0.21 мс; 7.33 / 16.91; 50 / 362 мс |
+| Конец речи → сегмент | 351.6 / 362.3 мс | 351.6 / 362.3 мс |
+| Холодная подготовка ANE, все 5 корзин | 69–121 с (METRICS) | 115.7 с (14.5 / 15.8 / 23.2 / 22.5 / 39.7); без `.fastPrediction` 55.5 с |
+| Тёплая загрузка | 0.2–0.6 с | 1.1–1.4 с (5 функций) |
+| Первый запуск с мостом | CPU 4.2 с с нуля | ответ через 1.6 с, вызов 5 с на CPU 53 мс; ANE целиком через 125 с |
+
+Декодер на Core ML медленнее при вызовах подряд (+1.4 мс на фразу FLEURS: накладные расходы `prediction` на шаг
+LSTM), в конвейере диктовки разница 0.4 мс P50. Core AI не изменился: perf-dictation той же командой на сборке master
+(тот же час): энкодер 6.77 мс, декодер 0.86 / 2.09, partial 7.86 / 16.25, Fn↑ → текст 0.22 / 0.33 мс, слово видно
+79 / 362 мс; ветка: 6.77; 0.85 / 1.93; 7.94 / 16.41; 0.22 / 0.56; 79 / 362. FLEURS‑ru на ветке 4.41 (= METRICS).
+
+**Проверь вживую** (агент не может): `defaults write com.grshn.soroka.dev modelRuntime coreml`, перезапуск Soroka
+Dev, диктовка по-русски (короткая и > 15 с), субтитры RU. В «Инструменты разработчика» загрузка
+`gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc` с `coreml.*`. Silero, Smart Turn, Nemotron и Parakeet при этом остаются на
+Core AI (вариантов Core ML нет). Вернуть: `defaults delete com.grshn.soroka.dev modelRuntime`. Перед этим собрать
+модели: `cd Tools/convert/gigaam/coreml && cp ../coreml_probe/out/kmeans_memo.pkl out/ && uv run export.py`, затем
+`zsh Tools/install_dev_models.sh`.
+
+**Часть 2.** Parakeet EN (поток 560 мс со state LSTM, Swift-шаг как у GigaAM), Nemotron, Smart Turn, Silero VAD на
+Core ML (сейчас на 26 энергетический VAD), Parakeet и Silero шаги без `NDArray`; `soroka-pack` с вариантами по
+рантайму, публикация пакетов, вариант `core`; `sparkle:minimumSystemVersion` и сайт («Apple silicon»); bench на 26
+(сейчас выходит сразу); оценки подготовки по рантайму (`PreparationEstimates` берёт семена Core AI); проверка на
+настоящей macOS 26 и на M1–M3; долгий прогон на утечки (Core ML с `outputBackings`).
+
 ### Тексты интерфейса: глоссарий и правила (2026-10-06)
 Правила: обращение на «вы», повелительное наклонение для действий, до ~20 слов в предложении, без «просто/очень/легко»;
 тире и дефис как знак препинания не используем (только в диапазонах «5–10»); «…» для состояний ожидания; единицы

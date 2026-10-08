@@ -1,3 +1,4 @@
+import SorokaInference
 import SorokaInput
 import SwiftUI
 
@@ -55,6 +56,8 @@ struct SorokaApp: App {
         OverlayDemo.startIfEnabled() // `defaults write com.grshn.soroka overlayDemo -bool YES`
         #if DEBUG
         _ = DevTools.shared  // arms the developer probe before the first model load / dictation
+        // `defaults write com.grshn.soroka.dev modelRuntime coreml`: the macOS 26 (Core ML) model path on macOS 27.
+        ModelRuntime.setPreferred(UserDefaults.standard.string(forKey: SettingsKey.modelRuntime).flatMap(ModelRuntime.Kind.init))
         #endif
         _ = ModelPreparation.shared // listens to model loads from the first one
         let model = AppModel()

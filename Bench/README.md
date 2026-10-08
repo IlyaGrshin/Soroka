@@ -65,6 +65,11 @@ soroka-bench call-watch [--mode events|poll] [--seconds 600]   # idle wake-ups: 
 soroka-bench runner-load --model <x.aimodel> --compute ane|cpu [--only f1,f2] [--prewarm 1] [--cpu-bridge 0]
                         [--features <raw f16 input> --length <n> --dump <raw f32 output>]   # compare with Python
 zsh ../Tools/aot_compile.sh [h16g …]                  # <name>.<arch>.aimodelc next to the shipped ANE assets
+# Core ML runtime (macOS 26 path, on 27): SOROKA_RUNTIME=coreml makes every suite load <name>.mlmodelc next to <name>.aimodel
+SOROKA_RUNTIME=coreml soroka-bench asr --engine gigaam-rnnt --model <dir with both> --step-dir … --manifest …
+soroka-bench runtime-parity --model <dir with both> --step-dir … --manifest manifests/fleurs_ru_test_100.jsonl \
+                            [--calls 50 --gap-ms 0 --priority utility --transcribe 0]   # Core ML vs Core AI in one process
+soroka-bench runner-load --model <x.mlmodelc> --compute ane [--per-function 0 --cpu-bridge 2000]   # compile per function, bridge
 # language ID (RU/EN) from the recognizers' confidence: features + cascade decision on 0.5/1/2/3 s of speech
 python3 scripts/make_codeswitch_set.py               # RU sentences with English terms (Milena) → manifests/tts_codeswitch_ru.jsonl
 soroka-bench lid --ru-model <gigaam e2e_rnnt> --step-dir <…_fused> --en-model <parakeet_unified_en_pal6.aimodel> \

@@ -4,6 +4,8 @@ import Synchronization
 
 @available(macOS 27, *)
 extension CoreAIRunner {
+    private static let registry = SharedRunnerRegistry<CoreAIRunner>()
+
     /// A runner for these load parameters, shared by every engine that asks while one holds it: engines of the same
     /// model (dictation and calls both use GigaAM e2e_rnnt) keep one copy in memory and one `run` queue on the ANE.
     /// Concurrent requests share one load; a failed load is retried by the next request. The registry holds runners
@@ -15,41 +17,31 @@ extension CoreAIRunner {
                                   computeUnit: computeUnit.map { String(describing: $0) } ?? "default",
                                   reshapes: expectFrequentReshapes, only: only?.sorted() ?? [],
                                   cpuBridgeAfter: cpuBridgeAfter.map { String(describing: $0) } ?? "")
-        let slot = SharedRunners.slots.withLock { slots -> SharedRunners.Lookup in
-            switch slots[key] {
-            case .loading(let task)?: return .loading(task)
-            case .loaded(let weak)?:
-                if let runner = weak.runner { return .ready(runner) }
-            case nil: break
-            }
-            let task = Task {
-                try await CoreAIRunner(url: url, functionName: functionName, computeUnit: computeUnit,
-                                       expectFrequentReshapes: expectFrequentReshapes, only: only, cpuBridgeAfter: cpuBridgeAfter)
-            }
-            slots[key] = .loading(task)
-            return .loading(task)
-        }
-        switch slot {
-        case .ready(let runner):
-            return runner
-        case .loading(let task):
-            do {
-                let runner = try await task.value
-                SharedRunners.slots.withLock { slots in
-                    if case .loading(let current)? = slots[key], current == task { slots[key] = .loaded(WeakRunner(runner: runner)) }
-                }
-                return runner
-            } catch {
-                SharedRunners.slots.withLock { slots in
-                    if case .loading(let current)? = slots[key], current == task { slots[key] = nil }
-                }
-                throw error
-            }
+        return try await registry.runner(for: key) {
+            try await CoreAIRunner(url: url, functionName: functionName, computeUnit: computeUnit,
+                                   expectFrequentReshapes: expectFrequentReshapes, only: only, cpuBridgeAfter: cpuBridgeAfter)
         }
     }
 }
 
-private struct SharedRunnerKey: Hashable {
+extension CoreMLRunner {
+    private static let registry = SharedRunnerRegistry<CoreMLRunner>()
+
+    /// A runner for these load parameters, shared like `CoreAIRunner.shared` (one copy and one `run` queue per asset).
+    public static func shared(url: URL, functionName: String = "main", computeUnit: ComputeUnit? = nil,
+                              only: Set<String>? = nil, cpuBridgeAfter: Duration? = nil) async throws -> CoreMLRunner {
+        let key = SharedRunnerKey(path: url.standardizedFileURL.path, functionName: functionName,
+                                  computeUnit: computeUnit.map { String(describing: $0) } ?? "default",
+                                  reshapes: false, only: only?.sorted() ?? [],
+                                  cpuBridgeAfter: cpuBridgeAfter.map { String(describing: $0) } ?? "")
+        return try await registry.runner(for: key) {
+            try await CoreMLRunner(url: url, functionName: functionName, computeUnit: computeUnit, only: only,
+                                   cpuBridgeAfter: cpuBridgeAfter)
+        }
+    }
+}
+
+struct SharedRunnerKey: Hashable {
     // periphery:ignore - read through Hashable
     let path: String
     // periphery:ignore - read through Hashable
@@ -64,22 +56,53 @@ private struct SharedRunnerKey: Hashable {
     let cpuBridgeAfter: String
 }
 
-@available(macOS 27, *)
-private struct WeakRunner {
-    weak var runner: CoreAIRunner?
-}
+/// Weak registry of loaded runners by load parameters: concurrent requests share one load, a failed load is retried
+/// by the next request, the last holder to drop a runner unloads it.
+final class SharedRunnerRegistry<Runner: AnyObject & Sendable>: Sendable {
+    private struct WeakRunner {
+        weak var runner: Runner?
+    }
 
-@available(macOS 27, *)
-private enum SharedRunners {
-    enum Slot {
-        case loading(Task<CoreAIRunner, any Error>)
+    private enum Slot {
+        case loading(Task<Runner, any Error>)
         case loaded(WeakRunner)
     }
 
-    enum Lookup {
-        case loading(Task<CoreAIRunner, any Error>)
-        case ready(CoreAIRunner)
+    private enum Lookup {
+        case loading(Task<Runner, any Error>)
+        case ready(Runner)
     }
 
-    static let slots = Mutex<[SharedRunnerKey: Slot]>([:])
+    private let slots = Mutex<[SharedRunnerKey: Slot]>([:])
+
+    func runner(for key: SharedRunnerKey, load: @escaping @Sendable () async throws -> Runner) async throws -> Runner {
+        let slot = slots.withLock { slots -> Lookup in
+            switch slots[key] {
+            case .loading(let task)?: return .loading(task)
+            case .loaded(let weak)?:
+                if let runner = weak.runner { return .ready(runner) }
+            case nil: break
+            }
+            let task = Task { try await load() }
+            slots[key] = .loading(task)
+            return .loading(task)
+        }
+        switch slot {
+        case .ready(let runner):
+            return runner
+        case .loading(let task):
+            do {
+                let runner = try await task.value
+                slots.withLock { slots in
+                    if case .loading(let current)? = slots[key], current == task { slots[key] = .loaded(WeakRunner(runner: runner)) }
+                }
+                return runner
+            } catch {
+                slots.withLock { slots in
+                    if case .loading(let current)? = slots[key], current == task { slots[key] = nil }
+                }
+                throw error
+            }
+        }
+    }
 }
