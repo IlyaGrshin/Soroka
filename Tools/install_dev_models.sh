@@ -42,3 +42,4 @@ link smart_turn          "$ROOT/Tools/convert/smart_turn/out"
 # take minutes in ANELargeModelCompilerService — run it once on an idle machine)
 link_coreml "$ROOT/Tools/convert/silero_vad/out" "$ROOT/Tools/convert/silero_vad/coreml/out" silero_vad_v6_fp32_explicit
 link_coreml "$ROOT/Tools/convert/smart_turn/out" "$ROOT/Tools/convert/smart_turn/coreml/out" smart_turn_v3_2_fp16
+link_coreml "$ROOT/Tools/convert/nemotron_diar/out/coreai" "$ROOT/Tools/convert/nemotron_diar/coreml/out" nemotron_diar_very_low_pal6 nemotron_diar_low_pal6
