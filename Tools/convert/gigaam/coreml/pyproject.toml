@@ -1,0 +1,22 @@
+[project]
+name = "soroka-coreml-gigaam"
+version = "0.1.0"
+description = "GigaAM v3 e2e_rnnt -> Core ML (macOS 26 path): production export of the encoder buckets + decoder/joint step"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "coremltools",
+    "kmeans1d",
+    "torch==2.13.0",
+    "torchaudio==2.11.0",
+    "transformers==4.57.3",
+    "huggingface-hub",
+    "sentencepiece",
+    "hydra-core",
+    "omegaconf",
+    "numpy",
+    "soundfile",
+    "scikit-learn>=1.9.1",
+]
+
+[tool.uv]
+package = false
