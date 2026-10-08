@@ -256,7 +256,7 @@ struct SetupSummary: View {
                 openWindow(id: "onboarding")
                 NSApp.activate()
             }
-            .buttonStyle(.glassProminent)
+            .glassButtonStyle(prominent: true)
             .padding(.top, 4)
         }
         .onAppear { model.refreshPermissions() }
@@ -290,7 +290,7 @@ struct CallSection: View {
                         Label("Записать звонок · \(name)", systemImage: "record.circle")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .glassButtonStyle(prominent: true)
                     .tint(.red)
                     .controlSize(.large)
                 } else if let since = calls.startingSince {
@@ -359,7 +359,7 @@ struct CallSection: View {
                     }
                     Spacer()
                     Button("Стоп", systemImage: "stop.fill") { Task { await calls.stop() } }
-                        .buttonStyle(.glassProminent)
+                        .glassButtonStyle(prominent: true)
                         .tint(.red)
                 }
                 if calls.systemAudioSilent { SystemAudioSilentNotice() }
