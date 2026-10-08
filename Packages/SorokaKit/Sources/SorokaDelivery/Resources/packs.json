@@ -10,7 +10,7 @@
       "details": {"ru": "Паузы в речи, конец фразы, собеседники", "en": "Speech pauses, end of phrase, speakers"},
       "languages": [],
       "required": true,
-      "minAppVersion": "0.1.0",
+      "minAppVersion": "0.2.1",
       "approxBytes": 301000000,
       "files": [
         "silero_vad/silero_vad_v6_fp32_explicit.aimodel",
@@ -25,7 +25,7 @@
       "runtimes": {
         "coreml": {
           "approxBytes": 105000000,
-          "minAppVersion": "0.3.0",
+          "minAppVersion": "0.2.1",
           "files": [
             "silero_vad/silero_vad_v6_fp32_explicit.mlmodelc",
             "smart_turn/smart_turn_v3_2_fp16.mlmodelc",
@@ -63,7 +63,7 @@
       "runtimes": {
         "coreml": {
           "approxBytes": 180000000,
-          "minAppVersion": "0.3.0",
+          "minAppVersion": "0.2.1",
           "files": [
             "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc",
             "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_step_fp16.mlmodelc",
@@ -98,7 +98,7 @@
       "runtimes": {
         "coreml": {
           "approxBytes": 565000000,
-          "minAppVersion": "0.3.0",
+          "minAppVersion": "0.2.1",
           "files": [
             "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
             "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc",

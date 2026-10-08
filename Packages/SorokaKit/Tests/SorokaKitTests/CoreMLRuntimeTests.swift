@@ -184,7 +184,7 @@ import Testing
             #expect(coreML.files.allSatisfy { $0.hasSuffix(".mlmodelc") || pack.files.contains($0) }, "\(pack.id)")
             #expect(coreML.files.contains { $0.hasSuffix(".mlmodelc") } && !coreML.files.contains { $0.hasSuffix(".aimodel") })
             // Only apps with the Core ML runtime and step sessions can use them.
-            #expect(coreML.minAppVersion == "0.3.0", "\(pack.id)")
+            #expect(coreML.minAppVersion == "0.2.1", "\(pack.id)")
         }
     }
 }
