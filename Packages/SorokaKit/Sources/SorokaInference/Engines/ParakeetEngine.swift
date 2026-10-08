@@ -236,7 +236,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     /// encoder frame (80 ms, relative to `rows`) each token was emitted at. Hot loop: the step session keeps decoder
     /// outputs in the runtime's own tensors; argmax runs on float16.
     func decodeTimed<S: TransducerStepSession>(_ rows: [Float16], frames: Int, state: inout S.State, step: S,
-                                                 stats: inout DecodeStats?) async throws -> [(token: Int, frame: Int)] {
+                                               stats: inout DecodeStats?) async throws -> [(token: Int, frame: Int)] {
         var tokens: [(token: Int, frame: Int)] = []
         var t = 0
         var symbols = 0

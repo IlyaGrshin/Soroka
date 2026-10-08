@@ -16,7 +16,6 @@ import SorokaReference
 ///       [--lid-window 30] [--captions true] [--only id,id] --out <dir>
 /// Writes `<call>.json` (live/final segments with language, caption events, timings); score with
 /// `Bench/scripts/score_call_mix.py <run>`.
-@available(macOS 27, *)
 enum CallMixSuite {
     struct Item: Decodable { var id: String; var kind: String; var app: String; var mic: String; var ref: String }
 
@@ -84,13 +83,15 @@ enum CallMixSuite {
         try await recognizers.prepare()
         let diarizerName = args.string("diarizer", default: "nemotron")
         var nemotron: NemotronDiarizer?
-        var pyannote: PyannoteDiarizer?
+        var pyannote: (@Sendable ([Float]) async throws -> [SpeakerTurn])?  // PyannoteDiarizer (Core AI only)
         switch diarizerName {
         case "nemotron":
             nemotron = try await NemotronDiarizer(directory: URL(filePath: try args.require("nemotron-dir")),
                                                   file: args.string("nemotron-file", default: "nemotron_diar_offline_fp16.aimodel"))
         case "pyannote":
-            pyannote = try await PyannoteDiarizer(directory: URL(filePath: try args.require("pyannote-dir")))
+            guard #available(macOS 27, *) else { throw ModelRuntime.unavailable() }
+            let model = try await PyannoteDiarizer(directory: URL(filePath: try args.require("pyannote-dir")))
+            pyannote = { try await model.diarize($0) }
         default: break
         }
         let captions = args.flag("captions") && ru != nil && en != nil
@@ -127,7 +128,7 @@ enum CallMixSuite {
             if let nemotron {
                 turns = try await CallFinalPass.diarize(app, nemotron: nemotron)
             } else if let pyannote {
-                turns = try await pyannote.diarize(CallFinalPass.diarizationInput(app))
+                turns = try await pyannote(CallFinalPass.diarizationInput(app))
             }
             let diarizeMs = start.milliseconds(to: .now())
             start = Timestamp.now()
@@ -197,7 +198,6 @@ enum CallMixSuite {
 
 /// Collects caption updates with the audio time at which they were produced; lets the feeder wait until each
 /// chunk was consumed (labels then reach the captions before the next chunk, like in real time).
-@available(macOS 27, *)
 actor CaptionCollector {
     private(set) var events: [CallMixSuite.Caption] = []
     private var time = 0.0

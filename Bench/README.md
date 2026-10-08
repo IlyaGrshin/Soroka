@@ -66,9 +66,14 @@ soroka-bench runner-load --model <x.aimodel> --compute ane|cpu [--only f1,f2] [-
                         [--features <raw f16 input> --length <n> --dump <raw f32 output>]   # compare with Python
 zsh ../Tools/aot_compile.sh [h16g …]                  # <name>.<arch>.aimodelc next to the shipped ANE assets
 # Core ML runtime (macOS 26 path, on 27): SOROKA_RUNTIME=coreml makes every suite load <name>.mlmodelc next to <name>.aimodel
+# (every model: a missing .mlmodelc = model not found). On macOS 26 the bench runs the app's models on Core ML by itself;
+# reference models (Whisper, pyannote, LS-EEND), `leak` and `runtime-parity` need macOS 27.
 SOROKA_RUNTIME=coreml soroka-bench asr --engine gigaam-rnnt --model <dir with both> --step-dir … --manifest …
 soroka-bench runtime-parity --model <dir with both> --step-dir … --manifest manifests/fleurs_ru_test_100.jsonl \
                             [--calls 50 --gap-ms 0 --priority utility --transcribe 0]   # Core ML vs Core AI in one process
+soroka-bench runtime-parity --kind vad --model <silero_vad_v6_fp32_explicit.aimodel> --manifest a.jsonl,b.jsonl [--limit 20]
+soroka-bench runtime-parity --kind turn --model <smart_turn_v3_2_fp16.aimodel> --manifest manifests/turn_fleurs_ru.jsonl,… [--step 0.5]
+# Nemotron / Parakeet: the usual suites twice, SOROKA_RUNTIME=coreai and =coreml (diarize/live-diarize → score.sh; asr/asr-stream → score.py)
 soroka-bench runner-load --model <x.mlmodelc> --compute ane [--per-function 0 --cpu-bridge 2000]   # compile per function, bridge
 # language ID (RU/EN) from the recognizers' confidence: features + cascade decision on 0.5/1/2/3 s of speech
 python3 scripts/make_codeswitch_set.py               # RU sentences with English terms (Milena) → manifests/tts_codeswitch_ru.jsonl

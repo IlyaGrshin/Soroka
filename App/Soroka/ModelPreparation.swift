@@ -238,11 +238,24 @@ enum ModelFamily: Equatable {
         }
     }
 
-    /// Cold preparation time, Neural Engine: the first launch of a release build (M4, macOS 27.0, 2026-10-06):
+    /// Cold preparation time, Neural Engine. Core AI: the first launch of a release build (M4, macOS 27.0, 2026-10-06):
     /// GigaAM 69 s, Parakeet EN 75 s, Nemotron 35 s, Smart Turn 61 s (the compiler service was cold; warm ~2 s).
-    /// Approximate, shown with «≈»; replaced by this Mac's own measurement after the first preparation.
-    func seedSeconds(unit: String) -> Double {
+    /// Core ML (macOS 26 path, `.fastPrediction`, M4 on macOS 27.0, 2026-10-08/09, plan.md «macOS 26: остальные модели
+    /// и пакеты по рантайму»): GigaAM 116 s (5 buckets), Parakeet EN 184 s (4 functions), Nemotron 24 s, Smart Turn
+    /// 1.2 s; Silero is CPU only. Approximate, shown with «≈»; replaced by this Mac's own measurement after the first
+    /// preparation.
+    func seedSeconds(unit: String, coreML: Bool = false) -> Double {
         let ane = unit == "neuralEngine" || unit == "default"
+        if coreML {
+            switch self {
+            case .russian: return ane ? 115 : 2
+            case .english: return ane ? 185 : 3
+            case .speakers: return ane ? 25 : 1
+            case .endOfTurn: return ane ? 2 : 1
+            case .voiceActivity: return 1
+            case .other: return ane ? 60 : 5
+            }
+        }
         switch self {
         case .russian: return ane ? 70 : 5
         case .english: return ane ? 75 : unit == "gpu" ? 25 : 10
@@ -254,14 +267,15 @@ enum ModelFamily: Equatable {
     }
 
     /// Seconds from loading this dictation recognizer to dictation working. On the Neural Engine the recognizers
-    /// serve from the CPU after `cpuBridgeAfter` (2 s) plus a cold CPU specialization (GigaAM 4.2 s), VAD and the
-    /// microphone; elsewhere they wait for the whole preparation.
-    func seedReadySeconds(unit: String) -> Double {
+    /// serve from the CPU: Core AI after `cpuBridgeAfter` (2 s) plus a cold CPU specialization (GigaAM 4.2 s), Core ML
+    /// right away when its ANE programs are not cached yet (`ANECompileLog`: first answer after 1.6 s for GigaAM,
+    /// 3.5 s for Parakeet), plus VAD and the microphone; elsewhere they wait for the whole preparation.
+    func seedReadySeconds(unit: String, coreML: Bool = false) -> Double {
         let ane = unit == "neuralEngine" || unit == "default"
         switch self {
-        case .russian: return ane ? 8 : seedSeconds(unit: unit) + 1
-        case .english: return ane ? 14 : seedSeconds(unit: unit) + 1
-        default: return seedSeconds(unit: unit)
+        case .russian: return ane ? (coreML ? 4 : 8) : seedSeconds(unit: unit, coreML: coreML) + 1
+        case .english: return ane ? (coreML ? 6 : 14) : seedSeconds(unit: unit, coreML: coreML) + 1
+        default: return seedSeconds(unit: unit, coreML: coreML)
         }
     }
 }
@@ -273,12 +287,18 @@ struct PreparationEstimates: @unchecked Sendable {
     var defaults: UserDefaults = .standard
     var osBuild: String = Self.currentOSBuild
     var architecture: String = ModelRuntime.deviceArchitectureName ?? "none"
+    /// Core ML: seeds of the Core ML runtime, and a Core AI asset name (`<name>.aimodel`, from routing) counts as its
+    /// `.mlmodelc` sibling, the name its load events carry.
+    var coreML: Bool = ModelRuntime.active == .coreML
 
-    private func key(file: String, unit: String) -> String { [file, unit, osBuild, architecture].joined(separator: "|") }
+    private func key(file: String, unit: String) -> String {
+        let file = coreML && file.hasSuffix(".aimodel") ? String(file.dropLast("aimodel".count)) + "mlmodelc" : file
+        return [file, unit, osBuild, architecture].joined(separator: "|")
+    }
 
     func seconds(file: String, unit: String) -> Double {
         let measured = (defaults.dictionary(forKey: Self.defaultsKey) as? [String: Double])?[key(file: file, unit: unit)]
-        return measured ?? ModelFamily(file: file).seedSeconds(unit: unit)
+        return measured ?? ModelFamily(file: file).seedSeconds(unit: unit, coreML: coreML)
     }
 
     /// A fresh preparation (not a cache hit) took `seconds`; averaged with the previous measurement.
@@ -290,7 +310,7 @@ struct PreparationEstimates: @unchecked Sendable {
     /// Time from loading the dictation recognizer `file` to dictation working (`seedReadySeconds` until measured).
     func readySeconds(file: String, unit: String) -> Double {
         let measured = (defaults.dictionary(forKey: Self.defaultsKey) as? [String: Double])?[key(file: file, unit: "ready:" + unit)]
-        return measured ?? ModelFamily(file: file).seedReadySeconds(unit: unit)
+        return measured ?? ModelFamily(file: file).seedReadySeconds(unit: unit, coreML: coreML)
     }
 
     /// A cold start of dictation took `seconds` (warm starts, under `readyMinimum`, say nothing about the next cold one).

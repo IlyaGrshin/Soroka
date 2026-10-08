@@ -2,8 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Soroka is a native macOS 26+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; Core AI on 27, Core ML on 26 in
-progress): hold a key to dictate into any app, live captions and per-speaker transcripts of calls. Russian first,
+Soroka is a native macOS 26+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; Core AI on 27, Core ML on 26): hold a key to dictate into any app, live captions and per-speaker transcripts of calls. Russian first,
 English second, everything on-device.
 `README.md` has the module layout; `METRICS.md` is the current scoreboard of product metrics (latest value + source);
 `plan.md` holds decisions, measurements, the backlog and the UI glossary (end of file); `Bench/README.md` has benchmark how-to and the Core AI / ANE findings; `Tools/RELEASE.md` covers signing,
@@ -50,12 +49,15 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
 - **Shipped models:** GigaAM v3 e2e_rnnt pal6_v2 (RU, ANE, Swift hybrid decoder), Parakeet Unified EN v3 (one shared
   ANE asset: offline + 560 ms streaming), Nemotron 3 Diarization very_low_pal6 (0.64 s; live + post-call speakers), Silero VAD,
   Smart Turn (off by default). Language ID comes from recognizer confidence. Reference-only models are in
-  `SorokaReference` (bench, never in the app). Exporters and parity checks: `Tools/convert/<model>/` (uv).
+  `SorokaReference` (bench, never in the app). Exporters and parity checks: `Tools/convert/<model>/` (uv); every shipped
+  model also has a Core ML export in `Tools/convert/<model>/coreml/` (`<name>.mlmodelc`, same base name as the `.aimodel`).
 - **Inference.** `ModelRuntime` picks the runner: `CoreAIRunner` (`.aimodel`, macOS 27) or `CoreMLRunner` (the
-  `<name>.mlmodelc` sibling, macOS 26; forced on 27 with `SOROKA_RUNTIME=coreml` or the Dev default `modelRuntime`).
+  `<name>.mlmodelc` sibling, macOS 26; forced on 27 with `SOROKA_RUNTIME=coreml` or the Dev default `modelRuntime`,
+  then every model resolves to its `.mlmodelc`, as on 26).
   Both: shared runner per asset, serialized `run`, output buffer reuse, `ModelLoadEvents`; engines go through a
   priority-aware, cancellable `AsyncGate` so stale live passes never delay the dictation tail. A CPU bridge serves
-  dictation while the ANE model compiles. Step decoders use `RNNTStepSession` (NDArray / MLMultiArray per runtime).
+  dictation while the ANE model compiles. Step decoders use `RNNTStepSession` (GigaAM), `TransducerStepSession`
+  (Parakeet) and Silero's `SileroStep`: NDArray on Core AI, preallocated MLMultiArray on Core ML.
 - **Dictation pipeline** (`SorokaPipelines/DictationPipeline`, an actor): mic ring buffer with pre-roll → VAD
   segments recognized while the key is held → speculative tail on release → streaming partials (0.32 s) → live
   insertion of stable words (`SorokaText/LiveInsertion`) → `SorokaInput/TextInserter` (AX, then pasteboard ⌘V fallback
@@ -67,8 +69,9 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
 - **Calls.** System audio uses the global process tap (a per-bundle-ID tap gets no audio from browsers); mic = «Я»,
   tap = собеседники. Only text is stored (`CallStore`, FTS index); audio spools to a temp file and is deleted after
   the post-call pass.
-- **Delivery.** `SorokaDelivery/Resources/packs.json` declares packs (core / ru / en); `soroka-pack` builds AEA
-  archives + an Ed25519-signed manifest; the app verifies the signature, rejects older manifests (rollback guard) and
+- **Delivery.** `SorokaDelivery/Resources/packs.json` declares packs (core / ru / en), each with a `runtimes.coreml`
+  variant (the `.mlmodelc` files, own version and archive, `minAppVersion`); `soroka-pack` builds AEA archives + an
+  Ed25519-signed manifest (base + variants; the app installs the variant of its runtime); the app verifies the signature, rejects older manifests (rollback guard) and
   downloads with Range resume through the HMAC Worker. Updates: Sparkle 2 (Release only, daily, beta channel).
 - **Localization.** Russian literals in code are the String Catalog keys (`App/Soroka/Localizable.xcstrings`, plus a
   catalog per SorokaKit target used via `bundle: .module`); every new user-facing string needs an English translation

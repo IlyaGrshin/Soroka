@@ -1,4 +1,5 @@
 import Foundation
+import SorokaCore
 
 /// soroka-bench — runs the app's own pipelines on datasets and writes raw results for scoring.
 ///
@@ -15,15 +16,14 @@ import Foundation
 ///       (~/Library/Application Support/Soroka-Dev/dataset/dictation/*/manifest.jsonl); a directory works too
 let args = Arguments(CommandLine.arguments)
 
-// The models run on Core AI (macOS 27); the bench has no macOS 26 path yet.
-if #available(macOS 27, *) {
-    await run(args)
-} else {
-    FileHandle.standardError.write(Data("soroka-bench needs macOS 27 (Core AI)\n".utf8))
-    exit(1)
-}
+// macOS 27 runs every suite (Core AI, or Core ML with SOROKA_RUNTIME=coreml); macOS 26 runs the suites of the app's
+// own models on Core ML (`.mlmodelc` siblings); reference models (Whisper, pyannote, LS-EEND), `leak` and
+// `runtime-parity` need Core AI and say so.
+await run(args)
 
-@available(macOS 27, *)
+/// Error of a suite that needs Core AI, on macOS 26.
+func needsCoreAI(_ suite: String) -> Error { SorokaError.unsupported("soroka-bench \(suite) needs macOS 27 (Core AI)") }
+
 func run(_ args: Arguments) async {
     do {
         switch args.command {
@@ -31,8 +31,12 @@ func run(_ args: Arguments) async {
         case "perf-dictation": try await DictationPerfSuite.run(args)
         case "model-load": try await ModelLoadSuite.run(args)
         case "runner-load": try await RunnerLoadSuite.run(args)
-        case "runtime-parity": try await RuntimeParitySuite.run(args)
-        case "leak": try await LeakSuite.run(args)
+        case "runtime-parity":
+            guard #available(macOS 27, *) else { throw needsCoreAI("runtime-parity") }
+            try await RuntimeParitySuite.run(args)
+        case "leak":
+            guard #available(macOS 27, *) else { throw needsCoreAI("leak") }
+            try await LeakSuite.run(args)
         case "asr-stream": try await StreamSuite.run(args)
         case "calls": CallsSuite.run(args)
         case "call-watch": try await CallWatchSuite.run(args)

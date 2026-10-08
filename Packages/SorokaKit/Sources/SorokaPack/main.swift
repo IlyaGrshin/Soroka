@@ -305,7 +305,9 @@ func build() throws {
         let aot = pack.addOns.map { "\($0.architecture) \(human($0.archive.size))" }.joined(separator: ", ")
         print("\(pack.id)\t\(pack.version)\tdownload \(human(pack.archive.size)) (\(pack.archive.parts.count) part(s)), installed \(human(pack.installedBytes))\(aot.isEmpty ? "" : "\tAOT: \(aot)")")
         for (runtime, variant) in (pack.runtimes ?? [:]).sorted(by: { $0.key < $1.key }) {
-            print("  [\(runtime)]\t\(variant.version)\tdownload \(human(variant.archive.size)) (\(variant.archive.parts.count) part(s)), installed \(human(variant.installedBytes)), app ≥ \(variant.minAppVersion ?? pack.minAppVersion)")
+            print("  [\(runtime)]\t\(variant.version)\tdownload \(human(variant.archive.size)) "
+                  + "(\(variant.archive.parts.count) part(s)), installed \(human(variant.installedBytes)), "
+                  + "app ≥ \(variant.minAppVersion ?? pack.minAppVersion)")
         }
     }
     print("manifest: \(manifestURL.path)")
@@ -329,7 +331,8 @@ func verify() throws {
     let manifest = try ManifestSignature.verify(manifest: Data(contentsOf: manifestURL), signature: Data(contentsOf: signatureURL),
                                                 publicKey: publicKey)
     let variants = manifest.packs.flatMap { pack in (pack.runtimes ?? [:]).keys.sorted().map { "\(pack.id) [\($0)]" } }
-    print("OK: signature valid, \(manifest.packs.count) pack(s)\(variants.isEmpty ? "" : " + variants \(variants.joined(separator: ", "))"), created \(manifest.created)")
+    let extra = variants.isEmpty ? "" : " + variants \(variants.joined(separator: ", "))"
+    print("OK: signature valid, \(manifest.packs.count) pack(s)\(extra), created \(manifest.created)")
 }
 
 func missing() async throws {

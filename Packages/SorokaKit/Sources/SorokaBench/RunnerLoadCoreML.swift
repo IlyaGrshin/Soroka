@@ -2,7 +2,6 @@ import Foundation
 import SorokaCore
 import SorokaInference
 
-@available(macOS 27, *)
 extension RunnerLoadSuite {
     /// `CoreMLRunner`: each function loaded alone first (compile time per function; one ANE compile at a time), then
     /// the runner as the app creates it (`--cpu-bridge <ms>`), and the bridge handover.
