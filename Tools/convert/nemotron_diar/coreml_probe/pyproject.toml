@@ -1,0 +1,16 @@
+[project]
+name = "soroka-coreml-probe-nemotron-diar"
+version = "0.1.0"
+description = "Probe: Nemotron 3 Diarization step (nd_model.StepANE, very_low N=536) -> Core ML .mlpackage on the Neural Engine (macOS 26 question)"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "coremltools",
+    "kmeans1d",
+    "torch==2.13.0",
+    "numpy",
+    "soundfile",
+    "scikit-learn>=1.9.1",
+]
+
+[tool.uv]
+package = false

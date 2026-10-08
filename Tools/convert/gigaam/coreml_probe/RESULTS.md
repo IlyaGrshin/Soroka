@@ -28,10 +28,10 @@ actual macOS 26 machine.**
   axis) with every encoder `nn.Linear` and the joint's encoder projection as a 1×1 conv (`probe_buckets.LinearConv`).
   IO matches the Core AI `encoder_<N>s` function: `features` fp16 [1, 64, T], `length` int32 [1] → `encoded` fp16
   [1, 320, T'].
-- **One difference:** `torch.jit.trace` sees `x.shape[1]` as a traced value, not a Python int, so the 20/30 s
-  query-block split of the attention (`ATT_MAX_SCORES`) is not taken. The Core ML 20/30 s buckets therefore use the
-  full [1, 16, T, T] attention. The math is the same, and RESULTS_palettize.md calls the blocks a precaution. All
-  buckets compiled for the ANE without them.
+- **Attention blocks (fixed in the follow-up below):** `torch.jit.trace` sees `x.shape[1]` as a traced value, not a
+  Python int, so the first export skipped the 20/30 s query-block split of the attention (`ATT_MAX_SCORES`) and used
+  the full [1, 16, T, T] attention there. `export.py` now bakes the bucket's static T' in (`_attention_static`), so
+  the graph has the blocks of the Core AI asset (20 s: 2, 30 s: 5). `--no-blocks` reproduces the first export.
 - **Shim:** coremltools 9.0 folds `aten::Int` on a constant with `int(x.val)`, and numpy 2.x rejects a shape-(1,)
   array there. `export.py` re-registers the converter to use `.item()` (8 lines). No other shims were needed.
 - **pal6:** `palettize_weights(kmeans, nbits=6, per_grouped_channel, group_size=16, weight_threshold=1024)` after
@@ -81,8 +81,8 @@ kind of number as the Core AI column (`AIModel` from Python, same process type, 
 | 20 s | 38.36 | – | 39.51 (P95 39.72) | 39.95 | – | – |
 | 30 s | 67.5 | – | 77.2 (P95 78.0) | 73.3 | – | – |
 
-Core ML matches Core AI and is faster on the short buckets that dictation mostly uses. On 20/30 s it is 3–14 %
-slower, probably because those buckets lack the attention blocks (see above). This was not checked further.
+Core ML matches Core AI and is faster on the short buckets that dictation mostly uses. On 20/30 s it was 3–14 %
+slower without the attention blocks; with them 20 s is on par and 30 s within 3 % (follow-up below).
 
 ### Parity and WER (FLEURS-ru 100, real speech)
 
@@ -122,7 +122,8 @@ encoder only. WER/CER/punctuation F1 come from `Bench/scripts/score.py`, as in M
 
 - runs fully on the ANE;
 - has the same size (171 MB for five buckets vs 169 MB);
-- is as fast or faster on 5–15 s (5.3 vs 6.3–6.7 ms for 5 s) and 3–14 % slower on 20/30 s;
+- is as fast or faster on 5–15 s (5.3 vs 6.3–6.7 ms for 5 s), on par on 20 s and ≤ 3 % slower on 30 s with the
+  attention blocks (follow-up below);
 - gives the same encoder outputs as Core AI (cosine 0.9998);
 - gives WER within 3 words on FLEURS-100;
 - compiles for the ANE about 10× faster on first load (seconds per bucket).
@@ -133,3 +134,86 @@ Unknowns:
 - other chips (M1–M3 have different ANE generations; only M4 was tested);
 - the full RU test sets through the app's Swift decoder;
 - memory: a long-run leak check like the Core AI IOSurface one was not done.
+
+## Follow-up (2026-10-08, evening): attention blocks, decoder/joint step, cold compile
+
+```sh
+uv run export.py --buckets 5 10 15 20 30 --variants pal6 --multi --tag b    # blocked attention -> enc_pal6b_16l_multi
+uv run export_step.py                                                        # decoder + joint -> out/step_fp16.mlpackage
+uv run step_parity.py coreml out/step_fp16.mlmodelc --enc coreml_pal6multi_ne --tag step_coreml
+../../.venv/bin/python step_parity.py coreai ../out/e2e_rnnt/gigaam_v3_e2e_rnnt_step_fp16.aimodel --tag step_coreai --replay step_coreml
+uv run step_parity.py compare step_coreml step_coreai
+swiftc -O coldload.swift -o out/coldload && python3 coldload.py $PWD/out/enc_pal6b_16l_multi.mlmodelc encoder_5s,encoder_10s,encoder_15s,encoder_20s,encoder_30s
+```
+
+K-means results are now memoized per weight content on disk (`kmeans_memo.py`, `out/kmeans_memo.pkl`): the first
+pal6 bucket takes 11–25 min (25 min with another export competing for the CPU), every later bucket or rerun ~20 s.
+
+### Attention blocks in the traced graph
+
+`_attention_static` = `rnnt_common.Encoder._attention` with `t = int(x.shape[1])`; the trace bakes in the static T' and
+the 20/30 s buckets get the query blocks (op census of a 2-layer 30 s probe: 20 matmul / 10 softmax = 5 blocks per
+layer). Same math: FLEURS-ru 100 encoder outputs, WER and transcripts are identical to the first export (below).
+Placement unchanged: 1170 ops on the ANE per bucket in the old graph, 1298 (20 s) / 1586 (30 s) with the blocks, plus
+179 `constexpr_lut_to_dense` (folded at load) and the int32 `less` on the CPU. Size 171.6 MB (multifunction).
+
+Latency, encoder call, ms (load average 3–6, another export running k-means on the CPU, so all columns are slower
+than the idle table above; compare within a row):
+
+| bucket | Core ML, no blocks (Swift) | **Core ML, blocks (Swift)** | Core ML, blocks (Py) | Core AI pal6_v2 (Py, same minute) |
+|---|---|---|---|---|
+| 5 s | 7.11 | 7.03 | 7.56 | 9.26 |
+| 10 s | – | 16.08 | 16.06 | 18.45 |
+| 15 s | – | 27.91 | 29.37 | 28.20 |
+| 20 s | 44.93 (P95 47.4) | **39.60** (P95 41.4) | 40.47 | 40.92 |
+| 30 s | 83.09 (P95 88.4) | **75.49** (P95 77.8) | 73.64 | 71.35 |
+
+The blocks make 20 s 12 % and 30 s 9 % faster. Against Core AI in the same minute: 5–10 s 13–18 % faster, 15–20 s
+equal, 30 s +3 %.
+
+| FLEURS-ru 100 (PyTorch decoder) | mean \|Δ\| vs fp32 | cosine mean / min | = PyTorch | WER / CER / punct F1 |
+|---|---|---|---|---|
+| Core AI pal6_v2 ANE (rerun) | 0.144 | 0.99734 / 0.945 | 91/100 | 4.95 / 1.67 / 84.7 |
+| Core ML pal6, blocks, ANE | 0.145 | 0.99733 / 0.960 | 90/100 | 5.11 / 1.70 / 84.3 |
+| Core ML blocks vs Core AI directly | 0.035 | 0.99981 / 0.991 | 92/100 identical | – |
+
+### Decoder + joint step (`export_step.py`)
+
+`rnnt_common.Decoder` (one explicit LSTM step + `head.joint.pred`) and `rnnt_common.Joint`, traced, fp16 compute,
+the IO of `gigaam_v3_e2e_rnnt_step_fp16.aimodel` (token int32 [1,1], h/c fp16 [1,1,320] → decoder_out, h_out,
+c_out; encoder_frame + decoder_out fp16 [1,320] → token_logits [1,1025]). One multifunction package (`decoder`,
+`joint`), **3.17 MB** (Core AI 3.17 MB). `MLComputePlan` on `cpuOnly`: 27 + 3 ops, all CPU.
+
+Parity on FLEURS-ru 100 (greedy RNN-T over the saved Core ML encoder outputs, decoder AND joint from each backend;
+then the Core AI step replays the Core ML run's 6165 decoder and 34 113 joint inputs call by call):
+
+| | Core ML step vs Core AI step |
+|---|---|
+| decoder outputs (decoder_out, h, c) | max \|Δ\| 0.125 (fp16 ulp of large cell values), mean 8.7e-5 |
+| joint logits | **bit-identical** (max \|Δ\| 0) |
+| greedy transcripts | **100/100 identical** |
+| call latency, Python (CPU) | decoder 0.063 vs 0.20 ms, joint 0.040 vs 0.15 ms |
+| call latency, Swift (`bench.swift`, CPU) | decoder 0.088 ms (P95 0.18), joint 0.061 ms (P95 0.10) |
+
+**Full RU recognizer in Core ML** (Core ML encoder with blocks on the ANE + Core ML step on the CPU, Python greedy):
+FLEURS-ru 100 WER **5.11** / CER 1.70, the same as with the PyTorch decoder. The app's hybrid decoder
+(`RNNTStepMath`, joint in Swift from `rnnt_step_weights.f16`) needs only the `decoder` function from the model; the
+weights file is runtime-independent.
+
+### Cold compile (first load with an empty Core ML cache)
+
+Core ML caches the specialized program per process name (bundle ID for an app) and OS build in
+`~/Library/Caches/<name>/com.apple.e5rt.e5bundlecache/<build>/<model hash>/<function hash>.bundle/H16G.bundle`
+(`main_ane`, weights). A second process with the same name loads in 40–60 ms; a copy of the binary under a new name
+compiles again, like Core AI. `coldload.py` copies `out/coldload` under a fresh name, loads every function one after
+another, then reloads (warm) and runs one call each. The bundle is written in the background after the load: a
+process that exits right away leaves an incomplete entry (the cl_* dirs are 12–160 KB), the long-running `bench`
+process left ~450 MB per Parakeet function. The cache is ordinary user cache; the probes' entries:
+`~/Library/Caches/{bench,bench_copy,cl_*}` (7.7 GB, safe to delete).
+
+| model | Core ML cold (fresh name), sum of functions | warm | Core AI first-run preparation (METRICS §4) |
+|---|---|---|---|
+| GigaAM encoder, 5 buckets | **52.2 s** (8.2 / 9.0 / 9.3 / 10.1 / 15.5 s) | 0.2 s per bucket | 69 s (65–121 s) |
+| GigaAM step (CPU) | 0.04 s | 0.4 ms | (CPU JIT, ~0.1 s) |
+
+Load average 2.3–3 during these runs.

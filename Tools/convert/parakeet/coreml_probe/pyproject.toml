@@ -1,0 +1,18 @@
+[project]
+name = "soroka-coreml-probe-parakeet"
+version = "0.1.0"
+description = "Probe: Parakeet Unified EN v3 (shared ANE asset: offline 5/15/30 s + 560 ms streaming window, pal6; step fp16) -> Core ML .mlpackage (macOS 26 question)"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "coremltools",
+    "kmeans1d",
+    "torch==2.13.0",
+    "numpy",
+    "soundfile",
+    "scikit-learn>=1.9.1",
+    "huggingface-hub",
+    "sentencepiece",
+]
+
+[tool.uv]
+package = false

@@ -29,7 +29,7 @@ import coremltools.optimize.coreml as cto  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from probe_buckets import LinearConv, linears_to_convs  # noqa: E402
-from rnnt_common import BUCKETS, Encoder, load_asr  # noqa: E402
+from rnnt_common import ATT_MAX_SCORES, BUCKETS, Encoder, load_asr  # noqa: E402
 
 from coremltools.converters.mil import Builder as mb  # noqa: E402
 from coremltools.converters.mil.frontend.torch.ops import _get_inputs  # noqa: E402
@@ -53,6 +53,30 @@ def _int(context, node):
 TARGET = ct.target.macOS15
 
 
+def _attention_static(self, attn, x, cos, sin, key_bias):
+    """rnnt_common.Encoder._attention with the frame count as a Python int. Under torch.jit.trace `x.shape[1]` is a
+    traced value, so the original takes the unblocked branch; int() bakes the bucket's static T' into the graph and
+    restores the ATT_MAX_SCORES query blocks of the Core AI pal6_v2 asset (20 s: 2 blocks, 30 s: 5 blocks)."""
+    t = int(x.shape[1])
+    h, dk = attn.h, attn.d_k
+    xr = x[0].view(t, h, dk)
+    c, s = cos[:, 0], sin[:, 0]
+    qk_in = (xr * c + self._rotate_half(xr) * s).reshape(1, t, h * dk)
+    q = attn.linear_q(qk_in).view(1, t, h, dk).transpose(1, 2)
+    k = attn.linear_k(qk_in).view(1, t, h, dk).transpose(1, 2)
+    v = attn.linear_v(x).view(1, t, h, dk).transpose(1, 2)
+    kt = k.transpose(-2, -1)
+    r = t if h * t * t <= ATT_MAX_SCORES else max(1, ATT_MAX_SCORES // (h * t))
+    outs = []
+    for i0 in range(0, t, r):
+        scores = torch.matmul(q[:, :, i0: i0 + r] if r != t else q, kt) * (1.0 / dk ** 0.5)
+        if key_bias is not None:
+            scores = scores + key_bias
+        outs.append(torch.matmul(torch.softmax(scores, dim=-1), v))
+    out = (outs[0] if len(outs) == 1 else torch.cat(outs, dim=2)).transpose(1, 2).reshape(1, t, h * dk)
+    return attn.linear_out(out)
+
+
 class StaticEncoder(torch.nn.Module):
     def __init__(self, enc):
         super().__init__()
@@ -66,9 +90,11 @@ def du(p: Path) -> int:
     return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else p.stat().st_size
 
 
-def encoder(layers: int | None) -> Encoder:
+def encoder(layers: int | None, blocks: bool = True) -> Encoder:
     asr, _ = load_asr()
     enc = Encoder(asr).eval()
+    if blocks:
+        enc._attention = _attention_static.__get__(enc)
     if layers is not None:
         enc.layers = enc.layers[:layers]
     linears_to_convs(enc.layers)
@@ -92,30 +118,19 @@ def convert(enc: Encoder, seconds: int) -> ct.models.MLModel:
     )
 
 
-# The buckets share every weight: memoize the k-means per (weight bytes, settings) so each bucket after the first reuses
-# the clusters instead of re-running them (~11 min per 16-layer bucket otherwise). Same result as running it again.
-from coremltools.optimize.coreml import _quantization_passes as _qp  # noqa: E402
-import hashlib  # noqa: E402
+# The buckets share every weight: k-means memoized per weight content and persisted (kmeans_memo.py), so each bucket
+# after the first (and every later run) reuses the clusters (~11 min per 16-layer bucket otherwise). Same result.
+import kmeans_memo  # noqa: E402
 
-_orig_compress = _qp.palettize_weights.blockwise_compress
-_memo: dict = {}
-
-
-def _memo_compress(original_data, mode, nbits, block_sizes, *a, **kw):
-    key = (hashlib.sha1(np.ascontiguousarray(original_data).tobytes()).hexdigest(), original_data.shape,
-           str(original_data.dtype), mode, nbits, tuple(block_sizes), repr(a), repr(sorted(kw.items())))
-    if key not in _memo:
-        _memo[key] = _orig_compress(original_data, mode, nbits, block_sizes, *a, **kw)
-    return _memo[key]
-
-
-_qp.palettize_weights.blockwise_compress = staticmethod(_memo_compress)
+kmeans_memo.install(OUT / "kmeans_memo.pkl")
 
 
 def pal6(m: ct.models.MLModel) -> ct.models.MLModel:
     g = cto.OpPalettizerConfig(mode="kmeans", nbits=6, granularity="per_grouped_channel", group_size=16,
                                weight_threshold=1024)
-    return cto.palettize_weights(m, cto.OptimizationConfig(global_config=g))
+    out = cto.palettize_weights(m, cto.OptimizationConfig(global_config=g))
+    kmeans_memo.save()
+    return out
 
 
 def save(m: ct.models.MLModel, stem: str, sizes: dict) -> Path:
@@ -139,11 +154,14 @@ def main() -> None:
     ap.add_argument("--layers", type=int)
     ap.add_argument("--variants", nargs="+", default=["fp16", "pal6"])
     ap.add_argument("--multi", action="store_true", help="also save one multifunction package of all buckets")
+    ap.add_argument("--no-blocks", action="store_true",
+                    help="full [1,16,T,T] attention on 20/30 s (the first probe; traced shapes skip the query blocks)")
+    ap.add_argument("--tag", default="", help="stem suffix, e.g. 'b' -> enc_pal6b_16l_20s")
     args = ap.parse_args()
     OUT.mkdir(exist_ok=True)
     sizes_path = OUT / "sizes.json"
     sizes = json.loads(sizes_path.read_text()) if sizes_path.exists() else {}
-    enc = encoder(args.layers)
+    enc = encoder(args.layers, blocks=not args.no_blocks)
     tag = f"{args.layers or 16}l"
     for s in args.buckets:
         t0 = time.time()
@@ -154,15 +172,15 @@ def main() -> None:
             m = fp16 if v == "fp16" else pal6(fp16)
             if v != "fp16":
                 print(f"[{s}s] {v} in {time.time() - t0:.0f}s", flush=True)
-            save(m, f"enc_{v}_{tag}_{s}s", sizes)
+            save(m, f"enc_{v}{args.tag}_{tag}_{s}s", sizes)
     if args.multi:  # one package, one function per bucket; identical const weights are deduplicated by coremltools
         for v in args.variants:
             desc = ct.utils.MultiFunctionDescriptor()
             for s in args.buckets:
-                desc.add_function(str(OUT / f"enc_{v}_{tag}_{s}s.mlpackage"), src_function_name="main",
+                desc.add_function(str(OUT / f"enc_{v}{args.tag}_{tag}_{s}s.mlpackage"), src_function_name="main",
                                   target_function_name=f"encoder_{s}s")
             desc.default_function_name = f"encoder_{args.buckets[0]}s"
-            stem = f"enc_{v}_{tag}_multi"
+            stem = f"enc_{v}{args.tag}_{tag}_multi"
             pkg = OUT / f"{stem}.mlpackage"
             subprocess.run(["rm", "-rf", str(pkg), str(OUT / f"{stem}.mlmodelc")], check=True)
             t0 = time.time()
