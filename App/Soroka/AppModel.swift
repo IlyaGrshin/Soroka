@@ -256,6 +256,29 @@ final class AppModel {
         }
         _ = ModelRuntime.prewarm(requests)
         attachTurnDetector(enabled: turnDetection)
+        removeCPUBridgeLeftovers()
+    }
+
+    private var bridgeLeftoversChecked = false
+
+    /// Core ML, once per launch: removes the CPU bridge's programs (0.4–1.2 GB per function in Core ML's cache) that
+    /// an earlier run left when it quit before its recognizers reached the Neural Engine. Only functions recorded as
+    /// compiled for the Neural Engine are touched; a bridge running now cleans up after itself (`CoreMLRunner`).
+    private func removeCPUBridgeLeftovers() {
+        guard ModelRuntime.active == .coreML, !bridgeLeftoversChecked else { return }
+        bridgeLeftoversChecked = true
+        var models = Set<URL>()
+        for task in [RouteTask.dictation, .captions, .postCall] {
+            for language in [RouteLanguage.ru, .en] {
+                guard let route = Routing.route(task, language), Routing.computeUnit(route.choice) == .neuralEngine,
+                      !route.choice.files.isEmpty else { continue }
+                models.insert(ModelRuntime.asset(for: Routing.url(route.choice)))
+            }
+        }
+        Task.detached(priority: .utility) { [models] in
+            let freed = await CoreMLRunner.removeCPUBridgeLeftovers(models: Array(models))
+            if freed > 0 { log.info("CPU bridge leftovers removed: \(freed / 1_000_000, privacy: .public) MB") }
+        }
     }
 
     /// Loads Smart Turn (waits for its prewarm above instead of compiling it twice) and hands it to the pipeline

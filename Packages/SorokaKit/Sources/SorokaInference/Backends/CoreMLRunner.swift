@@ -20,10 +20,12 @@ import Synchronization
 ///   (~1 s), returns, and in the background loads the other CPU models, then each ANE function, smallest bucket
 ///   first, switching every function to the ANE as soon as it is ready. With a record it loads the ANE models directly
 ///   (0.2 s per GigaAM bucket from Core ML's cache). Cold ANE compile of GigaAM on M4 with `.fastPrediction`: 14–40 s
-///   per bucket, ~116 s for all five;
+///   per bucket, ~116 s for all five. Each CPU load writes a large program into Core ML's cache (GigaAM 442 MB per
+///   bucket, Parakeet 1.2 GB per function); once a function runs on the ANE its CPU program is removed
+///   (`CoreMLProgramCache`), and `removeCPUBridgeLeftovers` does the same at launch for a run that quit midway;
 /// - a function that fails to load on the ANE is loaded on the CPU (`model.coreml_ane_failed`): there is no cache entry
-///   to purge (Core ML keeps its ANE programs in `~/Library/Caches/<bundle ID>/com.apple.e5rt.e5bundlecache` and
-///   recompiles on its own when an entry is stale).
+///   to purge (Core ML keeps small ANE bundles in `~/Library/Caches/<bundle ID>/com.apple.e5rt.e5bundlecache`, the
+///   ANE programs themselves in the system cache, and recompiles on its own when an entry is stale).
 ///
 /// `loadSource`: `.cache` when every function loaded within 1 s (Core ML's ANE program cache), else `.jit` (compiled
 /// now). Core ML has no ahead-of-time add-ons.
@@ -106,34 +108,77 @@ public final class CoreMLRunner: ModelRunner {
         }
     }
 
-    /// Bridged runner: the remaining CPU models first (a CPU load waits behind any ANE compile), then each function
-    /// on the ANE, switched over as soon as it is ready (a function that fails keeps its CPU model).
+    /// Bridged runner: functions whose ANE program is already cached (a previous run quit mid-preparation) switch
+    /// first, with no CPU model; then the remaining CPU models (a CPU load waits behind any ANE compile), then each
+    /// other function on the ANE, switched over as soon as it is ready (a function that fails keeps its CPU model).
+    /// Once done, the CPU models are gone (replaced) and their programs are removed from Core ML's cache.
     private func handOver(_ names: [String], units: MLComputeUnits, since start: Timestamp, load: ModelLoad) async {
-        for name in names.dropFirst() where state.withLock({ $0.models[name] == nil }) {
+        let cached = names.filter { ANECompileLog.shared.contains(url: url, function: $0, units: units) }
+        for name in names.dropFirst() where !cached.contains(name) && state.withLock({ $0.models[name] == nil }) {
             if let cpu = try? await Self.loadFunction(url: url, name: name, units: .cpuOnly) {
                 state.withLock { state in
                     if state.models[name] == nil { state.models[name] = cpu }
                 }
             }
         }
-        var failed = false
-        for name in names {
+        var onANE = Set<String>()
+        for name in cached + names.filter({ !cached.contains($0) }) {
             do {
                 let model = try await Self.loadFunction(url: url, name: name, units: units)
                 state.withLock { state in
                     state.models[name] = model
                     state.bridged.remove(name)
                 }
+                onANE.insert(name)
             } catch {
-                failed = true
                 _ = state.withLock { $0.bridged.remove(name) } // `run` keeps its CPU model
             }
         }
-        if failed { PerfRecorder.shared.record("model.ane_bridge_failed", 1) }
+        if onANE.count < names.count { PerfRecorder.shared.record("model.ane_bridge_failed", 1) }
         PerfRecorder.shared.record("model.ane_ready_ms", start.milliseconds(to: .now()))
         DevProbe.modelLoaded(url.lastPathComponent, computeUnit: "neuralEngine", source: "aneReady",
                              milliseconds: start.milliseconds(to: .now()))
         ModelLoadEvents.emit(load, .ready(source: .jit, milliseconds: start.milliseconds(to: .now())))
+        Self.removeCPUPrograms(model: url, functions: onANE, after: .seconds(15))
+    }
+
+    /// Removes the CPU bridge's programs of `functions` (on the ANE now) from Core ML's cache, in the background at
+    /// utility priority, after `delay` (a CPU load that just finished may still be writing). Only functions that
+    /// `ANECompileLog` still records for the asset as it is on disk then: its key has the asset's modification date,
+    /// so after a pack update replaced the files at the same path (`ModelRuntime.forgetSharedRunners`) nothing is
+    /// removed until the new model is compiled for the ANE; the old model's programs (same path) go then too.
+    /// Counts and bytes only go to the metrics. `SOROKA_KEEP_CPU_BRIDGE_CACHE=1` keeps them (A/B).
+    @discardableResult
+    static func removeCPUPrograms(model: URL, functions: Set<String>, after delay: Duration = .zero) -> Task<Int64, Never> {
+        Task.detached(priority: .utility) {
+            guard !functions.isEmpty, ProcessInfo.processInfo.environment["SOROKA_KEEP_CPU_BRIDGE_CACHE"] != "1" else { return 0 }
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            let units = units(.neuralEngine)
+            let compiled = functions.filter { ANECompileLog.shared.contains(url: model, function: $0, units: units) }
+            let removal = CoreMLProgramCache.removeCPUPrograms(model: model, functions: compiled)
+            if removal.bundles > 0 {
+                PerfRecorder.shared.record("model.cpu_bridge_freed_mb", Double(removal.bytes) / 1_000_000)
+                if ProcessInfo.processInfo.environment["SOROKA_DEBUG"] != nil {
+                    print("Core ML \(model.lastPathComponent): removed \(removal.bundles) CPU programs, \(removal.bytes / 1_000_000) MB")
+                }
+            }
+            return removal.bytes
+        }
+    }
+
+    /// Size of this process's Core ML program cache (bench, diagnostics).
+    public static var programCacheMegabytes: Int { Int(CoreMLProgramCache.allocatedSize(CoreMLProgramCache.directory) / 1_000_000) }
+
+    /// At launch: removes CPU bridge programs left by an earlier run (one that quit before its bridge finished) for
+    /// the functions of `models` that `ANECompileLog` records as compiled for the ANE. Other assets and functions are
+    /// left alone. Returns the bytes freed.
+    public static func removeCPUBridgeLeftovers(models: [URL]) async -> Int64 {
+        var freed: Int64 = 0
+        for model in Set(models) where model.pathExtension == "mlmodelc" && FileManager.default.fileExists(atPath: model.path) {
+            guard let names = try? await functionNames(url: model, only: nil) else { continue }
+            freed += await removeCPUPrograms(model: model, functions: Set(names)).value // filtered by ANECompileLog
+        }
+        return freed
     }
 
     // MARK: - Loading

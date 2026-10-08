@@ -44,6 +44,8 @@ enum MetricLabels {
         case "model.aot": String(localized: "Загрузка заранее скомпилированной модели", comment: "Event count metric")
         case "model.aot_fallback": String(localized: "Заранее скомпилированная модель не подошла", comment: "Event count metric")
         case "model.cpu_bridge": String(localized: "Временная модель на процессоре", comment: "Event count metric")
+        case "model.cpu_bridge_freed_mb":
+            String(localized: "Освобождено после временной модели, МБ", comment: "Count metric, megabytes")
         case "model.ane_ready_ms": String(localized: "Подготовка для Neural Engine", comment: "Latency metric")
         case "model.ane_bridge_failed": String(localized: "Neural Engine не подготовился", comment: "Event count metric")
         case "model.cache_recovered": String(localized: "Кэш модели пересоздан", comment: "Event count metric")

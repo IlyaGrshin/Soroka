@@ -2487,6 +2487,17 @@
         }
       }
     },
+    "Освобождено после временной модели, МБ" : {
+      "comment" : "Count metric, megabytes",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freed after the temporary CPU model, MB"
+          }
+        }
+      }
+    },
     "Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ** и включите Soroka." : {
       "localizations" : {
         "en" : {

@@ -8,7 +8,9 @@ import SorokaCore
 ///   soroka-bench model-load --model … [--repeat 10] --out dir
 ///   soroka-bench runner-load --model x.aimodel --compute ane|cpu [--only f1,f2] [--prewarm 1]
 ///       one CoreAIRunner load: source (aot/aotCache/cache/jit) + ms; run under a fresh binary name for a cold cache
-///       (a `.mlmodelc` loads through CoreMLRunner: per-function compile/load times)
+///       (a `.mlmodelc` loads through CoreMLRunner: per-function compile/load times; prints the Core ML cache size;
+///       `--cpu-bridge <ms>` the app's bridge, `--leftovers 1` its launch cleanup first, `--linger <s>` ≥ 30 to see
+///       the bridge's CPU programs removed; `SOROKA_KEEP_CPU_BRIDGE_CACHE=1` keeps them)
 ///   soroka-bench runtime-parity --model <gigaam dir with .aimodel + .mlmodelc> --step-dir … --manifest …
 ///       GigaAM e2e_rnnt on Core ML vs Core AI in one process: encoder parity, transcripts, latency per bucket
 ///   SOROKA_RUNTIME=coreml: every suite loads `.mlmodelc` siblings of the Core AI assets (macOS 26 path on 27)
