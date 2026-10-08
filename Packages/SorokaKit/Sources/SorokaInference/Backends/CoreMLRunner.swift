@@ -17,10 +17,11 @@ import Synchronization
 ///   runs (measured: the bridge's first call waited 13 s for the 5 s bucket's compile). A Neural-Engine runner allowed
 ///   to bridge (`cpuBridgeAfter` set) therefore decides up front: when `ANECompileLog` has no record of this process
 ///   having compiled every function of the asset on this OS build, it loads the first function's `cpuOnly` model
-///   (~1 s), returns, and in the background loads the other CPU models, then each ANE function, smallest bucket
-///   first, switching every function to the ANE as soon as it is ready. With a record it loads the ANE models directly
-///   (0.2 s per GigaAM bucket from Core ML's cache). Cold ANE compile of GigaAM on M4 with `.fastPrediction`: 14–40 s
-///   per bucket, ~116 s for all five. Each CPU load writes a large program into Core ML's cache (GigaAM 442 MB per
+///   (~1 s), returns, and in the background loads the other CPU models, then each ANE function in
+///   `orderedFunctions` order (streaming windows, then buckets from the smallest), switching every function to the ANE
+///   as soon as it is ready. With a record it loads the ANE models directly (0.2 s per GigaAM bucket from Core ML's
+///   cache). Specialization per function (`CoreMLSpecialization.policy`); cold ANE compile on M4 with it: GigaAM
+///   ~60 s for all five buckets, Parakeet ~100 s for four functions. Each CPU load writes a large program into Core ML's cache (GigaAM 442 MB per
 ///   bucket, Parakeet 1.2 GB per function); once a function runs on the ANE its CPU program is removed
 ///   (`CoreMLProgramCache`), and `removeCPUBridgeLeftovers` does the same at launch for a run that quit midway;
 /// - a function that fails to load on the ANE is loaded on the CPU (`model.coreml_ane_failed`): there is no cache entry
@@ -192,8 +193,7 @@ public final class CoreMLRunner: ModelRunner {
         }
     }
 
-    /// Function names of a compiled model, smallest bucket first (`encoder_5s` before `encoder_10s`); "main" for a
-    /// single-function model.
+    /// Function names of a compiled model in load order (`orderedFunctions`); "main" for a single-function model.
     public static func functionNames(url: URL, only: Set<String>?) async throws -> [String] {
         let all = try await MLModelAsset(url: url).functionNames
         if all.isEmpty { return ["main"] }
@@ -204,10 +204,12 @@ public final class CoreMLRunner: ModelRunner {
         return orderedFunctions(wanted)
     }
 
-    /// Numeric parts compared as numbers: encoder_5s < encoder_10s < … < encoder_30s, then by name.
+    /// Load and compile order: streaming windows first (captions and live partials wait for them; a prewarm of the
+    /// whole Parakeet asset used to compile them last, after ~2.5 min of offline buckets), then the rest with numeric
+    /// parts compared as numbers (encoder_5s < encoder_10s < … < encoder_30s), then by name.
     static func orderedFunctions(_ names: [String]) -> [String] {
-        func number(_ name: String) -> Int { Int(name.filter(\.isNumber)) ?? -1 }
-        return names.sorted { (number($0), $0) < (number($1), $1) }
+        func key(_ name: String) -> (Int, Int) { (name.contains("stream") ? 0 : 1, Int(name.filter(\.isNumber)) ?? -1) }
+        return names.sorted { key($0) != key($1) ? key($0) < key($1) : $0 < $1 }
     }
 
     static func specs(url: URL, functions: [String]) async throws -> [String: FunctionSpec] {
@@ -226,14 +228,8 @@ public final class CoreMLRunner: ModelRunner {
     static func loadFunction(url: URL, name: String, units: MLComputeUnits) async throws -> LoadedModel {
         let configuration = MLModelConfiguration()
         configuration.computeUnits = units
-        // `.fastPrediction`: in the dictation pipeline (passes every 0.32 s, CPU busy in between) the default strategy
-        // ran the 5 s encoder in 15 ms and the decoder step in 0.17–0.22 ms; with it 5.8 ms and 0.04 ms (Core AI: 6.8 ms,
-        // ~0.03 ms). Back-to-back calls were equal either way. Static shapes only, so reshapes are infrequent.
-        // `SOROKA_COREML_SPECIALIZATION=default` restores the default (A/B).
-        if ProcessInfo.processInfo.environment["SOROKA_COREML_SPECIALIZATION"] != "default" {
-            configuration.optimizationHints.specializationStrategy = .fastPrediction
-            configuration.optimizationHints.reshapeFrequency = .infrequent
-        }
+        // `.fastPrediction` where latency is felt, the default strategy elsewhere (half the cold ANE compile).
+        CoreMLSpecialization.policy(function: name, units: units).apply(to: configuration)
         if name != "main" { configuration.functionName = name } // "main" = a single-function model
         guard units != .cpuOnly else { return LoadedModel(try await MLModel.load(contentsOf: url, configuration: configuration)) }
         do {
@@ -283,6 +279,8 @@ public final class CoreMLRunner: ModelRunner {
     // MARK: - Introspection
 
     public func inputShape(_ name: String) -> [Int]? { specs[functionName]?.inputs[name]?.shape }
+    /// Declared input shapes of `function` (bench: latency per function).
+    public func inputShapes(function: String) -> [String: [Int]] { specs[function]?.inputs.mapValues(\.shape) ?? [:] }
     public var inputNames: [String] { specs[functionName].map { $0.inputs.keys.sorted() } ?? [] }
     public var outputNames: [String] { specs[functionName].map { $0.outputs.keys.sorted() } ?? [] }
 
@@ -390,12 +388,16 @@ final class ANECompileLog: Sendable {
         keys = Mutex(Set(saved))
     }
 
-    /// Asset path, size and modification date (a re-exported asset compiles again), function, units, OS build.
+    /// Asset path, size and modification date (a re-exported asset compiles again), function, units, OS build, and the
+    /// specialization when it is not `.fastPrediction` (a program compiled with the other strategy does not count;
+    /// records written before the per-function policy are fast ones and keep their key).
     static func key(url: URL, function: String, units: MLComputeUnits) -> String {
         let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
         let modified = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
-        return [url.standardizedFileURL.path, String(Int(modified)), function, String(units.rawValue),
-                ProcessInfo.processInfo.operatingSystemVersionString].joined(separator: "|")
+        let specialization = CoreMLSpecialization.policy(function: function, units: units)
+        return ([url.standardizedFileURL.path, String(Int(modified)), function, String(units.rawValue),
+                 ProcessInfo.processInfo.operatingSystemVersionString]
+                + (specialization == .fastPrediction ? [] : [specialization.rawValue])).joined(separator: "|")
     }
 
     func contains(url: URL, function: String, units: MLComputeUnits) -> Bool {

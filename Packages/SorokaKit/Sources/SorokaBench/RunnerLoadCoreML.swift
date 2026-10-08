@@ -38,6 +38,30 @@ extension RunnerLoadSuite {
         while runner.isBridgedOnCPU { try await Task.sleep(for: .milliseconds(100)) }
         print(String(format: "on ANE after %.1f ms, Core ML cache %d MB", start.milliseconds(to: .now()), CoreMLRunner.programCacheMegabytes))
         if shapes.count == runner.inputNames.count { try await call("ANE") }
+        // --calls <n> [--gap-ms <ms>]: warm latency of every function, `gap` idle before each call (the dictation
+        // pattern: a pass every ~0.32 s, the CPU busy with other work in between).
+        if let calls = args.string("calls").flatMap(Int.init) {
+            let gap = args.int("gap-ms", default: 0)
+            for function in runner.functionNames {
+                let shapes = runner.inputShapes(function: function)
+                guard shapes.values.allSatisfy({ $0.allSatisfy { $0 > 0 } }) else { continue }
+                let frames = shapes.values.first { $0.reduce(1, *) > 1 }?.last ?? 1
+                let inputs = shapes.mapValues { shape in
+                    let n = shape.reduce(1, *)
+                    return (values: n == 1 ? [Float(frames * 3 / 4)] : (0..<n).map { Float(sin(Double($0) * 0.01)) }, shape: shape)
+                }
+                var times: [Double] = []
+                for i in 0..<(calls + 3) {
+                    if gap > 0 { try await Task.sleep(for: .milliseconds(gap)) }
+                    let t0 = Timestamp.now()
+                    _ = try await runner.run(inputs: inputs, output: runner.outputNames[0], function: function)
+                    if i >= 3 { times.append(t0.milliseconds(to: .now())) }
+                }
+                times.sort()
+                print(String(format: "  latency %@: P50 %.2f ms, P95 %.2f ms (%d calls, gap %d ms)", function,
+                             times[times.count / 2], times[min(times.count - 1, times.count * 95 / 100)], calls, gap))
+            }
+        }
         // --linger <s>: stay alive so Core ML finishes writing its cache (`~/Library/Caches/<process>/com.apple.e5rt…`
         // is written in the background after a load; a process that exits at once leaves it incomplete).
         // The bridge's CPU programs are removed 15 s after the handover: linger ≥ 30 s to see it.

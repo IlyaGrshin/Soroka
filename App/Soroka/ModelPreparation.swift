@@ -240,16 +240,17 @@ enum ModelFamily: Equatable {
 
     /// Cold preparation time, Neural Engine. Core AI: the first launch of a release build (M4, macOS 27.0, 2026-10-06):
     /// GigaAM 69 s, Parakeet EN 75 s, Nemotron 35 s, Smart Turn 61 s (the compiler service was cold; warm ~2 s).
-    /// Core ML (macOS 26 path, `.fastPrediction`, M4 on macOS 27.0, 2026-10-08/09, plan.md «macOS 26: остальные модели
-    /// и пакеты по рантайму»): GigaAM 116 s (5 buckets), Parakeet EN 184 s (4 functions), Nemotron 24 s, Smart Turn
-    /// 1.2 s; Silero is CPU only. Approximate, shown with «≈»; replaced by this Mac's own measurement after the first
+    /// Core ML (macOS 26 path, M4 on macOS 27.0, 2026-10-08/09, plan.md «macOS 26: остальные модели и пакеты по
+    /// рантайму» and «Core ML: декодер GigaAM и холодная компиляция Parakeet»): with the per-function specialization
+    /// (`CoreMLSpecialization.policy`) GigaAM 60 s (5 buckets), Parakeet EN 102 s (4 functions); Nemotron 24 s, Smart
+    /// Turn 1.2 s; Silero is CPU only. Approximate, shown with «≈»; replaced by this Mac's own measurement after the first
     /// preparation.
     func seedSeconds(unit: String, coreML: Bool = false) -> Double {
         let ane = unit == "neuralEngine" || unit == "default"
         if coreML {
             switch self {
-            case .russian: return ane ? 115 : 2
-            case .english: return ane ? 185 : 3
+            case .russian: return ane ? 60 : 2
+            case .english: return ane ? 105 : 3
             case .speakers: return ane ? 25 : 1
             case .endOfTurn: return ane ? 2 : 1
             case .voiceActivity: return 1
