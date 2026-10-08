@@ -21,20 +21,23 @@ public struct PackSpec: Sendable, Codable, Hashable, Identifiable {
     public var files: [String]
     /// File-name globs removed from the matches of `files`.
     public var exclude: [String]?
-    /// The pack's files for another model runtime ("coreml": the `.mlmodelc` assets of macOS 26), packed as a variant
-    /// of the same pack (`PackManifest.Pack.runtimes`). Building variants is not implemented in `soroka-pack` yet
-    /// (plan.md «macOS 26: раннер Core ML и GigaAM»).
+    /// The pack's files for another model runtime ("coreml": the `.mlmodelc` assets of macOS 26), packed by
+    /// `soroka-pack build` as a variant of the same pack (`PackManifest.Pack.runtimes`: own version, files, archive)
+    /// that only that runtime installs.
     public var runtimes: [String: RuntimeFiles]?
 
     public struct RuntimeFiles: Sendable, Codable, Hashable {
         public var files: [String]
         public var exclude: [String]?
         public var approxBytes: Int64?
+        /// Oldest app that can run this variant's models (nil = the pack's `minAppVersion`).
+        public var minAppVersion: String?
 
-        public init(files: [String], exclude: [String]? = nil, approxBytes: Int64? = nil) {
+        public init(files: [String], exclude: [String]? = nil, approxBytes: Int64? = nil, minAppVersion: String? = nil) {
             self.files = files
             self.exclude = exclude
             self.approxBytes = approxBytes
+            self.minAppVersion = minAppVersion
         }
     }
 
@@ -56,6 +59,19 @@ public struct PackSpec: Sendable, Codable, Hashable, Identifiable {
 }
 
 extension PackSpec {
+    /// The pack as `runtime` installs it: the variant's files, size estimate and minimum app version, or the pack
+    /// unchanged when it has no variant for that runtime (nil = the base runtime, Core AI). The result has no variants.
+    public func forRuntime(_ runtime: String?) -> PackSpec {
+        var spec = self
+        spec.runtimes = nil
+        guard let runtime, let variant = runtimes?[runtime] else { return spec }
+        spec.files = variant.files
+        spec.exclude = variant.exclude
+        spec.approxBytes = variant.approxBytes ?? approxBytes
+        spec.minAppVersion = variant.minAppVersion ?? minAppVersion
+        return spec
+    }
+
     /// Title in the UI language (`Bundle.main.preferredLocalizations`), else the Russian `title`.
     public func localizedTitle(languages: [String] = Bundle.main.preferredLocalizations) -> String {
         LocalizedText.pick(titles, fallback: title, languages: languages)

@@ -6,7 +6,9 @@ import SorokaDelivery
 //
 //   soroka-pack files   [--models DIR] [--catalog packs.json]
 //   soroka-pack build   --models DIR --out DIR [--catalog F] [--prefix P] [--compression none|lzfse] [--part-mib 95]
-//                       [--previous manifest.json] [--arch h16g,…] [--force]
+//                       [--previous manifest.json] [--arch h16g,…] [--runtimes all|none|coreml,…] [--force]
+//                       runtime variants (packs.json `runtimes`, e.g. the Core ML `.mlmodelc` files of macOS 26) are
+//                       archived as their own version next to the base pack (default: every declared variant)
 //                       env SOROKA_PACK_KEY (hex, 32 bytes), SOROKA_MANIFEST_SIGNING_KEY (base64 raw Ed25519)
 //   soroka-pack keygen  pack|signing              new key on stdout (pipe it into `security add-generic-password`)
 //   soroka-pack public-key                        public key of SOROKA_MANIFEST_SIGNING_KEY (base64, for project.yml)
@@ -147,22 +149,45 @@ func aotFiles(for files: [String], in models: URL) -> [String: [String]] {
 
 // MARK: - Commands
 
+/// Runtime variants to build: `--runtimes all` (default) | `none` | a comma list ("coreml").
+func selectedRuntimes(_ spec: PackSpec) -> [String] {
+    let declared = (spec.runtimes ?? [:]).keys.sorted()
+    switch option("runtimes") ?? "all" {
+    case "all": return declared
+    case "none": return []
+    case let list:
+        let wanted = Set(list.split(separator: ",").map(String.init))
+        return declared.filter(wanted.contains)
+    }
+}
+
 func files() throws {
     let models = option("models").map(expand) ?? defaultModels()
-    var total: Int64 = 0
+    var totals: [String: Int64] = [:]
     for spec in try catalog().packs {
-        let list = try spec.resolveFiles(in: models)
-        let sizes = list.map { PackArchive.size(of: models.appending(path: $0)) }
-        let size = sizes.reduce(0, +)
-        total += size
-        print("\(spec.id)\t\(human(size))\t(\(spec.title))")
-        for (file, bytes) in zip(list, sizes) { print("  \(human(bytes))\t\(file)") }
-        for (arch, extra) in aotFiles(for: list, in: models).sorted(by: { $0.key < $1.key }) {
-            let bytes = extra.map { PackArchive.size(of: models.appending(path: $0)) }.reduce(0, +)
-            print("  + AOT \(arch)\t\(human(bytes))\t\(extra.joined(separator: ", "))")
+        for runtime in [nil] + selectedRuntimes(spec).map(Optional.some) {
+            let list = try spec.forRuntime(runtime).resolveFiles(in: models)
+            let sizes = list.map { PackArchive.size(of: models.appending(path: $0)) }
+            let size = sizes.reduce(0, +)
+            totals[runtime ?? "base", default: 0] += size
+            print("\(spec.id)\(runtime.map { " [\($0)]" } ?? "")\t\(human(size))\t(\(spec.title))")
+            for (file, bytes) in zip(list, sizes) { print("  \(human(bytes))\t\(file)") }
+            guard runtime == nil else { continue }
+            for (arch, extra) in aotFiles(for: list, in: models).sorted(by: { $0.key < $1.key }) {
+                let bytes = extra.map { PackArchive.size(of: models.appending(path: $0)) }.reduce(0, +)
+                print("  + AOT \(arch)\t\(human(bytes))\t\(extra.joined(separator: ", "))")
+            }
         }
     }
-    print("total\t\(human(total)) (without AOT)")
+    for (runtime, total) in totals.sorted(by: { $0.key < $1.key }) {
+        print("total \(runtime)\t\(human(total))\(runtime == "base" ? " (without AOT)" : "")")
+    }
+}
+
+/// Version of a file set: content hashes of every entry (+ the runtime, so a variant never shares a base version).
+func filesVersion(of list: [String], in models: URL, runtime: String? = nil) throws -> String {
+    let listing = (runtime.map { ["runtime \($0)"] } ?? []) + (try list.map { "\($0) \(try contentHash(models.appending(path: $0)))" })
+    return String(SHA256.hash(data: Data(listing.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined().prefix(16))
 }
 
 // swiftlint:disable:next function_parameter_count - one call site; a CLI step, every argument is a flag
@@ -211,8 +236,7 @@ func build() throws {
     for spec in try catalog().packs {
         let list = try spec.resolveFiles(in: models)
         stderr("\(spec.id): hashing \(list.count) entries…")
-        let listing = try list.map { "\($0) \(try contentHash(models.appending(path: $0)))" }.joined(separator: "\n")
-        let version = String(SHA256.hash(data: Data(listing.utf8)).map { String(format: "%02x", $0) }.joined().prefix(16))
+        let version = try filesVersion(of: list, in: models)
         var aot = aotFiles(for: list, in: models)
         // AOT add-ons are opt-in (deferred: on-device specialization + the CPU bridge cover the first launch, and
         // per-architecture add-ons multiply download and R2 size). `--arch all` or `--arch h16g,…` to include them.
@@ -244,11 +268,30 @@ func build() throws {
                                              installedBytes: built.files.map(\.size).reduce(0, +), files: built.files,
                                              archive: built.archive))
         }
+        var variants: [String: PackManifest.Variant] = [:]
+        for runtime in selectedRuntimes(spec) {
+            let variantSpec = spec.forRuntime(runtime)
+            let entries = try variantSpec.resolveFiles(in: models)
+            let variantVersion = try filesVersion(of: entries, in: models, runtime: runtime)
+            let minimum = spec.runtimes?[runtime]?.minAppVersion
+            if var reused = old?.runtimes?[runtime], reused.version == variantVersion {
+                stderr("\(spec.id) [\(runtime)]: unchanged (\(variantVersion)), reusing")
+                reused.minAppVersion = minimum
+                variants[runtime] = reused
+                continue
+            }
+            stderr("\(spec.id) [\(runtime)]: archiving \(variantVersion)…")
+            let built = try archive(entries, from: models, name: "\(spec.id).\(runtime)", version: variantVersion,
+                                    prefix: prefix, out: out, stage: stage, key: key, compression: compression,
+                                    partSize: partSize)
+            variants[runtime] = PackManifest.Variant(version: variantVersion, installedBytes: built.files.map(\.size).reduce(0, +),
+                                                     files: built.files, archive: built.archive, minAppVersion: minimum)
+        }
         packs.append(PackManifest.Pack(
             id: spec.id, title: spec.title, detail: spec.detail, titles: spec.titles, details: spec.details,
             languages: spec.languages, required: spec.required,
             version: version, minAppVersion: spec.minAppVersion, installedBytes: base.files.map(\.size).reduce(0, +),
-            files: base.files, archive: base.archive, addOns: addOns))
+            files: base.files, archive: base.archive, addOns: addOns, runtimes: variants.isEmpty ? nil : variants))
     }
     let manifest = PackManifest(created: ISO8601DateFormatter().string(from: Date()), packs: packs)
     let encoder = JSONEncoder()
@@ -261,6 +304,9 @@ func build() throws {
     for pack in packs {
         let aot = pack.addOns.map { "\($0.architecture) \(human($0.archive.size))" }.joined(separator: ", ")
         print("\(pack.id)\t\(pack.version)\tdownload \(human(pack.archive.size)) (\(pack.archive.parts.count) part(s)), installed \(human(pack.installedBytes))\(aot.isEmpty ? "" : "\tAOT: \(aot)")")
+        for (runtime, variant) in (pack.runtimes ?? [:]).sorted(by: { $0.key < $1.key }) {
+            print("  [\(runtime)]\t\(variant.version)\tdownload \(human(variant.archive.size)) (\(variant.archive.parts.count) part(s)), installed \(human(variant.installedBytes)), app ≥ \(variant.minAppVersion ?? pack.minAppVersion)")
+        }
     }
     print("manifest: \(manifestURL.path)")
 }
@@ -282,7 +328,8 @@ func verify() throws {
     guard let publicKey = Data(base64Encoded: try required("public-key")) else { throw Failure("bad --public-key") }
     let manifest = try ManifestSignature.verify(manifest: Data(contentsOf: manifestURL), signature: Data(contentsOf: signatureURL),
                                                 publicKey: publicKey)
-    print("OK: signature valid, \(manifest.packs.count) pack(s), created \(manifest.created)")
+    let variants = manifest.packs.flatMap { pack in (pack.runtimes ?? [:]).keys.sorted().map { "\(pack.id) [\($0)]" } }
+    print("OK: signature valid, \(manifest.packs.count) pack(s)\(variants.isEmpty ? "" : " + variants \(variants.joined(separator: ", "))"), created \(manifest.created)")
 }
 
 func missing() async throws {
@@ -291,7 +338,8 @@ func missing() async throws {
     let manifest = try JSONDecoder().decode(PackManifest.self, from: Data(contentsOf: expand(try required("manifest"))))
     let signer = NestSigner(baseURL: base, hmacKey: hmac, appVersion: "0-pack")
     let session = URLSession(configuration: .ephemeral)
-    let parts = manifest.packs.flatMap { [$0.archive] + $0.addOns.map(\.archive) }.flatMap(\.parts)
+    let parts = manifest.packs.flatMap { [$0.archive] + $0.addOns.map(\.archive) + ($0.runtimes ?? [:]).values.map(\.archive) }
+        .flatMap(\.parts)
     for part in parts {
         let (_, response) = try await session.data(for: signer.request(part.path, method: "HEAD"))
         let http = response as? HTTPURLResponse

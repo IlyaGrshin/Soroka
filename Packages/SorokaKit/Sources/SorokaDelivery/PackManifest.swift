@@ -17,6 +17,9 @@ public struct PackManifest: Sendable, Codable, Hashable {
 
     public func pack(_ id: String) -> Pack? { packs.first { $0.id == id } }
 
+    /// The pack as `runtime` installs it (`Pack.resolved(for:)`).
+    public func pack(_ id: String, runtime: String?) -> Pack? { pack(id)?.resolved(for: runtime) }
+
     public struct Pack: Sendable, Codable, Hashable, Identifiable {
         public var id: String
         public var title: String
@@ -69,6 +72,7 @@ public struct PackManifest: Sendable, Codable, Hashable {
             pack.installedBytes = variant.installedBytes
             pack.files = variant.files
             pack.archive = variant.archive
+            pack.minAppVersion = variant.minAppVersion ?? minAppVersion
             pack.addOns = []
             pack.runtimes = nil
             return pack
@@ -105,18 +109,21 @@ public struct PackManifest: Sendable, Codable, Hashable {
         }
     }
 
-    /// A pack's files for one model runtime (`Pack.runtimes`): its own content hash, files and archive.
+    /// A pack's files for one model runtime (`Pack.runtimes`): its own content hash, files and archive, and optionally
+    /// its own minimum app version (the Core ML variants need an app with the Core ML runtime and step sessions).
     public struct Variant: Sendable, Codable, Hashable {
         public var version: String
         public var installedBytes: Int64
         public var files: [File]
         public var archive: Archive
+        public var minAppVersion: String?
 
-        public init(version: String, installedBytes: Int64, files: [File], archive: Archive) {
+        public init(version: String, installedBytes: Int64, files: [File], archive: Archive, minAppVersion: String? = nil) {
             self.version = version
             self.installedBytes = installedBytes
             self.files = files
             self.archive = archive
+            self.minAppVersion = minAppVersion
         }
     }
 

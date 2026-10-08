@@ -93,6 +93,15 @@ $B/generate_keys -x sparkle_private.key   # резервная копия при
 (`{"ru": …, "en": …}`); `soroka-pack build` копирует их в манифест, приложение показывает текст на языке интерфейса.
 Старые манифесты без этих полей читаются как раньше.
 
+**Варианты по рантайму (macOS 26).** У каждого пакета есть `runtimes.coreml`: те же модели как Core ML `.mlmodelc`
+(экспорт `Tools/convert/<модель>/coreml/export.py`, имя как у `.aimodel`) плюс общие файлы. `soroka-pack build`
+собирает вариант отдельным архивом со своей версией (хэш с пометкой рантайма) и пишет его в манифест как
+`packs[].runtimes.coreml` (`version`, `files`, `archive`, `installedBytes`, `minAppVersion`). Приложение на Core ML
+(macOS 26) ставит вариант, на Core AI (27) базовые файлы; смена рантайма = обновление пакета. Старые приложения ключ
+`runtimes` не читают и ставят базовые файлы, как раньше. `minAppVersion` варианта (0.3.0) — первая версия с Core ML
+для всех моделей: на macOS 26 никакая более ранняя Soroka не запускается, а будущая несовместимая смена формата
+поднимет его. `--runtimes none` собирает только базовые пакеты, `--runtimes coreml` — только этот вариант.
+
 Формат: каждый пакет — Apple Encrypted Archive (`hkdf_sha256_aesctr_hmac__symmetric__none`, AES-CTR + HMAC,
 без сжатия: веса не сжимаются, `--compression lzfse` есть). Архив режется на части ≤ 95 МиБ:
 `wrangler r2 object put` идёт через API Cloudflare, а тот принимает тело запроса не больше 100 МБ (бесплатный тариф;
@@ -100,7 +109,8 @@ $B/generate_keys -x sparkle_private.key   # резервная копия при
 скачиваются подряд в один файл, SHA-256 каждой части проверяется, докачка — через `Range`. `manifest/latest.json`
 перечисляет пакеты, файлы, размеры, части и хэши. Он подписан Ed25519 (`latest.json.sig`), без верной подписи
 приложение ничего не скачивает. Пути на хосте: `packs/<версия>/<пакет>.aea.000…`, AOT —
-`packs/<версия>/<пакет>.<arch>.<хэш>.aea.000`, `manifest/latest.json` + `.sig`.
+`packs/<версия>/<пакет>.<arch>.<хэш>.aea.000`, вариант Core ML — `packs/<версия варианта>/<пакет>.coreml.aea.000…`,
+`manifest/latest.json` + `.sig`.
 
 ### Ключи (один раз — решает владелец)
 
@@ -119,8 +129,8 @@ zsh Tools/pack_models.sh keys
 ### Собрать и опубликовать
 
 ```sh
-zsh Tools/install_dev_models.sh            # dev-ссылки на Tools/convert/*/out (их и пакуем)
-zsh Tools/pack_models.sh files             # что войдёт в пакеты, размеры, AOT
+zsh Tools/install_dev_models.sh            # dev-ссылки на Tools/convert/*/out (их и пакуем; .mlmodelc из */coreml/out)
+zsh Tools/pack_models.sh files             # что войдёт в пакеты (базовые и [coreml]), размеры, AOT
 zsh Tools/pack_models.sh build             # → dist/models/packs/…, dist/models/manifest/latest.json(.sig)
 zsh Tools/pack_models.sh verify            # подпись против SOROKA_MANIFEST_PUBLIC_KEY
 zsh Tools/pack_models.sh publish --dry-run # что будет загружено

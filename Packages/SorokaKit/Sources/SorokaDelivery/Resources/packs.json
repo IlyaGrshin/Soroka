@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "about": "Downloadable model packs. `files` are paths relative to the models directory (the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh); the last component may be a glob (*, ?, [...]), `exclude` filters matched names. The app installs a pack into models/<id>/<path>. AOT add-ons are found automatically: <name>.<arch>.aimodelc next to an included <name>.aimodel becomes a per-architecture add-on. Versions are content hashes computed by soroka-pack; approxBytes is shown before the signed manifest is loaded. `title`/`detail` are Russian (the fallback); `titles`/`details` map language codes to the text shown in that UI language and are copied into the manifest. Tools/pack_models.sh builds and publishes (Tools/RELEASE.md, «Модели»). `runtimes` (optional) lists a pack's files for another model runtime: \"coreml\" = the Core ML `.mlmodelc` siblings of the Core AI assets for macOS 26, published as a variant of the same pack (own version and archive) that only the Core ML runtime installs; soroka-pack does not build variants yet (plan.md «macOS 26: раннер Core ML и GigaAM»).",
+  "about": "Downloadable model packs. `files` are paths relative to the models directory (the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh); the last component may be a glob (*, ?, [...]), `exclude` filters matched names. The app installs a pack into models/<id>/<path>. AOT add-ons are found automatically: <name>.<arch>.aimodelc next to an included <name>.aimodel becomes a per-architecture add-on. Versions are content hashes computed by soroka-pack; approxBytes is shown before the signed manifest is loaded. `title`/`detail` are Russian (the fallback); `titles`/`details` map language codes to the text shown in that UI language and are copied into the manifest. Tools/pack_models.sh builds and publishes (Tools/RELEASE.md, «Модели»). `runtimes` (optional) lists a pack's files for another model runtime: \"coreml\" = the Core ML `.mlmodelc` siblings of the Core AI assets for macOS 26 (Tools/convert/<model>/coreml), built by soroka-pack as a variant of the same pack (own version and archive) that only the Core ML runtime installs; its `minAppVersion` is the first app with the Core ML runtime (older apps ignore the key and install the base files).",
   "packs": [
     {
       "id": "core",
@@ -21,7 +21,23 @@
         "nemotron_diar/window.f32",
         "nemotron_diar/pre_encode.f32",
         "nemotron_diar/silence.f32"
-      ]
+      ],
+      "runtimes": {
+        "coreml": {
+          "approxBytes": 105000000,
+          "minAppVersion": "0.3.0",
+          "files": [
+            "silero_vad/silero_vad_v6_fp32_explicit.mlmodelc",
+            "smart_turn/smart_turn_v3_2_fp16.mlmodelc",
+            "smart_turn/mel_filters.f32",
+            "nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc",
+            "nemotron_diar/mel_filters.f32",
+            "nemotron_diar/window.f32",
+            "nemotron_diar/pre_encode.f32",
+            "nemotron_diar/silence.f32"
+          ]
+        }
+      }
     },
     {
       "id": "ru",
@@ -46,7 +62,8 @@
       ],
       "runtimes": {
         "coreml": {
-          "approxBytes": 187000000,
+          "approxBytes": 180000000,
+          "minAppVersion": "0.3.0",
           "files": [
             "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc",
             "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_step_fp16.mlmodelc",
@@ -77,7 +94,20 @@
         "parakeet_unified_en/window.f32",
         "parakeet_unified_en/vocab.json"
       ],
-      "exclude": ["*_[0-9][0-9][0-9][0-9][0-9][0-9].aimodel", "*_fp32*.aimodel", "*_int[48]*.aimodel"]
+      "exclude": ["*_[0-9][0-9][0-9][0-9][0-9][0-9].aimodel", "*_fp32*.aimodel", "*_int[48]*.aimodel"],
+      "runtimes": {
+        "coreml": {
+          "approxBytes": 565000000,
+          "minAppVersion": "0.3.0",
+          "files": [
+            "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+            "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc",
+            "parakeet_unified_en/mel_filters.f32",
+            "parakeet_unified_en/window.f32",
+            "parakeet_unified_en/vocab.json"
+          ]
+        }
+      }
     }
   ]
 }

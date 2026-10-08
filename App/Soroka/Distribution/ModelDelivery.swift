@@ -148,7 +148,7 @@ final class ModelDelivery {
 
     /// Present as development models (symlinks at models/<path>), not installed by the downloader.
     func isDevelopmentInstall(_ id: String) -> Bool {
-        guard installed.packs[id] == nil, let spec = catalog.pack(id) else { return false }
+        guard installed.packs[id] == nil, let spec = catalog.pack(id)?.forRuntime(configuration.runtime) else { return false }
         let literal = spec.files.filter { !$0.contains("*") }
         return !literal.isEmpty && literal.allSatisfy {
             FileManager.default.fileExists(atPath: ModelLocator.modelsDirectory.appending(path: $0).path)
@@ -158,7 +158,7 @@ final class ModelDelivery {
     func isInstalled(_ id: String) -> Bool { installed.packs[id] != nil || isDevelopmentInstall(id) }
 
     func updateAvailable(_ id: String) -> Bool {
-        guard let entry = installed.packs[id], let pack = manifest?.pack(id) else { return false }
+        guard let entry = installed.packs[id], let pack = manifest?.pack(id, runtime: configuration.runtime) else { return false }
         if entry.version != pack.version { return true }
         if let addOn = pack.addOn(for: configuration.architecture) { return entry.addOnVersion != addOn.version }
         return false
@@ -168,8 +168,10 @@ final class ModelDelivery {
 
     /// Size on disk once installed (manifest, with this Mac's add-on; catalog estimate before it loads).
     func installedSize(_ id: String) -> Int64 {
-        if let pack = manifest?.pack(id) { return pack.installedBytes + (pack.addOn(for: configuration.architecture)?.installedBytes ?? 0) }
-        return catalog.pack(id)?.approxBytes ?? 0
+        if let pack = manifest?.pack(id, runtime: configuration.runtime) {
+            return pack.installedBytes + (pack.addOn(for: configuration.architecture)?.installedBytes ?? 0)
+        }
+        return catalog.pack(id)?.forRuntime(configuration.runtime).approxBytes ?? 0
     }
 
     /// The manifest is loaded, so sizes are exact.
@@ -192,7 +194,8 @@ final class ModelDelivery {
     /// Download size of the selection before the manifest is loaded (catalog estimates).
     func estimatedDownload(_ languages: Set<String>) -> Int64 {
         if let plan = plan(languages) { return plan.downloadBytes }
-        return wantedPacks(languages).filter { installed.packs[$0] == nil }.compactMap { catalog.pack($0)?.approxBytes }.reduce(0, +)
+        return wantedPacks(languages).filter { installed.packs[$0] == nil }
+            .compactMap { catalog.pack($0)?.forRuntime(configuration.runtime).approxBytes }.reduce(0, +)
     }
 
     /// Disk use of the selection once installed.

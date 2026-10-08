@@ -138,12 +138,53 @@ import Testing
         #expect(String(bytes: try JSONEncoder().encode(InstallPlanTests.pack("en")), encoding: .utf8)?.contains("runtimes") == false)
     }
 
-    @Test func bundledCatalogDeclaresTheGigaAMCoreMLVariant() throws {
-        let ru = try #require(try PackCatalog.bundled().pack("ru"))
-        let coreML = try #require(ru.runtimes?["coreml"])
-        // Same layout: every Core AI asset has its .mlmodelc sibling, every other file is shared.
-        let expected = ru.files.map { $0.hasSuffix(".aimodel") ? String($0.dropLast("aimodel".count)) + "mlmodelc" : $0 }
-        #expect(coreML.files == expected)
-        #expect(try PackCatalog.bundled().pack("core")?.runtimes == nil)
+    @Test func variantMinimumAppVersionGatesOnlyItsRuntime() throws {
+        var pack = Self.variantPack()
+        pack.runtimes?["coreml"]?.minAppVersion = "0.3.0"
+        #expect(pack.resolved(for: "coreml").minAppVersion == "0.3.0")
+        #expect(pack.resolved(for: nil).minAppVersion == pack.minAppVersion)
+        let manifest = PackManifest(created: "", packs: [pack])
+        let old = InstallPlan.compute(manifest: manifest, wanted: ["ru"], installed: InstalledPacks(), architecture: nil,
+                                      appVersion: "0.2.0", runtime: "coreml")
+        #expect(old.steps.isEmpty && old.blocked == ["ru": "0.3.0"])
+        #expect(InstallPlan.compute(manifest: manifest, wanted: ["ru"], installed: InstalledPacks(), architecture: nil,
+                                    appVersion: "0.2.0").steps.map(\.id) == ["ru"])
+        #expect(InstallPlan.compute(manifest: manifest, wanted: ["ru"], installed: InstalledPacks(), architecture: nil,
+                                    appVersion: "0.3.0", runtime: "coreml").steps.map(\.pack.version) == ["m1"])
+        #expect(manifest.pack("ru", runtime: "coreml")?.version == "m1" && manifest.pack("ru", runtime: nil)?.version == pack.version)
+        // A variant written without the key (part 1 manifests) decodes with nil.
+        let json = #"{"version":"m1","installedBytes":1,"files":[],"archive":{"compression":"none","size":0,"parts":[]}}"#
+        #expect(try JSONDecoder().decode(PackManifest.Variant.self, from: Data(json.utf8)).minAppVersion == nil)
+    }
+
+    @Test func specForRuntimeTakesTheVariantFiles() {
+        var spec = PackSpec(id: "en", title: "EN", minAppVersion: "0.1.0", approxBytes: 100, files: ["a/*.aimodel", "a/v.json"],
+                            exclude: ["*_fp32*"])
+        spec.runtimes = ["coreml": .init(files: ["a/x.mlmodelc", "a/v.json"], approxBytes: 90, minAppVersion: "0.3.0")]
+        let coreML = spec.forRuntime("coreml")
+        #expect(coreML.files == ["a/x.mlmodelc", "a/v.json"] && coreML.exclude == nil && coreML.approxBytes == 90)
+        #expect(coreML.minAppVersion == "0.3.0" && coreML.runtimes == nil)
+        let base = spec.forRuntime(nil)
+        #expect(base.files == spec.files && base.exclude == spec.exclude && base.approxBytes == 100 && base.runtimes == nil)
+        #expect(spec.forRuntime("other").files == spec.files)
+        spec.runtimes?["coreml"]?.approxBytes = nil
+        spec.runtimes?["coreml"]?.minAppVersion = nil
+        #expect(spec.forRuntime("coreml").approxBytes == 100 && spec.forRuntime("coreml").minAppVersion == "0.1.0")
+    }
+
+    @Test func bundledCatalogDeclaresCoreMLVariantsForEveryPack() throws {
+        let catalog = try PackCatalog.bundled()
+        #expect(catalog.packs.map(\.id) == ["core", "ru", "en"])
+        for pack in catalog.packs {
+            let coreML = try #require(pack.runtimes?["coreml"], "\(pack.id)")
+            // Same layout: each literal Core AI asset has its .mlmodelc sibling, every other file is shared, no .aimodel.
+            let siblings = pack.files.filter { $0.hasSuffix(".aimodel") && !$0.contains("*") }
+                .map { String($0.dropLast("aimodel".count)) + "mlmodelc" }
+            #expect(Set(siblings).isSubset(of: Set(coreML.files)), "\(pack.id)")
+            #expect(coreML.files.allSatisfy { $0.hasSuffix(".mlmodelc") || pack.files.contains($0) }, "\(pack.id)")
+            #expect(coreML.files.contains { $0.hasSuffix(".mlmodelc") } && !coreML.files.contains { $0.hasSuffix(".aimodel") })
+            // Only apps with the Core ML runtime and step sessions can use them.
+            #expect(coreML.minAppVersion == "0.3.0", "\(pack.id)")
+        }
     }
 }
