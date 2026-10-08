@@ -52,9 +52,11 @@ struct CoreAIRNNTStep: RNNTStepSession {
     }
 }
 
-/// Core ML step session: every input and output is a preallocated `MLMultiArray` (outputs via `outputBackings`), the
-/// LSTM state alternates between two buffer sets (outputs of one step are the inputs of the next), so a step allocates
-/// no tensors. Calls are synchronous `prediction`s (~0.06–0.09 ms on the CPU), serialized per step model by `lock`.
+/// Core ML step session: every input and output is a preallocated `MLMultiArray` (outputs via `outputBackings`), so a
+/// step allocates no tensors. One fixed input set and one output set; the new (h, c) is copied back into the inputs
+/// after each step (2 × 320 fp16). Alternating two buffer sets instead (outputs of one step fed as the inputs of the
+/// next, no copy) made every `prediction` ~15 µs slower (48 vs 33 µs back to back on M4, 230 vs 147 µs in bursts
+/// after idle; `soroka-bench step-profile`). Calls are synchronous, serialized per step model by `lock`.
 struct CoreMLRNNTStep: RNNTStepSession {
     private let buffers: Buffers
 
@@ -79,13 +81,14 @@ struct CoreMLRNNTStep: RNNTStepSession {
         let lock: StepLock
         let hidden: Int
         let token: MLMultiArray
-        /// State sets A and B: step n reads one and writes the other.
-        let h: [MLMultiArray]
-        let c: [MLMultiArray]
+        /// State inputs, and the outputs copied back into them after each step.
+        let h: MLMultiArray
+        let c: MLMultiArray
+        let hOut: MLMultiArray
+        let cOut: MLMultiArray
         let decoderOut: MLMultiArray
-        let decoderInputs: [MLFeatureProvider]
-        let decoderOptions: [MLPredictionOptions]
-        var current = 0
+        let decoderInputs: MLFeatureProvider
+        let decoderOptions = MLPredictionOptions()
         var predicted = false
         let frame: MLMultiArray
         /// Joint `decoder_out` input when the LSTM ran in Swift.
@@ -102,22 +105,13 @@ struct CoreMLRNNTStep: RNNTStepSession {
             self.hidden = hidden
             let array = CoreMLBuffers.zeros
             let token = try array([1, 1], .int32)
-            let h = [try array([1, 1, hidden], .float16), try array([1, 1, hidden], .float16)]
-            let c = [try array([1, 1, hidden], .float16), try array([1, 1, hidden], .float16)]
+            let h = try array([1, 1, hidden], .float16), c = try array([1, 1, hidden], .float16)
+            let hOut = try array([1, 1, hidden], .float16), cOut = try array([1, 1, hidden], .float16)
             let decoderOut = try array([1, hidden], .float16)
-            self.token = token
-            self.h = h
-            self.c = c
-            self.decoderOut = decoderOut
-            decoderInputs = try (0..<2).map { i in
-                try MLDictionaryFeatureProvider(dictionary: ["token": MLFeatureValue(multiArray: token),
-                                                             "h": MLFeatureValue(multiArray: h[i]), "c": MLFeatureValue(multiArray: c[i])])
-            }
-            decoderOptions = (0..<2).map { i in
-                let options = MLPredictionOptions()
-                options.outputBackings = ["decoder_out": decoderOut, "h_out": h[1 - i], "c_out": c[1 - i]]
-                return options
-            }
+            (self.token, self.h, self.c, self.hOut, self.cOut, self.decoderOut) = (token, h, c, hOut, cOut, decoderOut)
+            decoderInputs = try MLDictionaryFeatureProvider(dictionary: [
+                "token": MLFeatureValue(multiArray: token), "h": MLFeatureValue(multiArray: h), "c": MLFeatureValue(multiArray: c)])
+            decoderOptions.outputBackings = ["decoder_out": decoderOut, "h_out": hOut, "c_out": cOut]
             let frame = try array([1, hidden], .float16)
             let externalDecoderOut = try array([1, hidden], .float16)
             self.frame = frame
@@ -132,14 +126,14 @@ struct CoreMLRNNTStep: RNNTStepSession {
 
         func predict(_ tokenID: Int) throws -> [Float] {
             token.withUnsafeMutableBytes { raw, _ in raw.storeBytes(of: Int32(tokenID), as: Int32.self) }
-            let i = current
             lock.lock.lock()
             defer { lock.lock.unlock() }
-            let result = try decoder.prediction(from: decoderInputs[i], options: decoderOptions[i])
+            let result = try decoder.prediction(from: decoderInputs, options: decoderOptions)
             try CoreMLBuffers.settle(result, "decoder_out", into: decoderOut)
-            try CoreMLBuffers.settle(result, "h_out", into: h[1 - i])
-            try CoreMLBuffers.settle(result, "c_out", into: c[1 - i])
-            current = 1 - i
+            try CoreMLBuffers.settle(result, "h_out", into: hOut)
+            try CoreMLBuffers.settle(result, "c_out", into: cOut)
+            CoreMLBuffers.copy(hOut, into: h)
+            CoreMLBuffers.copy(cOut, into: c)
             predicted = true
             return CoreMLBuffers.floats16(decoderOut, count: hidden)
         }

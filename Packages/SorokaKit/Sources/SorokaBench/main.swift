@@ -51,6 +51,7 @@ func run(_ args: Arguments) async {
         case "mic-start": try await MicStartSuite.run(args)
         case "lid": try await LIDSuite.run(args)
         case "call-mix": try await CallMixSuite.run(args)
+        case "step-profile": try await StepProfileSuite.run(args)
         default:
             print("usage: soroka-bench <asr|perf-dictation|model-load> [options]  (see Bench/README.md)")
         }
