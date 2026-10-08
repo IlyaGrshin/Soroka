@@ -41,7 +41,7 @@ extension ModelRunner {
     }
 }
 
-/// Picks the model runtime and asset format. Core AI (`.aimodel`) on macOS 27, Core ML (`.mlmodelc`) on macOS 26.
+/// Picks the model runtime and asset format. Core AI (`.aimodel`) on macOS 27, Core ML (`.mlmodelc`) on macOS 15 and 26.
 /// On 27 the Core ML path can be forced for checks: `SOROKA_RUNTIME=coreml` (bench, tests) or `setPreferred(.coreML)`
 /// (the Dev app reads the `modelRuntime` default). Engines and routing keep naming the Core AI asset; `asset(for:)`
 /// maps `<name>.aimodel` to its Core ML sibling `<name>.mlmodelc` (same directory, same base name).
@@ -51,7 +51,7 @@ public enum ModelRuntime {
         case coreML = "coreml"
     }
 
-    /// The runtime this OS has: Core AI on macOS 27, else Core ML.
+    /// The runtime this OS has: Core AI on macOS 27, else Core ML (macOS 15 and 26: the same `coreml` packs).
     public static var native: Kind {
         if #available(macOS 27, *) { return .coreAI }
         return .coreML
@@ -65,7 +65,7 @@ public enum ModelRuntime {
         preferred.withLock { $0 = kind }
     }
 
-    /// Runtime models load with: `SOROKA_RUNTIME`, else `setPreferred`, else `native`. Never Core AI on macOS 26.
+    /// Runtime models load with: `SOROKA_RUNTIME`, else `setPreferred`, else `native`. Never Core AI before macOS 27.
     public static var active: Kind {
         let env = ProcessInfo.processInfo.environment["SOROKA_RUNTIME"].flatMap { Kind(rawValue: $0.lowercased()) }
         return resolve(requested: env ?? preferred.withLock { $0 }, native: native)

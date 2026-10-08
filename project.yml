@@ -6,13 +6,13 @@ options:
   # (and the per-app language in System Settings); formatters (sizes, dates, durations) follow it too.
   developmentLanguage: ru
   deploymentTarget:
-    macOS: "26.0"
+    macOS: "15.0"
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MACOSX_DEPLOYMENT_TARGET: "26.0"
-    # Apple silicon only (Neural Engine, Float16). macOS 27 dropped Intel; with a macOS 26 target Xcode would also
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    # Apple silicon only (Neural Engine, Float16). macOS 27 dropped Intel; with a macOS 15 target Xcode would also
     # build x86_64, where Float16 does not exist.
     ARCHS: arm64
     ENABLE_HARDENED_RUNTIME: YES

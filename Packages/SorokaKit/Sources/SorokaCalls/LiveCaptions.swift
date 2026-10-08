@@ -216,6 +216,8 @@ public actor LiveCaptions {
             finishProbe()
             for update in last { await onUpdate(update) }
         case .apple(let engine):
+            // Only reachable with a prepared engine, which needs macOS 26 (`SpeechTranscriberEngine.prepare`).
+            guard #available(macOS 26, *) else { throw SorokaError.unsupported("\(engine.descriptor.id) \(engine.language)") }
             let stream = try await AppleCaptionStream(language: engine.language)
             for await chunk in chunks {
                 defer { consumedChunks += 1 }

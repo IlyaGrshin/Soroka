@@ -74,7 +74,8 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
     private func startTap(_ d: inout Device) throws {
         guard d.tapID == kAudioObjectUnknown else { return }
         let description: CATapDescription
-        if !bundleIDs.isEmpty {
+        // Before macOS 26 there is no bundle-ID tap: the diagnostic `captionsBundleTap` falls back to the global tap.
+        if !bundleIDs.isEmpty, #available(macOS 26, *) {
             description = CATapDescription(stereoMixdownOfProcesses: [])
             description.bundleIDs = bundleIDs
             description.isProcessRestoreEnabled = true
