@@ -33,5 +33,8 @@ extension RunnerLoadSuite {
         while runner.isBridgedOnCPU { try await Task.sleep(for: .milliseconds(100)) }
         print(String(format: "on ANE after %.1f ms", start.milliseconds(to: .now())))
         if shapes.count == runner.inputNames.count { try await call("ANE") }
+        // --linger <s>: stay alive so Core ML finishes writing its cache (`~/Library/Caches/<process>/com.apple.e5rt…`
+        // is written in the background after a load; a process that exits at once leaves it incomplete).
+        if let linger = args.string("linger").flatMap(Int.init) { try await Task.sleep(for: .seconds(linger)) }
     }
 }

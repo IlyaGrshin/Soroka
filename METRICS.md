@@ -80,6 +80,31 @@ Swift-декодер. На настоящей macOS 26 не мерили. Ист
 | Первый запуск с мостом на CPU | ответ 1.6 с, вызов 5 с 53 мс; ANE через 125 с | то же + `--per-function 0 --cpu-bridge 2000` |
 | Размер: энкодер / шаг | 171.8 / 3.18 МБ | `export.py` → `out/sizes.json` |
 
+### 1d. Остальные модели на Core ML (путь macOS 26; замер на macOS 27, Core AI в той же сессии)
+
+Silero VAD, Smart Turn, Nemotron very_low_pal6, Parakeet Unified EN v3: `<имя>.mlmodelc` из
+`Tools/convert/<модель>/coreml`. В скобках Core AI того же прогона. На настоящей macOS 26 не мерили. Источник всех
+строк: `plan.md` «macOS 26: остальные модели и пакеты по рантайму», 2026-10-09.
+
+| Метрика | Значение | Как мерить |
+|---|---|---|
+| Silero: совпадение с Core AI (44 клипа, 15 935 окон); мкс на окно P50 / P95 | вероятности бит в бит, сегменты 78/78; 42.0 / 46.5 (52.8 / 58.7) | `soroka-bench runtime-parity --kind vad --model <silero_vad_v6_fp32_explicit.aimodel> --manifest fleurs_ru_test_100.jsonl,fleurs_en_test_100.jsonl,tts_paused_ru.jsonl --limit 20` |
+| Smart Turn: решения @0.5 / 0.7 / 0.9 (1629 точек, 38 клипов); max \|Δp\|; вызов P50 / P95 | 1629 / 1629 / 1627 те же; 0.0034; 2.09 / 2.30 мс (2.23 / 2.47) | `runtime-parity --kind turn --model <smart_turn_v3_2_fp16.aimodel> --manifest turn_fleurs_ru.jsonl,turn_golos_ru.jsonl,turn_hesitant_ru.jsonl --step 0.5` |
+| Nemotron: DER после звонка / живых меток, YT‑RU 16 × 5 мин | 9.3 (10.1) / 12.3 (12.3) | команды §3 с `SOROKA_RUNTIME=coreml` → `score.sh ytru` |
+| Nemotron: шаг 0.48 с P50 / P95 | 18.7 / 18.7–18.9 мс (18.9 / 19.4–20.4) | `diarize … --only yt_astrology_1,yt_movie_podcast_1,yt_nr3hmL9bcPU_1` |
+| Parakeet: WER офлайн FLEURS‑en / LS clean / LS other (по 100) | 4.13 / 1.56 / 3.41 (4.13 / 1.56 / 3.35) | `SOROKA_RUNTIME=coreml soroka-bench asr --engine parakeet --model <…_ane_pal6.aimodel> --manifest …` → `score.py` |
+| Parakeet: WER потока 560 мс, те же наборы | 6.12 / 2.26 / 4.15 (5.94 / 2.26 / 4.22) | `SOROKA_RUNTIME=coreml soroka-bench asr-stream --model <…> --latency 560ms --manifest …` |
+| Parakeet поток, FLEURS‑en 100: слово видно P50 / P95; зафиксировано P50 / P95; шаг P50 / P95 | 95 / 175; 734 / 1220; 14.0 / 14.9 мс (102 / 190; 742 / 1220; 20.4 / 27.0) | то же |
+| Parakeet: энкодер подряд P50, 5 / 15 / 30 с / окно потока | 9.25 / 25.40 / 57.92 / 12.27 мс (8.84 / 24.71 / 58.44 / 11.70) | `soroka-bench runtime-parity --kind encoder --model <…_ane_pal6.aimodel> --calls 50` |
+| perf-dictation EN (Parakeet, tts_smoke_en, Silero, 1+10): Fn↑ → текст P50 / P95; partial P50 / P95 | 50.5 / 76.7; 36.0 / 51.5 мс (52.1 / 77.5; 39.0 / 55.8) | `perf-dictation --engine parakeet --model <…> --vad <silero> --manifest Bench/manifests/tts_smoke_en.jsonl --streaming-partials 1 --warmup 1 --repeat 10` (+ `SOROKA_RUNTIME=coreml`) |
+| perf-dictation RU, всё на Core ML (GigaAM + Silero), load 3–4: энкодер P50; partial P50 / P95; слово видно P50 / P95 | 16.9; 25.2 / 38.2; 69 / 388 мс (Core AI в том же часе 19.8; 26.2 / 40.2; 97 / 388) | команда §1 с `SOROKA_RUNTIME=coreml` |
+| Холодная компиляция ANE / тёплая загрузка: Smart Turn, Nemotron, Parakeet (4 функции) | 1.2 с / 14 мс; 23.8 с / 85 мс; 184 с / 1.2–1.5 с | `runner-load --model <x.mlmodelc> --compute ane` под новым именем бинаря |
+| Parakeet, первый запуск с мостом на CPU: ответ; ANE готов | офлайн 3.5 с (5 с на CPU 95 мс), ANE через 165 с; поток 1.7 с (шаг на CPU 105 мс), ANE через 34 с | то же + `--only … --per-function 0 --cpu-bridge 2000` |
+| Кэш Core ML после загрузки на CPU (мост) / на ANE | 442 МБ на корзину GigaAM, 1.2 ГБ на функцию Parakeet / 28 КБ | `runner-load --compute cpu\|ane --only encoder_5s --per-function 0 --linger 30`, `du ~/Library/Caches/<процесс>` |
+| Утечка на ANE, путь раннера: GigaAM encoder_5s × 20 000, Parakeet окно потока × 10 000 | роста нет (Core AI +1.14 КБ/вызов на GigaAM) | `soroka-bench leak --model <x.aimodel> --function encoder_5s --frames 499 --calls 20000` (+ `SOROKA_RUNTIME=coreml`) |
+| Размер `.mlmodelc`: Silero / Smart Turn / Nemotron / Parakeet ANE + шаг | 1.26 / 16.1 / 83.2 / 544.5 + 16.6 МБ | `export.py` → `out/sizes.json` |
+| Пакеты, вариант coreml, установлено: core / ru / en | 102.8 (загрузка 104.9) / 178.3 / 561.3 МБ | `soroka-pack files` / `build` (тестовые ключи) |
+
 ### 1b. Конкурент: системная диктовка Apple (`DictationTranscriber`, 0 МБ)
 
 Движок `apple-dictation` (ru-RU ассет `com.apple.siri.asr.assistant.ru_RU` 3100.50009.81609, en-US 3100.50017.81609),
@@ -145,7 +170,7 @@ batch: весь клип одним буфером, пресет `.longDictation
 | Диктовка до готовности ANE (мост на CPU) | GigaAM на CPU 4.2 с с нуля, 27 мс на 5 с звука | готово ≤ 2 с | `runner-load --compute cpu` | `plan.md` «Первый запуск: AOT…», 2026-10-06 |
 | Загрузка из кэша: GigaAM / Parakeet v3 | GigaAM P50 1.6 / P95 188 мс; Parakeet поток 0.35 с, корзины 20–40 мс | ≤ 150 мс (ASR) | `soroka-bench model-load` / `runner-load` | `plan.md` «Замеры на свободной машине», 2026-10-05; `Tools/convert/parakeet/RESULTS_split.md` v3 |
 | Утечка памяти Core AI на ANE | 1.3 КБ на вызов (с переиспользованием выходов) | ≈ 0 | `soroka-bench leak --model <x> --compute ane --calls 3000` | `Bench/README.md` «Core AI findings» |
-| Тесты SorokaKit | 245 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-10-08 |
+| Тесты SorokaKit | 248 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-10-09 |
 
 ## 5. Модели в продукте
 
@@ -169,7 +194,7 @@ batch: весь клип одним буфером, пресет `.longDictation
 | Доля успешных вставок по приложениям (≥ 99 %) | не мерили | то же, по TextEdit / Notes / Safari / Chrome / VS Code / Slack / Telegram |
 | Задержка клавиши (CGEvent → callback, ≤ 2 / 5 мс) | в бенче нажатие синтетическое (0.001 мс) | `journal_report.py` по журналу Debug |
 | WER на своих диктовках | набора нет | включить «Данные для бенча» в Soroka Dev, затем `soroka-bench asr --manifest dev --engine gigaam-rnnt …` |
-| Задержки EN-диктовки (слово видно, конец речи → сегмент) | perf-dictation мерили только для RU | `soroka-bench perf-dictation --engine parakeet --model <parakeet_unified_en_ane_pal6.aimodel> --vad <silero> --manifest Bench/manifests/fleurs_en_test_100.jsonl --streaming-partials 1` |
+| Задержки EN-диктовки на FLEURS‑en (слово видно, конец речи → сегмент) | perf-dictation EN мерили только на 6 фразах tts_smoke_en (§1d) | `soroka-bench perf-dictation --engine parakeet --model <parakeet_unified_en_ane_pal6.aimodel> --vad <silero> --manifest Bench/manifests/fleurs_en_test_100.jsonl --streaming-partials 1` |
 | WER и время после звонка с моделями продукта (Nemotron very_low_pal6, Parakeet v3) | `call-mix` мерили с offline_fp16 и старым Parakeet; по умолчанию бенч берёт offline_fp16 | `soroka-bench call-mix … --diarizer nemotron --nemotron-dir <models>/nemotron_diar --nemotron-file nemotron_diar_very_low_pal6.aimodel` → `score_call_mix.py` |
 | Живые метки Nemotron в настоящем приложении (задержка с очередью и счётом) | `live-diarize` подаёт файл в симулированном реальном времени | `live.speaker_label_ms` в журнале Debug |
 | Пиковая RAM (диктовка ≤ 300 МБ, звонок ≤ 500 МБ), CPU в покое и во время звонка, энергия | не мерили | `/usr/bin/time -l .build/release/soroka-bench perf-dictation …` (max RSS); вкладка «Ресурсы» Инструментов разработчика; `sudo powermetrics --samplers cpu_power,ane_power,tasks -i 1000` |

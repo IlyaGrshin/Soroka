@@ -1,6 +1,7 @@
 import CoreAI
 import Darwin
 import Foundation
+import SorokaInference
 
 /// Memory growth per Core AI call, with runtime-allocated outputs vs preallocated `outputViews`.
 /// Uses Silero VAD's explicit-state asset (inputs `audio` [1,576], `state_in` [2,1,128]; outputs `prob`, `state_out`).
@@ -11,6 +12,7 @@ import Foundation
 enum LeakSuite {
     static func run(_ args: Arguments) async throws {
         let url = URL(filePath: try args.require("model"))
+        if let function = args.string("function") { return try await runner(url, function: function, args: args) }
         let calls = min(args.int("calls", default: 3000), 5000)
         let options = EngineFactory.computeUnit(args.string("compute"))
             .map { SpecializationOptions(preferredComputeUnitKind: $0.coreAI) } ?? .default
@@ -42,6 +44,31 @@ enum LeakSuite {
                          growth / 1024, Double(elapsed.components.attoseconds) / 1e12 / Double(calls)
                              + Double(elapsed.components.seconds) * 1e6 / Double(calls)))
         }
+    }
+
+    /// `--function <encoder function>`: the app's runner path (`ModelRuntime.load`, Neural Engine; `SOROKA_RUNTIME=coreml`
+    /// for Core ML) on one encoder function with zero-filled inputs: footprint growth per call after a warm-up, sampled
+    /// every `calls / 10` calls (`--calls`, default 20 000).
+    static func runner(_ url: URL, function: String, args: Arguments) async throws {
+        let runner = try await ModelRuntime.load(url: url, computeUnit: .neuralEngine)
+        var shape = try await RuntimeParityModels.inputShape(runner, function: function)
+        if let frames = args.string("frames").flatMap(Int.init) { shape[2] = frames } // GigaAM buckets: 499, 999, …
+        let inputs: [String: (values: [Float], shape: [Int])] = [
+            "features": ([Float](repeating: 0.1, count: shape.reduce(1, *)), shape), "length": ([Float(shape[2] * 3 / 4)], [1]),
+        ]
+        for _ in 0..<100 { _ = try await runner.run(inputs: inputs, output: "encoded", function: function) }
+        let calls = args.int("calls", default: 20_000)
+        let before = footprint()
+        let start = ContinuousClock.now
+        var samples: [String] = []
+        for i in 1...calls {
+            _ = try await runner.run(inputs: inputs, output: "encoded", function: function)
+            if i % max(1, calls / 10) == 0 { samples.append(String(format: "%.1f", Double(footprint() - before) / 1_048_576)) }
+        }
+        let seconds = Double((ContinuousClock.now - start).components.seconds)
+        print(String(format: "%@ %@: %d calls in %.0f s, growth %.3f KB/call; MB after each tenth: %@",
+                     runner.url.lastPathComponent, function, calls, seconds,
+                     Double(footprint() - before) / Double(calls) / 1024, samples.joined(separator: " ")))
     }
 
     /// Physical footprint (what Activity Monitor shows as Memory), includes IOSurface-backed allocations.
