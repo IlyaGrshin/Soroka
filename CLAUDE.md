@@ -2,8 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Soroka is a native macOS 27 menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series, Core AI): hold a key to dictate
-into any app, live captions and per-speaker transcripts of calls. Russian first, English second, everything on-device.
+Soroka is a native macOS 26+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; Core AI on 27, Core ML on 26 in
+progress): hold a key to dictate into any app, live captions and per-speaker transcripts of calls. Russian first,
+English second, everything on-device.
 `README.md` has the module layout; `METRICS.md` is the current scoreboard of product metrics (latest value + source);
 `plan.md` holds decisions, measurements, the backlog and the UI glossary (end of file); `Bench/README.md` has benchmark how-to and the Core AI / ANE findings; `Tools/RELEASE.md` covers signing,
 packs, hosts and keys. The user writes in Russian; answer in Russian.
@@ -23,7 +24,7 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
 
 - `Soroka.xcodeproj` is generated from `project.yml` (gitignored except the workspace DerivedData setting): edit
   `project.yml`, then `xcodegen generate`.
-- Builds by subagents: `xcodebuild -project Soroka.xcodeproj -target Soroka -configuration Debug SYMROOT=<scratch>/x.noindex
+- Builds by subagents: `xcodebuild -project Soroka.xcodeproj -target Soroka -configuration Debug ARCHS=arm64 SYMROOT=<scratch>/x.noindex
   OBJROOT=<scratch>/x.noindex/obj`, never the scheme (its post-action overwrites /Applications/Soroka Dev.app).
 - Only two apps may exist on the Mac: `/Applications/Soroka.app` (release, `com.grshn.soroka`) and
   `/Applications/Soroka Dev.app` (Debug, `com.grshn.soroka.dev`, own permissions/defaults). Plain `xcodebuild -scheme`
