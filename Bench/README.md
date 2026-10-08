@@ -75,6 +75,11 @@ soroka-bench runtime-parity --kind vad --model <silero_vad_v6_fp32_explicit.aimo
 soroka-bench runtime-parity --kind turn --model <smart_turn_v3_2_fp16.aimodel> --manifest manifests/turn_fleurs_ru.jsonl,… [--step 0.5]
 # Nemotron / Parakeet: the usual suites twice, SOROKA_RUNTIME=coreai and =coreml (diarize/live-diarize → score.sh; asr/asr-stream → score.py)
 soroka-bench runner-load --model <x.mlmodelc> --compute ane [--per-function 0 --cpu-bridge 2000]   # compile per function, bridge
+                        [--calls 40 --gap-ms 300]   # + warm latency of every function (idle gap = dictation/captions pattern)
+# Core ML specialization per function (CoreMLSpecialization.policy): SOROKA_COREML_SPECIALIZATION=fast|default for all,
+# SOROKA_COREML_FAST_BUCKET_SECONDS=<n> moves the offline-bucket threshold (default 5); a fresh binary name per cold run
+soroka-bench step-profile --model <…_step_fp16.mlmodelc> [--aimodel <…_step_fp16.aimodel>] [--burst 30 --idle 20]
+                          [--functions decoder,joint] [--stateful 1]   # where an RNN-T decoder step's time goes (Core ML vs Core AI)
 # language ID (RU/EN) from the recognizers' confidence: features + cascade decision on 0.5/1/2/3 s of speech
 python3 scripts/make_codeswitch_set.py               # RU sentences with English terms (Milena) → manifests/tts_codeswitch_ru.jsonl
 soroka-bench lid --ru-model <gigaam e2e_rnnt> --step-dir <…_fused> --en-model <parakeet_unified_en_pal6.aimodel> \
