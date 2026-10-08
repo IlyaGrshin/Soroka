@@ -183,14 +183,14 @@ private func worstCaptions() -> CaptionsModel {
 #Preview("WC 6 · Субтитры, мин. размер 360×104") {
     CaptionsView(model: worstCaptions())
         .frame(width: 360, height: 104)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .glassBackground(in: .rect(cornerRadius: 22))
         .padding(30)
 }
 
 #Preview("WC 7 · Субтитры 720×150") {
     CaptionsView(model: worstCaptions())
         .frame(width: 720, height: 150)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .glassBackground(in: .rect(cornerRadius: 22))
         .padding(30)
 }
 

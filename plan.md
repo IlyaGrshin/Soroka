@@ -2477,6 +2477,48 @@ Soroka Dev. Всё мерилось в одной сессии; master = сбо�
 - Кэши холодных прогонов этой работы: `~/Library/Caches/sbsp_pk_def`, `sbsp_pk_fast`, `sbsp_pk_pol`, `sbsp_g_def`,
   `sbsp_g_fast`, `sbsp_g_pol` (по 48–156 КБ) и `~/Library/Caches/sbsp_*-coreml-ane.json`. Удаляет пользователь.
 
+### macOS 15 (2026-10-09, для 0.2.3)
+
+Решение пользователя: минимальная версия macOS 15.0, выходит в 0.2.3 сразу после 0.2.2; на 26 и 27 поведение то же.
+Метод как для 26: цель 15.0 в `project.yml` и `Package.swift`, сборка пакета (с bench и тестами) и приложения (Debug и
+Release, `-target Soroka`), все ошибки `only available in macOS 26`. Модели и ANE не запускались.
+
+**Рантайм.** `ModelRuntime.native` на всём, что не 27, даёт `.coreML`, так что macOS 15 ставит те же `coreml`-варианты
+пакетов, что и 26 (`ModelDelivery`: `configuration.runtime = "coreml"`); модели уже в опсете macOS 15.
+`MLOptimizationHints.specializationStrategy`, `functionName`, `MLState` есть с 15, условий не нужно.
+
+**API новее 15 (все за `if #available(macOS 26, *)`).**
+- Liquid Glass: `App/Soroka/Views/GlassCompat.swift`. `glassBackground(in:)` вместо `glassEffect(.regular, in:)`
+  (на 15 `.regularMaterial` той же формы с волосяной обводкой; у HUD частичного текста, где окно прозрачное, размытие
+  того, что за окном, `NSVisualEffectView` `.popover`); `glassButtonStyle()` вместо `.glass` / `.glassProminent` (на 15
+  `.bordered` / `.borderedProminent`); `makeGlassPanelBackground` для панели субтитров (`NSGlassEffectView`, на 15
+  `NSVisualEffectView` `.popover` за окном, угол 22, `continuous`); `softScrollEdge` (на 15 без эффекта края);
+  `ToolbarSpacer` в карточке звонка только на 26+. Размеры и раскладка те же, своей анимации у замен нет.
+- `SpeechTranscriber` / `DictationTranscriber` / `SpeechAnalyzer` / `AssetInventory`: на 15 их нет.
+  `SpeechTranscriberEngine.isSupported` (и статические `isSupported` / `isInstalled`) дают false, `prepare` /
+  `transcribe` бросают `unsupported`, `AppleCaptionStream` помечен 26+. Значит, на 15 английский без пакета EN
+  недоступен: звонок без пакетов падает с «Soroka не нашла нужную модель (модель распознавания)…», субтитры с языком
+  «Английский» без пакета EN теперь бросают «…(английский язык). Скачайте модели в Настройках → Модели.» (раньше в
+  этом случае, если и системный распознаватель не поднимался, субтитры молча шли русской моделью; на 26/27 при
+  доступном SpeechTranscriber всё как было). В Настройках → Звонки на 15 при «Английский» без пакета EN подсказка
+  «Для английских субтитров скачайте английский язык в разделе «Модели».».
+- `CATapDescription.bundleIDs` / `isProcessRestoreEnabled` (только диагностический `captionsBundleTap`): на 15
+  глобальный tap, как по умолчанию.
+- Слабые импорты в бинаре (`nm -m`, Debug и Release): из 26+ только Speech (вся библиотека weak), `NSGlassEffectView`,
+  `Glass*`, `ScrollEdgeEffectStyle`, `ToolbarSpacer`, все под условиями; `_TaskModifier2`, `popoverCore`,
+  `ForEach/Section.create` вызываются из инлайн-кода SwiftUI SDK под его собственными `#available`. `LSMinimumSystemVersion`
+  15.0 (из цели), его берёт `release.sh` для `sparkle:minimumSystemVersion`.
+
+**Не проверено (нужен Mac с macOS 15).** Запуск вообще (dyld: SwiftUICore/Sparkle на 15 не грузились ни разу);
+материалы вместо стекла на вид (панель субтитров, HUD, полоса поиска, кнопки меню); Core ML на ANE с macOS 15
+(компиляция, скорость, `.fastPrediction`, кэш `com.apple.e5rt.e5bundlecache`: его раскладка мерилась на 27, на 15
+`CoreMLProgramCache` может ничего не найти и не удалить, тогда мост на CPU оставит до ~6.5 ГБ в кэше); Fn через tap
+и IOHIDManager; process tap и разрешение «Запись системного звука»; названия в Системных настройках («Конфиденциальность
+и безопасность», «Универсальный доступ», «Мониторинг ввода», «Запись экрана и системного звука» с «Только запись
+системного звука», «Клавиатура» → «Нажатие клавиши 🌐» → «Действие не требуется») сверены по памяти, loctables 15
+здесь нет; ссылки `x-apple.systempreferences:com.apple.preference.security?Privacy_*` и
+`com.apple.Keyboard-Settings.extension` работают с macOS 13, тоже не проверены на 15.
+
 ### Тексты интерфейса: глоссарий и правила (2026-10-06)
 Правила: обращение на «вы», повелительное наклонение для действий, до ~20 слов в предложении, без «просто/очень/легко»;
 тире и дефис как знак препинания не используем (только в диапазонах «5–10»); «…» для состояний ожидания; единицы

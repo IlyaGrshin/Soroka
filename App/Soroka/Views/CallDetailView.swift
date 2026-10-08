@@ -85,14 +85,15 @@ struct CallDetailView: View {
             }
         }
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .snappy(duration: 0.2), value: findVisible)
-        .scrollEdgeEffectStyle(.soft, for: .top)
+        .softScrollEdge(.top)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Найти в звонке", systemImage: "text.magnifyingglass", action: showFind)
                     .keyboardShortcut("f")
                     .help("Найти в звонке (⌘F)")
             }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
+            // macOS 15 toolbars have no glass groups to separate: the items just sit side by side.
+            if #available(macOS 26, *) { ToolbarSpacer(.fixed, placement: .primaryAction) }
             ToolbarItemGroup(placement: .primaryAction) {
                 Menu("Экспорт", systemImage: "square.and.arrow.up") {
                     ForEach(ExportFormat.allCases, id: \.self) { format in
@@ -549,7 +550,7 @@ struct FindBar: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .frame(maxWidth: 520)
-        .glassEffect(.regular, in: .capsule)
+        .glassBackground(in: .capsule)
     }
 }
 

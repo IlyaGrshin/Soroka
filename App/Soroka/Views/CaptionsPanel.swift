@@ -3,7 +3,7 @@ import SorokaCalls
 import SorokaInference
 import SwiftUI
 
-/// Live captions: a floating Liquid Glass panel (`NSGlassEffectView`) with the other side's speech by speaker.
+/// Live captions: a floating Liquid Glass panel (`NSGlassEffectView`; a material on macOS 15) with the other side's speech by speaker.
 /// Committed text is primary, the volatile tail (RU captions: words not yet agreed on) is secondary.
 /// Resizable and movable unless click-through is on (Settings → Звонки); the frame is remembered.
 @MainActor
@@ -38,20 +38,10 @@ final class CaptionsPanel {
         panel.minSize = NSSize(width: 360, height: 104)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
-        let glass = NSGlassEffectView()
-        glass.cornerRadius = 22
         let hosting = NSHostingView(rootView: CaptionsView(model: model))
         hosting.sizingOptions = []
         hosting.safeAreaRegions = [] // full-size content: no title bar inset
-        glass.contentView = hosting
-        panel.contentView = glass
-        hosting.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            hosting.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
-            hosting.trailingAnchor.constraint(equalTo: glass.trailingAnchor),
-            hosting.topAnchor.constraint(equalTo: glass.topAnchor),
-            hosting.bottomAnchor.constraint(equalTo: glass.bottomAnchor),
-        ])
+        panel.contentView = makeGlassPanelBackground(cornerRadius: 22, content: hosting)
 
         applyClickThrough()
         defaultsObserver = NotificationCenter.default.addObserver(
@@ -333,7 +323,7 @@ struct CaptionsView: View {
                     }
                 }
                 .labelStyle(.iconOnly)
-                .buttonStyle(.glass)
+                .glassButtonStyle()
                 .controlSize(.small)
                 .padding(8)
                 .transition(.opacity)
@@ -512,7 +502,7 @@ private func sampleCaptions(clickThrough: Bool = true) -> CaptionsModel {
 #Preview("Субтитры") {
     CaptionsView(model: sampleCaptions())
         .frame(width: 720, height: 150)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .glassBackground(in: .rect(cornerRadius: 22))
         .padding(30)
         .background(LinearGradient(colors: [.indigo, .teal], startPoint: .topLeading, endPoint: .bottomTrailing))
 }
@@ -522,14 +512,14 @@ private func sampleCaptions(clickThrough: Bool = true) -> CaptionsModel {
     m.preparing = true
     return CaptionsView(model: m)
         .frame(width: 720, height: 100)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .glassBackground(in: .rect(cornerRadius: 22))
         .padding(30)
 }
 
 #Preview("Субтитры — ожидание") {
     CaptionsView(model: CaptionsModel())
         .frame(width: 720, height: 100)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .glassBackground(in: .rect(cornerRadius: 22))
         .padding(30)
 }
 #endif

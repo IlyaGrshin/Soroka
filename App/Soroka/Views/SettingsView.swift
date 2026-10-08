@@ -190,6 +190,13 @@ struct CallSettings: View {
     @AppStorage(SettingsKey.captionsLanguage) private var captionsLanguage = "auto"
     @AppStorage(SettingsKey.captionsClickThrough) private var captionsClickThrough = true
     @AppStorage(SettingsKey.captionsTextSize) private var captionsTextSize = CaptionsTextSize.medium.rawValue
+    private var delivery = ModelDelivery.shared
+
+    /// English captions without the English pack: macOS 26+ falls back to the system recognizer, macOS 15 has none.
+    private var needsEnglishPack: Bool {
+        guard #unavailable(macOS 26) else { return false }
+        return captionsLanguage == "en" && !delivery.isInstalled("en")
+    }
 
     var body: some View {
         @Bindable var calls = calls
@@ -217,7 +224,12 @@ struct CallSettings: View {
             } header: {
                 Text("Субтитры")
             } footer: {
-                Text("«Авто» определяет язык по первым секундам речи и заново для каждого нового собеседника. Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики сквозь субтитры». Положение и размер панели сохранятся.")
+                VStack(alignment: .leading, spacing: 4) {
+                    if needsEnglishPack {
+                        Text("Для английских субтитров скачайте английский язык в разделе «Модели».")
+                    }
+                    Text("«Авто» определяет язык по первым секундам речи и заново для каждого нового собеседника. Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики сквозь субтитры». Положение и размер панели сохранятся.")
+                }
             }
             SystemAudioSection()
         }

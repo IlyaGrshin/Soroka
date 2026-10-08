@@ -14,7 +14,7 @@ struct CallsView: View {
                     PostCallProgressView(status: status)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                        .glassBackground(in: .rect(cornerRadius: 18))
                         .frame(maxWidth: 520)
                         .padding(12)
                         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))

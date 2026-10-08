@@ -1022,6 +1022,16 @@
         }
       }
     },
+    "Для английских субтитров скачайте английский язык в разделе «Модели»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For English captions, download English in Models."
+          }
+        }
+      }
+    },
     "Для диктовки нужны микрофон и Универсальный доступ, для клавиши Fn ещё «Мониторинг ввода». Доступ к звуку звонков Soroka запросит при первой записи." : {
       "localizations" : {
         "en" : {
@@ -4645,6 +4655,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recognition languages"
+          }
+        }
+      }
+    },
+    "английский язык" : {
+      "comment" : "Detail in «Soroka can't find a model (…)»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "English"
           }
         }
       }

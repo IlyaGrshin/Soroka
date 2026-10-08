@@ -6,6 +6,8 @@ import SorokaCore
 import SorokaMetrics
 
 /// Apple's on-device speech models (macOS 26+). Zero app size: the models are system assets.
+/// Before macOS 26 the Speech framework has no SpeechTranscriber / DictationTranscriber: every `isSupported` is false,
+/// `prepare` and `transcribe` throw `unsupported`, so callers take their no-system-recognizer path.
 /// `.transcription` = SpeechTranscriber (no Russian on macOS 27); `.dictation` = DictationTranscriber
 /// (supports ru-RU on macOS 27, punctuation, far-field / short-form hints). `isSupported(_:)` checks at runtime.
 public final class SpeechTranscriberEngine: ASREngine, @unchecked Sendable {
@@ -25,22 +27,26 @@ public final class SpeechTranscriberEngine: ASREngine, @unchecked Sendable {
     }
 
     public func isSupported() async -> Bool {
+        guard #available(macOS 26, *) else { return false }
         let wanted = Locale(identifier: language.localeIdentifier).identifier(.bcp47)
         let locales = kind == .dictation ? await DictationTranscriber.supportedLocales : await SpeechTranscriber.supportedLocales
         return locales.contains { $0.identifier(.bcp47) == wanted }
     }
 
     public static func isSupported(_ language: Language) async -> Bool {
+        guard #available(macOS 26, *) else { return false }
         let wanted = Locale(identifier: language.localeIdentifier)
         return await SpeechTranscriber.supportedLocales.contains { $0.identifier(.bcp47) == wanted.identifier(.bcp47) }
     }
 
     public static func isInstalled(_ language: Language) async -> Bool {
+        guard #available(macOS 26, *) else { return false }
         let wanted = Locale(identifier: language.localeIdentifier)
         return await SpeechTranscriber.installedLocales.contains { $0.identifier(.bcp47) == wanted.identifier(.bcp47) }
     }
 
     /// The system module plus its result stream (final results only, as text).
+    @available(macOS 26, *)
     func makeModule() -> (module: any SpeechModule, finals: AsyncThrowingStream<String, Error>) {
         let locale = Locale(identifier: language.localeIdentifier)
         switch kind {
@@ -63,7 +69,9 @@ public final class SpeechTranscriberEngine: ASREngine, @unchecked Sendable {
     }
 
     public func prepare() async throws {
-        guard await isSupported() else { throw SorokaError.unsupported("\(descriptor.id) \(language)") }
+        guard #available(macOS 26, *), await isSupported() else {
+            throw SorokaError.unsupported("\(descriptor.id) \(language)")
+        }
         let transcriber = makeModule().module
         // Installing the system asset is done by the OS (like any system language download).
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
@@ -76,6 +84,7 @@ public final class SpeechTranscriberEngine: ASREngine, @unchecked Sendable {
     }
 
     public func transcribe(_ samples: [Float], language: Language?) async throws -> Transcription {
+        guard #available(macOS 26, *) else { throw SorokaError.unsupported("\(descriptor.id) \(self.language)") }
         let duration = AudioFormat.duration(ofSamples: samples.count)
         let (transcriber, finals) = makeModule()
         let analyzer = SpeechAnalyzer(modules: [transcriber])

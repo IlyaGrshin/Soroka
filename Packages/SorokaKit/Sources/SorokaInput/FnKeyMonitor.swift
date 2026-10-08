@@ -194,7 +194,8 @@ public final class FnKeyMonitor: @unchecked Sendable {
 
     /// On macOS 27 the built-in keyboard's 🌐 key produces no CGEvent at all when set to "Do Nothing", so Fn is also
     /// read from the keyboard itself: Apple vendor top-case page 0xFF, usage 0x03 (what Karabiner calls `keyboard_fn`).
-    /// Covered by the same Input Monitoring permission; non-seizing, other apps still get the key.
+    /// Covered by the same Input Monitoring permission; non-seizing, other apps still get the key. Runs on every
+    /// macOS version (15 included; the event tap and HID values are deduplicated, so either source is enough).
     private var hidManager: IOHIDManager?
 
     fileprivate func startHID(on runLoop: CFRunLoop) {

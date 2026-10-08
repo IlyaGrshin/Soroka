@@ -85,7 +85,7 @@ struct HUDView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: 480, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .glassEffect(.regular, in: .capsule)
+        .glassBackground(in: .capsule, floating: true)
         .padding(6) // room for the glass shadow inside the panel
     }
 }

@@ -205,7 +205,7 @@ if [[ -n $sparkle_key && $key_in_keychain == 1 ]]; then
   run "$sparkle_bin/generate_appcast" --download-url-prefix "https://soroka-tail.$domain/" \
     --maximum-deltas 0 "${channel_args[@]}" -o "$updates/appcast.xml" "$updates"
   # Sparkle offers an item only to Macs with at least its sparkle:minimumSystemVersion, which generate_appcast copies
-  # from the app's LSMinimumSystemVersion (= the deployment target, 26.0 since the macOS 26 work; 0.2.0 says 27.0).
+  # from the app's LSMinimumSystemVersion (= the deployment target: 15.0 since 0.2.3, 26.0 in 0.2.1–0.2.2, 27.0 in 0.2.0).
   min_os=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$app/Contents/Info.plist")
   /usr/bin/python3 - "$updates/appcast.xml" "Soroka-$version.dmg" "$min_os" <<'EOF' || die "appcast item for $version has no sparkle:minimumSystemVersion $min_os"
 import sys, xml.etree.ElementTree as ET

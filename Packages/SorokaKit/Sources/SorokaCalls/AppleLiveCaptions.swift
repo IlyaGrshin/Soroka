@@ -7,6 +7,7 @@ import SorokaCore
 
 /// Streaming captions with Apple's SpeechTranscriber (system model, 0 MB in the app): the fallback for English when the
 /// Parakeet pack is not installed. Volatile results become the caption tail, final results are committed.
+@available(macOS 26, *)
 final class AppleCaptionStream: Sendable {
     private struct State {
         var committed = ""
