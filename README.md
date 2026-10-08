@@ -1,8 +1,8 @@
 # Soroka
 
-Private, on-device dictation (hold Fn → text appears in any app while you speak) and call transcription for macOS 27.
+Private, on-device dictation (hold Fn → text appears in any app while you speak) and call transcription for macOS 15 and later.
 Russian first, English second. Audio and text never leave the Mac: every model runs locally on Apple Core AI
-(ANE / CPU / GPU). Network access: the Sparkle update check (Release builds, daily, no system profile) and the model
+(macOS 27) or Core ML (macOS 15 and 26), on the ANE / CPU / GPU. Network access: the Sparkle update check (Release builds, daily, no system profile) and the model
 packs the user picks in «Языки» (signed manifest + encrypted archives from `soroka-nest`, no identifiers), and,
 only if the user agreed, one anonymous technical-metrics report a day (latency percentiles, counts, Mac model and
 versions; never text, audio or identifiers) to `soroka-nest` `/t/v1` (plan.md «Технические метрики от пользователей»).
@@ -21,9 +21,9 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaMetrics          TraceContext, latency histograms, signposts, budgets, perf reports
   SorokaAudio            warm mic with pre-roll, process-tap capture, event-driven call monitor, VAD, ring buffer, tee
   SorokaInference        model runners behind `ModelRuntime`: Core AI (macOS 27; validated inputs, buffer reuse, cache
-                         recovery) and Core ML (macOS 26; `.mlmodelc` siblings of every shipped model, CPU bridge,
+                         recovery) and Core ML (macOS 15/26; `.mlmodelc` siblings of every shipped model, CPU bridge,
                          step sessions on preallocated MLMultiArrays), log-mel frontend,
-                         engines: GigaAM e2e_rnnt, Parakeet Unified EN (offline + streaming), Apple SpeechTranscriber,
+                         engines: GigaAM e2e_rnnt, Parakeet Unified EN (offline + streaming), Apple SpeechTranscriber (26+),
                          Silero VAD, Smart Turn, Nemotron 3 Diarization, RU/EN language ID from decoder confidence
   SorokaReference        bench-only reference models, not in the app: pyannote, LS-EEND, embedding labeller, Whisper
   SorokaPipelines        push-to-talk pipeline: incremental segments, speculative tail, live events

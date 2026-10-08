@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Soroka is a native macOS 26+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; Core AI on 27, Core ML on 26): hold a key to dictate into any app, live captions and per-speaker transcripts of calls. Russian first,
+Soroka is a native macOS 15+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; Core AI on 27, Core ML on 15 and 26): hold a key to dictate into any app, live captions and per-speaker transcripts of calls. Russian first,
 English second, everything on-device.
 `README.md` has the module layout; `METRICS.md` is the current scoreboard of product metrics (latest value + source);
 `plan.md` holds decisions, measurements, the backlog and the UI glossary (end of file); `Bench/README.md` has benchmark how-to and the Core AI / ANE findings; `Tools/RELEASE.md` covers signing,
@@ -52,7 +52,7 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
   `SorokaReference` (bench, never in the app). Exporters and parity checks: `Tools/convert/<model>/` (uv); every shipped
   model also has a Core ML export in `Tools/convert/<model>/coreml/` (`<name>.mlmodelc`, same base name as the `.aimodel`).
 - **Inference.** `ModelRuntime` picks the runner: `CoreAIRunner` (`.aimodel`, macOS 27) or `CoreMLRunner` (the
-  `<name>.mlmodelc` sibling, macOS 26; forced on 27 with `SOROKA_RUNTIME=coreml` or the Dev default `modelRuntime`,
+  `<name>.mlmodelc` sibling, macOS 15 and 26; forced on 27 with `SOROKA_RUNTIME=coreml` or the Dev default `modelRuntime`,
   then every model resolves to its `.mlmodelc`, as on 26).
   Both: shared runner per asset, serialized `run`, output buffer reuse, `ModelLoadEvents`; engines go through a
   priority-aware, cancellable `AsyncGate` so stale live passes never delay the dictation tail. A CPU bridge serves
@@ -79,6 +79,9 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
 
 ## Rules that aren't obvious from the code
 
+- Deployment target is macOS 15: anything newer goes behind `if #available`. Liquid Glass via `App/Soroka/Views/GlassCompat.swift`
+  (`glassBackground`, `glassButtonStyle`, `makeGlassPanelBackground`: materials and bordered buttons on 15); Apple
+  SpeechTranscriber is 26+ (`SpeechTranscriberEngine.isSupported` is false on 15, English then needs the EN pack).
 - Core AI / ANE: compile models one at a time; a full-graph ANE compile can hang the whole Mac, and after a forced
   reboot the compiler cache may serve corrupt programs. Read `Bench/README.md` findings before exporting or
   palettizing (fp16 LUTs, Linear→1×1 conv, constant chunk masks, fp16 lengths, time-last masks). AOT add-ons are
