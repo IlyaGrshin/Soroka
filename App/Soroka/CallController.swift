@@ -206,7 +206,8 @@ final class CallController {
     }
 
     /// Apple's SpeechTranscriber for English (system model, downloaded by macOS on first use): captions and calls
-    /// when the English pack is not installed. nil when the system does not offer English.
+    /// when the English pack is not installed. nil when the system does not offer English, always on macOS 15
+    /// (no SpeechTranscriber there, `SpeechTranscriberEngine.isSupported` is false).
     private func appleEnglish() async -> SpeechTranscriberEngine? {
         let engine = SpeechTranscriberEngine(language: .en)
         guard await engine.isSupported() else { return nil }
@@ -259,13 +260,17 @@ final class CallController {
     /// buffered streaming; "en" — Parakeet Unified. Models, the RU hop and the EN latency come from the routing table
     /// (`captionsHop` user default overrides the hop). Falls back to the installed one if a model is missing; English
     /// without the Parakeet pack ("en", or nothing installed) uses Apple's SpeechTranscriber; "auto" only switches
-    /// between installed languages.
+    /// between installed languages. "en" with neither the pack nor the system recognizer (macOS 15) asks for the
+    /// English pack instead of captioning English speech with the Russian model.
     private func makeCaptions() async throws -> LiveCaptions? {
         let language = captionsLanguage
         let enRoute = Routing.route(.captions, .en)
         let hop = captionsHop
         let latency = enRoute?.choice.string("latency").flatMap(ParakeetEngine.StreamingLatency.init(rawValue:)) ?? .ms560
-        if language == "en", enRoute == nil, let apple = await appleEnglish() { return LiveCaptions(apple: apple) }
+        if language == "en", enRoute == nil {
+            if let apple = await appleEnglish() { return LiveCaptions(apple: apple) }
+            throw SorokaError.modelNotFound(String(localized: "английский язык", comment: "Detail in «Soroka can't find a model (…)»"))
+        }
         let ru = language == "en" && enRoute != nil ? nil : try await russianEngine()
         let en = language == "ru" && ru != nil ? nil : try await englishRecognizer()
         if ru == nil, en == nil, let apple = await appleEnglish() { return LiveCaptions(apple: apple) }
