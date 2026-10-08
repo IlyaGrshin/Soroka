@@ -62,8 +62,8 @@ targets:
         CFBundleDisplayName: $(PRODUCT_NAME)
         CFBundleDevelopmentRegion: ru
         CFBundleLocalizations: [ru, en]
-        CFBundleShortVersionString: "0.2.0"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "0.2.1"
+        CFBundleVersion: "3"
         LSUIElement: true
         LSApplicationCategoryType: public.app-category.productivity
         # Russian source text; the English translations are in App/Soroka/InfoPlist.xcstrings (same keys).
