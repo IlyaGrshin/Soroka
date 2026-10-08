@@ -27,6 +27,7 @@ struct LanguagePacksSection: View {
         Section {
             summary
             controls
+            if showsManagement { PackUpdateStatusRow(delivery: delivery) }
             if let notice = delivery.notice, delivery.isRunning {
                 Label(notice, systemImage: "arrow.clockwise").foregroundStyle(.secondary)
             }

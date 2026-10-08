@@ -48,8 +48,10 @@ public struct TestProtocols: @unchecked Sendable {
 }
 
 enum NestSession {
-    static func make(protocols: TestProtocols?) -> URLSession {
+    static func make(protocols: TestProtocols?, allowsExpensive: Bool = true, allowsConstrained: Bool = true) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
+        configuration.allowsExpensiveNetworkAccess = allowsExpensive
+        configuration.allowsConstrainedNetworkAccess = allowsConstrained
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.urlCache = nil
@@ -76,6 +78,10 @@ enum NestSession {
     static func map(_ error: any Error) -> any Error {
         if error is DeliveryError { return error }
         guard let url = error as? URLError else { return error }
+        // Refused by `allowsExpensiveNetworkAccess` / `allowsConstrainedNetworkAccess` (background updates).
+        if url.networkUnavailableReason == .expensive || url.networkUnavailableReason == .constrained {
+            return DeliveryError.restrictedNetwork
+        }
         switch url.code {
         case .cancelled: return DeliveryError.cancelled
         case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,

@@ -161,6 +161,16 @@
         }
       }
     },
+    "Эта сеть экономит трафик. Модели обновятся в другой сети." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This network limits data use. Models will update on another network."
+          }
+        }
+      }
+    },
     "адрес %@" : {
       "comment" : "Invalid download address",
       "localizations" : {

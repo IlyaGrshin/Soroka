@@ -60,6 +60,10 @@ public actor ModelDownloader {
         public var runtime: String?
         public var manifestPath = "manifest/latest.json"
         public var maxRetries = 5
+        /// URLSession may use an expensive (hotspot, cellular) or constrained (Low Data Mode) network. Background
+        /// updates turn both off: a refused transfer fails with `DeliveryError.restrictedNetwork`, not a retry.
+        public var allowsExpensiveNetwork = true
+        public var allowsConstrainedNetwork = true
         public var retryBaseDelay = 1.0
         /// Tests: URLProtocol mocks.
         public var protocols: TestProtocols?
@@ -99,7 +103,8 @@ public actor ModelDownloader {
         self.configuration = configuration
         signer = NestSigner(baseURL: configuration.baseURL, hmacKey: configuration.hmacKey,
                             appVersion: configuration.appVersion)
-        session = NestSession.make(protocols: configuration.protocols)
+        session = NestSession.make(protocols: configuration.protocols, allowsExpensive: configuration.allowsExpensiveNetwork,
+                                   allowsConstrained: configuration.allowsConstrainedNetwork)
     }
 
     var models: URL { configuration.modelsDirectory }
@@ -148,7 +153,11 @@ public actor ModelDownloader {
 
     /// Removes unwanted packs, then downloads and installs the plan's steps in order. Throws `.paused` /
     /// `.cancelled` when stopped; calling again resumes.
-    public func apply(_ plan: InstallPlan, events: @escaping @Sendable (DeliveryEvent) -> Void = { _ in }) async throws {
+    /// - Parameter canSwap: asked before an installed pack's files are replaced (an update or add-on, once its archive
+    ///   is downloaded, verified and extracted); the swap waits, asking every second, until it answers true, so files
+    ///   that engines have open are never replaced under them. nil = swap at once.
+    public func apply(_ plan: InstallPlan, events: @escaping @Sendable (DeliveryEvent) -> Void = { _ in },
+                      canSwap: (@Sendable () async -> Bool)? = nil) async throws {
         stop = nil
         do {
             for id in plan.removals {
@@ -157,7 +166,7 @@ public actor ModelDownloader {
             }
             try checkSpace(plan)
             for step in plan.steps {
-                try await install(step, events: events)
+                try await install(step, canSwap: canSwap, events: events)
             }
         } catch {
             let stopped = stop
@@ -216,7 +225,8 @@ public actor ModelDownloader {
         }
     }
 
-    func install(_ step: InstallPlan.Step, events: @escaping @Sendable (DeliveryEvent) -> Void) async throws {
+    func install(_ step: InstallPlan.Step, canSwap: (@Sendable () async -> Bool)? = nil,
+                 events: @escaping @Sendable (DeliveryEvent) -> Void) async throws {
         let pack = step.pack
         let fm = FileManager.default
         try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
@@ -251,9 +261,14 @@ public actor ModelDownloader {
         let key = configuration.packKey
         let models = models, staging = staging
         let files = archives.map(\.file)
-        try await Task.detached(priority: .userInitiated) {
-            try Self.extractAndSwap(step, archives: files, key: key, models: models, staging: staging)
+        let stage = try await Task.detached(priority: .userInitiated) {
+            try Self.extract(step, archives: files, key: key, staging: staging)
         }.value
+        defer { try? fm.removeItem(at: stage) }
+        // A new pack touches nothing in use; an update waits until no session has the old files open.
+        if step.kind != .install, let canSwap { try await waitUntil(canSwap) }
+        try checkStop()
+        try Self.swap(step, stage: stage, models: models)
 
         var record = installedPacks()
         let installedFiles = (step.includesBase ? pack.files.map(\.path) : record.packs[pack.id]?.files ?? [])
@@ -266,19 +281,39 @@ public actor ModelDownloader {
         events(.installed(pack: pack.id, version: pack.version))
     }
 
-    /// Extracts into a fresh staging directory, checks every listed entry and its size, then swaps it in.
-    static func extractAndSwap(_ step: InstallPlan.Step, archives: [URL], key: Data, models: URL, staging: URL) throws {
+    /// Asks `ready` every second until it answers true; pause and cancel end the wait.
+    func waitUntil(_ ready: @Sendable () async -> Bool) async throws {
+        while true {
+            try checkStop()
+            if await ready() { return }
+            try await sleep(1)
+        }
+    }
+
+    /// Extracts into a fresh staging directory and checks every listed entry and its size. Returns the directory;
+    /// the caller removes it once swapped (or not).
+    static func extract(_ step: InstallPlan.Step, archives: [URL], key: Data, staging: URL) throws -> URL {
         let fm = FileManager.default
         let symmetric = SymmetricKey(data: key)
         let stage = staging.appending(path: "\(step.pack.id)-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: stage) }
-        for archive in archives { try PackArchive.extract(archive, to: stage, key: symmetric) }
-        let expected = (step.includesBase ? step.pack.files : []) + (step.addOn?.files ?? [])
-        for file in expected {
-            let url = stage.appending(path: file.path)
-            guard fm.fileExists(atPath: url.path) else { throw DeliveryError.missingFile(file.path) }
-            guard PackArchive.size(of: url) == file.size else { throw DeliveryError.sizeMismatch(file.path) }
+        do {
+            for archive in archives { try PackArchive.extract(archive, to: stage, key: symmetric) }
+            let expected = (step.includesBase ? step.pack.files : []) + (step.addOn?.files ?? [])
+            for file in expected {
+                let url = stage.appending(path: file.path)
+                guard fm.fileExists(atPath: url.path) else { throw DeliveryError.missingFile(file.path) }
+                guard PackArchive.size(of: url) == file.size else { throw DeliveryError.sizeMismatch(file.path) }
+            }
+        } catch {
+            try? fm.removeItem(at: stage)
+            throw error
         }
+        return stage
+    }
+
+    /// Puts an extracted `stage` in place: the whole pack directory in one rename, or only the add-on's entries.
+    static func swap(_ step: InstallPlan.Step, stage: URL, models: URL) throws {
+        let fm = FileManager.default
         let target = models.appending(path: step.pack.id)
         if step.includesBase {
             if fm.fileExists(atPath: target.path) {

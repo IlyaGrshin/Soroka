@@ -350,6 +350,9 @@ struct ModelSettings: View {
             LanguagePacksSection(showsManagement: true)
             ModelPreparationSection(dictationWorks: model.dictationWorks, title: "Подготовка для этого Mac")
             ModelPacksSection(refreshID: refresh)
+            #if DEBUG
+            PackUpdateDevSection()
+            #endif
             Section {
                 ModelsLocationRow()
                 Button("Проверить снова", systemImage: "arrow.clockwise") {

@@ -128,13 +128,15 @@ final class AppModel {
         guard autoStart else { return }
         Task { await start() }
         // A language pack was installed or removed: re-route and reload the recognizer (waits for the key release).
-        NotificationCenter.default.addObserver(forName: .modelPacksChanged, object: nil, queue: .main) { [weak self] _ in
+        NotificationCenter.default.addObserver(forName: .modelPacksChanged, object: nil, queue: .main) { [weak self] note in
+            // Updated packs replaced files at the same paths: the recognizer, VAD and turn detector reload from them.
+            let replaced = note.userInfo?[ModelDelivery.replacedPacksKey] != nil
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.refreshPermissions()
                 // Another pack (e.g. English while Russian dictation runs) leaves dictation alone: only the new
                 // models are prepared in the background. A different dictation model reloads the recognizer.
-                if self.pipeline != nil, !self.starting, self.dictationModelUnchanged {
+                if !replaced, self.pipeline != nil, !self.starting, self.dictationModelUnchanged {
                     self.prepareInBackground()
                 } else {
                     Task { await self.restartEngine() }

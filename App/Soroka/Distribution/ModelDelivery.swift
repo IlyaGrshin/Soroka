@@ -9,7 +9,9 @@ import SorokaMetrics
 private let deliveryLog = Logger(subsystem: "com.grshn.soroka", category: "delivery")
 
 extension Notification.Name {
-    /// Model packs were installed or removed: engines and routes should be rebuilt.
+    /// Model packs were installed or removed: engines and routes should be rebuilt. When installed files were replaced
+    /// (an update), `userInfo[ModelDelivery.replacedPacksKey]` lists those packs: engines loaded from them must be
+    /// rebuilt even if the route is unchanged (same paths, new files).
     static let modelPacksChanged = Notification.Name("SorokaModelPacksChanged")
 }
 
@@ -49,8 +51,9 @@ enum NestCredentials {
 }
 
 /// Model packs for the UI: the signed manifest, what is installed, the language selection and the running download.
-/// The only network requests are the manifest (when the Languages step or Settings → Модели is shown, or on "Проверить")
-/// and the pack archives the user chose — all to `SorokaModelsURL`, without identifiers.
+/// The only network requests are the manifest (when the Languages step or Settings → Модели is shown, on "Проверить",
+/// and about once a day for background updates, `PackUpdater`), the pack archives the user chose and updates of the
+/// installed ones — all to `SorokaModelsURL`, without identifiers.
 @MainActor @Observable
 final class ModelDelivery {
     static let shared = ModelDelivery()
@@ -71,10 +74,30 @@ final class ModelDelivery {
 
     /// UserDefaults: selected languages ("ru", "en").
     static let languagesKey = "modelLanguages"
+    /// `modelPacksChanged` userInfo: `[String]` ids of packs whose installed files were replaced.
+    nonisolated static let replacedPacksKey = "replacedPacks"
+
+    /// How a background update run ended (`applyInBackground`).
+    enum BackgroundOutcome: Equatable {
+        case installed, paused, cancelled, restrictedNetwork, failed
+        /// Another run owns the downloader, or the user paused one.
+        case busy
+    }
 
     let catalog = ModelLocator.catalog
     let configuration: ModelDownloader.Configuration
     private let downloader: ModelDownloader
+    /// Background updates: the same host and files, but URLSession may not use an expensive or constrained network.
+    private let backgroundDownloader: ModelDownloader
+    /// The downloader of the running or paused run (Pause and Cancel go to it).
+    @ObservationIgnored private var activeDownloader: ModelDownloader
+    /// The running run is a background update (`PackUpdater`): it adds nothing to the setup progress, shows no error
+    /// and announces the replaced packs once at the end.
+    private(set) var isBackgroundRun = false
+    /// The background run was paused by `PackUpdater` (a call, Low Power Mode), not by the user.
+    @ObservationIgnored private var pausedByUpdater = false
+    /// Packs of the running run that replace installed files (updates, add-ons).
+    @ObservationIgnored private var replacing: Set<String> = []
 
     private(set) var manifest: PackManifest?
     private(set) var manifestState: ManifestState = .idle
@@ -122,7 +145,13 @@ final class ModelDelivery {
         // macOS 26 (Core ML): the packs' `.mlmodelc` variants where the manifest has them.
         configuration.runtime = ModelRuntime.active == .coreML ? ModelRuntime.Kind.coreML.rawValue : nil
         self.configuration = configuration
-        downloader = ModelDownloader(configuration: configuration)
+        let foreground = ModelDownloader(configuration: configuration)
+        downloader = foreground
+        activeDownloader = foreground
+        var background = configuration
+        background.allowsExpensiveNetwork = false
+        background.allowsConstrainedNetwork = false
+        backgroundDownloader = ModelDownloader(configuration: background)
         installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
         if let saved = UserDefaults.standard.stringArray(forKey: Self.languagesKey) {
             selection = Set(saved)
@@ -227,11 +256,33 @@ final class ModelDelivery {
         }
     }
 
+    /// Background check (`PackUpdater`): the signed manifest, without touching the screen's loading or error state.
+    /// nil when it can't be fetched (offline, refused); the reason is only logged.
+    func checkManifest() async -> PackManifest? {
+        installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
+        freeBytes = Self.freeSpace()
+        guard unavailableReason == nil else { return nil }
+        #if DEBUG
+        if isPreview { return nil }
+        #endif
+        do {
+            let fetched = try await downloader.fetchManifest()
+            manifest = fetched
+            manifestState = .loaded
+            return fetched
+        } catch {
+            deliveryLog.info("background manifest check: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
     /// Installs, updates and removes packs to match `selection`.
     func apply() {
         guard run == nil else { return }
         activity = .running
         notice = nil
+        isBackgroundRun = false
+        activeDownloader = downloader
         run = Task {
             defer { run = nil }
             if manifest == nil { await refresh() }
@@ -244,6 +295,7 @@ final class ModelDelivery {
                 return
             }
             for step in plan.steps { stages[step.id] = .waiting }
+            replacing = Set(plan.steps.filter { $0.kind != .install }.map(\.id))
             if !plan.steps.isEmpty {
                 // A resumed run keeps its packs (and the bytes already counted); a new one starts over.
                 let steps = plan.steps.map { RunStep(id: $0.id, bytes: $0.downloadBytes) }
@@ -251,9 +303,11 @@ final class ModelDelivery {
                 runComplete = false
             }
             do {
-                try await downloader.apply(plan) { event in
+                // An update installed from here also waits for the running dictation or call to end before its files
+                // are swapped (`PackUpdater.canSwapNow`).
+                try await downloader.apply(plan, events: { event in
                     Task { @MainActor in Self.shared.handle(event) }
-                }
+                }, canSwap: Self.swapGate)
                 runComplete = true
                 activity = .idle
                 notice = nil
@@ -275,7 +329,68 @@ final class ModelDelivery {
         }
     }
 
-    func pause() { Task { await downloader.pause() } }
+    /// Downloads and installs updates of installed packs in the background (`PackUpdater`): the same resume, verify and
+    /// atomic install as `apply()`, through the downloader that refuses expensive and constrained networks. Settings
+    /// shows the per-pack progress (with Pause and Cancel); the setup progress, menu and onboarding don't. Files are
+    /// swapped only between sessions (`swapGate`); afterwards one `modelPacksChanged` lists the replaced packs.
+    func applyInBackground(_ plan: InstallPlan) async -> BackgroundOutcome {
+        guard run == nil, activity != .paused, !plan.steps.isEmpty else { return .busy }
+        activity = .running
+        notice = nil
+        isBackgroundRun = true
+        pausedByUpdater = false
+        activeDownloader = backgroundDownloader
+        replacing = Set(plan.steps.map(\.id))
+        for step in plan.steps { stages[step.id] = .waiting }
+        let downloader = backgroundDownloader
+        let work = Task { () -> BackgroundOutcome in
+            do {
+                try await downloader.apply(plan, events: { event in
+                    Task { @MainActor in Self.shared.handle(event) }
+                }, canSwap: Self.swapGate)
+                return .installed
+            } catch DeliveryError.paused {
+                return .paused
+            } catch DeliveryError.cancelled {
+                return .cancelled
+            } catch DeliveryError.restrictedNetwork {
+                return .restrictedNetwork
+            } catch {
+                deliveryLog.error("background update: \(String(describing: error), privacy: .public)")
+                if (error as? DeliveryError) != .offline { PerfRecorder.shared.recordError(error, area: "delivery") }
+                return .failed
+            }
+        }
+        run = Task { _ = await work.value }
+        let outcome = await work.value
+        run = nil
+        isBackgroundRun = false
+        notice = nil
+        if outcome == .paused, !pausedByUpdater {
+            activity = .paused // the user's Pause in Settings: their Continue resumes it
+        } else {
+            activity = .idle
+            progress = [:]
+            stages = [:]
+        }
+        installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
+        freeBytes = Self.freeSpace()
+        if outcome == .installed { postPacksChanged(replaced: plan.steps.map(\.id)) }
+        return outcome
+    }
+
+    /// `PackUpdater`: a call or Low Power Mode began while a background update downloads; the bytes stay for later.
+    func pauseForUpdater() {
+        guard isBackgroundRun else { return }
+        pausedByUpdater = true
+        let downloader = activeDownloader
+        Task { await downloader.pause() }
+    }
+
+    func pause() {
+        let downloader = activeDownloader
+        Task { await downloader.pause() }
+    }
 
     func cancel() {
         if activity == .paused {
@@ -284,7 +399,18 @@ final class ModelDelivery {
             stages = [:]
             runSteps = []
         }
+        let downloader = activeDownloader
         Task { await downloader.cancel() }
+    }
+
+    /// Asked by the downloader before an update replaces installed files: only between sessions.
+    static let swapGate: @Sendable () async -> Bool = { await PackUpdater.canSwapNow() }
+
+    /// Engines and routes rebuild; replaced packs also drop the shared runners loaded from their old files.
+    private func postPacksChanged(replaced: [String] = []) {
+        if !replaced.isEmpty { ModelRuntime.forgetSharedRunners() }
+        NotificationCenter.default.post(name: .modelPacksChanged, object: nil,
+                                        userInfo: replaced.isEmpty ? nil : [Self.replacedPacksKey: replaced])
     }
 
     private func handle(_ event: DeliveryEvent) {
@@ -302,13 +428,14 @@ final class ModelDelivery {
         case .installed(let pack, _):
             stages[pack] = .installed
             installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
-            NotificationCenter.default.post(name: .modelPacksChanged, object: nil)
+            // A background run announces its packs once, at the end.
+            if !isBackgroundRun { postPacksChanged(replaced: replacing.contains(pack) ? [pack] : []) }
         case .removed:
             installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
         }
     }
 
-    private static func freeSpace() -> Int64? {
+    static func freeSpace() -> Int64? {
         var url = ModelLocator.modelsDirectory
         while !FileManager.default.fileExists(atPath: url.path), url.pathComponents.count > 1 { url.deleteLastPathComponent() }
         return (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?

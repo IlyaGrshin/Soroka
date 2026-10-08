@@ -1042,6 +1042,17 @@
         }
       }
     },
+    "Для обновления моделей не хватает места. Освободите место на диске." : {
+      "comment" : "Settings → Models: a background model update waits for disk space",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There isn’t enough space for the model update. Free up disk space."
+          }
+        }
+      }
+    },
     "Для разработки путь можно переопределить переменной окружения SOROKA_MODELS." : {
       "localizations" : {
         "en" : {
@@ -1838,6 +1849,28 @@
         }
       }
     },
+    "Модели обновлены %@" : {
+      "comment" : "Settings → Models: the date and time of the last background model update",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models updated %@"
+          }
+        }
+      }
+    },
+    "Модели обновляются в фоне…" : {
+      "comment" : "Settings → Models: a background model update is downloading",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating models in the background…"
+          }
+        }
+      }
+    },
     "Модели пауз в речи, конца фразы и собеседников устанавливаются всегда. Без английского пакета английские субтитры и звонки распознаёт встроенная модель macOS: качество ниже, зато ничего не нужно скачивать." : {
       "localizations" : {
         "en" : {
@@ -2280,6 +2313,17 @@
         }
       }
     },
+    "Новые версии моделей работают с Soroka %@ или новее. Обновите приложение." : {
+      "comment" : "Settings → Models: an installed pack has a newer version for a newer app. The argument is an app version",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Newer models need Soroka %@ or later. Update the app."
+          }
+        }
+      }
+    },
     "Новый микрофон не запустился" : {
       "comment" : "Event count metric",
       "localizations" : {
@@ -2349,6 +2393,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Update"
+          }
+        }
+      }
+    },
+    "Обновление моделей скачается, когда выключится режим энергосбережения." : {
+      "comment" : "Settings → Models: a background model update waits; «режим энергосбережения» is macOS Low Power Mode",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model update will download when Low Power Mode is off."
           }
         }
       }
@@ -4496,6 +4551,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Encoder"
+          }
+        }
+      }
+    },
+    "Эта сеть экономит трафик, поэтому обновление моделей скачается позже." : {
+      "comment" : "Settings → Models: a background model update waits for a network that is not expensive or in Low Data Mode",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This network limits data use, so the model update will download later."
           }
         }
       }

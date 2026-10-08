@@ -63,6 +63,7 @@ struct SorokaApp: App {
         let model = AppModel()
         let calls = CallController()
         calls.captionsEnabled = UserDefaults.standard.bool(forKey: SettingsKey.captionsEnabled)
+        PackUpdater.shared.start(model: model, calls: calls) // background updates of installed model packs
         _model = State(initialValue: model)
         _calls = State(initialValue: calls)
         // Input Monitoring only for the Fn key; system audio is asked when captions or a recording first start.

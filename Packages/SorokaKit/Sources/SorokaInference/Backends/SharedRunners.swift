@@ -6,6 +6,9 @@ import Synchronization
 extension CoreAIRunner {
     private static let registry = SharedRunnerRegistry<CoreAIRunner>()
 
+    /// `ModelRuntime.forgetSharedRunners()`.
+    static func forgetShared() { registry.removeAll() }
+
     /// A runner for these load parameters, shared by every engine that asks while one holds it: engines of the same
     /// model (dictation and calls both use GigaAM e2e_rnnt) keep one copy in memory and one `run` queue on the ANE.
     /// Concurrent requests share one load; a failed load is retried by the next request. The registry holds runners
@@ -26,6 +29,9 @@ extension CoreAIRunner {
 
 extension CoreMLRunner {
     private static let registry = SharedRunnerRegistry<CoreMLRunner>()
+
+    /// `ModelRuntime.forgetSharedRunners()`.
+    static func forgetShared() { registry.removeAll() }
 
     /// A runner for these load parameters, shared like `CoreAIRunner.shared` (one copy and one `run` queue per asset).
     public static func shared(url: URL, functionName: String = "main", computeUnit: ComputeUnit? = nil,
@@ -74,6 +80,10 @@ final class SharedRunnerRegistry<Runner: AnyObject & Sendable>: Sendable {
     }
 
     private let slots = Mutex<[SharedRunnerKey: Slot]>([:])
+
+    /// Forgets every runner and pending load: the next request loads anew. Holders keep the runners they have (and a
+    /// pending load still completes for its waiters), they are just no longer handed out.
+    func removeAll() { slots.withLock { $0.removeAll() } }
 
     func runner(for key: SharedRunnerKey, load: @escaping @Sendable () async throws -> Runner) async throws -> Runner {
         let slot = slots.withLock { slots -> Lookup in

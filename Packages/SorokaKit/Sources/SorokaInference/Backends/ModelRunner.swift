@@ -116,6 +116,14 @@ public enum ModelRuntime {
                                              cpuBridgeAfter: cpuBridgeAfter)
     }
 
+    /// Model files were replaced at the same paths (a pack update): later `shared(url:…)` requests load the new files
+    /// instead of reusing a runner loaded from the old ones. Engines keep the runners they hold until they are dropped,
+    /// so call this between sessions, then rebuild the engines.
+    public static func forgetSharedRunners() {
+        CoreMLRunner.forgetShared()
+        if #available(macOS 27, *) { CoreAIRunner.forgetShared() }
+    }
+
     /// A runner of its own (not shared with other engines).
     public static func load(url: URL, computeUnit: ComputeUnit? = nil) async throws -> any ModelRunner {
         let url = asset(for: url)

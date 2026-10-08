@@ -237,6 +237,8 @@ public enum DeliveryError: Error, Sendable, Equatable, LocalizedError {
     case paused
     case cancelled
     case network(String)
+    /// The network is expensive or constrained, and this downloader may not use such a network (background updates).
+    case restrictedNetwork
 
     public var errorDescription: String? {
         switch self {
@@ -266,6 +268,8 @@ public enum DeliveryError: Error, Sendable, Equatable, LocalizedError {
         case .cancelled: String(localized: "Загрузка отменена.", bundle: .module)
         case .network(let detail): String(localized: "Нет связи с сервером моделей: \(detail)", bundle: .module,
                                           comment: "The argument is the system's network error message")
+        case .restrictedNetwork:
+            String(localized: "Эта сеть экономит трафик. Модели обновятся в другой сети.", bundle: .module)
         }
     }
 }
