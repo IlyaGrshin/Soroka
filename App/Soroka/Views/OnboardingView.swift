@@ -35,6 +35,15 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
 /// macOS 27 Setup Assistant geometry (OnBoardingKit `OBTemplateView`, measured; plan.md «Онбординг как Ассистент
 /// настройки»): 800×600 window, a 450 pt leading-aligned column with 175 pt margins, picture, 17 pt bold title,
 /// 17 pt secondary body, the step's controls 27 pt below, a 63 pt button tray.
+/// One type scale for the content under the header: 13 pt for what you read first (semibold for row titles),
+/// 12 pt secondary for explanations, 2 pt extra line spacing on multi-line text.
+enum OnboardingFont {
+    static let heading = Font.system(size: 13, weight: .semibold)
+    static let text = Font.system(size: 13)
+    static let detail = Font.system(size: 12)
+    static let detailSpacing: CGFloat = 2
+}
+
 enum OnboardingLayout {
     static let window = CGSize(width: 800, height: 600)
     /// Hidden-titlebar band the window adds above the content (measured: 32 pt on macOS 26+, 28 pt before).
@@ -238,8 +247,8 @@ struct OnboardingPage<Content: View>: View {
                 .padding(.top, OnboardingLayout.titleGap)
             Text(bodyText)
                 .font(.system(size: 17))
-                .lineSpacing(3)
-                .padding(.top, 2)
+                .lineSpacing(4)
+                .padding(.top, 3)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             content
@@ -257,6 +266,8 @@ struct OnboardingPage<Content: View>: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 88, height: 88)
+                // The icon art sits inside a transparent margin (100 of 1024 px): line its edge up with the text.
+                .offset(x: -88 * 100 / 1024)
                 .padding(.top, 1)
                 .accessibilityHidden(true)
         } else {
@@ -311,7 +322,8 @@ private struct DictationKeyStep: View {
                 fnKeyRow // Input Monitoring is on «Разрешения»
             } else {
                 Text(model.dictationKey.detail)
-                    .font(.callout)
+                    .font(OnboardingFont.detail)
+                    .lineSpacing(OnboardingFont.detailSpacing)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -323,15 +335,16 @@ private struct DictationKeyStep: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Нажатие клавиши \(Image(systemName: "globe"))", comment: "System Settings → Keyboard row; the image is the globe key")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(OnboardingFont.heading)
                 Spacer()
                 SetupStatusLabel(state: model.fnKeyDoesNothing ? .done : .missing,
                                  localized: model.fnKeyDoesNothing ? "Действие не требуется" : "Нужно «действие не требуется»")
-                    .font(.callout)
+                    .font(OnboardingFont.text)
             }
             if !model.fnKeyDoesNothing {
                 Text("Иначе при удержании Fn macOS откроет эмодзи или сменит язык. В настройках **Клавиатура** выберите «действие не требуется».")
-                    .font(.callout)
+                    .font(OnboardingFont.detail)
+                    .lineSpacing(OnboardingFont.detailSpacing)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
@@ -405,24 +418,23 @@ private struct PermissionRow<Hint: View>: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 22))
+            LeadingSymbol(name: symbol)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.secondary)
-                .frame(width: 28)
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(title).font(OnboardingFont.heading)
                 // The System Settings path takes the reason's place, so the page never outgrows the window.
                 if !granted, asked || pressed {
                     VStack(alignment: .leading, spacing: 2) { hint }
-                        .font(.callout)
+                        .font(OnboardingFont.detail)
+                        .lineSpacing(OnboardingFont.detailSpacing)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity)
                 } else {
                     Text(reason)
-                        .font(.callout)
+                        .font(OnboardingFont.detail)
+                        .lineSpacing(OnboardingFont.detailSpacing)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity)
@@ -464,7 +476,8 @@ private struct MetricsStep: View {
                 Text(TelemetryCopy.neverSent)
                 Text("Изменить решение можно в Настройках → О программе.")
             }
-            .font(.callout)
+            .font(OnboardingFont.detail)
+            .lineSpacing(OnboardingFont.detailSpacing)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             Button("Что отправляется…") { showsPayload = true }
@@ -624,6 +637,8 @@ private struct StepSymbol: View {
                 }
             }
         }
+        // The glyph's visible left edge on the text's left edge (symbols carry a side bearing, ≈ 10 pt at 80 pt).
+        .offset(x: -SymbolBearing.left(name, pointSize: Self.pointSize))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityHidden(true)
         .task {
@@ -633,9 +648,10 @@ private struct StepSymbol: View {
         }
     }
 
+    private static let pointSize: CGFloat = 80
     private var symbol: some View {
         Image(systemName: name)
-            .font(.system(size: 80))
+            .font(.system(size: Self.pointSize))
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(.secondary)
     }
@@ -672,16 +688,59 @@ private struct WelcomeBullets: View {
 
     private func bullet(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 22))
+            LeadingSymbol(name: symbol)
                 .foregroundStyle(.tint)
-                .frame(width: 28)
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Text(detail).font(.callout).foregroundStyle(.secondary)
+                Text(title).font(OnboardingFont.heading)
+                Text(detail).font(OnboardingFont.detail).lineSpacing(OnboardingFont.detailSpacing).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// Transparent space left of an SF Symbol's glyph, so pictures and row icons can line up with the text's left edge.
+@MainActor enum SymbolBearing {
+    private static var cache: [String: CGFloat] = [:]
+
+    /// Measured once per symbol and size from a rendered bitmap.
+    static func left(_ name: String, pointSize: CGFloat) -> CGFloat {
+        let key = "\(name)@\(pointSize)"
+        if let cached = cache[key] { return cached }
+        let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration),
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(image.size.width * 2), pixelsHigh: Int(image.size.height * 2),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { return 0 }
+        rep.size = image.size // 2× pixels for half-point precision
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(origin: .zero, size: image.size))
+        NSGraphicsContext.restoreGraphicsState()
+        var bearing: CGFloat = 0
+        columns: for x in 0..<rep.pixelsWide {
+            for y in 0..<rep.pixelsHigh where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 {
+                bearing = CGFloat(x) / 2
+                break columns
+            }
+        }
+        cache[key] = bearing
+        return bearing
+    }
+}
+
+/// A row icon whose glyph starts exactly at the row's leading edge, in a fixed-width column.
+struct LeadingSymbol: View {
+    let name: String
+    var pointSize: CGFloat = 22
+    var width: CGFloat = 28
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: pointSize))
+            .offset(x: -SymbolBearing.left(name, pointSize: pointSize))
+            .frame(width: width, alignment: .leading)
+            .accessibilityHidden(true)
     }
 }

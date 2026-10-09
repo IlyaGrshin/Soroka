@@ -250,7 +250,7 @@ struct LanguageTilesSection: View {
             status
             SetupStatusLine()
         }
-        .font(.callout)
+        .font(OnboardingFont.text)
         .task { await delivery.refresh() }
         .onChange(of: delivery.installed) { model.refreshSetup() }
     }

@@ -86,9 +86,9 @@ struct ChoiceCell<Detail: View>: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let leading { Text(verbatim: leading).font(.system(size: 15)) }
-                Text(title).font(.system(size: 13))
+                Text(title).font(OnboardingFont.text)
                 Spacer(minLength: 8)
-                detail.font(.callout).foregroundStyle(.secondary)
+                detail.font(OnboardingFont.detail).foregroundStyle(.secondary)
                 ZStack {
                     if selected { checkmark }
                 }
@@ -161,8 +161,8 @@ struct ChoiceTile<Art: View, Detail: View>: View {
                     .animation(.smooth(duration: 0.2), value: selected)
                     .padding(-3)
                 VStack(spacing: 1) {
-                    Text(title).font(.system(size: 13))
-                    detail.font(.caption).foregroundStyle(.secondary)
+                    Text(title).font(OnboardingFont.text)
+                    detail.font(OnboardingFont.detail).foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.center)
                 .frame(width: size.width)
