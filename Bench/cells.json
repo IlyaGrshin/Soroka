@@ -11,7 +11,7 @@
   "models": {
     "gigaam_v3_e2e_rnnt_pal6": {
       "engine": "gigaam_v3_e2e_rnnt", "variant": "pal6", "compute": "ane", "sizeMB": 169,
-      "files": ["gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"],
+      "files": ["gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"],
       "parameters": {"stepDirectory": "gigaam_v3_e2e_rnnt_fused"},
       "bench": [{"engine": "gigaam_v3_e2e_rnnt@coreai:fp16_ane", "sizeBytes": 169341471},
                 {"engine": "gigaam_v3_e2e_rnnt@coreai:fp16_ane", "sizeBytes": 169383066}],
@@ -19,7 +19,7 @@
     },
     "parakeet_unified_en_pal6": {
       "engine": "parakeet_unified_en", "variant": "pal6", "compute": "ane", "sizeMB": 592,
-      "files": ["parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel", "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"],
+      "files": ["parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc", "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"],
       "bench": [{"engine": "parakeet_unified_en_pal6@coreai:pal6"},
                 {"engine": "parakeet_unified_en_pal6@coreai:unknown", "sizeBytes": 561507443},
                 {"engine": "parakeet_unified_en_pal6@coreai:pal6@stream560ms", "parameters": {"latency": "560ms"}},
@@ -29,25 +29,25 @@
     },
     "nemotron_diar_low_pal6": {
       "engine": "nemotron_diar", "variant": "low_pal6", "compute": "ane", "sizeMB": 79,
-      "files": ["nemotron_diar/nemotron_diar_low_pal6.aimodel", "nemotron_diar/mel_filters.f32"],
-      "parameters": {"file": "nemotron_diar_low_pal6.aimodel"},
+      "files": ["nemotron_diar/nemotron_diar_low_pal6.mlmodelc", "nemotron_diar/mel_filters.f32"],
+      "parameters": {"file": "nemotron_diar_low_pal6.mlmodelc"},
       "about": "Nemotron 3 Diarization, 1.04 s streaming config, 6-bit LUT"
     },
     "nemotron_diar_very_low_pal6": {
       "engine": "nemotron_diar", "variant": "very_low_pal6", "compute": "ane", "sizeMB": 79,
-      "files": ["nemotron_diar/nemotron_diar_very_low_pal6.aimodel", "nemotron_diar/mel_filters.f32"],
-      "parameters": {"file": "nemotron_diar_very_low_pal6.aimodel"},
+      "files": ["nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc", "nemotron_diar/mel_filters.f32"],
+      "parameters": {"file": "nemotron_diar_very_low_pal6.mlmodelc"},
       "about": "Nemotron 3 Diarization, 0.64 s streaming config (chunk 6 + right context 2), 6-bit LUT"
     },
     "nemotron_diar_offline_fp16": {
       "engine": "nemotron_diar", "variant": "offline_fp16", "compute": "ane", "sizeMB": 190,
-      "files": ["nemotron_diar/nemotron_diar_offline_fp16.aimodel", "nemotron_diar/mel_filters.f32"],
-      "parameters": {"file": "nemotron_diar_offline_fp16.aimodel", "bridge": "0.5"},
+      "files": ["nemotron_diar/nemotron_diar_offline_fp16.mlmodelc", "nemotron_diar/mel_filters.f32"],
+      "parameters": {"file": "nemotron_diar_offline_fp16.mlmodelc", "bridge": "0.5"},
       "about": "30.4 s config: one step per 27.2 s of audio"
     },
     "silero_vad_v6": {
       "engine": "silero_vad", "variant": "v6_fp32_explicit", "compute": "cpu", "sizeMB": 1.2,
-      "files": ["silero_vad/silero_vad_v6_fp32_explicit.aimodel"]
+      "files": ["silero_vad/silero_vad_v6_fp32_explicit.mlmodelc"]
     },
     "energy_vad": {
       "engine": "energy_vad", "variant": "builtin", "compute": "cpu", "sizeMB": 0, "files": [],
@@ -55,7 +55,7 @@
     },
     "smart_turn_v3_2": {
       "engine": "smart_turn", "variant": "v3_2_fp16", "compute": "ane", "sizeMB": 15,
-      "files": ["smart_turn/smart_turn_v3_2_fp16.aimodel", "smart_turn/mel_filters.f32"]
+      "files": ["smart_turn/smart_turn_v3_2_fp16.mlmodelc", "smart_turn/mel_filters.f32"]
     },
     "pause_only": {
       "engine": "pause", "variant": "builtin", "compute": "cpu", "sizeMB": 0, "files": [],

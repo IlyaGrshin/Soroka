@@ -29,7 +29,7 @@ struct ModelPreparationSection: View {
             } header: {
                 Text(title)
             } footer: {
-                Text("Это происходит один раз после установки моделей или обновления macOS: Core AI и Neural Engine собирают модели под этот Mac. Время указано примерно. Потом модели загружаются за доли секунды.")
+                Text("Это происходит один раз после установки моделей или обновления macOS: Core ML и Neural Engine собирают модели под этот Mac. Время указано примерно. Потом модели загружаются за доли секунды.")
             }
         }
     }
@@ -457,14 +457,14 @@ private func samplePreparation(bridged: Bool = false) -> ModelPreparation {
     func load(_ id: UInt64, _ file: String, _ unit: String = "neuralEngine") -> ModelLoad {
         ModelLoad(id: id, url: URL(filePath: "/models/\(file)"), unit: unit)
     }
-    prep.apply(ModelLoadEvent(load: load(1, "silero_vad_v6_fp32_explicit.aimodel", "cpu"), kind: .ready(source: .jit, milliseconds: 1400),
+    prep.apply(ModelLoadEvent(load: load(1, "silero_vad_v6_fp32_explicit.mlmodelc", "cpu"), kind: .ready(source: .jit, milliseconds: 1400),
                               date: now.addingTimeInterval(-50)))
-    prep.apply(ModelLoadEvent(load: load(2, "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"), kind: .started, date: now.addingTimeInterval(-42)))
+    prep.apply(ModelLoadEvent(load: load(2, "gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"), kind: .started, date: now.addingTimeInterval(-42)))
     if bridged {
-        prep.apply(ModelLoadEvent(load: load(2, "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"), kind: .cpuBridged, date: now.addingTimeInterval(-38)))
+        prep.apply(ModelLoadEvent(load: load(2, "gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"), kind: .cpuBridged, date: now.addingTimeInterval(-38)))
     }
-    prep.apply(ModelLoadEvent(load: load(3, "nemotron_diar_very_low_pal6.aimodel"), kind: .queued, date: now.addingTimeInterval(-40)))
-    prep.apply(ModelLoadEvent(load: load(4, "parakeet_unified_en_ane_pal6.aimodel"), kind: .queued, date: now.addingTimeInterval(-40)))
+    prep.apply(ModelLoadEvent(load: load(3, "nemotron_diar_very_low_pal6.mlmodelc"), kind: .queued, date: now.addingTimeInterval(-40)))
+    prep.apply(ModelLoadEvent(load: load(4, "parakeet_unified_en_ane_pal6.mlmodelc"), kind: .queued, date: now.addingTimeInterval(-40)))
     return prep
 }
 

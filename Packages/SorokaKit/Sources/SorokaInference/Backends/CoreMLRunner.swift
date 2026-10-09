@@ -5,10 +5,10 @@ import SorokaMetrics
 import Synchronization
 
 /// Owns the functions of one compiled Core ML model (`.mlmodelc`, multifunction: one `MLModel` per function via
-/// `MLModelConfiguration.functionName`) and runs them on Float32 tensors. The default backend on every OS (macOS
-/// 15/26/27; Core AI only when forced: `ModelRuntime.setPreferred(.coreAI)`, `SOROKA_RUNTIME=coreai`).
+/// `MLModelConfiguration.functionName`) and runs them on Float32 tensors. The only model runtime, on macOS 15, 26
+/// and 27 (Core AI was removed in 0.2.5).
 ///
-/// Mirrors `CoreAIRunner` where it matters:
+/// What it guarantees:
 /// - `run` calls are serialized per runner (`AsyncGate`, urgent first, cancelled waiters leave the queue);
 /// - inputs and outputs live in preallocated `MLMultiArray`s per function and input shape (`outputBackings`), so a
 ///   warm call allocates no tensors, and Core ML never sees an input array freed while it still reads it;
@@ -250,8 +250,8 @@ public final class CoreMLRunner: ModelRunner {
         }
     }
 
-    /// Loads (and so compiles for the ANE and caches) each model in the background, one at a time, like
-    /// `CoreAIRunner.prewarm`; the models are released afterwards, so a later runner loads from Core ML's cache.
+    /// Loads (and so compiles for the ANE and caches) each model in the background, one at a time; the models are
+    /// released afterwards, so a later runner loads from Core ML's cache.
     @discardableResult
     public static func prewarm(_ requests: [ModelPrewarmRequest], priority: TaskPriority = .utility) -> Task<Void, Never> {
         let loads = requests.filter { FileManager.default.fileExists(atPath: $0.url.path) }.map { request in

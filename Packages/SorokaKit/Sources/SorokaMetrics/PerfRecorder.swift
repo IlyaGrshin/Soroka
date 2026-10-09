@@ -68,7 +68,7 @@ public final class PerfRecorder: Sendable {
     }
 }
 
-/// Signpost intervals with stable names, visible in Instruments next to the Core AI instrument.
+/// Signpost intervals with stable names, visible in Instruments next to the Core ML instrument.
 public enum Signposts {
     public static let dictation = OSSignposter(subsystem: "com.grshn.soroka", category: "Dictation")
     public static let live = OSSignposter(subsystem: "com.grshn.soroka", category: "Live")

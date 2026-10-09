@@ -61,7 +61,7 @@ enum Routing {
                              stepDirectory: choice.string("stepDirectory").map { ModelLocator.resolve($0) ?? ModelLocator.modelsDirectory.appending(path: $0) })
     }
 
-    /// Silero (routed and installed for the active runtime: `.aimodel` on Core AI, `.mlmodelc` on Core ML) or the
+    /// Silero (routed and installed: its `.mlmodelc`) or the
     /// energy VAD.
     static func makeVAD() async throws -> any VoiceActivityDetector {
         if let route = route(.vad), route.choice.engine == "silero_vad" {

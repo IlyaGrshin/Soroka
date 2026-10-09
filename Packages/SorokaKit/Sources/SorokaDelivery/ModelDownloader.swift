@@ -54,11 +54,6 @@ public actor ModelDownloader {
         public var manifestPublicKey: Data
         public var appVersion: String
         public var modelsDirectory: URL
-        /// `AIModel.deviceArchitectureName` (AOT add-ons); nil = none.
-        public var architecture: String?
-        /// Model runtime whose pack variants to install ("coreml" unless Core AI is forced, `PackManifest.Pack.runtimes`);
-        /// nil = base.
-        public var runtime: String?
         public var manifestPath = "manifest/latest.json"
         public var maxRetries = 5
         /// URLSession may use an expensive (hotspot, cellular) or constrained (Low Data Mode) network. Background
@@ -72,14 +67,13 @@ public actor ModelDownloader {
         public var availableSpace: (@Sendable (URL) -> Int64?)?
 
         public init(baseURL: URL, hmacKey: Data, packKey: Data, manifestPublicKey: Data, appVersion: String,
-                    modelsDirectory: URL, architecture: String?) {
+                    modelsDirectory: URL) {
             self.baseURL = baseURL
             self.hmacKey = hmacKey
             self.packKey = packKey
             self.manifestPublicKey = manifestPublicKey
             self.appVersion = appVersion
             self.modelsDirectory = modelsDirectory
-            self.architecture = architecture
         }
 
         /// What is missing for downloads to work (empty = ready).
@@ -129,8 +123,7 @@ public actor ModelDownloader {
 
     public func plan(_ manifest: PackManifest, wanted: Set<String>) -> InstallPlan {
         InstallPlan.compute(manifest: manifest, wanted: wanted, installed: installedPacks(),
-                            architecture: configuration.architecture, appVersion: configuration.appVersion,
-                            runtime: configuration.runtime)
+                            appVersion: configuration.appVersion)
     }
 
     /// Small object (manifest, signature), retried like the archives.
@@ -231,14 +224,7 @@ public actor ModelDownloader {
         let pack = step.pack
         let fm = FileManager.default
         try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
-        var archives: [(archive: PackManifest.Archive, file: URL)] = []
-        if step.includesBase {
-            archives.append((pack.archive, downloads.appending(path: "\(pack.id)-\(pack.version).aea")))
-        }
-        if let addOn = step.addOn {
-            archives.append((addOn.archive,
-                             downloads.appending(path: "\(pack.id)-\(pack.version).\(addOn.architecture)-\(addOn.version).aea")))
-        }
+        let archives = [(archive: pack.archive, file: downloads.appending(path: "\(pack.id)-\(pack.version).aea"))]
         // Partial downloads of other versions of this pack are useless now.
         let keep = Set(archives.map(\.file.lastPathComponent))
         for stale in (try? fm.contentsOfDirectory(atPath: downloads.path)) ?? []
@@ -272,11 +258,8 @@ public actor ModelDownloader {
         try Self.swap(step, stage: stage, models: models)
 
         var record = installedPacks()
-        let installedFiles = (step.includesBase ? pack.files.map(\.path) : record.packs[pack.id]?.files ?? [])
-            + (step.addOn?.files.map(\.path) ?? [])
-        record.packs[pack.id] = InstalledPacks.Entry(
-            id: pack.id, version: pack.version, addOn: step.addOn?.architecture, addOnVersion: step.addOn?.version,
-            installedBytes: pack.installedBytes + (step.addOn?.installedBytes ?? 0), files: installedFiles)
+        record.packs[pack.id] = InstalledPacks.Entry(id: pack.id, version: pack.version, installedBytes: pack.installedBytes,
+                                                     files: pack.files.map(\.path))
         try record.save(to: self.models)
         for file in files { try? fm.removeItem(at: file) }
         events(.installed(pack: pack.id, version: pack.version))
@@ -299,8 +282,7 @@ public actor ModelDownloader {
         let stage = staging.appending(path: "\(step.pack.id)-\(UUID().uuidString)")
         do {
             for archive in archives { try PackArchive.extract(archive, to: stage, key: symmetric) }
-            let expected = (step.includesBase ? step.pack.files : []) + (step.addOn?.files ?? [])
-            for file in expected {
+            for file in step.pack.files {
                 let url = stage.appending(path: file.path)
                 guard fm.fileExists(atPath: url.path) else { throw DeliveryError.missingFile(file.path) }
                 guard PackArchive.size(of: url) == file.size else { throw DeliveryError.sizeMismatch(file.path) }
@@ -312,23 +294,15 @@ public actor ModelDownloader {
         return stage
     }
 
-    /// Puts an extracted `stage` in place: the whole pack directory in one rename, or only the add-on's entries.
+    /// Puts an extracted `stage` in place: the whole pack directory in one rename (an update's old files, e.g. the
+    /// Core AI files of an older app, go with the old directory).
     static func swap(_ step: InstallPlan.Step, stage: URL, models: URL) throws {
         let fm = FileManager.default
         let target = models.appending(path: step.pack.id)
-        if step.includesBase {
-            if fm.fileExists(atPath: target.path) {
-                _ = try fm.replaceItemAt(target, withItemAt: stage)
-            } else {
-                try fm.moveItem(at: stage, to: target)
-            }
+        if fm.fileExists(atPath: target.path) {
+            _ = try fm.replaceItemAt(target, withItemAt: stage)
         } else {
-            for file in step.addOn?.files ?? [] {
-                let destination = target.appending(path: file.path)
-                try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
-                try fm.moveItem(at: stage.appending(path: file.path), to: destination)
-            }
+            try fm.moveItem(at: stage, to: target)
         }
     }
 

@@ -1,5 +1,7 @@
 # Whisper large-v3-turbo → Core AI (reference baseline)
 
+> **0.2.5:** the Core AI runtime and this directory's exporter (`.aimodel`, coreai-torch / coreai-opt) were removed; only this record of the measurements remains. Everything below is historical.
+
 Run 2026-10-05 on an M4 (24 GB) with macOS 27. `coreai-torch 0.4.3`, `coreai-opt 0.3.0`, `coreai-core 1.0.0b3`, torch 2.13, transformers 4.57.3.
 Other heavy jobs were running on the machine at the same time, so treat the timings as rough.
 

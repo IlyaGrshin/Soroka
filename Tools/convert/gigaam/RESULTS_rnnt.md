@@ -1,5 +1,7 @@
 # GigaAM-v3 e2e_rnnt → Core AI
 
+> **0.2.5:** the Core AI exporter (`.aimodel`, coreai-torch / coreai-opt) was removed; the model ships as Core ML only (`coreml/export.py`, see `../README.md`). Numbers and commands below that concern `.aimodel` are historical; scripts they name may no longer exist.
+
 Source: `ai-sage/GigaAM-v3`, revision `e2e_rnnt`, MIT license. The encoder is the same 16-layer Conformer as e2e_ctc (d = 768, rotary attention, conv1d subsampling ×4, 40 ms frames). The CTC head is replaced by an RNN-T head:
 
 - **Prediction network:** Embedding(1025, 320), then a 1-layer LSTM with 320 units.

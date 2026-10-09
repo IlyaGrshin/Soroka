@@ -1,5 +1,7 @@
 # Nemotron 3 Diarization → Core AI: results
 
+> **0.2.5:** the Core AI exporter (`.aimodel`, coreai-torch / coreai-opt) was removed; the model ships as Core ML only (`coreml/export.py`, see `../README.md`). Numbers and commands below that concern `.aimodel` are historical; scripts they name may no longer exist.
+
 NVIDIA **Nemotron 3 Diarization** (streaming Sortformer, 31-layer RoPE Transformer, 99.3 M params, up to 8 speakers
 ordered by first arrival, 10 ms output) converted to Core AI and wrapped as `NemotronDiarizer` (Swift,
 `SorokaInference/Diarization`). M4, macOS 27.0, coreai-torch 0.4.3 / coreai-opt 0.3.0. Other agents were loading the

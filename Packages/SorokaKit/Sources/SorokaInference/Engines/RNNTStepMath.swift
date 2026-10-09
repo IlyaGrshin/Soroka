@@ -3,9 +3,9 @@ import Foundation
 import SorokaCore
 
 /// RNN-T prediction network (1-layer LSTM + output linear) and joint `Linear(relu(enc + dec))` on the CPU with
-/// Accelerate, replacing one Core AI call per step (~30 µs of runtime overhead each, see `GigaAMRNNTEngine`).
+/// Accelerate, replacing one model call per step (~30 µs of runtime overhead each on Core AI, see `GigaAMRNNTEngine`).
 ///
-/// Weights are the fp16 values the Core AI `step_fp16` asset holds (`Tools/convert/gigaam/export_rnnt_weights.py`).
+/// Weights are the fp16 values the `step_fp16` asset holds (`Tools/convert/gigaam/export_rnnt_weights.py`).
 /// The math is fp32 while the asset computes in fp16, so logits differ slightly; the greedy decoder resolves near-ties
 /// with the asset's own `joint` (see `GigaAMRNNTEngine.DecodeMode.hybrid`).
 public struct RNNTStepMath: Sendable {
@@ -57,7 +57,7 @@ public struct RNNTStepMath: Sendable {
         inputGates = table
     }
 
-    /// LSTM state + projected prediction-network output, all rounded to fp16 like the Core AI asset's I/O.
+    /// LSTM state + projected prediction-network output, all rounded to fp16 like the asset's I/O.
     public struct State: Sendable {
         public var h: [Float]
         public var c: [Float]
@@ -70,7 +70,7 @@ public struct RNNTStepMath: Sendable {
     }
 
     /// One prediction-network step (`decoder` function of the asset). Scalar `expf`/`tanhf`: a vectorized
-    /// σ(x) = ½·tanh(x/2) + ½ flipped one FLEURS transcript against the Core AI path (state drift), this did not.
+    /// σ(x) = ½·tanh(x/2) + ½ flipped one FLEURS transcript against the model path (state drift), this did not.
     public func predict(_ token: Int, _ state: State) -> State {
         let n = hidden
         var gates = Array(inputGates[token * 4 * n..<(token + 1) * 4 * n])

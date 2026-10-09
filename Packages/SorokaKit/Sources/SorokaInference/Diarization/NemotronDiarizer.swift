@@ -4,7 +4,7 @@ import SorokaCore
 import SorokaMetrics
 
 /// NVIDIA Nemotron 3 Diarization (OpenMDW-1.1; streaming Sortformer, RoPE Transformer, up to 8 speakers ordered by
-/// first arrival) on Core AI. Port of `Tools/convert/nemotron_diar/stream.py` (itself equal to NeMo: max|Δp| 2e-9 in
+/// first arrival) on Core ML. Port of `Tools/convert/nemotron_diar/stream.py` (itself equal to NeMo: max|Δp| 2e-9 in
 /// fp32): NeMo log-mel (128, pre-emphasis, no normalization) → 8-frame stacking + projection (CPU) → one static-shape
 /// model step per chunk on the sequence [speaker cache | FIFO | chunk | right context] → Arrival-Order Speaker Cache
 /// bookkeeping (FIFO pops, score-based cache compression) in Swift.
@@ -39,7 +39,7 @@ public final class NemotronDiarizer: @unchecked Sendable {
     /// - Parameters:
     ///   - directory: folder with the step asset and `window.f32`, `mel_filters.f32`, `pre_encode.f32`, `silence.f32`.
     ///   - computeUnit: the step is ANE-friendly (static shapes, channels-first layout): ~21 ms per step on M4 (fp16).
-    public init(directory: URL, file: String = "nemotron_diar_low_fp16.aimodel",
+    public init(directory: URL, file: String = "nemotron_diar_very_low_pal6.mlmodelc",
                 computeUnit: ComputeUnit? = .neuralEngine) async throws {
         let runner = try await ModelRuntime.load(url: directory.appending(path: file), computeUnit: computeUnit)
         guard let n = runner.inputShape("mask")?.last, let config = Config.all.first(where: { $0.staticFrames == n }) else {

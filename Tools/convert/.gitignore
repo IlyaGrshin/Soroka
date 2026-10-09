@@ -3,3 +3,4 @@
 */out/*.aimodel
 *.wav
 *.aiff
+.dev_models/

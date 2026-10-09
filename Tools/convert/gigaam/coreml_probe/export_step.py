@@ -1,9 +1,9 @@
-"""GigaAM v3 e2e_rnnt decoder + joint step (the Core AI `gigaam_v3_e2e_rnnt_step_fp16.aimodel`) -> Core ML.
+"""GigaAM v3 e2e_rnnt decoder + joint step (`gigaam_v3_e2e_rnnt_step_fp16`, first a Core AI asset) -> Core ML.
 
     uv run export_step.py        # -> out/step_fp16.mlpackage + .mlmodelc (functions decoder, joint; fp16, for CPU)
 
-Same modules as ../export_rnnt.py (rnnt_common.Decoder: one explicit LSTM step with the joint's prediction linear;
-rnnt_common.Joint: Linear(relu(enc + dec))) and the same IO as the Core AI step asset:
+Modules rnnt_common.Decoder (one explicit LSTM step with the joint's prediction linear) and rnnt_common.Joint
+(Linear(relu(enc + dec))), with the IO of the shipped step model:
     decoder: token int32 [1,1], h fp16 [1,1,320], c fp16 [1,1,320] -> decoder_out fp16 [1,320], h_out, c_out
     joint:   encoder_frame fp16 [1,320], decoder_out fp16 [1,320]   -> token_logits fp16 [1,1025]
 The app runs the hybrid decoder (joint in Swift from rnnt_step_weights.f16, LSTM step in the model), so only

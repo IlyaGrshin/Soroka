@@ -1,4 +1,3 @@
-import CoreAI
 import Foundation
 import SorokaAudio
 import SorokaCore
@@ -6,7 +5,6 @@ import SorokaInference
 import SorokaMetrics
 import SorokaPipelines
 import SorokaCalls
-import SorokaReference
 import SorokaText
 
 enum Output {
@@ -90,12 +88,12 @@ enum DictationPerfSuite {
         let repeats = args.int("repeat", default: 10)
         let warmup = args.int("warmup", default: 2)
         let incremental = !args.flag("no-incremental")
-        // --vad energy|<path to Silero explicit-state .aimodel> (default: energy)
+        // --vad energy|<path to Silero explicit-state .mlmodelc> (default: energy)
         let vad: any VoiceActivityDetector = try await {
             if let path = args.string("vad"), path != "energy" { return try await SileroVAD(modelURL: URL(filePath: path)) }
             return EnergyVAD()
         }()
-        // --smart-turn <smart_turn_v3_2_fp16.aimodel> [--turn-compute ane|cpu] [--turn-threshold 0.7]
+        // --smart-turn <smart_turn_v3_2_fp16.mlmodelc> [--turn-compute ane|cpu] [--turn-threshold 0.7]
         // [--turn-pause 0.2] [--incomplete-pause 0.35]: semantic end-of-utterance commits (off by default).
         let turnDetector: (any TurnDetector)? = try await {
             guard let path = args.string("smart-turn") else { return nil }
@@ -371,66 +369,20 @@ enum ModelLoadSuite {
     }
 }
 
-/// One `CoreAIRunner` load as the app does it: where the model came from (AOT `.aimodelc`, cache, JIT) and how long.
-/// `--prewarm 1` starts `CoreAIRunner.prewarm` first and then creates the runner (it must wait, not specialize twice).
+/// One model load as the app does it (`CoreMLRunner`): compile and load time per function, the runner with the app's
+/// CPU bridge and its handover, Core ML's program cache size (`RunnerLoadCoreML.swift`).
 enum RunnerLoadSuite {
     static func run(_ args: Arguments) async throws {
         let url = URL(filePath: try args.require("model"))
-        let unit = EngineFactory.computeUnit(args.string("compute"))
         let only = args.string("only").map { Set($0.split(separator: ",").map(String.init)) }
-        if url.pathExtension == "mlmodelc" { return try await coreML(url: url, unit: unit, only: only, args: args) }
-        guard #available(macOS 27, *) else { throw ModelRuntime.unavailable() }
-        print("device architecture:", AIModel.deviceArchitectureName, "· process:", ProcessInfo.processInfo.processName)
-        print("aimodelc:", AOTModel.compiledURL(for: url, options: unit.map { SpecializationOptions(preferredComputeUnitKind: $0.coreAI) } ?? .default)?.lastPathComponent ?? "none")
-        let start = Timestamp.now()
-        var prewarm: Task<Void, Never>?
-        if args.int("prewarm", default: 0) == 1 {
-            prewarm = CoreAIRunner.prewarm([ModelPrewarmRequest(url: url, computeUnit: unit, only: only)])
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        let bridge = args.string("cpu-bridge").flatMap(Int.init).map { Duration.milliseconds($0) }
-        let runner = try await CoreAIRunner(url: url, computeUnit: unit?.coreAI, only: only, cpuBridgeAfter: bridge)
-        print(String(format: "runner: %@ in %.1f ms (since start %.1f ms), functions %@, on CPU bridge: %@",
-                     runner.loadSource.rawValue, runner.loadMilliseconds, start.milliseconds(to: .now()),
-                     runner.functionNames.joined(separator: ","), await runner.isBridgedOnCPU ? "yes" : "no"))
-        let shapes = runner.inputNames.compactMap { name in runner.inputShape(name).map { (name, $0) } }
-        if shapes.count == runner.inputNames.count, shapes.allSatisfy({ $0.1.allSatisfy { $0 > 0 } }) {
-            // Same input through the bridge and (after the handover) the ANE. Scalar inputs (lengths) get the
-            // last dimension of the first tensor input.
-            let full = shapes.first { $0.1.reduce(1, *) > 1 }?.1.last ?? 1
-            var input: [String: (values: [Float], shape: [Int])] = [:]
-            for (name, shape) in shapes {
-                let n = shape.reduce(1, *)
-                input[name] = (n == 1 ? [Float(full)] : (0..<n).map { Float(sin(Double($0) * 0.01)) }, shape)
-            }
-            // Debug: real input from files (`--features <raw f16 file, the first input's shape> --length <n>`),
-            // first output dumped as raw f32 (`--dump <file>`) — to compare with the Python converter's run.
-            if let path = args.string("features"), let first = shapes.first {
-                let data = try Data(contentsOf: URL(filePath: path))
-                let halves = data.withUnsafeBytes { Array($0.bindMemory(to: Float16.self)) }
-                input[first.0] = (halves.map(Float.init), first.1)
-                if let n = args.string("length").flatMap(Double.init), let scalar = shapes.first(where: { $0.1.reduce(1, *) == 1 }) {
-                    input[scalar.0] = ([Float(n)], scalar.1)
-                }
-            }
-            let first = try await runner.run(inputs: input, output: runner.outputNames[0])
-            if let dump = args.string("dump") {
-                try first.values.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: URL(filePath: dump))
-            }
-            while await runner.isBridgedOnCPU { try await Task.sleep(for: .milliseconds(100)) }
-            print(String(format: "on ANE after %.1f ms", start.milliseconds(to: .now())))
-            let second = try await runner.run(inputs: input, output: runner.outputNames[0])
-            let diff = zip(first.values, second.values).map { abs($0 - $1) }.max() ?? 0
-            print("max |output before − after handover| =", diff, "of max", second.values.map(abs).max() ?? 0)
-        }
-        await prewarm?.value
+        try await coreML(url: url, unit: EngineFactory.computeUnit(args.string("compute")), only: only, args: args)
     }
 }
 
 /// Live-caption quality/compute: stream each file through Parakeet Unified's buffered streaming encoder
 /// (as fast as possible, 160 ms feeds) and score the streamed transcript; `live.hop_ms` is compute per hop
 /// (must stay below the hop duration; user-visible latency ≈ lookahead + hop compute).
-///   soroka-bench asr-stream --model …/parakeet_unified_en_ane_pal6.aimodel --latency 560ms --manifest … --out dir
+///   soroka-bench asr-stream --model …/parakeet_unified_en_ane_pal6.mlmodelc --latency 560ms --manifest … --out dir
 ///                           [--hop 0.16] [--volatile 1|0]   # simulated real time: live.first_seen_ms / live.committed_ms
 ///                           # (word end → first shown / committed), live.flicker_per_min; --volatile 0: no lookahead tail
 enum StreamSuite {
@@ -519,7 +471,7 @@ enum StreamSuite {
 /// Per word (final transcript): latency audio (word end) → first shown correctly at its position (`live.partial_ms`)
 /// (`live.first_seen_ms`: any word first shown at its position) and → committed (`live.committed_ms`); `live.flicker_per_min` = displayed words later rewritten, per audio minute.
 ///   soroka-bench asr-stream --engine gigaam-rnnt --model …/e2e_rnnt_pal6 --step-dir …/e2e_rnnt_fused --hop 0.32
-///                           [--vad <silero .aimodel>] [--max-window 9.9] [--min-pause 0.4] --manifest … --out dir
+///                           [--vad <silero .mlmodelc>] [--max-window 9.9] [--min-pause 0.4] --manifest … --out dir
 enum GigaAMStreamSuite {
     static func run(_ args: Arguments) async throws {
         let manifestURL = try ManifestItem.resolve(args.require("manifest"))
@@ -680,10 +632,11 @@ enum CallSimSuite {
         var transcript = CallTranscript(startedAt: Date(), duration: duration, app: "simulation", language: .ru,
                                         engine: engine.descriptor.variantKey, segments: segments)
         if let dir = args.string("diarize") {
-            // Final pass: diarize the app channel, then recognize per speaker turn (mic stays "Я").
-            guard #available(macOS 27, *) else { throw ModelRuntime.unavailable() }
-            let diarizer = try await PyannoteDiarizer(directory: URL(filePath: dir))
-            let turns = try await diarizer.diarize(CallFinalPass.diarizationInput(system.samples))
+            // Final pass as the app runs it: Nemotron over the app channel, then recognition per speaker turn (mic
+            // stays "Я"). --diarize <nemotron_diar dir> [--diarize-file nemotron_diar_very_low_pal6.mlmodelc]
+            let nemotron = try await NemotronDiarizer(directory: URL(filePath: dir),
+                                                      file: args.string("diarize-file", default: "nemotron_diar_very_low_pal6.mlmodelc"))
+            let turns = try await CallFinalPass.diarize(system.samples, nemotron: nemotron)
             let remote = try await CallFinalPass.transcribeByTurns(system.samples, turns: turns, engine: engine, language: .ru)
             transcript = CallTranscript(id: transcript.id, startedAt: transcript.startedAt, duration: duration,
                                         app: transcript.app, language: .ru, engine: transcript.engine,
@@ -700,50 +653,37 @@ enum CallSimSuite {
 }
 
 /// Offline diarization → RTTM (compare with the Python reference via pyannote.metrics).
-///   soroka-bench diarize --dir Tools/convert/diarization/out/pyannote --audio x.wav --rttm out.rttm
-///   soroka-bench diarize --engine nemotron --dir Tools/convert/nemotron_diar/out/coreai \
-///       [--file nemotron_diar_low_fp16.aimodel] [--compute ane|cpu] [--bridge 0.5] \
+///   soroka-bench diarize --dir <nemotron_diar dir> --audio x.wav --rttm out.rttm
+///   soroka-bench diarize --dir <nemotron_diar dir> \
+///       [--file nemotron_diar_very_low_pal6.mlmodelc] [--compute ane|cpu] [--bridge 0.5] \
 ///       --manifest Bench/manifests/diar_ami.jsonl --out <run dir> [--dump-probs true]
 /// Manifest mode writes <id>.rttm + <id>.json (audio_s, latency, ms_per_audio_s, speakers — the format of
 /// Bench/scripts/score_live_diar.py) per item; `--dump-probs` also writes the 10 ms probabilities <id>.f32 [T, 8].
 enum DiarizeSuite {
     struct Item: Decodable { var id: String; var audio: String }
 
-    enum Diarizer {
-        /// pyannote / LS-EEND (SorokaReference, Core AI only): turns of a whole recording + label latency.
-        case reference(@Sendable ([Float]) async throws -> [SpeakerTurn], latency: Double)
-        case nemotron(NemotronDiarizer, bridge: Double)
+    /// Nemotron 3 Diarization (pyannote and LS-EEND ran on Core AI and were removed with it in 0.2.5).
+    struct Diarizer {
+        var model: NemotronDiarizer
+        var bridge: Double
     }
 
     static func make(_ args: Arguments) async throws -> Diarizer {
         let dir = URL(filePath: try args.require("dir"))
-        switch args.string("engine") {
-        case "ls-eend":
-            guard #available(macOS 27, *) else { throw ModelRuntime.unavailable() }
-            let model = try await LSEENDDiarizer(directory: dir, file: args.string("file", default: "ls_eend_dih3_step_fp16.aimodel"))
-            return .reference({ try await model.diarize($0) }, latency: 0.95)
-        case "nemotron":
-            let unit = EngineFactory.computeUnit(args.string("compute")) ?? .neuralEngine
-            let model = try await NemotronDiarizer(directory: dir, file: args.string("file", default: "nemotron_diar_low_fp16.aimodel"),
-                                                   computeUnit: unit)
-            return .nemotron(model, bridge: args.double("bridge", default: 0))
-        default:
-            guard #available(macOS 27, *) else { throw ModelRuntime.unavailable() }
-            let model = try await PyannoteDiarizer(directory: dir)
-            return .reference({ try await model.diarize($0) }, latency: 0)
-        }
+        let engine = args.string("engine", default: "nemotron")
+        guard engine == "nemotron" else { throw BenchError.unknownEngine("diarizer \(engine) (only nemotron since 0.2.5)") }
+        let unit = EngineFactory.computeUnit(args.string("compute")) ?? .neuralEngine
+        let model = try await NemotronDiarizer(directory: dir, file: args.string("file", default: "nemotron_diar_very_low_pal6.mlmodelc"),
+                                               computeUnit: unit)
+        return Diarizer(model: model, bridge: args.double("bridge", default: 0))
     }
 
-    /// Turns + (Nemotron only) 10 ms probabilities and the per-step latency.
+    /// Turns, 10 ms probabilities and the per-step latency.
     static func diarize(_ d: Diarizer, _ audio: [Float]) async throws -> (turns: [SpeakerTurn], probs: [[Float]]?, latency: Double) {
-        switch d {
-        case .reference(let diarize, let latency): return (try await diarize(audio), nil, latency)
-        case .nemotron(let m, let bridge):
-            let stream = try m.makeStream()
-            _ = try await stream.feed(audio)
-            _ = try await stream.finish()
-            return (NemotronDiarizer.turns(stream.activity, bridge: bridge), stream.activity, m.config.latencySeconds)
-        }
+        let stream = try d.model.makeStream()
+        _ = try await stream.feed(audio)
+        _ = try await stream.finish()
+        return (NemotronDiarizer.turns(stream.activity, bridge: d.bridge), stream.activity, d.model.config.latencySeconds)
     }
 
     static func rttm(_ turns: [SpeakerTurn], uri: String) -> String {
@@ -896,8 +836,8 @@ enum CallsListSuite {
 
 /// Quiet speakers through the call paths. Manifest items are joined into "calls" of `--group` utterances with
 /// `--gap` s pauses (gap filled with white noise at `--gap-db` dBFS) and fed to `CallTranscriber` (Silero VAD →
-/// segment → ASR, the live "Собеседники" path) and, with `--diarize`, to the post-call pass (pyannote →
-/// `CallFinalPass`). `--normalize 0` turns `VADInputNormalizer` off (before), default on. One hypothesis per call
+/// segment → ASR, the live "Собеседники" path) and, with `--diarize <nemotron_diar dir>`, to the post-call pass
+/// (Nemotron → `CallFinalPass`, `--diarize-file`). `--normalize 0` turns `VADInputNormalizer` off (before), default on. One hypothesis per call
 /// → hypotheses.jsonl (live) / final/hypotheses.jsonl (post-call), scored by `scripts/score.py`.
 ///   soroka-bench call-vad --manifest … --engine parakeet --model … --compute ane --vad <silero> [--diarize <dir>]
 /// `--noise-only true`: 60 s each of digital silence and synthetic noise (white −70/−55/−45, brown −50 dBFS) →
@@ -908,11 +848,16 @@ enum CallVADSuite {
         try await engine.prepare()
         let normalize = args.string("normalize", default: "1") != "0"
         let vadPath = try args.require("vad")
-        var diarizer: (@Sendable ([Float]) async throws -> [SpeakerTurn])?  // PyannoteDiarizer (Core AI only)
+        var diarizer: (@Sendable ([Float]) async throws -> [SpeakerTurn])?
         if let path = args.string("diarize") {
-            guard #available(macOS 27, *) else { throw ModelRuntime.unavailable() }
-            let model = try await PyannoteDiarizer(directory: URL(filePath: path))
-            diarizer = { try await model.diarize($0) }
+            let model = try await NemotronDiarizer(directory: URL(filePath: path),
+                                                   file: args.string("diarize-file", default: "nemotron_diar_very_low_pal6.mlmodelc"))
+            diarizer = { audio in
+                let stream = try model.makeStream()
+                _ = try await stream.feed(audio)
+                _ = try await stream.finish()
+                return NemotronDiarizer.exclusiveTurns(stream.activity, bridge: 1.0)
+            }
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]

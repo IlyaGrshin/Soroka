@@ -1,14 +1,14 @@
-"""Probe: Nemotron 3 Diarization streaming step (shipped `nemotron_diar_very_low_pal6.aimodel` graph) -> Core ML.
+"""Probe: Nemotron 3 Diarization streaming step (graph of the then shipped Core AI asset, very_low pal6) -> Core ML.
 
     uv run export.py --layers 2 --variant fp16            # small graph first (ANE compile check)
     uv run export.py --variant pal6                        # -> out/nd_very_low_pal6.mlpackage + .mlmodelc
 
 Graph = ../nd_model.StepANE (ml-ane-transformers layout: [1, C, 1, S], linears as 1x1 conv, per-head einsum attention
 with keys on axis 1, RoPE rotate-half as a grouped 1x1 conv, LayerNorm by hand), static N = 264 + 264 + 6 + 2 = 536
-(`very_low`, 0.64 s). IO = the Core AI asset: embeds fp16 [1, N, 512], mask fp16 [1, N] -> probs fp16 [1, 8N, 8].
+(`very_low`, 0.64 s). IO = that asset's: embeds fp16 [1, N, 512], mask fp16 [1, N] -> probs fp16 [1, 8N, 8].
 pal6 = coremltools palettize_weights after conversion (k-means 6 bit, per_grouped_channel, group 16, threshold 1024),
-with the guards of ../export.py: RoPE tables, rotate-half kernel, proj / hidden / spk weights stay fp16; weights with
-non-finite values or |w| > 100 and LUTs with NaN centroids are skipped (kept fp16).
+with the guards of the Core AI exporter (removed in 0.2.5): RoPE tables, rotate-half kernel, proj / hidden / spk
+weights stay fp16; weights with non-finite values or |w| > 100 and LUTs with NaN centroids are skipped (kept fp16).
 """
 
 from __future__ import annotations

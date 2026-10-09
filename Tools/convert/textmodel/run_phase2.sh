@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Phase 2: rewrite-style prompt (p3) diagnostic, then free disk (only inside textmodel/.hf), then Qwen3-4B summaries.
 cd "$(dirname "$0")"
-PY=../qwen/.venv/bin/python
+uv sync -q
+PY=.venv/bin/python
 run() { local t=${@[-1]}; echo "=== $* $(date +%T)"; "$@" > runs/log_$t.txt 2>&1 && echo "ok $t $(date +%T)" || echo "FAILED $t (see runs/log_$t.txt)"; }
 run $PY cleanup.py Qwen/Qwen3-1.7B p3 qwen3_1.7b_p3
 run $PY cleanup.py Vikhrmodels/QVikhr-3-1.7B-Instruction-noreasoning p3 qvikhr3_1.7b_p3

@@ -96,7 +96,7 @@ final class ModelDelivery {
     private(set) var isBackgroundRun = false
     /// The background run was paused by `PackUpdater` (a call, Low Power Mode), not by the user.
     @ObservationIgnored private var pausedByUpdater = false
-    /// Packs of the running run that replace installed files (updates, add-ons).
+    /// Packs of the running run that replace installed files (updates).
     @ObservationIgnored private var replacing: Set<String> = []
 
     private(set) var manifest: PackManifest?
@@ -138,12 +138,9 @@ final class ModelDelivery {
         let base = (info["SorokaModelsURL"] as? String).flatMap(URL.init(string:)) ?? URL(string: "about:blank")!
         let publicKey = (info["SorokaManifestPublicKey"] as? String).flatMap { Data(base64Encoded: $0) } ?? Data()
         let version = info["CFBundleShortVersionString"] as? String ?? "0"
-        var configuration = ModelDownloader.Configuration(
+        let configuration = ModelDownloader.Configuration(
             baseURL: base, hmacKey: NestCredentials.hmacKey, packKey: NestCredentials.packKey,
-            manifestPublicKey: publicKey, appVersion: version, modelsDirectory: ModelLocator.modelsDirectory,
-            architecture: ModelRuntime.deviceArchitectureName)
-        // Core ML (every OS unless Core AI is forced): the packs' `.mlmodelc` variants where the manifest has them.
-        configuration.runtime = ModelRuntime.active == .coreML ? ModelRuntime.Kind.coreML.rawValue : nil
+            manifestPublicKey: publicKey, appVersion: version, modelsDirectory: ModelLocator.modelsDirectory)
         self.configuration = configuration
         let foreground = ModelDownloader(configuration: configuration)
         downloader = foreground
@@ -177,30 +174,30 @@ final class ModelDelivery {
 
     /// Present as development models (symlinks at models/<path>), not installed by the downloader.
     func isDevelopmentInstall(_ id: String) -> Bool {
-        guard installed.packs[id] == nil, let spec = catalog.pack(id)?.forRuntime(configuration.runtime) else { return false }
+        guard installed.packs[id] == nil, let spec = catalog.pack(id) else { return false }
         let literal = spec.files.filter { !$0.contains("*") }
         return !literal.isEmpty && literal.allSatisfy {
             FileManager.default.fileExists(atPath: ModelLocator.modelsDirectory.appending(path: $0).path)
         }
     }
 
-    func isInstalled(_ id: String) -> Bool { installed.packs[id] != nil || isDevelopmentInstall(id) }
+    /// Installed for this app. A pack an older app installed for Core AI (`RuntimeMigration.isLegacy`) holds no model
+    /// this app can load: it counts as not installed until its Core ML files replace it.
+    func isInstalled(_ id: String) -> Bool {
+        installed.packs[id].map { !RuntimeMigration.isLegacy($0) } ?? isDevelopmentInstall(id)
+    }
 
     func updateAvailable(_ id: String) -> Bool {
-        guard let entry = installed.packs[id], let pack = manifest?.pack(id, runtime: configuration.runtime) else { return false }
-        if entry.version != pack.version { return true }
-        if let addOn = pack.addOn(for: configuration.architecture) { return entry.addOnVersion != addOn.version }
-        return false
+        guard let entry = installed.packs[id], !RuntimeMigration.isLegacy(entry),
+              let pack = manifest?.installable(id) else { return false }
+        return entry.version != pack.version
     }
 
     var updates: [String] { catalog.packs.map(\.id).filter(updateAvailable) }
 
-    /// Size on disk once installed (manifest, with this Mac's add-on; catalog estimate before it loads).
+    /// Size on disk once installed (manifest; catalog estimate before it loads).
     func installedSize(_ id: String) -> Int64 {
-        if let pack = manifest?.pack(id, runtime: configuration.runtime) {
-            return pack.installedBytes + (pack.addOn(for: configuration.architecture)?.installedBytes ?? 0)
-        }
-        return catalog.pack(id)?.forRuntime(configuration.runtime).approxBytes ?? 0
+        manifest?.installable(id)?.installedBytes ?? catalog.pack(id)?.approxBytes ?? 0
     }
 
     /// The manifest is loaded, so sizes are exact.
@@ -216,15 +213,13 @@ final class ModelDelivery {
     func plan(_ languages: Set<String>) -> InstallPlan? {
         guard let manifest else { return nil }
         return InstallPlan.compute(manifest: manifest, wanted: wantedPacks(languages), installed: installed,
-                                   architecture: configuration.architecture, appVersion: configuration.appVersion,
-                                   runtime: configuration.runtime)
+                                   appVersion: configuration.appVersion)
     }
 
     /// Download size of the selection before the manifest is loaded (catalog estimates).
     func estimatedDownload(_ languages: Set<String>) -> Int64 {
         if let plan = plan(languages) { return plan.downloadBytes }
-        return wantedPacks(languages).filter { installed.packs[$0] == nil }
-            .compactMap { catalog.pack($0)?.forRuntime(configuration.runtime).approxBytes }.reduce(0, +)
+        return wantedPacks(languages).filter { !isInstalled($0) }.compactMap { catalog.pack($0)?.approxBytes }.reduce(0, +)
     }
 
     /// Disk use of the selection once installed.
@@ -283,7 +278,6 @@ final class ModelDelivery {
         notice = nil
         isBackgroundRun = false
         activeDownloader = downloader
-        let migrating = needsRuntimeMigration
         run = Task {
             defer { run = nil }
             if manifest == nil { await refresh() }
@@ -326,59 +320,43 @@ final class ModelDelivery {
             }
             installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
             freeBytes = Self.freeSpace()
-            noteMigrationFinished(wasMigrating: migrating)
             if !plan.isEmpty { NotificationCenter.default.post(name: .modelPacksChanged, object: nil) }
         }
     }
 
     // MARK: Runtime migration
 
-    /// UserDefaults: every pack moved to this runtime's variant; Core AI's cache of this app is removed at the next
-    /// launch (`removeCoreAICacheIfPending`), when no Core AI model of the old files can still be loaded.
-    static let coreAICachePendingKey = "coreAICacheRemovalPending"
+    /// Some installed packs hold only Core AI files, installed by an app up to 0.2.3 on macOS 27 (`RuntimeMigration`).
+    /// This app cannot load them: dictation waits for their Core ML variant.
+    var needsRuntimeMigration: Bool { !RuntimeMigration.legacyPacks(installed).isEmpty }
 
-    /// Some installed packs hold files for another runtime: on macOS 27, the base (Core AI) files an app before Core ML
-    /// everywhere installed (`RuntimeMigration`). They keep working (`ModelRuntime.coreAIFallback`) until migrated.
-    var needsRuntimeMigration: Bool {
-        !RuntimeMigration.packsToMigrate(installed: installed, runtime: configuration.runtime).isEmpty
-    }
-
-    /// Downloads this runtime's variant of the packs installed for another one, as a visible run: the setup progress
-    /// (menu, onboarding) shows the download, then the recognizer's preparation for the Neural Engine. The old files stay
-    /// in use until each pack's new directory replaces them between sessions, which also deletes them. Not during
-    /// first-run setup (its own run installs the right variant), nor while another run owns the downloader.
+    /// Downloads the Core ML variant of the packs an older app installed for Core AI, as a visible run: the setup
+    /// progress (menu, onboarding) shows the download, then the recognizer's preparation for the Neural Engine. Each
+    /// pack's new directory replaces the old one, which deletes the Core AI files. Not during first-run setup (its own
+    /// run installs the right files), nor while another run owns the downloader.
     func migrateRuntimeIfNeeded() async {
         installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
         guard run == nil, activity != .paused, needsRuntimeMigration else { return }
         guard let manifest = await checkManifest(), run == nil else { return }
-        let plan = RuntimeMigration.plan(manifest: manifest, installed: installed,
-                                         appVersion: configuration.appVersion, runtime: configuration.runtime)
+        let plan = RuntimeMigration.plan(manifest: manifest, installed: installed, appVersion: configuration.appVersion)
         deliveryLog.info("runtime migration: \(plan.steps.map(\.id), privacy: .public), blocked \(plan.blocked.keys.sorted(), privacy: .public)")
-        guard !plan.steps.isEmpty else { return }
+        guard !plan.steps.isEmpty || !plan.blocked.isEmpty else { return }
         apply(plan)
     }
 
-    /// A run that started with packs to migrate left none: Core AI's cache of this app goes at the next launch.
-    private func noteMigrationFinished(wasMigrating: Bool) {
-        guard wasMigrating, !needsRuntimeMigration, ModelRuntime.active == .coreML else { return }
-        UserDefaults.standard.set(true, forKey: Self.coreAICachePendingKey)
-    }
-
-    /// At launch, after a finished migration: removes Core AI's specialization cache of this app
-    /// (`~/Library/Caches/coreai-cache/<OS build>/<bundle ID>`, 1 GB and more), unused on Core ML. Only this bundle ID's
-    /// directories (`RuntimeMigration.coreAICacheDirectories`); never the shared or system caches.
-    static func removeCoreAICacheIfPending() {
-        guard UserDefaults.standard.bool(forKey: coreAICachePendingKey) else { return }
-        guard ModelRuntime.active == .coreML, let bundleID = Bundle.main.bundleIdentifier,
-              bundleID.hasPrefix("com.grshn.soroka") else { return }
-        UserDefaults.standard.removeObject(forKey: coreAICachePendingKey)
+    /// At launch: removes what Core AI left for this app, unused since 0.2.5: its specialization cache
+    /// (`~/Library/Caches/coreai-cache/<OS build>/<bundle ID>`, 1 GB and more; only this bundle ID's directories, never
+    /// the shared or system caches) and the AOT load markers (`~/Library/Caches/Soroka/aot-guard`). Nothing to do on
+    /// later launches.
+    static func removeCoreAILeftovers() {
+        guard let bundleID = Bundle.main.bundleIdentifier, bundleID.hasPrefix("com.grshn.soroka") else { return }
         Task.detached(priority: .utility) {
-            for directory in RuntimeMigration.coreAICacheDirectories(caches: URL.cachesDirectory, bundleID: bundleID) {
+            for directory in RuntimeMigration.coreAILeftovers(caches: URL.cachesDirectory, bundleID: bundleID) {
                 do {
                     try FileManager.default.removeItem(at: directory)
-                    deliveryLog.info("Core AI cache removed: \(directory.deletingLastPathComponent().lastPathComponent, privacy: .public)")
+                    deliveryLog.info("Core AI leftovers removed: \(directory.lastPathComponent, privacy: .public)")
                 } catch {
-                    deliveryLog.error("Core AI cache: \(String(describing: error), privacy: .public)")
+                    deliveryLog.error("Core AI leftovers: \(String(describing: error), privacy: .public)")
                 }
             }
         }
@@ -394,7 +372,6 @@ final class ModelDelivery {
         notice = nil
         isBackgroundRun = true
         pausedByUpdater = false
-        let migrating = needsRuntimeMigration
         activeDownloader = backgroundDownloader
         replacing = Set(plan.steps.map(\.id))
         for step in plan.steps { stages[step.id] = .waiting }
@@ -431,7 +408,6 @@ final class ModelDelivery {
         }
         installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
         freeBytes = Self.freeSpace()
-        noteMigrationFinished(wasMigrating: migrating)
         if outcome == .installed { postPacksChanged(replaced: plan.steps.map(\.id)) }
         return outcome
     }

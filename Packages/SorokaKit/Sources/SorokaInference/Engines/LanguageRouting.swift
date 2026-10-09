@@ -102,10 +102,10 @@ public final class LanguageRoutedEngine: ASREngine, Sendable {
         let parts = [recognizers.ru?.descriptor, recognizers.en?.descriptor].compactMap { $0 }
         guard !parts.isEmpty else {
             return recognizers.fallback?.descriptor
-                ?? EngineDescriptor(id: "none", languages: [], backend: .coreAI, quantization: "none", sizeBytes: 0, streaming: false)
+                ?? EngineDescriptor(id: "none", languages: [], backend: .coreML, quantization: "none", sizeBytes: 0, streaming: false)
         }
         return EngineDescriptor(id: parts.map(\.id).joined(separator: "+"), languages: Set(parts.flatMap(\.languages)),
-                                backend: .coreAI, quantization: parts.map(\.quantization).joined(separator: "+"),
+                                backend: .coreML, quantization: parts.map(\.quantization).joined(separator: "+"),
                                 sizeBytes: parts.map(\.sizeBytes).reduce(0, +), streaming: false)
     }
 

@@ -1,12 +1,12 @@
 import Foundation
 import Synchronization
 
-/// One model load by `CoreAIRunner` (a runner's init or a prewarm request): the asset and its compute unit.
+/// One model load by `CoreMLRunner` (a runner's init or a prewarm request): the asset and its compute unit.
 public struct ModelLoad: Sendable, Hashable, Identifiable {
     /// Unique per load in this process.
     public let id: UInt64
     public let url: URL
-    /// `ComputeUnitKind` description ("neuralEngine", "cpu", "gpu") or "default".
+    /// `ComputeUnit` description ("neuralEngine", "cpu", "gpu") or "default".
     public let unit: String
 
     public init(id: UInt64, url: URL, unit: String) {
@@ -15,18 +15,18 @@ public struct ModelLoad: Sendable, Hashable, Identifiable {
         self.unit = unit
     }
 
-    /// Asset file name, e.g. `gigaam_v3_e2e_rnnt_fp16_ane.aimodel`.
+    /// Asset file name, e.g. `gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc`.
     public var file: String { url.lastPathComponent }
 }
 
 /// Lifecycle of a `ModelLoad`. A load goes `queued?` → `started` → `cpuBridged?` → `ready` | `failed`.
 public struct ModelLoadEvent: Sendable, Equatable {
     public enum Kind: Sendable, Equatable {
-        /// Waiting behind other prewarm requests (`CoreAIRunner.prewarm`).
+        /// Waiting behind other prewarm requests (`CoreMLRunner.prewarm`).
         case queued
-        /// Loading: from the cache (ms), or specializing / compiling for the Neural Engine (seconds to minutes).
+        /// Loading: from the cache (ms), or compiling for the Neural Engine (seconds to minutes).
         case started
-        /// A Neural-Engine runner serves from its CPU specialization while the ANE model is still being prepared.
+        /// A Neural-Engine runner serves from its CPU model while the ANE model is still being prepared.
         case cpuBridged
         /// Ready on its compute unit (for a bridged runner: the ANE took over). `milliseconds` since `started`.
         case ready(source: ModelLoadSource, milliseconds: Double)
@@ -51,7 +51,7 @@ public struct ModelLoadEvent: Sendable, Equatable {
     }
 }
 
-/// Process-wide feed of model loads (`CoreAIRunner` emits, the app shows «Готовлю модели…» with progress).
+/// Process-wide feed of model loads (`CoreMLRunner` emits, the app shows «Готовлю модели…» with progress).
 /// Every subscriber first receives the latest event of each load still in progress, then live events.
 public enum ModelLoadEvents {
     private struct State {
@@ -97,5 +97,27 @@ public enum ModelLoadEvents {
             if event.isFinal { state.active[load.id] = nil } else { state.active[load.id] = event }
             for continuation in state.subscribers.values { continuation.yield(event) }
         }
+    }
+}
+
+/// How a runner's model was obtained.
+public enum ModelLoadSource: String, Sendable {
+    /// Loaded from Core ML's compiled-program cache (every function within about a second).
+    case cache
+    /// Compiled now (first launch, a new model or an OS update: seconds to a minute or more for ANE assets).
+    case jit
+}
+
+/// One model to load ahead of use (`ModelRuntime.prewarm`), so Core ML compiles and caches it.
+public struct ModelPrewarmRequest: Sendable, Hashable {
+    public var url: URL
+    public var computeUnit: ComputeUnit?
+    /// Functions to load (nil = all). The loaded functions are released afterwards.
+    public var only: Set<String>?
+
+    public init(url: URL, computeUnit: ComputeUnit?, only: Set<String>? = nil) {
+        self.url = url
+        self.computeUnit = computeUnit
+        self.only = only
     }
 }

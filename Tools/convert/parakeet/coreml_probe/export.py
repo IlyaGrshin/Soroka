@@ -1,22 +1,23 @@
-"""Probe: Parakeet Unified EN v3 (the shipped `parakeet_unified_en_ane_pal6.aimodel` + `_step_fp16.aimodel`) -> Core ML.
+"""Probe: Parakeet Unified EN v3 (then the shipped Core AI `parakeet_unified_en_ane_pal6` + `_step_fp16`) -> Core ML.
 
     uv run export.py enc --fns encoder_stream_560ms --layers 1 --variants fp16   # small graphs first (ANE compile check)
     uv run export.py enc --variants pal6 --multi    # 4 functions, one pal6 weight set -> out/ane_pal6_24l_multi.mlpackage
     uv run export.py step                           # decoder + joint, fp16 (CPU)  -> out/step_fp16.mlpackage
 
-Graph = ../split.py `build ane encoder_5s,encoder_15s,encoder_30s,encoder_stream_560ms` (v3, all the ANE fixes):
+Graph = the v3 Core AI asset's (exporter removed in 0.2.5, ../RESULTS_split.md; all the ANE fixes):
 encoder linears and the joint's encoder projection as 1x1 convs (fastconformer.LinearConv), time-last subsampling
 (SUB_LAYOUT "ft"), Transformer-XL relative shift in row blocks (<= 16 384 elements per block), the streaming window's
-chunk mask as a constant, `length` as fp16. IO = the Core AI functions:
+chunk mask as a constant, `length` as fp16. IO = that asset's functions:
     encoder_<5|15|30>s:     features fp16 [1, 128, 500|1500|3000], length fp16 [1] -> encoded fp16 [1, 640, T']
     encoder_stream_560ms:   features fp16 [1, 128, 616] (the [left 70 | chunk 2 | right 5] window), length fp16 [1]
                             -> encoded fp16 [1, 640, 77]
-The streaming window has no encoder cache state: like the Core AI asset (model.json "states": none) it recomputes its
+The streaming window has no encoder cache state: like the v3 asset (model.json "states": none) it recomputes its
 5.6 s left context every hop; the only recurrent state is the decoder LSTM (h, c), explicit in `decoder`.
 torch.jit.trace sees `x.shape[1]` as a traced value: rel_shift gets int(t), otherwise it takes the flat [T*(2T-1)]
 path that fails the ANE compiler from the 15 s bucket on (Bench/README.md).
 pal6 = coremltools palettize_weights after conversion, k-means 6 bit, per_grouped_channel g16, threshold 1024, only on
-constants feeding a conv (= the weights coreai_opt palettizes; skips the positional table and the constant chunk mask).
+constants feeding a conv (= the weights the shipped asset's palettizer clustered; skips the positional table and the
+constant chunk mask).
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ import torch  # noqa: E402
 from coremltools.converters.mil import Builder as mb  # noqa: E402
 from coremltools.converters.mil.frontend.torch.ops import _get_inputs  # noqa: E402
 from coremltools.converters.mil.frontend.torch.torch_op_registry import register_torch_op  # noqa: E402
-from export import OFFLINE_BUCKETS, DecoderFn, EncoderFn, JointFn, StaticEncoderFn, stream_buckets  # noqa: E402
+from model_fns import OFFLINE_BUCKETS, DecoderFn, EncoderFn, JointFn, StaticEncoderFn, stream_buckets  # noqa: E402
 
 OUT = HERE / "out"
 SPEC = common.SPECS["unified"]

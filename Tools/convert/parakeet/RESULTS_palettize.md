@@ -1,5 +1,7 @@
 # Parakeet Unified EN: 6-bit palettization (partial)
 
+> **0.2.5:** the Core AI exporter (`.aimodel`, coreai-torch / coreai-opt) was removed; the model ships as Core ML only (`coreml/export.py`, see `../README.md`). Numbers and commands below that concern `.aimodel` are historical; scripts they name may no longer exist.
+
 > **Superseded by RESULTS_split.md:** this asset never ran on the ANE (the ANE compile fails → GPU fallback); the
 > "ANE" latencies below are GPU latencies.
 

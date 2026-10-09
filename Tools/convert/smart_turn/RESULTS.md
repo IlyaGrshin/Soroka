@@ -1,5 +1,7 @@
 # Smart Turn v3.2 → Core AI (semantic end of utterance for dictation)
 
+> **0.2.5:** the Core AI exporter (`.aimodel`, coreai-torch / coreai-opt) was removed; the model ships as Core ML only (`coreml/export.py`, see `../README.md`). Numbers and commands below that concern `.aimodel` are historical; scripts they name may no longer exist.
+
 Source: [`pipecat-ai/smart-turn-v3`](https://huggingface.co/pipecat-ai/smart-turn-v3) (HF, last update 2026-01-07), code
 [`pipecat-ai/smart-turn`](https://github.com/pipecat-ai/smart-turn). **License BSD-2-Clause** (model card and repo
 LICENSE, © Daily). Latest is **v3.2**. HF ships ONNX only: `smart-turn-v3.2-gpu.onnx` (fp32, 32 MB) and `-cpu.onnx`

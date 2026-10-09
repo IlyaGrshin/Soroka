@@ -1,21 +1,12 @@
-import CoreAI
 import Foundation
 import SorokaInference
-import SorokaReference
 import SorokaText
 
 /// Builds an engine from `--engine` / `--model` / `--compute` options.
 enum EngineFactory {
     static func make(_ args: Arguments) throws -> any ASREngine {
-        let name = args.string("engine", default: "gigaam")
+        let name = args.string("engine", default: "gigaam-rnnt")
         switch name {
-        case "gigaam":
-            let model = URL(filePath: try args.require("model"))
-            let quant = args.string("quant") ?? quantization(from: model.lastPathComponent)
-            let engine = try GigaAMEngine(modelURL: model, quantization: quant, stride: args.int("stride", default: 4),
-                                          computeUnit: computeUnit(args.string("compute")))
-            engine.expectFrequentReshapes = args.flag("reshapes")
-            return engine
         case "parakeet":
             let model = URL(filePath: try args.require("model"))
             let engine = try ParakeetEngine(modelURL: model, quantization: args.string("quant") ?? quantization(from: model.lastPathComponent),
@@ -24,7 +15,7 @@ enum EngineFactory {
             engine.cpuBridgeAfter = args.string("cpu-bridge").flatMap(Int.init).map { .milliseconds($0) }
             return engine
         case "gigaam-rnnt":
-            // --step-dir <dir with rnnt_step_weights.f16 / vocab_scores.json>  --rnnt-decode coreai|hybrid|swift
+            // --step-dir <dir with rnnt_step_weights.f16 / vocab_scores.json>  --rnnt-decode model|hybrid|swift
             // --joint-block 8  --tie-margin 0.25  --bias <phrases.txt, one per line>  --bias-weight 3 --bias-slack 2 --bias-over-blank 1
             // --vocab builtin|bias|replace (built-in design/development vocabulary)  --builtin-weight 1.25
             let engine = try GigaAMRNNTEngine(directory: URL(filePath: try args.require("model")),
@@ -55,10 +46,6 @@ enum EngineFactory {
             }
             print("rnnt decode: \(engine.decodeMode.rawValue)")
             return engine
-        case "whisper":
-            guard #available(macOS 27, *) else { throw ModelRuntime.unavailable() }
-            return try WhisperEngine(encoderURL: URL(filePath: try args.require("model")),
-                                     encoderUnit: (computeUnit(args.string("compute")) ?? .cpu).coreAI)
         case "apple":
             return SpeechTranscriberEngine(language: args.string("lang") == "ru" ? .ru : .en)
         case "apple-dictation":

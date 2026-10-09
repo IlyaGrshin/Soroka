@@ -1,55 +1,16 @@
-import CoreAI
 import CoreML
 import Foundation
-import SorokaCore
 import Synchronization
 
-/// One greedy RNN-T decode's prediction-network state on the step asset (`decoder` + `joint` functions, CPU), behind
-/// the runtime: `CoreAIRNNTStep` (macOS 27, `NDArray`s fed straight back) or `CoreMLRNNTStep` (preallocated
-/// `MLMultiArray`s, double-buffered state). The decode loops are generic over it, so each runtime's calls are
-/// specialized, not dispatched through an existential.
+/// One greedy RNN-T decode's prediction-network state on the step asset (`decoder` + `joint` functions, CPU):
+/// `CoreMLRNNTStep` (preallocated `MLMultiArray`s). The decode loops are generic over it, so the calls are specialized,
+/// not dispatched through an existential.
 protocol RNNTStepSession {
     /// Runs `decoder` on `token` from the current (h, c) and advances it; returns `decoder_out` as Float.
     mutating func predict(_ token: Int) async throws -> [Float]
     /// Model `joint` logits for one encoder frame. `decoderOut` is used when this session has not produced the
     /// decoder output itself (LSTM run in Swift); otherwise the last `predict` output is fed as is.
     mutating func joint(frame: ArraySlice<Float>, decoderOut: [Float]) async throws -> [Float]
-}
-
-@available(macOS 27, *)
-struct CoreAIRNNTStep: RNNTStepSession {
-    let runner: CoreAIRunner
-    private var h: NDArray
-    private var c: NDArray
-    private var tokenInput = NDArray(scalars: [Int32(0)], shape: [1, 1])
-    private var frameInput: NDArray
-    /// The last `decoder_out` as the model returned it (fed to `joint` without a round trip through Float).
-    private var lastDecoderOut: NDArray?
-
-    init(runner: CoreAIRunner, hidden: Int) {
-        self.runner = runner
-        let zeros = NDArray.copying([Float16](repeating: 0, count: hidden), shape: [1, 1, hidden], scalarType: .float16)
-        h = zeros
-        c = zeros
-        frameInput = NDArray(shape: [1, hidden], scalarType: .float16)
-    }
-
-    mutating func predict(_ token: Int) async throws -> [Float] {
-        tokenInput.overwrite(with: [Int32(token)])
-        let out = try await runner.call("decoder", ["token": tokenInput, "h": h, "c": c],
-                                        outputs: ["decoder_out", "h_out", "c_out"])
-        h = out[1]
-        c = out[2]
-        lastDecoderOut = out[0]
-        return CoreAIRunner.floats(from: out[0])
-    }
-
-    mutating func joint(frame: ArraySlice<Float>, decoderOut: [Float]) async throws -> [Float] {
-        frameInput.overwrite(with: frame.map(Float16.init))
-        let dec = lastDecoderOut ?? NDArray.copying(decoderOut.map(Float16.init), shape: [1, decoderOut.count], scalarType: .float16)
-        let out = try await runner.call("joint", ["encoder_frame": frameInput, "decoder_out": dec], outputs: ["token_logits"])[0]
-        return CoreAIRunner.floats(from: out)
-    }
 }
 
 /// Core ML step session: every input and output is a preallocated `MLMultiArray` (outputs via `outputBackings`), so a

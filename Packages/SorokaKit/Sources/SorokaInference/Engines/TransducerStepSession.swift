@@ -1,16 +1,12 @@
-import CoreAI
 import CoreML
 import Foundation
 import SorokaCore
 
-/// Parakeet's prediction network + joint on the step asset (`decoder` + `joint`, CPU), behind the runtime:
-/// `CoreAITransducerStep` (macOS 27, `NDArray`s fed straight back, the calls of the original loop) or
-/// `CoreMLTransducerStep` (preallocated `MLMultiArray`s). The state is a value: the streaming lookahead decodes from a
-/// copy that is thrown away. `ParakeetEngine`'s greedy loop is generic over it.
+/// Parakeet's prediction network + joint on the step asset (`decoder` + `joint`, CPU): `CoreMLTransducerStep`
+/// (preallocated `MLMultiArray`s). The state is a value: the streaming lookahead decodes from a copy that is thrown
+/// away. `ParakeetEngine`'s greedy loop is generic over it.
 protocol TransducerStepSession {
     associatedtype State
-    /// Decoder state after the blank (start) token from zero (h, c).
-    func initialState(blank: Int) async throws -> State
     /// Runs `decoder` on `token` from `state`.
     func predict(_ token: Int, _ state: State) async throws -> State
     /// `joint` for one encoder frame (fp16 row, `hidden` values) against the state's decoder output: argmax token,
@@ -28,40 +24,6 @@ extension TransducerStepSession {
             best = i
         }
         return best
-    }
-}
-
-@available(macOS 27, *)
-struct CoreAITransducerStep: TransducerStepSession {
-    struct State {
-        var decoderOut: NDArray
-        var h: NDArray
-        var c: NDArray
-    }
-
-    let runner: CoreAIRunner
-    let layers: Int
-    let hidden: Int
-    let durations: Bool
-
-    func initialState(blank: Int) async throws -> State {
-        let zeros = NDArray.copying([Float16](repeating: 0, count: layers * hidden), shape: [layers, 1, hidden], scalarType: .float16)
-        return try await predict(blank, State(decoderOut: zeros, h: zeros, c: zeros))
-    }
-
-    func predict(_ token: Int, _ state: State) async throws -> State {
-        let out = try await runner.call("decoder", [
-            "token": NDArray(scalars: [Int32(token)], shape: [1, 1]), "h": state.h, "c": state.c,
-        ], outputs: ["decoder_out", "h_out", "c_out"])
-        return State(decoderOut: out[0], h: out[1], c: out[2])
-    }
-
-    func joint(_ frame: ArraySlice<Float16>, _ state: State, logits: Bool) async throws -> (token: Int, duration: Int?, logits: [Float]?) {
-        let input = NDArray.copying(Array(frame), shape: [1, hidden], scalarType: .float16)
-        let out = try await runner.call("joint", ["encoder_frame": input, "decoder_out": state.decoderOut],
-                                        outputs: durations ? ["token_logits", "duration_logits"] : ["token_logits"])
-        return (ParakeetEngine.argmax(out[0]), durations ? ParakeetEngine.argmax(out[1]) : nil,
-                logits ? CoreAIRunner.floats(from: out[0]) : nil)
     }
 }
 
@@ -139,6 +101,7 @@ final class CoreMLTransducerStep: TransducerStepSession, @unchecked Sendable {
         jointOptions.outputBackings = backings
     }
 
+    /// Decoder state after the blank (start) token from zero (h, c).
     func initialState(blank: Int) async throws -> State {
         let zeros = [Float16](repeating: 0, count: stateCount)
         return try runDecoder(blank, State(decoderOut: [Float16](repeating: 0, count: hidden), h: zeros, c: zeros))

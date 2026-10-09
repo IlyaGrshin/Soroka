@@ -1,8 +1,7 @@
 import SorokaCore
 
-/// Which runtime executes a model. Core AI is the default; others exist for benchmarking/fallback.
+/// Which runtime executes a model: Core ML for the shipped models, `system` for Apple's speech recognizers (bench).
 public enum BackendKind: String, Sendable, Codable, CaseIterable, Hashable {
-    case coreAI = "coreai"
     case coreML = "coreml"
     case mlx
     case system

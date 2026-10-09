@@ -1,4 +1,3 @@
-import CoreAI
 import Foundation
 import Testing
 import SorokaAudio
@@ -117,17 +116,16 @@ final class FixedTurnDetector: TurnDetector, Sendable {
     }
 }
 
-/// Swift front end + Core AI asset vs the ONNX reference (fixtures from `Tools/convert/smart_turn/dump_fixtures.py`).
-/// Enabled with SOROKA_SMART_TURN_DIR=<dir with smart_turn_v3_2_fp16.aimodel, mel_filters.f32, fixtures/>.
+/// Swift front end + Core ML asset vs the ONNX reference (fixtures from `Tools/convert/smart_turn/dump_fixtures.py`).
+/// Enabled with SOROKA_SMART_TURN_DIR=<dir with smart_turn_v3_2_fp16.mlmodelc, mel_filters.f32, fixtures/>.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["SOROKA_SMART_TURN_DIR"] != nil))
 struct SmartTurnParityTests {
-    @available(macOS 27, *)
     @Test func matchesReference() async throws {
         let dir = URL(filePath: ProcessInfo.processInfo.environment["SOROKA_SMART_TURN_DIR"]!)
         let fixtures = dir.appending(path: "fixtures")
         let expected = try JSONDecoder().decode([String: Float].self, from: Data(contentsOf: fixtures.appending(path: "fixtures.json")))
         for unit in [ComputeUnit.neuralEngine, .cpu] {
-            let detector = try await SmartTurnDetector(modelURL: dir.appending(path: "smart_turn_v3_2_fp16.aimodel"), computeUnit: unit)
+            let detector = try await SmartTurnDetector(modelURL: dir.appending(path: "smart_turn_v3_2_fp16.mlmodelc"), computeUnit: unit)
             var worstFeature: Float = 0, worstProbability: Float = 0
             for (name, reference) in expected.sorted(by: { $0.key < $1.key }) {
                 let audio = try readFloats(fixtures.appending(path: "\(name).audio.f32"))

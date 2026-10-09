@@ -28,6 +28,15 @@ def load_state(path) -> dict[str, torch.Tensor]:
     return {k: v.float() for k, v in sd.items()}
 
 
+def front_end_constants(sd) -> dict:
+    """The arrays the Swift NemotronDiarizer loads next to the step model (`<name>.f32`, float32 LE): the checkpoint's
+    bf16-rounded Hann window and mel filters, the pre-encode projection and the learnable silence embedding."""
+    return {"window": sd["preprocessor.featurizer.window"].numpy(),                 # [400]
+            "mel_filters": sd["preprocessor.featurizer.fb"][0].numpy(),             # [128, 257]
+            "pre_encode": sd["encoder.pre_encode.proj.weight"].numpy(),             # [512, 1024]
+            "silence": sd["sortformer_modules.learnable_sil_emb"].numpy()}          # [512]
+
+
 def embed(mel: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
     """mel [T, 128] (T multiple of 8) → [T/8, 512]."""
     t = mel.shape[0]

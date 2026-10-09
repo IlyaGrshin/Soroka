@@ -2,22 +2,17 @@ import Foundation
 
 /// `models/installed-packs.json`: packs installed by the downloader (development symlinks are not listed here).
 public struct InstalledPacks: Sendable, Codable, Hashable {
+    /// Records written by apps before 0.2.5 may also name an AOT add-on (`addOn`, `addOnVersion`); it is ignored.
     public struct Entry: Sendable, Codable, Hashable {
         public var id: String
         public var version: String
-        /// Architecture of the installed AOT add-on, if any.
-        public var addOn: String?
-        public var addOnVersion: String?
         public var installedBytes: Int64
         public var files: [String]
         public var installedAt: Date
 
-        public init(id: String, version: String, addOn: String? = nil, addOnVersion: String? = nil, installedBytes: Int64,
-                    files: [String], installedAt: Date = Date()) {
+        public init(id: String, version: String, installedBytes: Int64, files: [String], installedAt: Date = Date()) {
             self.id = id
             self.version = version
-            self.addOn = addOn
-            self.addOnVersion = addOnVersion
             self.installedBytes = installedBytes
             self.files = files
             self.installedAt = installedAt
@@ -70,22 +65,24 @@ public struct InstallPlan: Sendable, Hashable {
         public enum Kind: String, Sendable, Hashable {
             /// Not installed yet.
             case install
-            /// Installed, but the manifest has another version.
+            /// Installed, but the manifest has another version (also: a pack an older app installed for Core AI,
+            /// `RuntimeMigration`).
             case update
-            /// Same version installed; only this Mac's AOT add-on is missing or outdated.
-            case addOn
         }
 
+        /// The pack as this app installs it (`PackManifest.Pack.installable`).
         public var pack: PackManifest.Pack
         public var kind: Kind
-        /// The add-on to install with it (this Mac's architecture), if the manifest has one.
-        public var addOn: PackManifest.AddOn?
+
+        public init(pack: PackManifest.Pack, kind: Kind) {
+            self.pack = pack
+            self.kind = kind
+        }
 
         public var id: String { pack.id }
-        public var includesBase: Bool { kind != .addOn }
 
-        public var downloadBytes: Int64 { (includesBase ? pack.archive.size : 0) + (addOn?.archive.size ?? 0) }
-        public var installedBytes: Int64 { (includesBase ? pack.installedBytes : 0) + (addOn?.installedBytes ?? 0) }
+        public var downloadBytes: Int64 { pack.archive.size }
+        public var installedBytes: Int64 { pack.installedBytes }
     }
 
     public var steps: [Step]
@@ -110,29 +107,23 @@ public struct InstallPlan: Sendable, Hashable {
         self.blocked = blocked
     }
 
-    /// - Parameters:
-    ///   - wanted: pack ids to have installed (required packs are added).
-    ///   - architecture: `AIModel.deviceArchitectureName`; nil = no add-ons.
-    ///   - runtime: the model runtime's pack variant to install ("coreml"), nil = the base files (`Pack.resolved(for:)`).
-    ///     A variant has its own version, so switching runtimes updates the pack.
+    /// Packs as this app installs them (`PackManifest.Pack.installable`, the `coreml` variant). A variant has its own
+    /// version, so a pack an older app installed for Core AI is planned as an update. A pack without the variant is
+    /// left alone (not planned, not removed).
+    /// - Parameter wanted: pack ids to have installed (required packs are added).
     public static func compute(manifest: PackManifest, wanted: Set<String>, installed: InstalledPacks,
-                               architecture: String?, appVersion: String, runtime: String? = nil) -> Self {
+                               appVersion: String) -> Self {
         let all = wanted.union(manifest.packs.filter(\.required).map(\.id))
         var plan = Self()
-        for pack in manifest.packs.map({ $0.resolved(for: runtime) }) where all.contains(pack.id) {
+        for pack in manifest.packs.compactMap(\.installable) where all.contains(pack.id) {
             guard AppVersion.isAtLeast(appVersion, pack.minAppVersion) else {
                 plan.blocked[pack.id] = pack.minAppVersion
                 continue
             }
-            let addOn = pack.addOn(for: architecture)
             if let current = installed.packs[pack.id] {
-                if current.version != pack.version {
-                    plan.steps.append(Step(pack: pack, kind: .update, addOn: addOn))
-                } else if let addOn, current.addOn != addOn.architecture || current.addOnVersion != addOn.version {
-                    plan.steps.append(Step(pack: pack, kind: .addOn, addOn: addOn))
-                }
+                if current.version != pack.version { plan.steps.append(Step(pack: pack, kind: .update)) }
             } else {
-                plan.steps.append(Step(pack: pack, kind: .install, addOn: addOn))
+                plan.steps.append(Step(pack: pack, kind: .install))
             }
         }
         plan.removals = installed.packs.keys.filter { !all.contains($0) }.sorted()

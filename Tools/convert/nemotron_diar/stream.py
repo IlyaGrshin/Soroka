@@ -2,8 +2,7 @@
 Sortformer bookkeeping (Arrival-Order Speaker Cache + FIFO, port of NeMo `SortformerModules.streaming_update` /
 HF `Nemotron3DiarizationSpeakerCache`) around a static-shape step function.
 
-Backends for the step: `torch` (nd_model.Step, fp32) or a Core AI asset (`--asset`, in-process; run it through
-`parity.py`, which isolates every Core AI process).
+The step is a callable: `torch_step` (nd_model.Step, fp32) or a Core ML model (coreml_probe/stream_parity.py).
 """
 
 from __future__ import annotations
