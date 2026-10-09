@@ -110,6 +110,20 @@ public final class CaretLocator: Sendable {
         enableAccessibility(pid: pid, app: app, kind: info.kind, options: options)
     }
 
+    /// Turns on the frontmost app's accessibility tree now if `locate` hasn't yet (once per pid), so its fields can
+    /// be read (vocabulary learning snapshots the field at the key press, possibly before the overlay's `locate`).
+    /// True if it was just turned on: Electron answers ~100 ms later.
+    public func enableFrontmostApp(_ options: Options = Options()) -> Bool {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              pid != ProcessInfo.processInfo.processIdentifier else { return false }
+        let info = appInfo(pid: pid)
+        guard info.kind != .apple, !info.enabled else { return false }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, options.messagingTimeout)
+        enableAccessibility(pid: pid, app: app, kind: info.kind, options: options)
+        return true
+    }
+
     public func locate(_ options: Options = Options()) -> CaretLocation? {
         let displays = Self.activeDisplays()
         let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height

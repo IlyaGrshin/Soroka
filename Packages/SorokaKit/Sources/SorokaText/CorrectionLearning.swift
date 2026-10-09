@@ -280,3 +280,22 @@ public struct CorrectionMemory: Codable, Sendable, Equatable {
     /// Terms of the learned pairs, oldest first.
     public var terms: [String] { learned.compactMap(\.pair.term) }
 }
+
+extension CorrectionMemory {
+    /// The memory saved under `key` (empty when there is none or it can't be decoded), stale candidates dropped.
+    public static func load(from defaults: UserDefaults, key: String, now: Date = Date()) -> CorrectionMemory {
+        var memory = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(CorrectionMemory.self, from: $0) }
+            ?? CorrectionMemory()
+        memory.expire(now: now)
+        return memory
+    }
+
+    public func save(to defaults: UserDefaults, key: String) {
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: key) }
+    }
+
+    /// How many corrected dictations a pending pair has been seen in (nil: not pending).
+    public func count(of pair: CorrectionPair) -> Int? {
+        candidates.first { $0.pair.id == pair.id }?.count
+    }
+}

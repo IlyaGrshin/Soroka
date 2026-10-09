@@ -35,9 +35,7 @@ final class Vocabulary {
         replacementsText = defaults.string(forKey: "vocabularyReplacements") ?? ""
         useFieldText = defaults.object(forKey: "vocabularyFieldText") as? Bool ?? true
         learnsFromCorrections = defaults.object(forKey: Self.learnKey) as? Bool ?? true
-        var memory = defaults.data(forKey: Self.learnedKey).flatMap { try? JSONDecoder().decode(CorrectionMemory.self, from: $0) }
-            ?? CorrectionMemory()
-        memory.expire(now: Date())
+        let memory = CorrectionMemory.load(from: defaults, key: Self.learnedKey)
         learned = memory
         replacements = Self.merged(defaults.string(forKey: "vocabularyReplacements") ?? "", memory)
     }
@@ -50,13 +48,26 @@ final class Vocabulary {
         return (ownTerms + learned.terms + sources + context).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
 
+    /// What one corrected dictation did to the learned vocabulary (Dev diagnostics show it).
+    enum LearnResult: Equatable {
+        case disabled
+        /// No substitution passed `CorrectionDiff`'s filter (grammar, a rewrite, not alike).
+        case noCandidate
+        /// Every pair is already in the vocabulary or was removed by the user.
+        case known
+        /// The pair seen most often so far: `count` of `CorrectionMemory.confirmations`.
+        case counted(Int)
+        case learned(Int)
+    }
+
     /// A dictated span and the user's correction of it (`CorrectionReadback`): counts the substitutions and adds the
-    /// ones seen `CorrectionMemory.confirmations` times. Returns how many pairs were added.
+    /// ones seen `CorrectionMemory.confirmations` times. Pending candidates are saved at once (a relaunch must not
+    /// lose the first sighting).
     @discardableResult
-    func learn(inserted: String, corrected: String) -> Int {
-        guard learnsFromCorrections else { return 0 }
+    func learn(inserted: String, corrected: String) -> LearnResult {
+        guard learnsFromCorrections else { return .disabled }
         let pairs = CorrectionDiff.pairs(inserted: inserted, corrected: corrected)
-        guard !pairs.isEmpty else { return 0 }
+        guard !pairs.isEmpty else { return .noCandidate }
         let own = ReplacementMap(text: replacementsText)
         let ownSources = Set(own.entries.map { ReplacementMap.key($0.from) })
         let knownTerms = Set(ownTerms.map { $0.lowercased() })
@@ -70,7 +81,8 @@ final class Vocabulary {
             for _ in added { PerfRecorder.shared.record("dictation.vocab_learned", 1) } // events: one per pair
         }
         saveLearned()
-        return added.count
+        if !added.isEmpty { return .learned(added.count) }
+        return pairs.compactMap { learned.count(of: $0) }.max().map(LearnResult.counted) ?? .known
     }
 
     /// Removes an added pair; it is never added again.
@@ -92,7 +104,7 @@ final class Vocabulary {
     }
 
     private func saveLearned() {
-        if let data = try? JSONEncoder().encode(learned) { UserDefaults.standard.set(data, forKey: Self.learnedKey) }
+        learned.save(to: .standard, key: Self.learnedKey)
     }
 
     private func save(_ value: String, _ key: String) { UserDefaults.standard.set(value, forKey: key) }

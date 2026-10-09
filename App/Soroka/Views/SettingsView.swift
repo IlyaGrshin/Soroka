@@ -182,10 +182,57 @@ struct VocabularyView: View {
             if vocabulary.learnsFromCorrections || !vocabulary.learned.learned.isEmpty {
                 LearnedVocabularySection(vocabulary: vocabulary)
             }
+            #if DEBUG
+            CorrectionDiagnosticsSection(diagnostics: model.correctionDiagnostics, vocabulary: vocabulary)
+            #endif
         }
         .formStyle(.grouped)
     }
 }
+
+#if DEBUG
+/// Dev builds: why the last dictations did or didn't teach the vocabulary (codes only, in memory; no text).
+private struct CorrectionDiagnosticsSection: View {
+    let diagnostics: CorrectionDiagnostics
+    let vocabulary: Vocabulary
+
+    var body: some View {
+        Section {
+            LabeledContent {
+                Text(verbatim: "\(vocabulary.learned.candidates.count)")
+            } label: {
+                Text(verbatim: "Pending candidates (seen once)")
+            }
+            LabeledContent {
+                Text(verbatim: diagnostics.waiting ?? "—")
+            } label: {
+                Text(verbatim: "Waiting for corrections")
+            }
+            if diagnostics.entries.isEmpty {
+                Text(verbatim: "No read-backs yet: dictate into a field, fix a word, press the dictation key again.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(diagnostics.entries) { entry in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(entry.date, format: .dateTime.hour().minute().second()).monospacedDigit().foregroundStyle(.secondary)
+                    Text(verbatim: entry.result.code).font(.body.monospaced())
+                    Spacer()
+                    Text(verbatim: Self.details(entry)).foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text(verbatim: "Read-back diagnostics (Dev)")
+        }
+    }
+
+    private static func details(_ entry: CorrectionDiagnostics.Entry) -> String {
+        var parts = [entry.app ?? "?"]
+        if let viaPasteboard = entry.viaPasteboard { parts.append(viaPasteboard ? "⌘V" : "AX") }
+        if let trigger = entry.trigger { parts.append(trigger.rawValue) }
+        return parts.joined(separator: " · ")
+    }
+}
+#endif
 
 /// Pairs added from the user's corrections (`Vocabulary.learn`), each with a remove button that also blocks it.
 private struct LearnedVocabularySection: View {

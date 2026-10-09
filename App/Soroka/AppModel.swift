@@ -64,6 +64,8 @@ final class AppModel {
     let vocabulary = Vocabulary()
     /// Reads the field back after a dictation; the user's corrections feed `vocabulary.learn`.
     private let corrections = CorrectionReadback()
+    /// Dev builds: the last read-back outcomes (Settings → Словарь).
+    var correctionDiagnostics: CorrectionDiagnostics { corrections.diagnostics }
     /// Some text of the current dictation went in with ⌘V (the field is not read back).
     private var insertedViaPasteboard = false
 
@@ -661,7 +663,7 @@ final class AppModel {
                 if useOverlay { await overlay.finish { last = await pending?.value } } else { last = await pending?.value }
                 if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) } else { trace.mark(.inserted) }
                 insertionTask = nil
-                corrections.inserted(viaPasteboard: insertedViaPasteboard)
+                if last != nil { corrections.inserted(viaPasteboard: insertedViaPasteboard) } else { corrections.discard() }
                 PerfRecorder.shared.record(trace)
                 PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
                 lastText = vocabulary.replacements.apply(result.text)

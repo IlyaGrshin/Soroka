@@ -330,6 +330,42 @@ public final class FocusedField: @unchecked Sendable {
         var pid: pid_t = 0
         return AXUIElementGetPid(element, &pid) == .success ? pid : nil
     }
+
+    /// Same element (e.g. the focused field now vs the one read earlier).
+    public func isSame(as other: FocusedField) -> Bool { CFEqual(element, other.element) }
+
+    public enum Read: Sendable {
+        /// `text` starts at UTF-16 offset `start`.
+        case text(start: Int, String)
+        /// No `kAXStringForRange` and the whole value is longer than allowed.
+        case tooLong
+        case unreadable
+    }
+
+    /// Text in `range` (UTF-16 units, clamped to the text) through `kAXStringForRange`, so a long buffer (a
+    /// terminal's scrollback) is read only around the part needed; apps without it give the whole value, cut,
+    /// when it is at most `wholeValueLimit` long.
+    public func text(in range: Range<Int>, wholeValueLimit: Int) -> Read {
+        let count = characterCount
+        if let count {
+            let lower = min(max(0, range.lowerBound), count), upper = min(max(lower, range.upperBound), count)
+            var cfRange = CFRange(location: lower, length: upper - lower)
+            var value: CFTypeRef?
+            if let axRange = AXValueCreate(.cfRange, &cfRange),
+               AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString,
+                                                          axRange, &value) == .success,
+               let text = value as? String, text.utf16.count == upper - lower {
+                return .text(start: lower, text)
+            }
+            if count > wholeValueLimit { return .tooLong }
+        }
+        guard let whole = value else { return .unreadable }
+        let utf16 = whole.utf16
+        guard utf16.count <= wholeValueLimit else { return .tooLong }
+        let lower = min(max(0, range.lowerBound), utf16.count), upper = min(max(lower, range.upperBound), utf16.count)
+        let from = utf16.index(utf16.startIndex, offsetBy: lower)
+        return .text(start: lower, String(decoding: Array(utf16[from..<utf16.index(from, offsetBy: upper - lower)]), as: UTF16.self))
+    }
 }
 
 /// Provides the dictated text when an app first reads it from the pasteboard (lazy data), so the inserter knows
