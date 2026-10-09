@@ -74,14 +74,18 @@ struct OnboardingView: View {
 
     var body: some View {
         let current = step ?? .welcome
-        ScrollView {
-            OnboardingPage(step: current) {
-                content(for: current)
+        // The whole scroll view is the page that moves: a transition on the scroll view's content doesn't run.
+        ZStack {
+            ScrollView {
+                OnboardingPage(step: current) {
+                    content(for: current)
+                }
             }
+            .scrollBounceBehavior(.basedOnSize)
             .id(current)
             .transition(pageTransition)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .clipped()
         .bottomBar { tray(current) }
         .softScrollEdge(.bottom)
         .background(.background)
@@ -114,7 +118,7 @@ struct OnboardingView: View {
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
 
-    /// A short push, as in Setup Assistant: the page slides 40 pt and cross-fades (a fade only with Reduce Motion).
+    /// A short push, as in Setup Assistant: the page slides 80 pt and cross-fades (a fade only with Reduce Motion).
     /// The button tray stays put.
     private func go(to new: OnboardingStep) {
         let old = step ?? .welcome
@@ -125,7 +129,7 @@ struct OnboardingView: View {
 
     private var pageTransition: AnyTransition {
         if reduceMotion { return .opacity }
-        let shift: CGFloat = 40
+        let shift: CGFloat = 80
         return .asymmetric(insertion: .offset(x: forward ? shift : -shift).combined(with: .opacity),
                            removal: .offset(x: forward ? -shift : shift).combined(with: .opacity))
     }
@@ -283,13 +287,14 @@ private struct DictationKeyStep: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: ChoiceTileMetrics.gap) {
                 ForEach(DictationKey.allCases) { key in
-                    ChoiceTile(title: key.title, selected: model.dictationKey == key, size: Self.tileSize) {
+                    // Fn's caption without the 🌐 emoji: the key cap already shows the globe.
+                    ChoiceTile(title: key == .fn ? "Fn" : key.title, selected: model.dictationKey == key, size: Self.tileSize) {
                         model.dictationKey = key
                     } art: {
                         switch key {
-                        case .fn: KeyCapArt(symbol: "🌐", name: "fn")
-                        case .rightOption: KeyCapArt(symbol: "⌥", name: "option")
-                        case .rightCommand: KeyCapArt(symbol: "⌘", name: "command")
+                        case .fn: KeyCapArt(symbol: "globe", name: "fn")
+                        case .rightOption: KeyCapArt(symbol: "option", name: "option")
+                        case .rightCommand: KeyCapArt(symbol: "command", name: "command")
                         }
                     }
                 }
@@ -309,7 +314,8 @@ private struct DictationKeyStep: View {
     private var fnKeyRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Нажатие клавиши 🌐").font(.system(size: 13, weight: .semibold))
+                Text("Нажатие клавиши \(Image(systemName: "globe"))", comment: "System Settings → Keyboard row; the image is the globe key")
+                    .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 SetupStatusLabel(state: model.fnKeyDoesNothing ? .done : .missing,
                                  localized: model.fnKeyDoesNothing ? "Действие не требуется" : "Нужно «действие не требуется»")

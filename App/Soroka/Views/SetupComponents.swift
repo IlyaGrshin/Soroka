@@ -124,12 +124,14 @@ extension ChoiceTile where Detail == EmptyView {
 
 /// A key cap for the dictation key tiles: the symbol large, the key's name small under it.
 struct KeyCapArt: View {
+    /// SF Symbol of the key: globe, option, command.
     let symbol: String
     let name: String
 
     var body: some View {
         VStack(spacing: 2) {
-            Text(verbatim: symbol).font(.system(size: 22, weight: .regular))
+            Image(systemName: symbol).font(.system(size: 20, weight: .regular))
+                .frame(height: 24)
             Text(verbatim: name).font(.system(size: 9))
                 .foregroundStyle(.secondary)
         }

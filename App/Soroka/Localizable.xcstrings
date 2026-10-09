@@ -2051,6 +2051,17 @@
         }
       }
     },
+    "Нажатие клавиши %@" : {
+      "comment" : "System Settings → Keyboard row; the image is the globe key",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press %@ key to"
+          }
+        }
+      }
+    },
     "Нажатие клавиши 🌐" : {
       "localizations" : {
         "en" : {
@@ -4734,7 +4745,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What Is Sent…"
+            "value" : "What is sent…"
           }
         }
       }
