@@ -23,11 +23,11 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .welcome: "waveform"
-        case .languages: "character.bubble"
-        case .dictationKey: "keyboard"
-        case .permissions: "hand.raised"
-        case .metrics: "chart.bar.xaxis"
-        case .tryIt: "text.bubble"
+        case .languages: "character.bubble.fill"
+        case .dictationKey: "keyboard.fill"
+        case .permissions: "hand.raised.fill"
+        case .metrics: "chart.bar.fill"
+        case .tryIt: "text.bubble.fill"
         }
     }
 }
@@ -38,19 +38,20 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
 /// One type scale for the content under the header: 13 pt for what you read first (semibold for row titles),
 /// 12 pt secondary for explanations, 2 pt extra line spacing on multi-line text.
 enum OnboardingFont {
-    static let heading = Font.system(size: 13, weight: .semibold)
-    static let text = Font.system(size: 13)
-    static let detail = Font.system(size: 12)
+    // one step heavier over the sky background.
+    static let heading = Font.system(size: 13, weight: .bold)
+    static let text = Font.system(size: 13, weight: .medium)
+    static let detail = Font.system(size: 12, weight: .medium)
     static let detailSpacing: CGFloat = 2
 }
 
 enum OnboardingLayout {
-    static let window = CGSize(width: 800, height: 600)
+    static let window = CGSize(width: 540, height: 600) // narrower than Setup Assistant's 800
     /// Hidden-titlebar band the window adds above the content (measured: 32 pt on macOS 26+, 28 pt before).
     static var titlebar: CGFloat {
         if #available(macOS 26, *) { 32 } else { 28 }
     }
-    static let column: CGFloat = 450
+    static let column: CGFloat = 400 // 450 in Setup Assistant
     /// Top of the picture block (32 pt titlebar + 63 pt spacer).
     static let top: CGFloat = 95
     /// Picture block height: the title starts at y = 218 (7 pt below the 116 pt block).
@@ -94,12 +95,16 @@ struct OnboardingView: View {
                     .id(current)
                     .transition(pageTransition)
                 }
+                // over the sky, everything is white (no blue on blue).
+                .tint(.white)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .padding(.bottom, OnboardingLayout.tray)
                 .clipped()
             }
             .overlay(alignment: .bottom) { tray(current) }
-        .background(.background)
+        // animated night-sky Metal background, white text over it.
+        .environment(\.colorScheme, .dark)
+        .background { OnboardingBackground() }
         // Transparent titlebar: the page is measured from the window's top edge, under the traffic lights. Before the
         // frame, so the page grows by the titlebar band and the tray sits at the window's bottom edge.
         .ignoresSafeArea(.container, edges: .top)
@@ -170,22 +175,24 @@ struct OnboardingView: View {
     /// Bottom tray: «Назад» bottom-left, the default button bottom-right, 20 pt from the edges.
     private func tray(_ current: OnboardingStep) -> some View {
         HStack {
+            // no visible «Назад» (every choice can be changed in Settings); ⌘[ still pages back, as in
+            // Finder and Safari.
             if let previous = OnboardingStep(rawValue: current.rawValue - 1) {
-                // ⌘[ like Back in Finder and Safari; Esc no longer pages back by accident.
-                Button { go(to: previous) } label: {
-                    Text("Назад").trayLabel()
-                }
-                .glassButtonStyle()
-                .keyboardShortcut("[", modifiers: .command)
-                .help("Назад (⌘[)")
+                Button("Назад") { go(to: previous) }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .opacity(0)
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
             }
             Spacer()
             Button {
                 advance(from: current)
             } label: {
                 Text(primaryTitle(current)).trayLabel()
+                    .foregroundStyle(Color(red: 0.06, green: 0.12, blue: 0.32)) // night-sky navy on white
             }
             .glassButtonStyle(prominent: true)
+            .tint(.white)
             .keyboardShortcut(.defaultAction)
         }
         .controlSize(.extraLarge) // 36 pt, as the template's buttons
@@ -197,7 +204,7 @@ struct OnboardingView: View {
     private func primaryTitle(_ current: OnboardingStep) -> LocalizedStringKey {
         switch current {
         case .welcome: "Начать"
-        case .tryIt: "Готово"
+        case .tryIt: "Начать диктовать"
         default: "Продолжить"
         }
     }
@@ -240,17 +247,23 @@ struct OnboardingPage<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            picture
-                .frame(width: OnboardingLayout.column, height: OnboardingLayout.pictureHeight, alignment: .topLeading)
-            Text(step.title)
-                .font(.system(size: 17, weight: .bold))
-                .padding(.top, OnboardingLayout.titleGap)
-            Text(bodyText)
-                .font(.system(size: 17))
-                .lineSpacing(4)
-                .padding(.top, 3)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            // the header (picture, title, body) is centered; the step's controls stay leading.
+            VStack(spacing: 0) {
+                picture
+                    .frame(width: OnboardingLayout.column, height: OnboardingLayout.pictureHeight, alignment: .top)
+                Text(step.title)
+                    .font(.system(size: 17, weight: .heavy)) // heavier over the sky
+                    .padding(.top, OnboardingLayout.titleGap)
+                BalancedText {
+                    Text(bodyText)
+                        .font(.system(size: 17, weight: .medium))
+                        .lineSpacing(4)
+                        .onboardingSecondary()
+                }
+                .padding(.top, 8)
+            }
+            .multilineTextAlignment(.center)
+            .frame(width: OnboardingLayout.column)
             content
                 .padding(.top, OnboardingLayout.contentGap)
         }
@@ -266,8 +279,6 @@ struct OnboardingPage<Content: View>: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 88, height: 88)
-                // The icon art sits inside a transparent margin (100 of 1024 px): line its edge up with the text.
-                .offset(x: -88 * 100 / 1024)
                 .padding(.top, 1)
                 .accessibilityHidden(true)
         } else {
@@ -278,7 +289,7 @@ struct OnboardingPage<Content: View>: View {
     private var bodyText: String {
         switch step {
         case .welcome:
-            String(localized: "Голосовой ввод и расшифровка звонков на русском и английском.")
+            String(localized: "Диктовка, которая успевает за вами. Прямо на этом Mac.")
         case .languages:
             String(localized: "Выберите языки диктовки и звонков. Модели скачаются один раз и дальше работают без сети.")
         case .dictationKey:
@@ -300,32 +311,53 @@ private struct DictationKeyStep: View {
     @Binding var fnKeyConfirmed: Bool
 
     /// Three tiles in the 450 pt column: (450 − 2 × 9) / 3.
-    private static let tileSize = CGSize(width: 144, height: 84)
+    private static func caption(_ key: DictationKey) -> String {
+        switch key {
+        case .fn: "Fn"
+        case .rightOption: String(localized: "Правый ⌥", comment: "Dictation key caption under the key cap")
+        case .rightCommand: String(localized: "Правый ⌘", comment: "Dictation key caption under the key cap")
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: ChoiceTileMetrics.gap) {
+            // The chosen key is a real cap, the others an outline skeleton. No tile, no ring.
+            HStack(alignment: .top, spacing: 28) {
                 ForEach(DictationKey.allCases) { key in
-                    // Fn's caption without the 🌐 emoji: the key cap already shows the globe.
-                    ChoiceTile(title: key == .fn ? "Fn" : key.title, selected: model.dictationKey == key, size: Self.tileSize) {
-                        model.dictationKey = key
-                    } art: {
-                        switch key {
-                        case .fn: KeyCapArt(symbol: "globe", name: "fn")
-                        case .rightOption: KeyCapArt(symbol: "option", name: "option")
-                        case .rightCommand: KeyCapArt(symbol: "command", name: "command")
+                    let selected = model.dictationKey == key
+                    Button {
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) { model.dictationKey = key } // the key rises softly
+                    } label: {
+                        VStack(spacing: 10) {
+                            switch key {
+                            case .fn: KeyCapArt(symbol: "globe", name: "fn", solid: selected)
+                            case .rightOption: KeyCapArt(symbol: "option", name: "option", solid: selected)
+                            case .rightCommand: KeyCapArt(symbol: "command", name: "command", solid: selected)
+                            }
+                            // Short captions: the key cap already shows the symbol and the name.
+                            Text(Self.caption(key))
+                                .font(selected ? OnboardingFont.heading : OnboardingFont.text)
+                                .foregroundStyle(selected ? .primary : .secondary)
+                                .fixedSize()
                         }
+                        .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
+            .frame(maxWidth: .infinity) // the keys sit together in the middle
             if model.dictationKey.needsInputMonitoring {
                 fnKeyRow // Input Monitoring is on «Разрешения»
             } else {
-                Text(model.dictationKey.detail)
-                    .font(OnboardingFont.detail)
-                    .lineSpacing(OnboardingFont.detailSpacing)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                BalancedText {
+                    Text(model.dictationKey.detail)
+                        .font(OnboardingFont.detail)
+                        .lineSpacing(OnboardingFont.detailSpacing)
+                        .multilineTextAlignment(.center)
+                        .onboardingSecondary()
+                }
+                .frame(maxWidth: .infinity)
             }
         }
     }
@@ -345,7 +377,7 @@ private struct DictationKeyStep: View {
                 Text("Иначе при удержании Fn macOS откроет эмодзи или сменит язык. В настройках **Клавиатура** выберите «действие не требуется».")
                     .font(OnboardingFont.detail)
                     .lineSpacing(OnboardingFont.detailSpacing)
-                    .foregroundStyle(.secondary)
+                    .onboardingSecondary()
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
@@ -367,11 +399,11 @@ private struct DictationKeyStep: View {
 private struct PermissionsStep: View {
     @Environment(AppModel.self) private var model
     /// Row icons, centered on one column.
-    static let symbols = ["mic", "accessibility", "keyboard"]
+    static let symbols = ["mic.fill", "accessibility.fill", "keyboard.fill"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PermissionRow(symbol: "mic", title: "Микрофон",
+            PermissionRow(symbol: "mic.fill", title: "Микрофон",
                           reason: String(localized: "Чтобы слышать вас, пока вы держите клавишу.", comment: "Onboarding: why the microphone"),
                           granted: model.micGranted, asked: model.micStatus == .denied) {
                 Task { await model.requestMicrophone() }
@@ -379,7 +411,7 @@ private struct PermissionsStep: View {
                 Text("Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Микрофон**.")
             }
             Divider()
-            PermissionRow(symbol: "accessibility", title: "Универсальный доступ",
+            PermissionRow(symbol: "accessibility.fill", title: "Универсальный доступ",
                           reason: String(localized: "Чтобы вставлять текст туда, где стоит курсор.", comment: "Onboarding: why Accessibility"),
                           granted: model.accessibilityGranted,
                           asked: UserDefaults.standard.bool(forKey: "accessibilityRequested")) {
@@ -389,7 +421,7 @@ private struct PermissionsStep: View {
             }
             if model.dictationKey.needsInputMonitoring {
                 Divider()
-                PermissionRow(symbol: "keyboard", title: "Мониторинг ввода",
+                PermissionRow(symbol: "keyboard.fill", title: "Мониторинг ввода",
                               reason: String(localized: "Чтобы замечать нажатие Fn. Что вы печатаете, Soroka не видит.", comment: "Onboarding: why Input Monitoring"),
                               granted: model.inputMonitoringGranted,
                               asked: UserDefaults.standard.bool(forKey: "inputMonitoringRequested")) {
@@ -430,16 +462,17 @@ private struct PermissionRow<Hint: View>: View {
                     VStack(alignment: .leading, spacing: 2) { hint }
                         .font(OnboardingFont.detail)
                         .lineSpacing(OnboardingFont.detailSpacing)
-                        .foregroundStyle(.secondary)
+                        .onboardingSecondary()
                         .fixedSize(horizontal: false, vertical: true)
                         .transition(.opacity)
                 } else {
-                    Text(reason)
-                        .font(OnboardingFont.detail)
-                        .lineSpacing(OnboardingFont.detailSpacing)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .transition(.opacity)
+                    BalancedText(alignment: .leading) {
+                        Text(reason)
+                            .font(OnboardingFont.detail)
+                            .lineSpacing(OnboardingFont.detailSpacing)
+                            .onboardingSecondary()
+                    }
+                    .transition(.opacity)
                 }
             }
             Spacer(minLength: 12)
@@ -447,7 +480,8 @@ private struct PermissionRow<Hint: View>: View {
                 // A larger green check alone: the row's title already says what is granted.
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 22))
-                    .foregroundStyle(.green)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .green) // white check on a green disc
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
                     .accessibilityLabel(Text("Разрешено"))
             } else {
@@ -468,24 +502,20 @@ private struct PermissionRow<Hint: View>: View {
 
 /// Consent to anonymous technical metrics, as Setup Assistant's «Аналитика»: two cells, «Отправлять» preselected
 /// (the user's decision, 2026-10-10).
+/// The full payload («Что отправляется…») lives in the developer settings, not here.
 private struct MetricsStep: View {
-    @State private var showsPayload = false
-
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             MetricsChoiceSection()
             VStack(alignment: .leading, spacing: 6) {
                 Text(TelemetryCopy.neverSent)
-                Text("Изменить решение можно в Настройках → О программе.")
+                Text("Изменить решение можно в Настройках, в разделе «Конфиденциальность».")
             }
             .font(OnboardingFont.detail)
             .lineSpacing(OnboardingFont.detailSpacing)
-            .foregroundStyle(.secondary)
+            .onboardingSecondary()
             .fixedSize(horizontal: false, vertical: true)
-            Button("Что отправляется…") { showsPayload = true }
-                .buttonStyle(.link)
         }
-        .sheet(isPresented: $showsPayload) { TelemetryPayloadView() }
         .onAppear { Telemetry.shared.asked = true } // offered once: no launch prompt later
         // «Отправлять» is preselected (2026-10-10): leaving the page without a choice keeps it.
         .onDisappear { if Telemetry.shared.consent == .undecided { Telemetry.shared.choose(true) } }
@@ -562,7 +592,7 @@ struct DictationStatus: View {
         case .processing: Label("Распознаю…", systemImage: "ellipsis")
         case .starting:
             // Progress and time left: `SetupStatusLine` under it.
-            Label("Готовлю диктовку…", systemImage: "hourglass").foregroundStyle(.secondary)
+            Label("Готовлю диктовку…", systemImage: "hourglass").onboardingSecondary()
         case .needsSetup: SetupStatusLabel(state: .missing, localized: "Настройка не завершена")
         case .failed(let message): SetupStatusLabel(state: .missing, text: message).lineLimit(2)
         }
@@ -639,9 +669,9 @@ private struct StepSymbol: View {
                 }
             }
         }
-        // The glyph's visible left edge on the text's left edge (symbols carry a side bearing, ≈ 10 pt at 80 pt).
-        .offset(x: -SymbolBearing.left(name, pointSize: Self.pointSize))
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // The visible glyph centered on the column (side bearings differ left and right).
+        .offset(x: SymbolBearing.centerShift(name, pointSize: Self.pointSize))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .accessibilityHidden(true)
         .task {
             // After the page push has mostly landed.
@@ -682,19 +712,25 @@ private struct PagePush: ViewModifier {
 private struct WelcomeBullets: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            bullet("bolt", "Быстро", "Текст появляется, пока вы говорите.")
-            bullet("text.cursor", "Везде", "В любом поле любого приложения. И в звонках.")
-            bullet("lock", "Приватно by design", "Всё распознаётся на этом Mac, без сети. Звук нигде не хранится.")
+            bullet("bolt.fill", "Быстрее, чем печатать", "Текст появляется по ходу речи, а не после. В любом поле любого приложения.")
+            bullet("lock.fill", "Приватно by design", "Без облака и без аккаунта. Звук не покидает этот Mac и не хранится.")
+            bullet("airplane", "Работает офлайн", "Распознаёт на этом Mac. Сеть нужна, только чтобы один раз скачать модели.")
         }
+        // The block is as wide as its widest row and centered under the centered header; rows stay leading.
+        .frame(maxWidth: .infinity)
     }
 
     private func bullet(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            LeadingSymbol(name: symbol, group: ["bolt", "text.cursor", "lock"])
-                .foregroundStyle(.tint)
+            // The same style as the permission rows: hierarchical, secondary.
+            LeadingSymbol(name: symbol, group: ["bolt.fill", "lock.fill", "airplane"])
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(OnboardingFont.heading)
-                Text(detail).font(OnboardingFont.detail).lineSpacing(OnboardingFont.detailSpacing).foregroundStyle(.secondary)
+                BalancedText(alignment: .leading) {
+                    Text(detail).font(OnboardingFont.detail).lineSpacing(OnboardingFont.detailSpacing).onboardingSecondary()
+                }
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -732,6 +768,15 @@ private struct WelcomeBullets: View {
     }
 
     static func left(_ name: String, pointSize: CGFloat) -> CGFloat { visible(name, pointSize: pointSize).lowerBound }
+
+    /// Shift that puts the visible glyph's center on the image's center.
+    static func centerShift(_ name: String, pointSize: CGFloat) -> CGFloat {
+        let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+        guard let width = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration)?.size.width else { return 0 }
+        let glyph = visible(name, pointSize: pointSize)
+        return width / 2 - (glyph.lowerBound + glyph.upperBound) / 2
+    }
 }
 
 /// A row icon in a column as wide as the widest glyph of its group: the widest one starts at the row's leading edge
@@ -750,5 +795,49 @@ struct LeadingSymbol: View {
             .offset(x: column / 2 - (glyph.lowerBound + glyph.upperBound) / 2)
             .frame(width: column, alignment: .leading)
             .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// secondary (semi-transparent white) onboarding text screens over the sky (softer than plusLighter).
+    func onboardingSecondary() -> some View {
+        foregroundStyle(.secondary).blendMode(.screen)
+    }
+}
+
+/// `text-wrap: balance` for SwiftUI: lays the text out at the narrowest width that keeps its line count, so the lines
+/// come out about equally long instead of a full line and a short tail.
+struct BalancedText: Layout {
+    /// Where the balanced (narrower) text sits in the offered width.
+    var alignment: HorizontalAlignment = .center
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        let width = balancedWidth(text, proposal.width ?? .infinity)
+        // Reports the balanced width, so a stack of balanced rows is only as wide as its widest row.
+        return CGSize(width: width, height: text.sizeThatFits(.init(width: width, height: nil)).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let text = subviews.first else { return }
+        let width = balancedWidth(text, bounds.width)
+        if alignment == .leading {
+            text.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: .init(width: width, height: nil))
+        } else {
+            text.place(at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top, proposal: .init(width: width, height: nil))
+        }
+    }
+
+    private func balancedWidth(_ text: LayoutSubview, _ available: CGFloat) -> CGFloat {
+        let natural = text.sizeThatFits(.init(width: available, height: nil))
+        let oneLine = text.sizeThatFits(.init(width: nil, height: nil))
+        guard available.isFinite, natural.height > oneLine.height + 0.5 else { return min(oneLine.width, available) }
+        let height = natural.height
+        var low = available / 2, high = available
+        for _ in 0..<10 { // binary search for the narrowest width without an extra line
+            let mid = (low + high) / 2
+            if text.sizeThatFits(.init(width: mid, height: nil)).height > height + 0.5 { low = mid } else { high = mid }
+        }
+        return high.rounded(.up)
     }
 }

@@ -43,7 +43,11 @@ struct SetupStatusLabel: View {
         Label {
             Text(text)
         } icon: {
-            Image(systemName: state.symbol).foregroundStyle(state.color)
+            // Filled states in two layers: a white glyph on the colored disc (palette), as in System Settings. The
+            // outline symbols (optional, unknown) stay one color.
+            Image(systemName: state.symbol)
+                .symbolRenderingMode(state.symbol.hasSuffix(".fill") ? .palette : .monochrome)
+                .foregroundStyle(state.symbol.hasSuffix(".fill") ? AnyShapeStyle(.white) : AnyShapeStyle(state.color), state.color)
                 // A permission granted in System Settings: the checkmark lands with a small bounce.
                 .symbolEffect(.bounce, value: !reduceMotion && state == .done)
         }
@@ -88,7 +92,7 @@ struct ChoiceCell<Detail: View>: View {
                 if let leading { Text(verbatim: leading).font(.system(size: 15)) }
                 Text(title).font(OnboardingFont.text)
                 Spacer(minLength: 8)
-                detail.font(OnboardingFont.detail).foregroundStyle(.secondary)
+                detail.font(OnboardingFont.detail) // the detail sets its own color (green «Установлен», grey size)
                 ZStack {
                     if selected { checkmark }
                 }
@@ -141,7 +145,6 @@ struct ChoiceTile<Art: View, Detail: View>: View {
                 art
                     .frame(width: size.width, height: size.height)
                     .background(Color.primary.opacity(0.05), in: shape)
-                    .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
                     .overlay(alignment: .topTrailing) {
                         if showsCheckbox {
                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -156,7 +159,7 @@ struct ChoiceTile<Art: View, Detail: View>: View {
                     .padding(3)
                     .overlay {
                         RoundedRectangle(cornerRadius: ChoiceTileMetrics.cornerRadius + 3, style: .continuous)
-                            .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 3)
+                            .strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 3)
                     }
                     .animation(.smooth(duration: 0.2), value: selected)
                     .padding(-3)
@@ -189,18 +192,46 @@ struct KeyCapArt: View {
     /// SF Symbol of the key: globe, option, command.
     let symbol: String
     let name: String
+    /// The chosen key is a real cap; the others are just its outline.
+    var solid = true
 
+    /// A Magic Keyboard key: light cap with a soft top highlight, a darker lower lip and a drop shadow; the symbol in
+    /// one corner and the name in the other, as printed on the key. Not chosen: an outline skeleton of the same key.
     var body: some View {
-        VStack(spacing: 2) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .regular))
-                .frame(height: 24)
-            Text(verbatim: name).font(.system(size: 9))
-                .foregroundStyle(.secondary)
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let wide = name.count > 3
+        let travel: CGFloat = 3
+        ZStack(alignment: .top) {
+            // Lower lip: the key's side, revealed as the cap rises off the outline.
+            shape.fill(Color(white: 0.70))
+                .offset(y: travel)
+                .opacity(solid ? 1 : 0)
+            ZStack {
+                shape.fill(LinearGradient(colors: [Color(white: 1.0), Color(white: 0.93)], startPoint: .top, endPoint: .bottom))
+                    .opacity(solid ? 1 : 0)
+                shape.strokeBorder(Color.primary.opacity(0.45), lineWidth: 1.5)
+                    .opacity(solid ? 0 : 1)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Image(systemName: symbol).font(.system(size: 14, weight: .regular))
+                    }
+                    Spacer(minLength: 0)
+                    Text(verbatim: name).font(.system(size: 10, weight: .medium))
+                }
+                .foregroundStyle(solid ? AnyShapeStyle(Color(white: 0.30)) : AnyShapeStyle(Color.primary.opacity(0.6)))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+            }
+            // Rising: the cap lies flat on its outline (down by the key travel, a touch smaller) and lifts as it fills.
+            .scaleEffect(solid ? 1 : 0.97)
+            .offset(y: solid ? 0 : travel)
         }
-        .frame(width: 54, height: 54)
-        .background(.background, in: .rect(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
-        .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+        .frame(width: wide ? 76 : 60, height: 56)
+        .padding(.bottom, travel)
+        .compositingGroup()
+        .shadow(color: .black.opacity(solid ? 0.32 : 0), radius: solid ? 4 : 0, y: solid ? 4 : 0)
+        .accessibilityHidden(true)
     }
 }
 

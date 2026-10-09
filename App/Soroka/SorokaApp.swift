@@ -19,6 +19,21 @@ import SwiftUI
         Telemetry.shared.start() // opt-in metrics: nothing is collected or sent without consent
         Telemetry.shared.offerIfNeeded(onboardingShown: Self.needsOnboardingAtLaunch)
         LaunchAtLogin.shared.start() // on by default once onboarding is completed (Release only)
+        #if DEBUG
+        // `open -a "Soroka Dev" --args -debugOpenSettings 1` opens Settings at launch (argument domain, nothing stored).
+        if UserDefaults.standard.bool(forKey: "debugOpenSettings") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.5))
+                NSApp.setActivationPolicy(.regular)
+                NSApp.activate()
+                // The app menu's «Настройки…» item (SwiftUI's Settings scene), as ⌘, would.
+                if let item = NSApp.mainMenu?.items.first?.submenu?.items.first(where: { $0.keyEquivalent == "," }) {
+                    _ = item.target.map { NSApp.sendAction(item.action!, to: $0, from: item) }
+                        ?? NSApp.sendAction(item.action!, to: nil, from: item)
+                }
+            }
+        }
+        #endif
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -134,6 +149,8 @@ struct SorokaApp: App {
                 .environment(model)
                 .environment(calls)
         }
+        .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar) // the onboarding's look
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Проверить обновления…") { Updates.shared.checkForUpdates() }

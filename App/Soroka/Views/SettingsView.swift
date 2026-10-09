@@ -5,35 +5,116 @@ import SorokaMetrics
 import SorokaText
 import SwiftUI
 
-/// Settings window (⌘,): one page for everyday use (plan.md «Простые настройки»). Everything else (model choice,
-/// live insertion, the microphone between dictations, Smart Turn, captions panel, storage, models, diagnostics, beta
-/// updates) is in `DeveloperSettingsView`, opened from the bottom of this page in Soroka Dev only.
+/// Settings window (⌘,): one page for everyday use (plan.md «Простые настройки»), in the onboarding's look (the same
+/// window size, sky background and cells) and sized to fit without scrolling. Everything else (model choice, live
+/// insertion, the microphone between dictations, Smart Turn, every call setting for now, storage, models,
+/// diagnostics, beta updates) is in `DeveloperSettingsView`, opened from the bottom in Soroka Dev only.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
+    @AppStorage(SettingsKey.punctuation) private var punctuation = true
+    @AppStorage(SettingsKey.capitalization) private var capitalization = true
+    @Bindable private var telemetry = Telemetry.shared
+    private let launchAtLogin = LaunchAtLogin.shared
+    private let updates = Updates.shared
 
     var body: some View {
-        Form {
-            SimpleDictationSection()
-            LanguagePacksSection()
-            Section {
-                Button("Словарь…") { open("vocabulary") }
-            } footer: {
-                Text("Имена, термины и замены, которые Soroka пишет так, как вам нужно.")
+        @Bindable var model = model
+        VStack(alignment: .leading, spacing: 18) {
+            if let missing = missingPermission {
+                SettingsGroup {
+                    SettingsRow(missing.title) {
+                        Button("Разрешить", action: missing.allow).glassButtonStyle(prominent: false)
+                    }
+                }
             }
-            SimpleCallsSection()
-            SimplePrivacySection()
-            AboutRow()
-            #if DEBUG
-            Section {
-                Button(String("Для разработчиков…")) { open("developer-settings") }
+            SettingsGroup("Диктовка") {
+                SettingsRow("Клавиша") {
+                    Picker("Клавиша", selection: $model.dictationKey) {
+                        ForEach(DictationKey.allCases) { Text(SettingsView.keyName($0)).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                if model.dictationKey.needsInputMonitoring, !model.fnKeyDoesNothing {
+                    SettingsDivider()
+                    SettingsRow("Нажатие клавиши 🌐: «действие не требуется»") {
+                        Button("Открыть") { SystemSettingsPane.keyboard.open() }.glassButtonStyle(prominent: false)
+                        if Permissions.fnKeyUsage == nil {
+                            Button("Уже выбрано") { fnKeyConfirmed = true; model.refreshSetup() }.glassButtonStyle(prominent: false)
+                        }
+                    }
+                }
+                SettingsDivider()
+                SettingsToggle("Открывать при входе в систему", isOn: Binding(
+                    get: { launchAtLogin.isOn }, set: { launchAtLogin.set($0) }))
+                if launchAtLogin.needsApproval {
+                    SettingsRow("Разрешите Soroka в объектах входа") {
+                        Button("Открыть") { launchAtLogin.openLoginItemsSettings() }.glassButtonStyle(prominent: false)
+                    }
+                }
+                SettingsDivider()
+                SettingsToggle("Убирать «эээ» и слова-паразиты", isOn: $model.removeFillers)
+                SettingsDivider()
+                SettingsToggle("Ставить знаки препинания", isOn: $punctuation)
+                SettingsDivider()
+                SettingsToggle("Начинать с заглавной буквы", isOn: $capitalization)
             }
-            #endif
+            SettingsGroup("Языки") {
+                SettingsLanguages()
+            }
+            SettingsGroup("Ещё") {
+                SettingsRow("Словарь") {
+                    Button("Открыть…") { open("vocabulary") }
+                        .glassButtonStyle(prominent: false)
+                        .focusable(false) // no initial focus here: the page would open scrolled to it
+                }
+                SettingsDivider()
+                SettingsToggle("Отправлять технические метрики", isOn: Binding(
+                    get: { telemetry.consent == .granted }, set: { telemetry.choose($0) }))
+                    .disabled(!telemetry.isAvailable && telemetry.consent != .granted)
+            }
+            HStack(spacing: 12) {
+                Text(verbatim: "\(AppInfo.name) \(AppInfo.version)").onboardingSecondary()
+                Button("Проверить обновления") { updates.checkForUpdates() }
+                    .buttonStyle(.link)
+                    .disabled(!updates.isAvailable)
+                Spacer()
+                #if DEBUG
+                Button(String("Для разработчиков…")) { open("developer-settings") }.buttonStyle(.link)
+                #endif
+            }
+            .font(OnboardingFont.detail)
         }
-        .formStyle(.grouped)
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(width: 560)
-        .frame(minHeight: 420, idealHeight: 760)
+        .tint(.white) // no blue on the sky
+        .frame(width: OnboardingLayout.column)
+        .padding(.top, 14)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity)
+        .wrappedInScroll() // scrolling is fine here (unlike onboarding)
+        // App bar: the title on the traffic-light row; the page scrolls under its blur.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Text("Настройки")
+                .font(OnboardingFont.heading)
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+                .background(.ultraThinMaterial)
+                .overlay(alignment: .bottom) { Divider().opacity(0.6) }
+        }
+        // the onboarding's night sky and white text.
+        .environment(\.colorScheme, .dark)
+        .background { OnboardingBackground() }
+        .ignoresSafeArea(.container, edges: .top)
+        .frame(width: OnboardingLayout.window.width, height: OnboardingLayout.window.height - OnboardingLayout.titlebar)
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        #if DEBUG
+        .task {
+            // `-debugOpenDevSettings 1` (with `-debugOpenSettings 1`): also open the developer window, for checks.
+            if UserDefaults.standard.bool(forKey: "debugOpenDevSettings") { open("developer-settings") }
+        }
+        #endif
         .task {
             // Grants made in System Settings show up while Settings is open.
             while !Task.isCancelled {
@@ -44,221 +125,169 @@ struct SettingsView: View {
         }
     }
 
+    /// The first permission dictation lacks (one row at the top; the others follow once it's granted).
+    private var missingPermission: (title: LocalizedStringKey, allow: () -> Void)? {
+        if !model.micGranted { return ("Нужен доступ к микрофону", { Task { await model.requestMicrophone() } }) }
+        if !model.accessibilityGranted { return ("Нужен Универсальный доступ", { model.requestAccessibility() }) }
+        if model.dictationKey.needsInputMonitoring, !model.inputMonitoringGranted {
+            return ("Нужен Мониторинг ввода", { model.requestInputMonitoring() })
+        }
+        return nil
+    }
+
+    static func keyName(_ key: DictationKey) -> String {
+        switch key {
+        case .fn: "Fn"
+        case .rightOption: String(localized: "Правый ⌥", comment: "Dictation key caption under the key cap")
+        case .rightCommand: String(localized: "Правый ⌘", comment: "Dictation key caption under the key cap")
+        }
+    }
+
     private func open(_ id: String) {
         openWindow(id: id)
         NSApp.activate()
     }
 }
 
-/// Диктовка: the key (with the 🌐 setting when Fn needs it), opening at login and how the text is written.
-private struct SimpleDictationSection: View {
-    @Environment(AppModel.self) private var model
-    @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
-    @AppStorage(SettingsKey.punctuation) private var punctuation = true
-    @AppStorage(SettingsKey.capitalization) private var capitalization = true
-    private let launchAtLogin = LaunchAtLogin.shared
+/// A titled group of cells, as the onboarding's lists.
+private struct SettingsGroup<Content: View>: View {
+    var title: LocalizedStringKey?
+    @ViewBuilder var content: Content
+
+    init(_ title: LocalizedStringKey? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
 
     var body: some View {
-        @Bindable var model = model
-        Section {
-            Picker("Клавиша диктовки", selection: $model.dictationKey) {
-                ForEach(DictationKey.allCases) { Text($0.title).tag($0) }
+        VStack(alignment: .leading, spacing: 6) {
+            if let title {
+                Text(title).font(OnboardingFont.heading).padding(.leading, 12)
             }
-            if model.dictationKey.needsInputMonitoring, !model.fnKeyDoesNothing {
-                LabeledContent {
-                    SetupStatusLabel(state: .missing, localized: "Нужно «действие не требуется»")
-                } label: {
-                    Text("Нажатие клавиши 🌐")
-                    Text("Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку.")
-                }
-                HStack {
-                    Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
-                    // macOS 27 drops the preference key for "Do Nothing", so it can't always be read back.
-                    if Permissions.fnKeyUsage == nil {
-                        Button("«Действие не требуется» уже выбрано") { fnKeyConfirmed = true; model.refreshSetup() }
-                    }
-                }
-            }
-            Toggle("Открывать Soroka при входе в систему", isOn: Binding(
-                get: { launchAtLogin.isOn },
-                set: { launchAtLogin.set($0) }))
-            if launchAtLogin.needsApproval {
-                LabeledContent {
-                    Button("Открыть Системные настройки") { launchAtLogin.openLoginItemsSettings() }
-                } label: {
-                    Text("Разрешите Soroka в Системных настройках → Основные → Объекты входа и расширения.")
-                }
-            } else if let error = launchAtLogin.error {
-                Text(error).foregroundStyle(.secondary)
-            }
-            Toggle("Убирать «эээ» и слова-паразиты", isOn: $model.removeFillers)
-            Toggle("Ставить знаки препинания", isOn: $punctuation)
-            Toggle("Начинать с заглавной буквы", isOn: $capitalization)
-        } header: {
-            Text("Диктовка")
-        } footer: {
-            if !capitalization {
-                Text("Предложения начинаются со строчной буквы. Имена из словаря и сокращения вроде API не меняются.")
-            }
+            ChoiceCellGroup { content }
         }
     }
 }
 
-/// Звонки: captions, their language, automatic recording and deleting every transcript.
-private struct SimpleCallsSection: View {
-    @Environment(CallController.self) private var calls
-    @AppStorage(SettingsKey.captionsLanguage) private var captionsLanguage = "auto"
-    @State private var confirmingDelete = false
-    @State private var storedCalls: Int?
-    @State private var deleteError: String?
-    private var delivery = ModelDelivery.shared
+private struct SettingsRow<Trailing: View>: View {
+    let title: LocalizedStringKey
+    @ViewBuilder var trailing: Trailing
 
-    /// English captions without the English pack: macOS 26+ falls back to the system recognizer, macOS 15 has none.
-    private var needsEnglishPack: Bool {
-        guard #unavailable(macOS 26) else { return false }
-        return captionsLanguage == "en" && !delivery.isInstalled("en")
-    }
-
-    private var busy: Bool {
-        switch calls.phase {
-        case .recording, .processing: true
-        case .idle, .failed, .captioning: false
-        }
+    init(_ title: LocalizedStringKey, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.trailing = trailing()
     }
 
     var body: some View {
-        @Bindable var calls = calls
-        Section {
-            Toggle("Показывать субтитры", isOn: CaptionsSetting.binding(calls))
-            Picker("Язык субтитров", selection: $captionsLanguage) {
-                Text("Авто").tag("auto")
-                Text(verbatim: LanguageTilesSection.endonym("ru")).tag("ru")
-                Text(verbatim: LanguageTilesSection.endonym("en")).tag("en")
-            }
-            .disabled(!calls.captionsEnabled)
-            Toggle("Записывать звонки автоматически", isOn: $calls.autoStart)
-            Button("Удалить все звонки…", role: .destructive) { confirmingDelete = true }
-                .disabled(busy || storedCalls == 0)
-        } header: {
-            Text("Звонки")
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                if needsEnglishPack {
-                    Text("Для английских субтитров скачайте английский язык выше.")
-                }
-                if busy { Text("Дождитесь окончания записи звонка.") }
-                if let deleteError { Text(deleteError).foregroundStyle(.red) }
-            }
+        HStack(spacing: 8) {
+            Text(title).font(OnboardingFont.text)
+            Spacer(minLength: 8)
+            trailing.controlSize(.small)
         }
-        .task(id: calls.transcripts.count) { storedCalls = calls.store.usage().count }
-        .confirmationDialog("Удалить все расшифровки звонков?", isPresented: $confirmingDelete) {
-            Button("Удалить \(storedCalls ?? 0) звонков", role: .destructive) { deleteAll() }
-        } message: {
-            Text("Это действие нельзя отменить.")
-        }
-    }
-
-    private func deleteAll() {
-        do {
-            try calls.store.deleteAll()
-            try calls.index?.removeAll()
-            deleteError = nil
-        } catch {
-            deleteError = String(localized: "Не удалось удалить звонки. \(error.localizedDescription)")
-        }
-        calls.reload()
-        calls.search("")
-        storedCalls = calls.store.usage().count
+        .padding(.horizontal, 12)
+        .frame(minHeight: 34)
     }
 }
 
-/// Конфиденциальность: technical metrics and, only when one is missing, the permissions dictation needs.
-private struct SimplePrivacySection: View {
-    @Environment(AppModel.self) private var model
-    @Bindable private var telemetry = Telemetry.shared
+private struct SettingsToggle: View {
+    let title: LocalizedStringKey
+    @Binding var isOn: Bool
 
-    var body: some View {
-        Section {
-            Toggle("Отправлять технические метрики", isOn: Binding(
-                get: { telemetry.consent == .granted },
-                set: { telemetry.choose($0) }))
-                .disabled(!telemetry.isAvailable && telemetry.consent != .granted)
-            if !model.micGranted {
-                permission("Микрофон", PermissionCopy.microphone) { Task { await model.requestMicrophone() } }
-            }
-            if !model.accessibilityGranted {
-                permission("Универсальный доступ", PermissionCopy.accessibility(model.dictationKey)) {
-                    model.requestAccessibility()
-                }
-            }
-            if model.dictationKey.needsInputMonitoring, !model.inputMonitoringGranted {
-                permission("Мониторинг ввода", PermissionCopy.inputMonitoring) { model.requestInputMonitoring() }
-                HStack {
-                    Text("Если вы включили Soroka в списке, а статус не изменился, перезапустите Soroka.")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Перезапустить") { model.relaunch() }
-                }
-            }
-        } header: {
-            Text("Конфиденциальность")
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("""
-                    Звук и текст не покидают этот Mac. С вашего разрешения Soroka раз в день отправляет обезличенные \
-                    замеры: задержки, модель Mac, версии macOS и Soroka.
-                    """)
-                if let reason = telemetry.unavailableReason { Text(reason) }
-            }
-        }
+    init(_ title: LocalizedStringKey, isOn: Binding<Bool>) {
+        self.title = title
+        _isOn = isOn
     }
 
-    private func permission(_ title: LocalizedStringKey, _ detail: String, allow: @escaping () -> Void) -> some View {
-        LabeledContent {
-            Button("Разрешить", action: allow)
-        } label: {
-            Label {
-                Text(title)
-                Text(detail)
-            } icon: {
-                Image(systemName: SetupState.missing.symbol).foregroundStyle(SetupState.missing.color)
-            }
+    var body: some View {
+        SettingsRow(title) {
+            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(.green)
         }
     }
 }
 
-/// The version and a manual update check (Sparkle).
-private struct AboutRow: View {
-    private let updates = Updates.shared
+private struct SettingsDivider: View {
+    var body: some View { Divider().padding(.leading, 12) }
+}
+
+/// The languages as onboarding cells: ticking one downloads it right away; unticking never deletes here (that is in
+/// the developer settings → Модели).
+private struct SettingsLanguages: View {
+    var delivery = ModelDelivery.shared
 
     var body: some View {
-        Section {
-            LabeledContent {
-                Button("Проверить обновления…") { updates.checkForUpdates() }
-                    .disabled(!updates.isAvailable)
-            } label: {
-                Text(AppInfo.name)
-                Text("Версия \(AppInfo.version)")
+        ForEach(Array(delivery.languagePacks.enumerated()), id: \.element.id) { index, pack in
+            if index > 0 { SettingsDivider() }
+            let code = pack.languages.first ?? pack.id
+            let selected = !Set(pack.languages).isDisjoint(with: delivery.selection)
+            ChoiceCell(leading: LanguageTilesSection.flag(code), title: LanguageTilesSection.endonym(code), selected: selected) {
+                if selected { delivery.selection.subtract(pack.languages) } else { delivery.selection.formUnion(pack.languages) }
+                LanguageTilesSection.startIfNeeded(delivery)
             }
-        } footer: {
-            if let reason = updates.unavailableReason { Text(reason) }
+            .disabled(delivery.isRunning)
         }
+        .task { await delivery.refresh() }
     }
 }
 
 /// Soroka Dev: the full settings (the tabs the window had before the simple page), in their own window.
 struct DeveloperSettingsView: View {
+    private enum Page: String, CaseIterable, Identifiable {
+        case dictation, vocabulary, calls, storage, models, diagnostics, about
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .dictation: "Диктовка"
+            case .vocabulary: "Словарь"
+            case .calls: "Звонки"
+            case .storage: "Хранилище"
+            case .models: "Модели"
+            case .diagnostics: "Диагностика"
+            case .about: "О программе"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .dictation: "waveform"
+            case .vocabulary: "character.book.closed"
+            case .calls: "phone"
+            case .storage: "internaldrive"
+            case .models: "shippingbox"
+            case .diagnostics: "gauge.with.dots.needle.33percent"
+            case .about: "info.circle"
+            }
+        }
+    }
+
+    @State private var page = Page.dictation
+
+    /// Dev-only (not localized): tabs as a segmented control across the top, as the old Settings toolbar.
     var body: some View {
-        TabView {
-            Tab("Диктовка", systemImage: "waveform") { DictationSettings() }
-            Tab("Словарь", systemImage: "character.book.closed") { VocabularyView() }
-            Tab("Звонки", systemImage: "phone") { CallSettings() }
-            Tab("Хранилище", systemImage: "internaldrive") { StorageSettings() }
-            Tab("Модели", systemImage: "shippingbox") { ModelSettings() }
-            Tab("Диагностика", systemImage: "gauge.with.dots.needle.33percent") { DiagnosticsSettings() }
-            Tab("О программе", systemImage: "info.circle") { AboutSettings() }
+        Group {
+            switch page {
+            case .dictation: DictationSettings()
+            case .vocabulary: VocabularyView()
+            case .calls: CallSettings()
+            case .storage: StorageSettings()
+            case .models: ModelSettings()
+            case .diagnostics: DiagnosticsSettings()
+            case .about: AboutSettings()
+            }
         }
         .frame(width: 640, height: 520)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker(String("Раздел"), selection: $page) {
+                    ForEach(Page.allCases) { page in
+                        Label(page.title, systemImage: page.symbol).tag(page)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelStyle(.iconOnly)
+            }
+        }
+        .navigationTitle(page.title)
     }
 }
 
@@ -977,4 +1006,10 @@ struct UpdatesSection: View {
 #Preview("О программе") {
     AboutSettings()
         .frame(width: 600, height: 500)
+}
+
+private extension View {
+    func wrappedInScroll() -> some View {
+        ScrollView { self }.scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.top)
+    }
 }

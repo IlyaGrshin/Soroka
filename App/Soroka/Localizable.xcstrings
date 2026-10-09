@@ -1,6 +1,248 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Удалить все…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete All…"
+          }
+        }
+      }
+    },
+    "Открывать при входе в систему" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open at login"
+          }
+        }
+      }
+    },
+    "Ещё" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        }
+      }
+    },
+    "Субтитры в звонках" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captions in calls"
+          }
+        }
+      }
+    },
+    "Открыть…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open…"
+          }
+        }
+      }
+    },
+    "Открыть" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        }
+      }
+    },
+    "Уже выбрано" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already set"
+          }
+        }
+      }
+    },
+    "Нажатие клавиши 🌐: «действие не требуется»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press 🌐 key to: Do Nothing"
+          }
+        }
+      }
+    },
+    "Разрешите Soroka в объектах входа" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Soroka in Login Items"
+          }
+        }
+      }
+    },
+    "Нужен доступ к микрофону" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone access needed"
+          }
+        }
+      }
+    },
+    "Нужен Универсальный доступ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility access needed"
+          }
+        }
+      }
+    },
+    "Нужен Мониторинг ввода" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input Monitoring access needed"
+          }
+        }
+      }
+    },
+    "Начать диктовать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Dictating"
+          }
+        }
+      }
+    },
+    "Правый ⌥" : {
+      "comment" : "Dictation key caption under the key cap",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⌥"
+          }
+        }
+      }
+    },
+    "Правый ⌘" : {
+      "comment" : "Dictation key caption under the key cap",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right ⌘"
+          }
+        }
+      }
+    },
+    "Без облака и без аккаунта. Звук не покидает этот Mac и не хранится." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cloud, no account. Audio never leaves this Mac and isn't stored."
+          }
+        }
+      }
+    },
+    "Работает офлайн" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Works offline"
+          }
+        }
+      }
+    },
+    "Распознаёт на этом Mac. Сеть нужна, только чтобы один раз скачать модели." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recognition runs on this Mac. You only need the internet to download the models once."
+          }
+        }
+      }
+    },
+    "Диктовка, которая успевает за вами. Прямо на этом Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation that keeps up with you. Right on this Mac."
+          }
+        }
+      }
+    },
+    "Быстрее, чем печатать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faster than typing"
+          }
+        }
+      }
+    },
+    "Текст появляется по ходу речи, а не после. В любом поле любого приложения." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text appears as you speak, not after. In any field of any app."
+          }
+        }
+      }
+    },
+    "Без сети и без аккаунта. Звук не покидает этот Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet, no account. Audio never leaves this Mac."
+          }
+        }
+      }
+    },
+    "Понимает по-русски" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fluent in Russian"
+          }
+        }
+      }
+    },
+    "Модель обучена на русской речи, английский тоже понимает. И звонки расшифрует." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A model trained on Russian speech, English too. It transcribes calls as well."
+          }
+        }
+      }
+    },
     "Быстро" : {
       "localizations" : {
         "en" : {
@@ -2239,16 +2481,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Models for speech pauses, end of phrase and speakers are always installed. Without the English pack, the built-in macOS model recognizes English captions and calls: lower quality, but nothing to download."
-          }
-        }
-      }
-    },
-    "Модели разработки" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Development models"
           }
         }
       }

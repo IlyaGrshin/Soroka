@@ -162,10 +162,14 @@ private struct PackStatus: View {
             default:
                 if delivery.updateAvailable(id) {
                     Label("Есть обновление · \(size)", systemImage: "arrow.down.circle").foregroundStyle(.tint)
-                } else if delivery.isDevelopmentInstall(id) {
-                    Label("Модели разработки", systemImage: "hammer").foregroundStyle(.secondary)
                 } else if delivery.isInstalled(id) {
-                    Label("Установлен · \(size)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label {
+                        Text("Установлен · \(size)").foregroundStyle(.green)
+                    } icon: {
+                        Image(systemName: "checkmark.circle.fill")
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .green) // white check on a green disc
+                    }
                 } else {
                     Text(size).foregroundStyle(.secondary)
                 }
@@ -280,10 +284,10 @@ struct LanguageTilesSection: View {
     @ViewBuilder private var status: some View {
         let download = delivery.estimatedDownload(delivery.selection)
         if delivery.selection.isEmpty {
-            Text("Выберите хотя бы один язык").foregroundStyle(.secondary)
+            Text("Выберите хотя бы один язык").onboardingSecondary()
         } else if delivery.isRunning {
             if let notice = delivery.notice {
-                Label(notice, systemImage: "arrow.clockwise").foregroundStyle(.secondary)
+                Label(notice, systemImage: "arrow.clockwise").onboardingSecondary()
             }
         } else if delivery.plan(delivery.selection)?.steps.isEmpty ?? (download == 0) {
             SetupStatusLabel(state: .done, localized: "Всё установлено")
@@ -299,7 +303,7 @@ struct LanguageTilesSection: View {
     private func downloadLine(_ download: Int64) -> some View {
         let size = (delivery.sizesAreExact ? "" : "≈\u{00A0}") + download.fileSize
         return Text("Скачается \(size) вместе с моделями пауз в речи и собеседников.")
-            .foregroundStyle(.secondary)
+            .onboardingSecondary()
             .fixedSize(horizontal: false, vertical: true)
     }
 
