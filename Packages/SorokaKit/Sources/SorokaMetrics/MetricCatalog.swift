@@ -53,6 +53,8 @@ public struct MetricKey: Sendable, Hashable, Comparable {
         "dictation.live_corrected": .share,
         "dictation.live_identical": .share,
         "dictation.first_word_ok": .share,
+        "dictation.readback_corrected": .share,
+        "dictation.vocab_learned": .events,
         "mic.non_silent": .share,
         "mic.idle_device_running": .share,
         "model.aot": .events,

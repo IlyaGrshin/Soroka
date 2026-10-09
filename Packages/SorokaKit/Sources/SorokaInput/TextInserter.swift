@@ -257,6 +257,22 @@ public final class FocusedField: @unchecked Sendable {
         return value as? String
     }
 
+    /// Length of the text in UTF-16 units (`kAXNumberOfCharacters`), if the app exposes it.
+    public var characterCount: Int? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXNumberOfCharactersAttribute as CFString, &value) == .success else {
+            return nil
+        }
+        return (value as? NSNumber)?.intValue
+    }
+
+    /// A password field (`AXSecureTextField`): never read.
+    public var isSecure: Bool {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &value) == .success else { return false }
+        return value as? String == kAXSecureTextFieldSubrole
+    }
+
     /// Caret / selection in UTF-16 units.
     public var selectedRange: Range<Int>? {
         var value: CFTypeRef?

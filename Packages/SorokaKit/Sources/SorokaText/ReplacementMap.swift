@@ -63,7 +63,8 @@ public struct ReplacementMap: Sendable {
         return result
     }
 
-    static func key(_ text: String) -> String {
+    /// How keys match: lowercased, ё = е, single spaces.
+    public static func key(_ text: String) -> String {
         text.lowercased().replacingOccurrences(of: "ё", with: "е").split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

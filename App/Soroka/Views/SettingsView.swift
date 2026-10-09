@@ -165,6 +165,7 @@ struct VocabularyView: View {
             }
             Section {
                 Toggle("Имена и термины из поля, в которое диктуете", isOn: $vocabulary.useFieldText)
+                Toggle("Учиться на ваших исправлениях", isOn: $vocabulary.learnsFromCorrections)
             } header: {
                 Text("Автоматически")
             } footer: {
@@ -178,8 +179,49 @@ struct VocabularyView: View {
                     }
                 }
             }
+            if vocabulary.learnsFromCorrections || !vocabulary.learned.learned.isEmpty {
+                LearnedVocabularySection(vocabulary: vocabulary)
+            }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Pairs added from the user's corrections (`Vocabulary.learn`), each with a remove button that also blocks it.
+private struct LearnedVocabularySection: View {
+    let vocabulary: Vocabulary
+
+    var body: some View {
+        Section {
+            if vocabulary.learned.learned.isEmpty {
+                Text("Пока ничего не добавлено.").foregroundStyle(.secondary)
+            }
+            ForEach(vocabulary.learned.learned.reversed(), id: \.pair.id) { entry in
+                HStack {
+                    if let replacement = entry.pair.replacement {
+                        Text(verbatim: "\(replacement.from) → \(replacement.to)").font(.body.monospaced())
+                    } else {
+                        Text(verbatim: entry.pair.to).font(.body.monospaced())
+                    }
+                    Spacer()
+                    Button {
+                        vocabulary.removeLearned(entry.pair)
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Удалить и больше не добавлять")
+                    .accessibilityLabel("Удалить")
+                }
+            }
+        } header: {
+            Text("Добавлено автоматически")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Если вы дважды исправите одно и то же слово после диктовки, оно появится здесь.")
+                Text("Удалённые пары не добавляются снова. Хранятся только сами слова и только на этом Mac.")
+            }
+        }
     }
 }
 

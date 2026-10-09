@@ -1073,6 +1073,17 @@
         }
       }
     },
+    "Добавлено автоматически" : {
+      "comment" : "Settings → Vocabulary: section of pairs learned from corrections",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added automatically"
+          }
+        }
+      }
+    },
     "Добро пожаловать" : {
       "comment" : "Onboarding step",
       "localizations" : {
@@ -1142,6 +1153,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "If you turned on Soroka in the list and the status didn’t change, restart Soroka."
+          }
+        }
+      }
+    },
+    "Если вы дважды исправите одно и то же слово после диктовки, оно появится здесь." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you correct the same word twice after dictating, it appears here."
           }
         }
       }
@@ -2693,6 +2714,17 @@
         }
       }
     },
+    "Пары добавлены в словарь по исправлениям" : {
+      "comment" : "Event count metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairs added to the vocabulary from corrections"
+          }
+        }
+      }
+    },
     "Пауза" : {
       "localizations" : {
         "en" : {
@@ -2963,6 +2995,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search transcripts"
+          }
+        }
+      }
+    },
+    "Пока ничего не добавлено." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing added yet."
           }
         }
       }
@@ -4069,6 +4111,17 @@
         }
       }
     },
+    "Текст исправлен после диктовки" : {
+      "comment" : "Share metric: dictations the user edited afterwards",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text corrected after dictation"
+          }
+        }
+      }
+    },
     "Текст ошибки" : {
       "comment" : "Title of the error details popover",
       "localizations" : {
@@ -4223,12 +4276,33 @@
         }
       }
     },
+    "Удалить и больше не добавлять" : {
+      "comment" : "Tooltip of the remove button of a learned vocabulary pair",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove and never add again"
+          }
+        }
+      }
+    },
     "Удалить…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete…"
+          }
+        }
+      }
+    },
+    "Удалённые пары не добавляются снова. Хранятся только сами слова и только на этом Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed pairs are never added again. Only the words themselves are kept, and only on this Mac."
           }
         }
       }
@@ -4364,6 +4438,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Settled words reach the field in about 0.5 s, without waiting for a pause. The final text stays the same. In apps without Accessibility support (Electron apps, for example), text arrives less often and in larger chunks."
+          }
+        }
+      }
+    },
+    "Учиться на ваших исправлениях" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Learn from your corrections"
           }
         }
       }

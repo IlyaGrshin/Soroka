@@ -13,7 +13,8 @@ Plan, decisions and benchmark results: [`plan.md`](plan.md). Benchmark how-to an
 ## Layout
 
 ```
-App/Soroka/              menu-bar app: dictation (AppModel), calls (CallController), HUD, captions, calls list;
+App/Soroka/              menu-bar app: dictation (AppModel), calls (CallController), HUD, captions, calls list,
+                         vocabulary learned from corrections (Vocabulary, CorrectionReadback);
                          Distribution/: Sparkle updates, move to /Applications, settings migration
 App/SorokaTestHost/      text field that timestamps insertions (automated latency stand)
 Packages/SorokaKit/      all logic, SwiftPM:
@@ -28,7 +29,8 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaReference        bench-only reference models, not in the app: pyannote, LS-EEND, embedding labeller, Whisper
   SorokaPipelines        push-to-talk pipeline: incremental segments, speculative tail, live events
   SorokaCalls            per-role call transcription, post-call pass, live captions, storage, export
-  SorokaText             filler removal, insertion formatting
+  SorokaText             filler removal, insertion formatting, replacements, insertion read-back, correction diff
+                         (CorrectionLearning: word pairs from the user's edits, sounds-alike filter, counts, block list)
   SorokaInput            dictation key monitor (Fn or right ⌥/⌘), text insertion (AX → pasteboard), caret locator
   SorokaRouter           routing.json (task × language × condition → model), ModelRouter, power/thermal/memory monitor
   SorokaDelivery         model packs: packs.json, signed manifest, install plan, AEA archives, ModelDownloader

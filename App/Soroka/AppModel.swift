@@ -62,6 +62,10 @@ final class AppModel {
     var tryItText = ""
     var metrics: [String: LatencyHistogram.Summary] = [:]
     let vocabulary = Vocabulary()
+    /// Reads the field back after a dictation; the user's corrections feed `vocabulary.learn`.
+    private let corrections = CorrectionReadback()
+    /// Some text of the current dictation went in with ⌘V (the field is not read back).
+    private var insertedViaPasteboard = false
 
     private let mic = MicSource(backend: .configured)
     /// No App Nap / timer coalescing while a dictation runs (key down → text inserted); nothing while idle.
@@ -125,6 +129,8 @@ final class AppModel {
     init(autoStart: Bool = true) {
         SettingsKey.registerDefaults()
         removeFillers = UserDefaults.standard.bool(forKey: SettingsKey.removeFillers)
+        let vocabulary = vocabulary
+        corrections.onCorrected = { vocabulary.learn(inserted: $0, corrected: $1) }
         guard autoStart else { return }
         Task { await start() }
         // A language pack was installed or removed: re-route and reload the recognizer (waits for the key release).
@@ -456,6 +462,7 @@ final class AppModel {
             trace.mark(.hotkeyDown, at: eventTime)
             trace.mark(.hotkeyCallback, at: callbackTime)
             pressTrace = trace
+            insertedViaPasteboard = false
             let options = dictationOptions()
             await pipeline.setOptions(options)
             do {
@@ -492,6 +499,7 @@ final class AppModel {
                         let start = Timestamp.now()
                         let result = await inserter.insert(text)
                         self.livePacing.record(app: result.bundleID, ms: start.milliseconds(to: result.completedAt))
+                        if result.method == .pasteboard { self.insertedViaPasteboard = true }
                         #if DEBUG
                         if DevTools.shared.captureEnabled { self.devInserted += text }
                         #endif
@@ -616,6 +624,7 @@ final class AppModel {
                     return lastInserted
                 }
                 phase = .listening
+                corrections.began(inserter, enabled: vocabulary.learnsFromCorrections)
                 #if DEBUG
                 DevTools.shared.snapshotField(inserter)
                 #endif
@@ -652,6 +661,7 @@ final class AppModel {
                 if useOverlay { await overlay.finish { last = await pending?.value } } else { last = await pending?.value }
                 if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) } else { trace.mark(.inserted) }
                 insertionTask = nil
+                corrections.inserted(viaPasteboard: insertedViaPasteboard)
                 PerfRecorder.shared.record(trace)
                 PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
                 lastText = vocabulary.replacements.apply(result.text)
@@ -667,6 +677,7 @@ final class AppModel {
                 insertionTask?.cancel()
                 insertionTask = nil
                 overlay.cancel()
+                corrections.discard()
                 #if DEBUG
                 DevTools.shared.dictationCancelled()
                 #endif
@@ -685,6 +696,7 @@ final class AppModel {
                 insertionTask?.cancel()
             }
             overlay.cancel()
+            corrections.discard()
             #if DEBUG
             DevTools.shared.dictationCancelled()
             #endif

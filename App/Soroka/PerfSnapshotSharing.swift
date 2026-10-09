@@ -17,6 +17,10 @@ enum MetricLabels {
         case "dictation.live_chunks": String(localized: "Фрагментов вставлено во время речи", comment: "Count metric, per dictation")
         case "dictation.live_divergences": String(localized: "Расхождения вставки во время речи", comment: "Count metric, per dictation")
         case "dictation.live_divergence_corrected": String(localized: "Расхождения исправлены на месте", comment: "Share metric")
+        case "dictation.readback_corrected":
+            String(localized: "Текст исправлен после диктовки", comment: "Share metric: dictations the user edited afterwards")
+        case "dictation.vocab_learned":
+            String(localized: "Пары добавлены в словарь по исправлениям", comment: "Event count metric")
         case "dictation.partial_ms": String(localized: "Частичная гипотеза: расчёт", comment: "Latency metric")
         case "dictation.speculation_ms": String(localized: "Упреждающее распознавание хвоста", comment: "Latency metric")
         case "dictation.speculative_hit": String(localized: "Упреждающий хвост пригодился", comment: "Share metric")

@@ -1,38 +1,98 @@
 import Foundation
 import Observation
+import SorokaMetrics
 import SorokaText
 
 /// The user's vocabulary for dictation: terms to boost in recognition (`GigaAMRNNTEngine.setBiasPhrases`),
 /// replacements applied to recognized text ("ютуб → YouTube"), and optionally names/terms from the field being edited.
-/// Everything stays on this Mac (UserDefaults).
+/// Pairs learned from the user's corrections (`CorrectionMemory`) are kept apart from the typed lists and merged into
+/// `phrases()` and `replacements` after them (the user's own entries win). Everything stays on this Mac (UserDefaults).
 @MainActor @Observable
 final class Vocabulary {
     /// One phrase per line.
     var terms: String { didSet { save(terms, "vocabularyTerms") } }
     /// One "from → to" per line.
-    var replacementsText: String { didSet { save(replacementsText, "vocabularyReplacements"); replacements = ReplacementMap(text: replacementsText) } }
+    var replacementsText: String { didSet { save(replacementsText, "vocabularyReplacements"); rebuildReplacements() } }
     var useFieldText: Bool { didSet { UserDefaults.standard.set(useFieldText, forKey: "vocabularyFieldText") } }
+    /// Settings → Словарь → «Учиться на ваших исправлениях».
+    var learnsFromCorrections: Bool {
+        didSet { UserDefaults.standard.set(learnsFromCorrections, forKey: Self.learnKey) }
+    }
 
     private(set) var replacements: ReplacementMap
+    /// Pairs from the user's corrections: candidates, added and removed (blocked) ones. Words only.
+    private(set) var learned: CorrectionMemory
     /// Phrases the recognizer could not encode (e.g. Latin words for the Russian model) — add a replacement instead.
     var rejected: [String] = []
     var activeCount = 0
+
+    private static let learnKey = "vocabularyLearnFromCorrections"
+    private static let learnedKey = "vocabularyLearned"
 
     init() {
         let defaults = UserDefaults.standard
         terms = defaults.string(forKey: "vocabularyTerms") ?? ""
         replacementsText = defaults.string(forKey: "vocabularyReplacements") ?? ""
         useFieldText = defaults.object(forKey: "vocabularyFieldText") as? Bool ?? true
-        replacements = ReplacementMap(text: defaults.string(forKey: "vocabularyReplacements") ?? "")
+        learnsFromCorrections = defaults.object(forKey: Self.learnKey) as? Bool ?? true
+        var memory = defaults.data(forKey: Self.learnedKey).flatMap { try? JSONDecoder().decode(CorrectionMemory.self, from: $0) }
+            ?? CorrectionMemory()
+        memory.expire(now: Date())
+        learned = memory
+        replacements = Self.merged(defaults.string(forKey: "vocabularyReplacements") ?? "", memory)
     }
 
-    /// Phrases for the recognizer: own terms, replacement sources (so the model produces the form that gets replaced)
-    /// and `context` terms (from the edited field). Deduplicated, own terms first.
+    /// Phrases for the recognizer: own terms, learned terms, replacement sources (so the model produces the form that
+    /// gets replaced) and `context` terms (from the edited field). Deduplicated, own terms first.
     func phrases(context: [String] = []) -> [String] {
-        let own = terms.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         let sources = replacements.entries.map(\.from)
         var seen = Set<String>()
-        return (own + sources + context).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+        return (ownTerms + learned.terms + sources + context).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
+
+    /// A dictated span and the user's correction of it (`CorrectionReadback`): counts the substitutions and adds the
+    /// ones seen `CorrectionMemory.confirmations` times. Returns how many pairs were added.
+    @discardableResult
+    func learn(inserted: String, corrected: String) -> Int {
+        guard learnsFromCorrections else { return 0 }
+        let pairs = CorrectionDiff.pairs(inserted: inserted, corrected: corrected)
+        guard !pairs.isEmpty else { return 0 }
+        let own = ReplacementMap(text: replacementsText)
+        let ownSources = Set(own.entries.map { ReplacementMap.key($0.from) })
+        let knownTerms = Set(ownTerms.map { $0.lowercased() })
+        let added = learned.observe(pairs, now: Date()) { pair in
+            let replacementKnown = pair.replacement.map { ownSources.contains(ReplacementMap.key($0.from)) } ?? true
+            let termKnown = pair.term.map { knownTerms.contains($0.lowercased()) } ?? true
+            return replacementKnown && termKnown
+        }
+        if !added.isEmpty {
+            rebuildReplacements()
+            for _ in added { PerfRecorder.shared.record("dictation.vocab_learned", 1) } // events: one per pair
+        }
+        saveLearned()
+        return added.count
+    }
+
+    /// Removes an added pair; it is never added again.
+    func removeLearned(_ pair: CorrectionPair) {
+        learned.remove(pair)
+        rebuildReplacements()
+        saveLearned()
+    }
+
+    private var ownTerms: [String] {
+        terms.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    private func rebuildReplacements() { replacements = Self.merged(replacementsText, learned) }
+
+    /// The user's replacements first (they win on the same key), then the learned ones.
+    private static func merged(_ text: String, _ memory: CorrectionMemory) -> ReplacementMap {
+        ReplacementMap(ReplacementMap(text: text).entries + memory.replacements)
+    }
+
+    private func saveLearned() {
+        if let data = try? JSONEncoder().encode(learned) { UserDefaults.standard.set(data, forKey: Self.learnedKey) }
     }
 
     private func save(_ value: String, _ key: String) { UserDefaults.standard.set(value, forKey: key) }
