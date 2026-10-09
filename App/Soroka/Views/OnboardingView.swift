@@ -37,6 +37,10 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
 /// 17 pt secondary body, the step's controls 27 pt below, a 63 pt button tray.
 enum OnboardingLayout {
     static let window = CGSize(width: 800, height: 600)
+    /// Hidden-titlebar band the window adds above the content (measured: 32 pt on macOS 26+, 28 pt before).
+    static var titlebar: CGFloat {
+        if #available(macOS 26, *) { 32 } else { 28 }
+    }
     static let column: CGFloat = 450
     /// Top of the picture block (32 pt titlebar + 63 pt spacer).
     static let top: CGFloat = 95
@@ -75,7 +79,8 @@ struct OnboardingView: View {
         .scrollBounceBehavior(.basedOnSize)
         .bottomBar { tray(current) }
         .softScrollEdge(.bottom)
-        .frame(width: OnboardingLayout.window.width, height: OnboardingLayout.window.height)
+        // The window adds the titlebar band on top of this size, so 800×600 overall needs the band subtracted.
+        .frame(width: OnboardingLayout.window.width, height: OnboardingLayout.window.height - OnboardingLayout.titlebar)
         .background(.background)
         .toolbar(removing: .title) // Setup Assistant shows only the traffic lights
         // Transparent titlebar: the page is measured from the window's top edge, under the traffic lights.
