@@ -121,8 +121,8 @@ public enum ProcessSampler {
         if isMain { return "главный поток" }
         if name.isEmpty { return "пул задач / GCD (без имени)" }
         if name.hasPrefix("com.apple.audio.IOThread") || name.contains("AudioIO") { return "аудио IO (реальное время)" }
-        if name.hasPrefix("com.apple.coreai") || name.localizedCaseInsensitiveContains("espresso")
-            || name.localizedCaseInsensitiveContains("ane") || name.localizedCaseInsensitiveContains("mps") { return "Core AI / ANE / MPS" }
+        if name.hasPrefix("com.apple.coreml") || name.localizedCaseInsensitiveContains("espresso")
+            || name.localizedCaseInsensitiveContains("ane") || name.localizedCaseInsensitiveContains("mps") { return "Core ML / ANE / MPS" }
         if name.hasPrefix("com.apple.NSEventThread") { return "события AppKit" }
         if name.hasPrefix("soroka.") { return name }
         return name

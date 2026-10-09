@@ -1,5 +1,7 @@
 # Qwen3.5-0.8B (RU+EN trimmed vocab) → Core AI
 
+> **0.2.5:** the Core AI runtime and this directory's exporter (`.aimodel`, coreai-torch / coreai-opt) were removed; only this record of the measurements remains. Everything below is historical.
+
 Run on 2026-10-05: M4 (24 GB), macOS 27.0, `coreai-torch 0.4.3`, `coreai-opt 0.3.0`, `coreai-core 1.0.0b3`, torch 2.13, transformers 5.9.0 (the first version with `qwen3_5`).
 
 Source: `Qwen/Qwen3.5-0.8B` (instruct, Apache-2.0), revision `2fc06364715b967f1860aea9cf38778875588b17`. It has 24 layers: 18 Gated-DeltaNet (GDN) linear-attention layers and 6 gated full-attention layers. Hidden size is 1024, and the 248,320-row embedding is tied to the output head. Only the text decoder is converted.

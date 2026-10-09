@@ -4,8 +4,8 @@ import Foundation
 /// packs to update, and whether to download, pause or swap files now. Pure decisions, no I/O, so they are tested
 /// without a host.
 ///
-/// - Only packs already installed by the downloader are updated (a new version for this app version and runtime, or
-///   this Mac's add-on); nothing is installed or removed in the background.
+/// - Only packs already installed by the downloader are updated (a new version of their `coreml` variant for this app
+///   version); nothing is installed or removed in the background.
 /// - A pack whose newer version needs a newer app is `blocked`: nothing is downloaded (Sparkle updates the app).
 /// - Downloads start only between sessions, outside Low Power Mode, with room on disk and on a network that is
 ///   neither expensive nor constrained (URLSession refuses those for the background downloader; see
@@ -105,16 +105,15 @@ public enum PackAutoUpdate {
         conditions.setupComplete && !conditions.deliveryBusy
     }
 
-    /// Updates for what is installed: steps only for packs in `installed` whose version (or this Mac's add-on) differs
-    /// in the manifest for `runtime`, never a new pack or a removal. `blocked` lists only installed packs whose newer
-    /// version needs a newer app (pack id → minimum app version).
-    public static func plan(manifest: PackManifest, installed: InstalledPacks, architecture: String?, appVersion: String,
-                            runtime: String?) -> InstallPlan {
+    /// Updates for what is installed: steps only for packs in `installed` whose version differs in the manifest (the
+    /// `coreml` variant), never a new pack or a removal. `blocked` lists only installed packs whose newer version needs a
+    /// newer app (pack id → minimum app version).
+    public static func plan(manifest: PackManifest, installed: InstalledPacks, appVersion: String) -> InstallPlan {
         let full = InstallPlan.compute(manifest: manifest, wanted: Set(installed.packs.keys), installed: installed,
-                                       architecture: architecture, appVersion: appVersion, runtime: runtime)
+                                       appVersion: appVersion)
         var plan = InstallPlan(steps: full.steps.filter { $0.kind != .install && installed.packs[$0.id] != nil })
         for (id, minimum) in full.blocked {
-            guard let current = installed.packs[id], let pack = manifest.pack(id, runtime: runtime),
+            guard let current = installed.packs[id], let pack = manifest.installable(id),
                   pack.version != current.version else { continue }
             plan.blocked[id] = minimum
         }

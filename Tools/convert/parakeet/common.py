@@ -1,4 +1,5 @@
-"""Shared helpers: model specs, weight loading, reference front-end, vocab, greedy TDT/RNN-T decoding."""
+"""Shared helpers: model specs, weight loading, reference front-end, NeMo buffered-streaming windows, vocab, greedy
+TDT/RNN-T decoding."""
 
 from __future__ import annotations
 
@@ -24,7 +25,6 @@ N_FFT, WIN_LENGTH, HOP_LENGTH, N_MELS = 512, 400, 160, 128
 PREEMPH = 0.97
 LOG_GUARD = 2.0 ** -24
 NORM_EPS = 1e-5
-VARIANTS = ("fp16", "int8", "int4")
 MAX_SYMBOLS = 10
 
 
@@ -129,6 +129,38 @@ def encoder_frames(mel_frames: int) -> int:
     for _ in range(3):
         mel_frames = (mel_frames - 1) // 2 + 1
     return mel_frames
+
+
+F = 1280  # samples per encoder frame (8 mel hops of 160)
+
+
+def stream_windows(audio: np.ndarray, left: int, chunk: int, right: int):
+    """NeMo StreamingBatchedAudioBuffer + speech_to_text_streaming_infer_rnnt loop (batch 1).
+    Yields (window_samples, left_frames, n_decode_frames or None for 'to the end')."""
+    n = len(audio)
+    exp_total = (left + chunk + right) * F
+    l = c = r = 0
+    buf = np.zeros(0, np.float32)
+    left_s, right_s = 0, min((chunk + right) * F, n)
+    while left_s < n:
+        add = audio[left_s:right_s]
+        is_last = right_s >= n
+        buf = np.concatenate([buf, add])
+        l += c
+        c = 0
+        r += len(add)
+        if is_last:
+            c, r = r, 0
+        elif r > chunk * F:
+            c = chunk * F
+            r -= chunk * F
+        extra = max(l + c + r - exp_total, 0)
+        l -= extra
+        if extra:
+            buf = buf[extra:]
+        yield buf.copy(), l // F, (None if is_last else c // F)
+        left_s = right_s
+        right_s = min(right_s + chunk * F, n)
 
 
 # ------------------------------------------------------------------ vocab ----

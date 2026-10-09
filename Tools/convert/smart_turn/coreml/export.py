@@ -1,11 +1,14 @@
-"""Smart Turn v3.2 -> Core ML, production asset of the macOS 26 path (promoted from ../coreml_probe, 2026-10-09).
+"""Smart Turn v3.2 -> Core ML: the shipped end-of-turn model of the `core` pack (promoted from ../coreml_probe,
+2026-10-09).
 
-    uv run export.py        # -> out/smart_turn_v3_2_fp16.mlmodelc (+ .mlpackage), CPU parity vs ONNX fp32
+    uv run export.py        # -> out/smart_turn_v3_2_fp16.mlmodelc (+ .mlpackage) + out/mel_filters.f32, CPU parity vs ONNX fp32
 
-From a worktree: SMART_TURN_OUT=<main checkout>/Tools/convert/smart_turn/out (weights_fp32.npz, reference.npz).
+From a worktree: SMART_TURN_OUT=<main checkout>/Tools/convert/smart_turn/out (weights_fp32.npz, reference.npz; both are
+tracked in git, ../reference.py makes them).
 
-Same module as ../export.py (../model.py) and the same IO and name as the shipped Core AI asset
-`smart_turn_v3_2_fp16.aimodel` (`ModelRuntime.asset(for:)` finds it next to the `.aimodel`):
+Outputs (out/, gitignored) = models/smart_turn/ of the pack: the model (../model.py, same IO and name as the Core AI
+asset it replaced in 0.2.5) and mel_filters.f32 (WhisperFeatureExtractor(chunk_length=8).mel_filters.T, float32 LE
+[80, 201], = ../out/mel_filters.f32 from ../reference.py), which the Swift SmartTurnDetector front end loads:
     main(input_features fp16 [1,80,800]) -> prob fp16 [1,1]
 fp16 compute and fp16 IO (the probe's `fp16io`: every one of the 113 ops on the ANE, 1.37 ms per call on M4; the
 fp32 variant never reaches the ANE). Opset macOS 15; the `.mlmodelc` is compiled for macOS 26.0.
@@ -34,8 +37,16 @@ def du(p: Path) -> int:
     return sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else p.stat().st_size
 
 
+def write_mel_filters() -> None:
+    from transformers import WhisperFeatureExtractor
+    filters = WhisperFeatureExtractor(chunk_length=8).mel_filters.T.astype(np.float32)  # [80, 201]
+    assert filters.shape == (N_MELS, 201)
+    filters.astype("<f4").tofile(OUT / "mel_filters.f32")
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
+    write_mel_filters()
     model = load_model()
     with torch.no_grad():
         traced = torch.jit.trace(model, (torch.zeros(1, N_MELS, FRAMES),))

@@ -6,7 +6,7 @@ import SorokaCore
 
 @Suite struct RouterTests {
     static func choice(_ model: String, files: [String]? = nil, _ parameters: [String: String] = [:]) -> ModelChoice {
-        ModelChoice(model: model, engine: model, variant: "v", compute: .ane, files: files ?? ["\(model).aimodel"],
+        ModelChoice(model: model, engine: model, variant: "v", compute: .ane, files: files ?? ["\(model).mlmodelc"],
                     parameters: parameters)
     }
 
@@ -83,10 +83,10 @@ import SorokaCore
         let root = FileManager.default.temporaryDirectory.appending(path: "router-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root.appending(path: "a"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try Data().write(to: root.appending(path: "a/m.aimodel"))
+        try Data().write(to: root.appending(path: "a/m.mlmodelc"))
         let availability = FileModelAvailability(root: root)
-        #expect(availability.isInstalled(Self.choice("m", files: ["a/m.aimodel"])))
-        #expect(!availability.isInstalled(Self.choice("m", files: ["a/m.aimodel", "a/missing.f32"])))
+        #expect(availability.isInstalled(Self.choice("m", files: ["a/m.mlmodelc"])))
+        #expect(!availability.isInstalled(Self.choice("m", files: ["a/m.mlmodelc", "a/missing.f32"])))
         #expect(availability.isInstalled(Self.choice("builtin", files: [])))
     }
 

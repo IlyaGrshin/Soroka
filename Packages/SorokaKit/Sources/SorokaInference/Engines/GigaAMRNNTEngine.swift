@@ -4,27 +4,26 @@ import SorokaCore
 import SorokaMetrics
 import Synchronization
 
-/// GigaAM-v3 `e2e_rnnt` (MIT) from `Tools/convert/gigaam/out/e2e_rnnt` (see its `model.json`):
-/// encoder buckets `encoder_5s…30s` in `…_fp16_ane.aimodel` on the Neural Engine (padding is masked in-graph, so
-/// buckets don't change the result), prediction network + joint from `…_step_fp16.aimodel` on CPU, greedy RNN-T.
-/// On the Core ML runtime (the default everywhere) the same functions come from `…_fp16_ane.mlmodelc` / `…_step_fp16.mlmodelc`
-/// (`Tools/convert/gigaam/coreml`).
+/// GigaAM-v3 `e2e_rnnt` (MIT), Core ML assets from `Tools/convert/gigaam/coreml`: encoder buckets `encoder_5s…30s` in
+/// `gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc` on the Neural Engine (padding is masked in-graph, so buckets don't change the
+/// result; on the CPU the same buckets serve), prediction network + joint from `gigaam_v3_e2e_rnnt_step_fp16.mlmodelc`
+/// on the CPU, greedy RNN-T. Front-end files (`mel_filters.f32`, `window.f32`, `vocab.json`) sit next to them.
 ///
-/// Greedy decoding (`DecodeMode`): the original loop calls the Core AI `joint` once per frame (+ once per emitted
-/// token) and `decoder` once per token, ~30 µs of runtime overhead each. With `rnnt_step_weights.f16`
-/// (`Tools/convert/gigaam/export_rnnt_weights.py`) the joint — and optionally the LSTM — run in Swift
-/// (`RNNTStepMath`); near-ties are re-scored by the Core AI `joint` so the tokens stay those of the Core AI path.
-/// FLEURS-ru (M4, p50): decode 11.0 → 2.7 ms per utterance, from ~27% to ~7% of the segment time.
+/// Greedy decoding (`DecodeMode`): the original loop calls the model `joint` once per frame (+ once per emitted
+/// token) and `decoder` once per token. With `rnnt_step_weights.f16` (`Tools/convert/gigaam/export_rnnt_weights.py`)
+/// the joint (and optionally the LSTM) run in Swift (`RNNTStepMath`); near-ties are re-scored by the model `joint` so
+/// the tokens stay those of the model path. FLEURS-ru (M4, p50, measured on Core AI): decode 11.0 → 2.7 ms per
+/// utterance, from ~27% to ~7% of the segment time.
 ///
 /// Contextual biasing: `setBiasPhrases(_:weight:)` boosts phrase tokens during greedy decoding (`PhraseBoostingTree`).
 public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     public enum DecodeMode: String, Sendable, CaseIterable {
-        /// One Core AI call per joint/decoder step (original path).
-        case coreAI = "coreai"
-        /// Joint in Swift, LSTM step in Core AI; near-ties re-scored by the Core AI joint. Token-identical to
-        /// `.coreAI` (300/300 RU test utterances; every Swift/Core AI argmax disagreement had a top-2 margin < 0.02).
+        /// One model call per joint/decoder step (original path).
+        case model
+        /// Joint in Swift, LSTM step in the model; near-ties re-scored by the model joint. Token-identical to `.model`
+        /// (300/300 RU test utterances; every Swift/model argmax disagreement had a top-2 margin < 0.02).
         case hybrid
-        /// Joint and LSTM in Swift; near-ties re-scored by the Core AI joint. Slightly faster, but the fp32 LSTM state
+        /// Joint and LSTM in Swift; near-ties re-scored by the model joint. Slightly faster, but the fp32 LSTM state
         /// drifts from the fp16 asset's (≤ 0.4 per step): 1/300 test transcripts differed (punctuation).
         case swift
     }
@@ -43,7 +42,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     private let runners = Mutex<Runners?>(nil)
     private struct Runners: Sendable {
         var encoder: any ModelRunner
-        /// Decoder + joint, called step by step through an `RNNTStepSession` (`CoreAIRNNTStep` / `CoreMLRNNTStep`).
+        /// Decoder + joint, called step by step through an `RNNTStepSession` (`CoreMLRNNTStep`).
         var stepper: any ModelRunner
         /// Buckets above `aneMaxFrames` run on this CPU specialization of the same asset (diagnostics / workaround).
         /// 2026-10-06: the v1 pal6 asset's 10–30 s ANE programs cached around a forced reboot returned garbage; the
@@ -63,34 +62,23 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     /// Frames scored per joint sgemm while no token is emitted (Swift modes). 1 (sgemv) measured fastest:
     /// emissions every ~3 frames cut the blocks, and small-M sgemm costs more than M sgemv calls.
     public var jointBlock = 1
-    /// Top-2 logit margin below which the Swift joint defers to the Core AI joint (fp16 numerics differ ~1e-2).
+    /// Top-2 logit margin below which the Swift joint defers to the model joint (fp16 numerics differ ~1e-2).
     public var tieMargin: Float = 0.25
-    /// ANE encoder not ready after this long (first launch: the ANE compiler needs ~1 min even with the AOT
-    /// `.aimodelc`) → transcribe on a CPU specialization meanwhile (4.2 s cold, 27 ms per 5 s) and switch to the ANE
-    /// when it is ready. nil = always wait for the ANE (benchmarks).
+    /// Non-nil: while the ANE encoder is not compiled yet (first launch, new model or OS update: ~1 min), transcribe on
+    /// the CPU and switch to the ANE when it is ready (`CoreMLRunner`'s CPU bridge). nil = always wait for the ANE
+    /// (benchmarks).
     public var cpuBridgeAfter: Duration? = .seconds(2)
     /// Swapped by `setBiasPhrases` from any thread; each decode takes one snapshot (tree states are per-tree indices).
     private let biasStorage = Mutex<PhraseBoostingTree?>(nil)
 
     /// - Parameters:
-    ///   - directory: `…/gigaam/out/e2e_rnnt` (contains both assets and the front-end files).
+    ///   - directory: the model directory (both assets and the front-end files).
     ///   - stepDirectory: where `rnnt_step_weights.f16` / `vocab_scores.json` live (default: `directory`).
     public init(directory: URL, encoderUnit: ComputeUnit = .neuralEngine, stepDirectory: URL? = nil) throws {
-        // Core ML (`ModelRuntime.asset(for:)`): one `.mlmodelc` per Core AI asset name; its encoder buckets also serve
-        // the CPU (Core ML has no separate fp16 CPU asset).
-        let coreML = ModelRuntime.asset(for: directory.appending(path: "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"))
-        if coreML.pathExtension == "mlmodelc" {
-            encoderURL = coreML
-            stepURL = ModelRuntime.asset(for: directory.appending(path: "gigaam_v3_e2e_rnnt_step_fp16.aimodel"))
-        } else {
-            encoderURL = directory.appending(path: encoderUnit == .neuralEngine ? "gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
-                                                                                  : "gigaam_v3_e2e_rnnt_fp16.aimodel")
-            // 3 MB decoder+joint asset when present (bit-identical to the full fp16 asset's functions).
-            let step = directory.appending(path: "gigaam_v3_e2e_rnnt_step_fp16.aimodel")
-            stepURL = FileManager.default.fileExists(atPath: step.path) ? step : directory.appending(path: "gigaam_v3_e2e_rnnt_fp16.aimodel")
-        }
+        encoderURL = directory.appending(path: Self.encoderFile)
+        stepURL = directory.appending(path: "gigaam_v3_e2e_rnnt_step_fp16.mlmodelc")
         self.encoderUnit = encoderUnit
-        frontend = try GigaAMEngine.frontend(directory: directory)
+        frontend = try Self.frontend(directory: directory)
         let vocab = try JSONSerialization.jsonObject(with: Data(contentsOf: directory.appending(path: "vocab.json"))) as? [String: Any]
         let pieces = vocab?["pieces"] as? [String] ?? []
         self.pieces = pieces
@@ -100,13 +88,38 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         let scores = extras.appending(path: "vocab_scores.json")
         let scored = FileManager.default.fileExists(atPath: scores.path) ? try SentencePieceEncoder(scoresURL: scores) : nil
         tokenizer = scored.flatMap { $0.pieces == pieces ? $0 : nil } ?? SentencePieceEncoder(pieces: pieces)
-        decodeMode = math == nil ? .coreAI : .hybrid
-        descriptor = EngineDescriptor(id: "gigaam_v3_e2e_rnnt", languages: [.ru],
-                                      backend: encoderURL.pathExtension == "mlmodelc" ? .coreML : .coreAI,
+        decodeMode = math == nil ? .model : .hybrid
+        descriptor = EngineDescriptor(id: "gigaam_v3_e2e_rnnt", languages: [.ru], backend: .coreML,
                                       quantization: encoderUnit == .neuralEngine ? "fp16_ane" : "fp16",
-                                      sizeBytes: GigaAMEngine.directorySize(encoderURL)
-                                          + (encoderURL == stepURL ? 0 : GigaAMEngine.directorySize(stepURL)),
+                                      sizeBytes: Self.directorySize(encoderURL) + Self.directorySize(stepURL),
                                       streaming: false)
+    }
+
+    /// The encoder asset's file name (routing and the pack layout name it too).
+    static let encoderFile = "gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
+
+    /// GigaAM-v3 front-end (from `Tools/convert/gigaam/out/frontend.json`): 64 HTK mels, n_fft 320, hop 160,
+    /// no centering, bf16-rounded periodic Hann (`window.f32`), ln(clamp(x, 1e-9, 1e9)), no normalization.
+    static func frontend(directory: URL) throws -> LogMelFrontend {
+        let config = FrontendConfig(sampleRate: 16_000, nFFT: 320, winLength: 320, hopLength: 160, nMels: 64,
+                                    window: "hann", center: false, padMode: "constant", power: 2, logType: "ln",
+                                    logClampMin: 1e-9, logOffset: 0, normalize: "none")
+        let window = directory.appending(path: "window.f32")
+        return try LogMelFrontend(
+            config: config,
+            filters: LogMelFrontend.readFloats(directory.appending(path: "mel_filters.f32")),
+            window: FileManager.default.fileExists(atPath: window.path) ? LogMelFrontend.readFloats(window) : nil)
+    }
+
+    public static func directorySize(_ url: URL) -> Int64 {
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey]) else {
+            return (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        }
+        var total: Int64 = 0
+        for case let file as URL in enumerator {
+            total += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return total
     }
 
     /// Trailing characters of a bias phrase left to the model (Russian case endings), see `PhraseBoostingTree`.
@@ -254,21 +267,17 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
             }
         }
         let decoded: (tokens: [Int], frames: [Int], confidences: [Float])
-        if let stepper = loaded.stepper as? CoreMLRunner {
-            var step = try stepper.rnntStep(hidden: hidden, vocab: blankID + 1)
-            decoded = try await decode(rows, frames: valid, step: &step, stats: &stats)
-        } else if #available(macOS 27, *), let stepper = loaded.stepper as? CoreAIRunner {
-            var step = CoreAIRNNTStep(runner: stepper, hidden: hidden)
-            decoded = try await decode(rows, frames: valid, step: &step, stats: &stats)
-        } else {
-            throw ModelRuntime.unavailable()
+        guard let stepper = loaded.stepper as? CoreMLRunner else {
+            throw SorokaError.invalidModel("\(stepURL.lastPathComponent): no Core ML decoder/joint runner")
         }
+        var step = try stepper.rnntStep(hidden: hidden, vocab: blankID + 1)
+        decoded = try await decode(rows, frames: valid, step: &step, stats: &stats)
         return (decoded.tokens, decoded.frames, decoded.confidences, encoderMs, decodeStart.milliseconds(to: .now()), stats)
     }
 
     private func decode<S: RNNTStepSession>(_ rows: [Float], frames valid: Int, step: inout S, stats: inout DecodeStats?)
         async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
-        if let math, decodeMode != .coreAI {
+        if let math, decodeMode != .model {
             return try await decodeSwift(rows, frames: valid, math: math, step: &step, stats: &stats)
         }
         return try await decodeModelJoint(rows, frames: valid, step: &step, stats: &stats)

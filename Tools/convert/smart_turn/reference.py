@@ -1,4 +1,4 @@
-"""Reference side (onnxruntime venv, not the coreai venv):
+"""Reference side (its own onnxruntime venv, not the coreml/ one):
 
     uv venv .venv-ref && uv pip install --python .venv-ref onnx onnxruntime numpy transformers==4.57.3 soundfile huggingface_hub
     .venv-ref/bin/python reference.py

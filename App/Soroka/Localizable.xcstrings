@@ -1229,17 +1229,6 @@
         }
       }
     },
-    "Загрузка заранее скомпилированной модели" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Precompiled model loads"
-          }
-        }
-      }
-    },
     "Загрузка модели" : {
       "comment" : "Latency metric",
       "localizations" : {
@@ -1470,17 +1459,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Microphone start"
-          }
-        }
-      }
-    },
-    "Заранее скомпилированная модель не подошла" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Precompiled model not usable"
           }
         }
       }
@@ -1782,17 +1760,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Large"
-          }
-        }
-      }
-    },
-    "Кэш модели пересоздан" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Model cache rebuilt"
           }
         }
       }
@@ -4702,12 +4669,12 @@
         }
       }
     },
-    "Это происходит один раз после установки моделей или обновления macOS: Core AI и Neural Engine собирают модели под этот Mac. Время указано примерно. Потом модели загружаются за доли секунды." : {
+    "Это происходит один раз после установки моделей или обновления macOS: Core ML и Neural Engine собирают модели под этот Mac. Время указано примерно. Потом модели загружаются за доли секунды." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This happens once after installing models or updating macOS: Core AI and the Neural Engine build the models for this Mac. Times are approximate. After that, models load in a fraction of a second."
+            "value" : "This happens once after installing models or updating macOS: Core ML and the Neural Engine build the models for this Mac. Times are approximate. After that, models load in a fraction of a second."
           }
         }
       }

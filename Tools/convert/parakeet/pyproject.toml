@@ -1,12 +1,9 @@
 [project]
 name = "soroka-convert-parakeet"
 version = "0.1.0"
-description = "FastConformer + TDT/RNNT (Parakeet) -> Core AI .aimodel converter for Soroka"
+description = "Parakeet PyTorch reference tools (ref_check.py, ane_compare.py); the Core ML export is ./coreml"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "coreai-core==1.0.0b3",
-    "coreai-torch==0.4.3",
-    "coreai-opt[coreai]==0.3.0",
     "torch==2.13.0",
     "transformers>=5.9.0,<5.10.1",
     "huggingface-hub",
@@ -20,4 +17,3 @@ dependencies = [
 
 [tool.uv]
 package = false
-prerelease = "if-necessary"

@@ -85,7 +85,7 @@ public struct DevEventLog: Sendable {
     public func all(_ kind: DevEventKind) -> [DevEvent] { events.filter { $0.kind == kind } }
 }
 
-/// A model load seen by `CoreAIRunner` (Debug builds): where it came from and how long it took.
+/// A model load seen by `CoreMLRunner` (Debug builds): where it came from and how long it took.
 public struct DevModelLoad: Sendable, Identifiable, Codable {
     public var id = UUID()
     public var model: String
@@ -208,7 +208,7 @@ public enum DevProbe {
         mark(.asrCompute, a: Int(pass), value: encoderMs, value2: decoderMs)
     }
 
-    /// `CoreAIRunner` loads (always kept in Debug builds; a handful per launch).
+    /// `CoreMLRunner` loads (always kept in Debug builds; a handful per launch).
     public static func modelLoaded(_ model: String, computeUnit: String, source: String, milliseconds: Double) {
         storage.models.withLock {
             $0.append(DevModelLoad(model: model, computeUnit: computeUnit, source: source, milliseconds: milliseconds))

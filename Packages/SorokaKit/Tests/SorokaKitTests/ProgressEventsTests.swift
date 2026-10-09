@@ -6,7 +6,7 @@ import Testing
 
 @Suite struct ProgressEventsTests {
     @Test func modelLoadEventsReplayUnfinishedLoads() async {
-        let url = URL(filePath: "/tmp/progress-test-\(UUID().uuidString).aimodel")
+        let url = URL(filePath: "/tmp/progress-test-\(UUID().uuidString).mlmodelc")
         let load = ModelLoadEvents.makeLoad(url: url, unit: "neuralEngine")
         ModelLoadEvents.emit(load, .started)
         ModelLoadEvents.emit(load, .cpuBridged)
@@ -27,14 +27,14 @@ import Testing
         #expect(!ModelLoadEvents.inProgress.contains { $0.load == load })
     }
 
-    @available(macOS 27, *)
     @Test func prewarmQueuesOnlyExistingFilesAndReportsFailure() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "prewarm-\(UUID().uuidString)")
-        let bogus = dir.appending(path: "bogus.aimodel")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let bogus = dir.appending(path: "bogus.mlmodelc")
         try FileManager.default.createDirectory(at: bogus, withIntermediateDirectories: true)
-        let missing = dir.appending(path: "missing.aimodel")
+        let missing = dir.appending(path: "missing.mlmodelc")
         var events = ModelLoadEvents.stream().makeAsyncIterator()
-        await CoreAIRunner.prewarm(urls: [missing, bogus], computeUnit: .cpu).value
+        await ModelRuntime.prewarm([missing, bogus].map { ModelPrewarmRequest(url: $0, computeUnit: .cpu) }).value
         var kinds: [String] = []
         while let event = await events.next() {
             #expect(event.load.url != missing)

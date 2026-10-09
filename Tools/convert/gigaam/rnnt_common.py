@@ -1,7 +1,8 @@
-"""Shared code for the GigaAM-v3 e2e_rnnt export (export_rnnt.py / parity_rnnt.py).
+"""Shared code for the GigaAM-v3 e2e_rnnt export (coreml/export.py, export_rnnt_weights.py, coreml_probe/).
 
-Reuses the front-end and loading approach of `common.py` (e2e_ctc); only the checkpoint revision,
-the encoder wrapper (pad-masked static buckets) and the RNN-T decoder/joint wrappers are new.
+Reuses the front-end and loading approach of `common.py`; adds the checkpoint revision, the encoder wrapper
+(pad-masked static buckets), the RNN-T decoder/joint wrappers, nn.Linear as a 1x1 conv (ANE), and the files the app
+loads next to the model (`write_aux`: frontend.json, window.f32, mel_filters.f32, vocab.json).
 """
 
 from __future__ import annotations
@@ -20,12 +21,7 @@ from common import N_MELS, SAMPLE_RATE, bucket_frames, encoder_frames  # noqa: F
 
 REVISION = "e2e_rnnt"
 STEM = "gigaam_v3_e2e_rnnt"
-
-
-def asset_name(variant: str) -> str:
-    return f"{STEM}_step_fp16.aimodel" if variant == "step_fp16" else f"{STEM}_{variant}.aimodel"
-OUT = common.OUT / "e2e_rnnt"
-VARIANTS = ("fp16", "int8", "fp16_ane", "step_fp16")  # fp16_ane: static buckets only (ANE); step_fp16: decoder+joint only (CPU)
+OUT = common.OUT / "e2e_rnnt"                 # the shipped front-end/vocab files (tracked) and the reference outputs
 ANE_BUCKETS_S = common.ANE_BUCKETS_S          # 5, 10, 15, 20, 30
 BUCKETS = {f"encoder_{s}s": bucket_frames(s) for s in ANE_BUCKETS_S}  # mel frames 499 ... 2999
 MIN_FRAMES, MAX_FRAMES = 16, 4000             # dynamic `encoder` bounds (same as e2e_ctc)
@@ -199,6 +195,33 @@ class Joint(nn.Module):
         return self.out(torch.relu(encoder_frame + decoder_out))
 
 
+class LinearConv(nn.Module):
+    """nn.Linear as a 1x1 conv over [..., T, in] (same math; see parakeet/fastconformer.LinearConv). On the Neural
+    Engine a LUT weight behind nn.Linear's transpose is miscomputed (Parakeet finding, RESULTS_palettize.md «ANE
+    re-check»), so every encoder linear and the joint's encoder projection of the shipped asset is a 1x1 conv."""
+
+    def __init__(self, lin: nn.Linear):
+        super().__init__()
+        self.conv = nn.Conv1d(lin.in_features, lin.out_features, 1, bias=lin.bias is not None)
+        self.conv.weight.data = lin.weight.detach()[:, :, None].clone()
+        if lin.bias is not None:
+            self.conv.bias.data = lin.bias.detach().clone()
+
+    def forward(self, x):
+        shape = x.shape
+        y = self.conv(x.reshape(1, -1, shape[-1]).transpose(1, 2)).transpose(1, 2)
+        return y.reshape(*shape[:-1], y.shape[-1])
+
+
+def linears_to_convs(module: nn.Module) -> nn.Module:
+    for name, child in list(module.named_children()):
+        if isinstance(child, nn.Linear):
+            setattr(module, name, LinearConv(child))
+        else:
+            linears_to_convs(child)
+    return module
+
+
 # ------------------------------------------------------------------ decoding ----
 
 def greedy_decode(encoded: np.ndarray, dec_step, joint, blank: int, max_symbols: int = MAX_SYMBOLS,
@@ -245,36 +268,57 @@ def build_vocab(asr) -> dict:
     }
 
 
+def frontend_spec() -> dict:
+    """frontend.json: the log-mel front end the Swift side reproduces (LogMelFrontend) and the encoder IO."""
+    return {
+        "sample_rate": SAMPLE_RATE,
+        "channels": 1,
+        "input_scale": "float PCM in [-1, 1] (int16 / 32768)",
+        "dither": 0.0,
+        "preemphasis": None,
+        "n_fft": common.N_FFT,
+        "win_length": common.WIN_LENGTH,
+        "hop_length": common.HOP_LENGTH,
+        "center": False,
+        "padding": "none; frame i covers samples [i*160, i*160+320)",
+        "num_frames": "1 + (num_samples - 320) // 160 (need >= 320 samples)",
+        "window": "Hann periodic (0.5-0.5*cos(2*pi*n/320)) rounded to bfloat16; use window.f32",
+        "window_file": "window.f32 (float32 LE, [320])",
+        "spectrum": "power = |rfft(frame * window, n=320)|^2 (161 bins, unnormalized DFT)",
+        "n_mels": N_MELS,
+        "mel_scale": "htk (2595*log10(1+f/700))",
+        "mel_norm": None,
+        "f_min": 0.0,
+        "f_max": SAMPLE_RATE / 2,
+        "mel_filters_file": "mel_filters.f32 (float32 LE, row-major [64, 161]); values from "
+                            "the checkpoint (bfloat16-rounded torchaudio melscale_fbanks)",
+        "mel": "mel[m, t] = sum_k mel_filters[m, k] * power[t, k]",
+        "log": f"natural log of clamp(mel, {common.LOG_CLAMP_MIN}, {common.LOG_CLAMP_MAX})",
+        "normalization": None,
+        "model_input": (f"`encoder`: features float16 [1, 64, T], T in [{MIN_FRAMES}, {MAX_FRAMES}]. "
+                        "`encoder_<N>s`: features float16 [1, 64, Tb] = the T valid frames followed by "
+                        "zeros (any pad value works, it is masked) + length int32 [1] = T"),
+        "ane_buckets": dict(BUCKETS),
+        "ane_usage": ("compute features of the real audio only (T frames), pick the smallest bucket "
+                      "with Tb >= T, copy them into a zero [1,64,Tb] buffer, pass length=[T], use the "
+                      "first T'(T) encoded frames. Pad-masked: equals `encoder` on the unpadded input."),
+        "model_output": ("encoded float16 [1, 320, T'] (already multiplied by the joint's encoder "
+                         "linear); T' = ((T-1)//2 + 1 - 1)//2 + 1 (40 ms per frame)"),
+    }
+
+
+def write_aux(asr, out: Path) -> None:
+    """The files the app loads next to the encoder/step models: frontend.json, window.f32 and mel_filters.f32 (the
+    checkpoint's bfloat16-rounded values, verbatim), vocab.json. Same content as the tracked out/e2e_rnnt/ copies."""
+    out.mkdir(parents=True, exist_ok=True)
+    window, fb = common.frontend_arrays(asr)
+    window.astype("<f4").tofile(out / "window.f32")
+    fb.astype("<f4").tofile(out / "mel_filters.f32")
+    (out / "frontend.json").write_text(json.dumps(frontend_spec(), indent=2, ensure_ascii=False) + "\n")
+    (out / "vocab.json").write_text(json.dumps(build_vocab(asr), indent=0, ensure_ascii=False) + "\n")
+
+
 def detokenize(ids: list[int], vocab: dict) -> str:
     skip = set(vocab["special_ids"].values())
     pieces = vocab["pieces"]
     return "".join(pieces[i] for i in ids if i not in skip).replace("▁", " ").strip()
-
-
-# ------------------------------------------------------------------ scoring ----
-
-def normalize(text: str) -> str:
-    text = text.lower().replace("ё", "е")
-    text = re.sub(r"[^\w\s]", " ", text)
-    return " ".join(text.split())
-
-
-def _ed(a, b) -> int:
-    prev = list(range(len(b) + 1))
-    for i, ca in enumerate(a, 1):
-        cur = [i]
-        for j, cb in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
-        prev = cur
-    return prev[-1]
-
-
-def cer_wer(hyps: list[str], refs: list[str]) -> tuple[float, float]:
-    ce = cn = we = wn = 0
-    for h, r in zip(hyps, refs):
-        h, r = normalize(h), normalize(r)
-        ce += _ed(h, r)
-        cn += len(r)
-        we += _ed(h.split(), r.split())
-        wn += len(r.split())
-    return ce / max(cn, 1), we / max(wn, 1)

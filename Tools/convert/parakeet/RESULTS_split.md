@@ -1,5 +1,7 @@
 # Parakeet Unified EN: split assets that really run on the Neural Engine (2026-10-06)
 
+> **0.2.5:** the Core AI exporter (`.aimodel`, coreai-torch / coreai-opt) was removed; the model ships as Core ML only (`coreml/export.py`, see `../README.md`). Numbers and commands below that concern `.aimodel` are historical; scripts they name may no longer exist.
+
 Script: `split.py` (each build in its own process). Assets: `out/parakeet_unified_en_v2/`.
 M4, macOS 27.0 (26A428), coreai-torch 0.4.3, coreai-opt 0.3.0, `coreai-build compile --architecture h16g`.
 

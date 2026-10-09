@@ -1,5 +1,7 @@
 # Parakeet (FastConformer + TDT/RNN-T) → Core AI
 
+> **0.2.5:** the Core AI exporter (`.aimodel`, coreai-torch / coreai-opt) was removed; the model ships as Core ML only (`coreml/export.py`, see `../README.md`). Numbers and commands below that concern `.aimodel` are historical; scripts they name may no longer exist.
+
 One converter covers two checkpoints:
 
 | key | source | decoder | languages | license |

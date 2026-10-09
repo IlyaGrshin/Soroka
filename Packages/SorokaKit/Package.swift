@@ -24,11 +24,6 @@ let package = Package(
                 // New (non-deprecated) Accelerate BLAS/LAPACK headers.
                 cSettings: [.define("ACCELERATE_NEW_LAPACK")],
                 swiftSettings: [.unsafeFlags(["-Xcc", "-DACCELERATE_NEW_LAPACK"])]),
-        // Bench-only reference models (not in the SorokaKit product, so not in the app): pyannote, LS-EEND, the
-        // embedding live labeller, Whisper — historical comparisons in soroka-bench.
-        .target(name: "SorokaReference", dependencies: ["SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference"],
-                cSettings: [.define("ACCELERATE_NEW_LAPACK")],
-                swiftSettings: [.unsafeFlags(["-Xcc", "-DACCELERATE_NEW_LAPACK"])]),
         .target(name: "SorokaRouter", dependencies: ["SorokaCore"],
                 resources: [.copy("Resources/routing.json"), .process("Resources/Localizable.xcstrings")]),
         .target(name: "SorokaText", dependencies: ["SorokaCore"]),
@@ -48,11 +43,11 @@ let package = Package(
         .executableTarget(name: "SorokaBench", dependencies: [
             "SorokaCalls",
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
-            "SorokaRouter", "SorokaText", "SorokaPipelines", "SorokaReference",
+            "SorokaRouter", "SorokaText", "SorokaPipelines",
         ]),
         .testTarget(name: "SorokaKitTests", dependencies: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
-            "SorokaRouter", "SorokaText", "SorokaPipelines", "SorokaCalls", "SorokaInput", "SorokaReference",
+            "SorokaRouter", "SorokaText", "SorokaPipelines", "SorokaCalls", "SorokaInput",
             "SorokaDelivery", "SorokaTelemetry",
         ]),
     ],

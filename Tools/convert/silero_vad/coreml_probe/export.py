@@ -2,7 +2,7 @@
 
     uv run export.py            # -> out/*.mlpackage, out/*.mlmodelc, out/sizes.json
 
-Same network and IO as ../export.py `explicit` mode (reuses ../common.py):
+Same network and IO as the explicit-state Core AI asset of that time (../common.py ExplicitState):
   main(audio[1,576] f32, state_in[2,1,128] f32) -> prob[1,1] f32, state_out[2,1,128] f32
 Deployment target macOS 15 (iOS 18 opset), so the packages also load on macOS 26.
 Variants: fp32, fp16 (compute precision; IO stays fp32), palettized 8/6-bit k-means

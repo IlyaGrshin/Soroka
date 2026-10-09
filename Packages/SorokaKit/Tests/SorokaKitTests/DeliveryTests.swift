@@ -105,8 +105,9 @@ struct Fixture {
 
     var keyData: Data { packKey.withUnsafeBytes { Data($0) } }
 
-    /// Builds a pack from `files` (relative path → content; a path inside `x.aimodel/` makes a bundle directory),
-    /// uploads its parts to the mock host and adds it to the manifest.
+    /// Builds a pack from `files` (relative path → content; a path inside `x.mlmodelc/` makes a bundle directory),
+    /// uploads its parts to the mock host and adds it to the manifest as the pack's `coreml` variant (with a legacy base
+    /// that only older apps would install).
     mutating func addPack(_ id: String, languages: [String] = [], required: Bool = false, version: String = "v1",
                           files: [String: Data], partSize: Int64 = 1000, minAppVersion: String = "0.1.0") throws {
         let source = root.appending(path: "src-\(id)-\(version)")
@@ -128,15 +129,19 @@ struct Fixture {
         }
         let tops = Set(files.keys.map { path -> String in
             let c = path.split(separator: "/")
-            if let i = c.firstIndex(where: { $0.hasSuffix(".aimodel") }) { return c[...i].joined(separator: "/") }
+            if let i = c.firstIndex(where: { $0.hasSuffix(".mlmodelc") }) { return c[...i].joined(separator: "/") }
             return path
         })
         let entries = tops.sorted().map { PackManifest.File(path: $0, size: PackArchive.size(of: source.appending(path: $0))) }
         manifest.packs.removeAll { $0.id == id }
+        let variant = PackManifest.Variant(version: version, installedBytes: entries.map(\.size).reduce(0, +), files: entries,
+                                           archive: PackManifest.Archive(size: parts.map(\.size).reduce(0, +), parts: manifestParts),
+                                           minAppVersion: minAppVersion)
         manifest.packs.append(PackManifest.Pack(
-            id: id, title: id, languages: languages, required: required, version: version, minAppVersion: minAppVersion,
-            installedBytes: entries.map(\.size).reduce(0, +), files: entries,
-            archive: PackManifest.Archive(size: parts.map(\.size).reduce(0, +), parts: manifestParts)))
+            id: id, title: id, languages: languages, required: required, version: "legacy-\(version)", minAppVersion: "0.1.0",
+            installedBytes: 1, files: [.init(path: "legacy/\(id).aimodel", size: 1)],
+            archive: PackManifest.Archive(size: 1, parts: [.init(path: "packs/legacy/\(id).aea.000", size: 1, sha256: "")]),
+            runtimes: [PackManifest.runtime: variant]))
     }
 
     func publishManifest() throws {
@@ -148,11 +153,10 @@ struct Fixture {
         }
     }
 
-    func downloader(architecture: String? = nil, appVersion: String = "0.2.0") -> ModelDownloader {
+    func downloader(appVersion: String = "0.2.0") -> ModelDownloader {
         var configuration = ModelDownloader.Configuration(
             baseURL: URL(string: "https://\(host)")!, hmacKey: Data(repeating: 7, count: 32), packKey: keyData,
-            manifestPublicKey: signing.publicKey.rawRepresentation, appVersion: appVersion, modelsDirectory: models,
-            architecture: architecture)
+            manifestPublicKey: signing.publicKey.rawRepresentation, appVersion: appVersion, modelsDirectory: models)
         configuration.protocols = TestProtocols([MockNestProtocol.self])
         configuration.retryBaseDelay = 0.01
         configuration.maxRetries = 3
@@ -258,15 +262,15 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
     @Test func catalogGlobs() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "soroka-catalog-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
-        for name in ["m_stream_pal6.aimodel", "m_step_fp16.aimodel", "m_offline_pal6_104602.aimodel"] {
+        for name in ["m_stream_pal6.mlmodelc", "m_step_fp16.mlmodelc", "m_offline_pal6_104602.mlmodelc"] {
             try FileManager.default.createDirectory(at: root.appending(path: "en/\(name)"), withIntermediateDirectories: true)
         }
         try Data().write(to: root.appending(path: "en/vocab.json"))
-        let spec = PackSpec(id: "en", title: "en", files: ["en/m_*.aimodel", "en/vocab.json"],
-                            exclude: ["*_[0-9][0-9][0-9][0-9][0-9][0-9].aimodel"])
-        #expect(try spec.resolveFiles(in: root) == ["en/m_step_fp16.aimodel", "en/m_stream_pal6.aimodel", "en/vocab.json"])
-        let missing = PackSpec(id: "x", title: "x", files: ["en/nothing_*.aimodel"])
-        #expect(throws: DeliveryError.missingFile("en/nothing_*.aimodel")) { try missing.resolveFiles(in: root) }
+        let spec = PackSpec(id: "en", title: "en", files: ["en/m_*.mlmodelc", "en/vocab.json"],
+                            exclude: ["*_[0-9][0-9][0-9][0-9][0-9][0-9].mlmodelc"])
+        #expect(try spec.resolveFiles(in: root) == ["en/m_step_fp16.mlmodelc", "en/m_stream_pal6.mlmodelc", "en/vocab.json"])
+        let missing = PackSpec(id: "x", title: "x", files: ["en/nothing_*.mlmodelc"])
+        #expect(throws: DeliveryError.missingFile("en/nothing_*.mlmodelc")) { try missing.resolveFiles(in: root) }
     }
 
     @Test func layoutPrefersDevelopmentLinks() throws {
@@ -281,74 +285,75 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
 }
 
 @Suite struct InstallPlanTests {
+    /// A manifest pack: its `coreml` variant (what this app installs) has `version`, one file and an archive of 110 bytes;
+    /// the legacy base (Core AI, for apps up to 0.2.3) has another version and an `.aimodel`.
     static func pack(_ id: String, version: String = "v1", languages: [String] = [], required: Bool = false,
-                     minApp: String = "0.1.0", addOns: [String: String] = [:]) -> PackManifest.Pack {
-        PackManifest.Pack(id: id, title: id, languages: languages, required: required, version: version, minAppVersion: minApp,
-                          installedBytes: 100, files: [.init(path: "\(id).bin", size: 100)],
-                          archive: .init(size: 110, parts: [.init(path: "packs/\(version)/\(id).aea.000", size: 110, sha256: "")]),
-                          addOns: addOns.map { arch, version in
-                              PackManifest.AddOn(architecture: arch, version: version, installedBytes: 50,
-                                                 files: [.init(path: "\(id).\(arch).aimodelc", size: 50)],
-                                                 archive: .init(size: 55, parts: []))
-                          })
+                     minApp: String = "0.1.0") -> PackManifest.Pack {
+        let variant = PackManifest.Variant(
+            version: version, installedBytes: 100, files: [.init(path: "\(id).mlmodelc", size: 100)],
+            archive: .init(size: 110, parts: [.init(path: "packs/\(version)/\(id).coreml.aea.000", size: 110, sha256: "")]),
+            minAppVersion: minApp)
+        return PackManifest.Pack(id: id, title: id, languages: languages, required: required, version: "legacy-\(version)",
+                                 minAppVersion: "0.1.0", installedBytes: 90, files: [.init(path: "\(id).aimodel", size: 90)],
+                                 archive: .init(size: 95, parts: [.init(path: "packs/legacy/\(id).aea.000", size: 95, sha256: "")]),
+                                 runtimes: [PackManifest.runtime: variant])
     }
 
     let manifest = PackManifest(created: "", packs: [
-        pack("core", required: true, addOns: ["h16g": "a1"]),
-        pack("ru", languages: ["ru"], addOns: ["h16g": "a1", "h15g": "b1"]),
+        pack("core", required: true),
+        pack("ru", languages: ["ru"]),
         pack("en", version: "v2", languages: ["en"]),
         pack("future", languages: ["de"], minApp: "9.0.0"),
     ])
 
-    @Test func freshInstallAddsRequiredAndArchitectureAddOns() {
-        let plan = InstallPlan.compute(manifest: manifest, wanted: ["ru"], installed: InstalledPacks(), architecture: "h16g",
-                                       appVersion: "0.2.0")
+    @Test func freshInstallAddsRequiredPacksAsTheirCoreMLVariant() {
+        let plan = InstallPlan.compute(manifest: manifest, wanted: ["ru"], installed: InstalledPacks(), appVersion: "0.2.0")
         #expect(plan.steps.map(\.id) == ["core", "ru"])
-        #expect(plan.steps.allSatisfy { $0.kind == .install && $0.addOn?.architecture == "h16g" })
-        #expect(plan.downloadBytes == 2 * (110 + 55))
-        #expect(plan.requiredFreeBytes == 2 * 150 + 165 + 100_000_000)
+        #expect(plan.steps.allSatisfy { $0.kind == .install && $0.pack.version == "v1" })
+        #expect(plan.steps.flatMap { $0.pack.files.map(\.path) } == ["core.mlmodelc", "ru.mlmodelc"])
+        #expect(plan.steps.allSatisfy { $0.pack.addOns.isEmpty && $0.pack.runtimes == nil })
+        #expect(plan.downloadBytes == 220)
+        #expect(plan.requiredFreeBytes == 200 + 110 + 100_000_000)
         #expect(plan.removals.isEmpty)
     }
 
-    @Test func otherArchitectureGetsNoAddOn() {
-        let plan = InstallPlan.compute(manifest: manifest, wanted: ["ru"], installed: InstalledPacks(), architecture: "h14g",
-                                       appVersion: "0.2.0")
-        #expect(plan.steps.allSatisfy { $0.addOn == nil })
-        #expect(plan.downloadBytes == 220)
-    }
-
-    @Test func updatesRemovalsAndAddOnOnly() {
+    @Test func updatesAndRemovals() {
         let installed = InstalledPacks(packs: [
-            "core": .init(id: "core", version: "v1", addOn: nil, installedBytes: 100, files: []),
-            "ru": .init(id: "ru", version: "v1", addOn: "h16g", addOnVersion: "a1", installedBytes: 150, files: []),
+            "core": .init(id: "core", version: "v1", installedBytes: 100, files: []),
+            "ru": .init(id: "ru", version: "v1", installedBytes: 150, files: []),
             "en": .init(id: "en", version: "v1", installedBytes: 100, files: []),
         ])
-        let plan = InstallPlan.compute(manifest: manifest, wanted: ["en"], installed: installed, architecture: "h16g",
-                                       appVersion: "0.2.0")
-        #expect(plan.steps.map(\.id) == ["core", "en"])
-        #expect(plan.steps.first?.kind == .addOn)
-        #expect(plan.steps.first?.downloadBytes == 55)
-        #expect(plan.steps.last?.kind == .update)
+        let plan = InstallPlan.compute(manifest: manifest, wanted: ["en"], installed: installed, appVersion: "0.2.0")
+        #expect(plan.steps.map(\.id) == ["en"])
+        #expect(plan.steps.first?.kind == .update)
         #expect(plan.removals == ["ru"])
     }
 
-    @Test func upToDateIsEmpty() {
+    @Test func upToDateIsEmptyWhateverTheLegacyBase() {
         let installed = InstalledPacks(packs: [
-            "core": .init(id: "core", version: "v1", addOn: "h16g", addOnVersion: "a1", installedBytes: 150, files: []),
-            "ru": .init(id: "ru", version: "v1", addOn: "h16g", addOnVersion: "a1", installedBytes: 150, files: []),
+            "core": .init(id: "core", version: "v1", installedBytes: 100, files: []),
+            "ru": .init(id: "ru", version: "v1", installedBytes: 100, files: []),
         ])
-        #expect(InstallPlan.compute(manifest: manifest, wanted: ["ru"], installed: installed, architecture: "h16g",
-                                    appVersion: "0.2.0").isEmpty)
-        // A recompiled add-on (new version) is fetched alone.
+        #expect(InstallPlan.compute(manifest: manifest, wanted: ["ru"], installed: installed, appVersion: "0.2.0").isEmpty)
+        // A re-published legacy base changes nothing for this app.
         var newer = manifest
-        newer.packs[1].addOns = newer.packs[1].addOns.map { var a = $0; if a.architecture == "h16g" { a.version = "a2" }; return a }
-        let plan = InstallPlan.compute(manifest: newer, wanted: ["ru"], installed: installed, architecture: "h16g", appVersion: "0.2.0")
-        #expect(plan.steps.map(\.kind) == [.addOn])
+        newer.packs[1].version = "legacy-v9"
+        #expect(InstallPlan.compute(manifest: newer, wanted: ["ru"], installed: installed, appVersion: "0.2.0").isEmpty)
+    }
+
+    @Test func packWithoutCoreMLVariantIsNotPlanned() {
+        var manifest = manifest
+        manifest.packs[1].runtimes = nil
+        #expect(manifest.installable("ru") == nil)
+        let plan = InstallPlan.compute(manifest: manifest, wanted: ["ru"], installed: InstalledPacks(), appVersion: "0.2.0")
+        #expect(plan.steps.map(\.id) == ["core"] && plan.blocked.isEmpty)
+        // Installed earlier: kept, not removed.
+        let installed = InstalledPacks(packs: ["ru": .init(id: "ru", version: "v1", installedBytes: 1, files: [])])
+        #expect(InstallPlan.compute(manifest: manifest, wanted: ["ru"], installed: installed, appVersion: "0.2.0").removals.isEmpty)
     }
 
     @Test func tooOldAppIsBlocked() {
-        let plan = InstallPlan.compute(manifest: manifest, wanted: ["future"], installed: InstalledPacks(), architecture: nil,
-                                       appVersion: "0.2.0")
+        let plan = InstallPlan.compute(manifest: manifest, wanted: ["future"], installed: InstalledPacks(), appVersion: "0.2.0")
         #expect(plan.blocked == ["future": "9.0.0"])
         #expect(plan.steps.map(\.id) == ["core"])
     }
@@ -359,7 +364,7 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
         let root = FileManager.default.temporaryDirectory.appending(path: "soroka-aea-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appending(path: "src")
-        let files = ["m/model.aimodel/main.mlir": bytes(5000, seed: 1), "m/model.aimodel/weights/0.bin": bytes(12_345, seed: 2),
+        let files = ["m/model.mlmodelc/main.mlir": bytes(5000, seed: 1), "m/model.mlmodelc/weights/0.bin": bytes(12_345, seed: 2),
                      "m/vocab.json": Data("{}".utf8)]
         for (path, data) in files {
             try FileManager.default.createDirectory(at: source.appending(path: path).deletingLastPathComponent(),
@@ -403,8 +408,8 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
     @Test func installsVerifiesAndRemoves() async throws {
         var fixture = try Fixture("install")
         defer { fixture.cleanup() }
-        try fixture.addPack("core", required: true, files: ["vad/vad.aimodel/main.mlir": bytes(3000, seed: 3)])
-        try fixture.addPack("ru", languages: ["ru"], files: ["asr/asr.aimodel/weights.bin": bytes(9000, seed: 4),
+        try fixture.addPack("core", required: true, files: ["vad/vad.mlmodelc/main.mlir": bytes(3000, seed: 3)])
+        try fixture.addPack("ru", languages: ["ru"], files: ["asr/asr.mlmodelc/weights.bin": bytes(9000, seed: 4),
                                                               "asr/vocab.json": Data("{\"a\":1}".utf8)])
         try fixture.publishManifest()
         let downloader = fixture.downloader()
@@ -415,11 +420,11 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
         try await downloader.apply(plan) { event in events.withLock { $0.append(event) } }
 
         let models = fixture.models
-        #expect(try Data(contentsOf: models.appending(path: "ru/asr/asr.aimodel/weights.bin")) == bytes(9000, seed: 4))
-        #expect(try Data(contentsOf: models.appending(path: "core/vad/vad.aimodel/main.mlir")) == bytes(3000, seed: 3))
+        #expect(try Data(contentsOf: models.appending(path: "ru/asr/asr.mlmodelc/weights.bin")) == bytes(9000, seed: 4))
+        #expect(try Data(contentsOf: models.appending(path: "core/vad/vad.mlmodelc/main.mlir")) == bytes(3000, seed: 3))
         let record = InstalledPacks.load(from: models)
         #expect(record.packs["ru"]?.version == "v1")
-        #expect(record.packs["ru"]?.files == ["asr/asr.aimodel", "asr/vocab.json"])
+        #expect(record.packs["ru"]?.files == ["asr/asr.mlmodelc", "asr/vocab.json"])
         #expect(ModelLayout.resolve("asr/vocab.json", root: models, packIDs: ["core", "ru"]) != nil)
         // Archives are deleted after extraction; staging is empty.
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: models.appending(path: ".downloads").path)) ?? []).isEmpty)
@@ -446,7 +451,7 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
         defer { fixture.cleanup() }
         try fixture.addPack("core", required: true, files: ["big.bin": bytes(20_000, seed: 9)], partSize: 6000)
         try fixture.publishManifest()
-        let parts = fixture.manifest.packs[0].archive.parts
+        let parts = fixture.manifest.packs[0].installable!.archive.parts
         #expect(parts.count >= 3)
         // The second part's first response is cut after 1000 bytes.
         mockHosts.withLock { $0[fixture.host]?.cutAfter[parts[1].path] = 1000 }
@@ -467,7 +472,7 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
         defer { fixture.cleanup() }
         try fixture.addPack("core", required: true, version: "v7", files: ["a.bin": bytes(8000, seed: 5)], partSize: 3000)
         try fixture.publishManifest()
-        let pack = fixture.manifest.packs[0]
+        let pack = try #require(fixture.manifest.packs[0].installable)
         // Simulate a paused download: the first part and 500 bytes of the second are on disk.
         var archive = Data()
         for part in pack.archive.parts { archive.append(mockHosts.withLock { $0[fixture.host]!.objects[part.path]! }) }
@@ -491,7 +496,7 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
         defer { again.cleanup() }
         try again.addPack("core", required: true, files: ["a.bin": bytes(8000, seed: 6)], partSize: 3000)
         try again.publishManifest()
-        mockHosts.withLock { $0[again.host]?.ignoreRange = true; $0[again.host]?.cutAfter[again.manifest.packs[0].archive.parts[0].path] = 100 }
+        mockHosts.withLock { $0[again.host]?.ignoreRange = true; $0[again.host]?.cutAfter[again.manifest.packs[0].installable!.archive.parts[0].path] = 100 }
         let other = again.downloader()
         try await other.apply(await other.plan(try await other.fetchManifest(), wanted: []))
         #expect(try Data(contentsOf: again.models.appending(path: "core/a.bin")) == bytes(8000, seed: 6))
@@ -502,7 +507,7 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
         defer { fixture.cleanup() }
         try fixture.addPack("core", required: true, files: ["a.bin": bytes(4000, seed: 1)], partSize: 100_000)
         try fixture.publishManifest()
-        let path = fixture.manifest.packs[0].archive.parts[0].path
+        let path = fixture.manifest.packs[0].installable!.archive.parts[0].path
         mockHosts.withLock { $0[fixture.host]?.objects[path]?[10] ^= 0xFF }
         let downloader = fixture.downloader()
         let plan = await downloader.plan(try await downloader.fetchManifest(), wanted: [])

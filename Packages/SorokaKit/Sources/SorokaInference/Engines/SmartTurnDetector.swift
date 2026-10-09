@@ -9,7 +9,7 @@ public protocol TurnDetector: Sendable {
 }
 
 /// Smart Turn v3.2 (pipecat-ai, BSD-2-Clause): Whisper-tiny encoder + attention pooling, 8 M params,
-/// asset from `Tools/convert/smart_turn` (`smart_turn_v3_2_fp16.aimodel` + `mel_filters.f32` in the same directory).
+/// Core ML asset from `Tools/convert/smart_turn/coreml` (`smart_turn_v3_2_fp16.mlmodelc` + `mel_filters.f32` in the same directory).
 /// Static input [1, 80, 800] (last 8 s) → ANE (~1.5 ms/call; CPU fp16 ~3.9 ms).
 public final class SmartTurnDetector: TurnDetector, Sendable {
     public static let windowSamples = 128_000

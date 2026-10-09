@@ -1,29 +1,32 @@
-"""Parakeet Unified EN v3 -> Core ML, production assets of the macOS 26 path (promoted from ../coreml_probe, 2026-10-09).
+"""Parakeet Unified EN v3 -> Core ML: the shipped models of the `en` pack (promoted from ../coreml_probe, 2026-10-09).
 
-    uv run export.py                 # encoder (4 functions, pal6, one weight set) + step -> out/*.mlmodelc
+    uv run export.py                 # aux files + step + encoder (4 functions, pal6, one weight set) -> out/
+    uv run export.py --only aux      # just the files next to the models (seconds; no conversion)
     uv run export.py --only step     # just the decoder/joint step (seconds)
 
 From a worktree: PARAKEET_CACHE=<main checkout>/Tools/convert/parakeet/.cache (the HF checkpoint). Copy
 ../coreml_probe/out/kmeans_memo.pkl to out/ to reuse the probe's clusters (same weights, same settings: the encoder then
 exports in ~3 min instead of ~45).
 
-Outputs (out/, gitignored), named like the Core AI v3 assets (`../out/parakeet_unified_en_v3/`, `split.py build ane …`):
+Outputs (out/, gitignored) = models/parakeet_unified_en/ of the pack:
     parakeet_unified_en_ane_pal6.mlmodelc   encoder_5s/15s/30s: features fp16 [1,128,500|1500|3000], length fp16 [1]
                                             -> encoded fp16 [1,640,T'];  encoder_stream_560ms: features [1,128,616]
                                             (the [left 70 | chunk 2 | right 5] window) -> [1,640,77]; one pal6 weight set
     parakeet_unified_en_step_fp16.mlmodelc  decoder: token int32 [1,1], h/c fp16 [2,1,640] -> decoder_out [1,640], h_out,
                                             c_out;  joint: encoder_frame, decoder_out fp16 [1,640] -> token_logits [1,1025]
-`ModelRuntime.asset(for:)` maps each `.aimodel` to the `.mlmodelc` of the same name; `vocab.json`, `mel_filters.f32`,
-`window.f32` are shared. Opset macOS 15, compiled for macOS 26.0.
+    mel_filters.f32, window.f32, vocab.json, frontend.json   (../model_fns.write_aux; = the tracked
+                                            ../out/parakeet_unified_en/ copies)
+Opset macOS 15, compiled for macOS 26.0.
 
-Graph = the Core AI v3 asset's (all its ANE fixes): encoder linears and the joint's encoder projection as 1x1 convs,
-time-last subsampling, the relative shift in row blocks (rel_shift gets int(t): under torch.jit.trace `x.shape[1]` is a
-traced value and the flat [T*(2T-1)] shift fails the ANE compiler from 15 s on), the streaming window's chunk mask as a
-constant, `length` fp16. No encoder cache state: the window recomputes its 5.6 s left context each hop; the only
-recurrent state is the decoder LSTM (h, c), explicit in `decoder`.
+Graph = the shipped v3 graph (first built for the Core AI runtime, removed in 0.2.5; all its ANE fixes,
+../RESULTS_split.md): encoder linears and the joint's encoder projection as 1x1 convs, time-last subsampling, the
+relative shift in row blocks (rel_shift gets int(t): under torch.jit.trace `x.shape[1]` is a traced value and the
+flat [T*(2T-1)] shift fails the ANE compiler from 15 s on), the streaming window's chunk mask as a constant, `length`
+fp16. No encoder cache state: the window recomputes its 5.6 s left context each hop; the only recurrent state is the
+decoder LSTM (h, c), explicit in `decoder`.
 pal6 = palettize_weights after conversion, k-means 6 bit, per_grouped_channel g16, threshold 1024, only on constants that
-feed a conv (= what coreai_opt palettizes), and like the Core AI asset the weights coreai_opt could not cluster stay
-fp16 (`kept_fp16_by_coreai`: its kmeans1d rounding overflows for |w| > 6.5504; FF/pointwise matrices,
+feed a conv, with the same clustering as the shipped (formerly Core AI) asset: the weights its k-means could not
+cluster stay fp16 (`kept_fp16_like_shipped`: kmeans1d rounding overflows for |w| > 6.5504; FF/pointwise matrices,
 ../RESULTS_split.md); without that rule the asset is 16 % smaller (470 MB) with the same WER (coreml_probe/RESULTS.md).
 """
 
@@ -48,7 +51,7 @@ from coremltools.converters.mil import Builder as mb  # noqa: E402
 from coremltools.converters.mil.frontend.torch.ops import _get_inputs  # noqa: E402
 from coremltools.converters.mil.frontend.torch.torch_op_registry import register_torch_op  # noqa: E402
 from coremltools.optimize.coreml import _quantization_passes as _qp  # noqa: E402
-from export import OFFLINE_BUCKETS, DecoderFn, EncoderFn, JointFn, StaticEncoderFn, stream_buckets  # noqa: E402
+from model_fns import OFFLINE_BUCKETS, DecoderFn, EncoderFn, JointFn, StaticEncoderFn, stream_buckets, write_aux  # noqa: E402
 
 import kmeans_memo  # noqa: E402
 
@@ -57,7 +60,7 @@ SPEC = common.SPECS["unified"]
 ENCODER = "parakeet_unified_en_ane_pal6"
 STEP = "parakeet_unified_en_step_fp16"
 FNS = ["encoder_5s", "encoder_15s", "encoder_30s", "encoder_stream_560ms"]
-COREAI_FP16_LIMIT = 65504 / 1e4  # coreai_opt's k-means overflows from here on (weight kept fp16 in the Core AI asset)
+KMEANS1D_FP16_LIMIT = 65504 / 1e4  # the shipped asset's kmeans1d overflows from here on (that weight stayed fp16)
 
 fastconformer.SUB_LAYOUT = "ft"
 _check = torch._check  # Encoder.forward's torch._check(t >= 2) is for torch.export; under jit.trace t is a tensor
@@ -84,8 +87,8 @@ def pal6(m, stats: dict):
     orig = _qp.palettize_weights.blockwise_compress
 
     def compress(data, mode, nbits, block_sizes, *a, **kw):
-        if kept_fp16_by_coreai(data):
-            stats["fp16_like_coreai"] = stats.get("fp16_like_coreai", 0) + 1
+        if kept_fp16_like_shipped(data):
+            stats["fp16_like_shipped"] = stats.get("fp16_like_shipped", 0) + 1
             return None
         res = orig(data, mode, nbits, block_sizes, *a, **kw)
         stats["lut"] = stats.get("lut", 0) + (res is not None)
@@ -104,12 +107,13 @@ def pal6(m, stats: dict):
     return out
 
 
-def kept_fp16_by_coreai(data) -> bool:
-    """True for a weight the Core AI asset keeps in fp16: coreai_opt clusters a 16-channel group with kmeans1d when it
-    has >= 10 000 fp16 values, and its rounding (w * 1e4 in fp16) overflows for |w| > 6.5504, which gives a non-finite
-    LUT that the export rejects. Smaller groups go through sklearn without that rounding."""
+def kept_fp16_like_shipped(data) -> bool:
+    """True for a weight the shipped asset keeps in fp16. Its palettizer (coreai_opt, the Core AI toolchain until 0.2.5)
+    clusters a 16-channel group with kmeans1d when it has >= 10 000 fp16 values, and its rounding (w * 1e4 in fp16)
+    overflows for |w| > 6.5504, which gave a non-finite LUT that the export rejected. Smaller groups went through
+    sklearn without that rounding. Kept so a re-export reproduces the shipped weights."""
     w = np.asarray(data, np.float32)
-    return w.size // max(1, w.shape[0]) * 16 >= 10_000 and float(np.abs(w).max()) >= COREAI_FP16_LIMIT
+    return w.size // max(1, w.shape[0]) * 16 >= 10_000 and float(np.abs(w).max()) >= KMEANS1D_FP16_LIMIT
 
 
 def du(p: Path) -> int:
@@ -191,12 +195,15 @@ def export_step(model, sizes: dict) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", choices=["encoder", "step"])
+    ap.add_argument("--only", choices=["aux", "encoder", "step"])
     args = ap.parse_args()
     OUT.mkdir(exist_ok=True)
     kmeans_memo.install(OUT / "kmeans_memo.pkl")
     sizes_path = OUT / "sizes.json"
     sizes = json.loads(sizes_path.read_text()) if sizes_path.exists() else {}
+    if args.only in (None, "aux"):
+        write_aux(SPEC, OUT)
+        print("aux: mel_filters.f32, window.f32, vocab.json, frontend.json", flush=True)
     if args.only in (None, "step"):
         export_step(common.load_model(SPEC), sizes)
     if args.only in (None, "encoder"):

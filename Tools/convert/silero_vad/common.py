@@ -86,20 +86,6 @@ class ExplicitState(nn.Module):
         return self.core.step(audio, state_in)
 
 
-class MutableState(nn.Module):
-    """main(audio) -> prob, with `state` [2,1,128] as Core AI mutable state (buffer)."""
-
-    def __init__(self, core: SileroVAD16k) -> None:
-        super().__init__()
-        self.core = core
-        self.register_buffer("state", torch.zeros(STATE_SHAPE))
-
-    def forward(self, audio: torch.Tensor):
-        prob, new_state = self.core.step(audio, self.state)
-        self.state.copy_(new_state)
-        return prob
-
-
 def jit_probs(jit, audio) -> "torch.Tensor":
     """Reference: original JIT model, streaming 512-sample windows (internal context/state)."""
     jit.reset_states()

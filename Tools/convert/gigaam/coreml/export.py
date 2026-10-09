@@ -1,26 +1,31 @@
-"""GigaAM v3 e2e_rnnt -> Core ML, production assets of the macOS 26 path (promoted from ../coreml_probe, 2026-10-08).
+"""GigaAM v3 e2e_rnnt -> Core ML: the shipped models of the `ru` pack (promoted from ../coreml_probe, 2026-10-08).
 
-    uv run export.py                      # encoder (5 buckets, pal6, multifunction) + step -> out/*.mlmodelc
+    uv run export.py                      # aux files + step + encoder (5 buckets, pal6, multifunction) -> out/
+    uv run export.py --only aux           # just the files next to the models (seconds; no conversion)
     uv run export.py --only step          # just the decoder/joint step (seconds)
     uv run export.py --check-only --audio <16 kHz wav>   # torch fp32 vs Core ML (CPU) on a real clip, every function
 
-Outputs (out/, gitignored), named like the Core AI assets they parallel (same directory in a pack, same base name,
-`.mlmodelc` instead of `.aimodel`; `ModelRuntime.asset(for:)` maps one to the other):
+Outputs (out/, gitignored) = the pack's model directories:
+  out/ -> models/gigaam_v3_e2e_rnnt/
     gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc    encoder_5s … encoder_30s: features fp16 [1,64,T], length int32 [1]
                                             -> encoded fp16 [1,320,T'] (pal6 weights shared by all functions, ~172 MB)
     gigaam_v3_e2e_rnnt_step_fp16.mlmodelc   decoder: token int32 [1,1], h/c fp16 [1,1,320] -> decoder_out [1,320],
                                             h_out, c_out;  joint: encoder_frame, decoder_out fp16 [1,320]
                                             -> token_logits fp16 [1,1025]  (fp16, CPU, ~3 MB)
+    frontend.json, window.f32, mel_filters.f32, vocab.json   (../rnnt_common.write_aux; = the tracked ../out/e2e_rnnt/)
+  out/fused/ -> models/gigaam_v3_e2e_rnnt_fused/
+    rnnt_step_weights.f16/.json, vocab_scores.json           (../export_rnnt_weights.py; = ../out/e2e_rnnt_fused/)
 The `.mlpackage` sources stay next to them. The compiled `.mlmodelc` is what ships: `coremlcompiler` checks it against
 macOS 26.0 (`--deployment-target`), so the app never compiles a model on device (only the ANE specialization, which
 Core ML caches per app).
 
-Graph = the Core AI pal6_v2 asset (../palettize_rnnt.py `build pal6_v2`): rnnt_common.Encoder (pad-masked static
-bucket, int32 `length`, time-last masks) with every encoder nn.Linear and the joint's encoder projection as a 1x1 conv
-(probe_buckets.LinearConv), and the 20/30 s attention in ATT_MAX_SCORES query blocks (`_attention_static`: under
-torch.jit.trace `x.shape[1]` is not a Python int, so without it the blocks are skipped). fp16 compute, opset macOS 15.
+Graph = the shipped pal6_v2 graph (first built for the Core AI runtime, removed in 0.2.5; gigaam/RESULTS_palettize.md):
+rnnt_common.Encoder (pad-masked static bucket, int32 `length`, time-last masks) with every encoder nn.Linear and the
+joint's encoder projection as a 1x1 conv (rnnt_common.LinearConv), and the 20/30 s attention in ATT_MAX_SCORES query
+blocks (`_attention_static`: under torch.jit.trace `x.shape[1]` is not a Python int, so without it the blocks are
+skipped). fp16 compute, opset macOS 15.
 pal6 = palettize_weights(kmeans, 6 bits, per_grouped_channel, group 16, weight_threshold 1024) after conversion: the
-settings of palettize_rnnt.py and the clustering code of coreai_opt (kmeans1d for blocks with >= 10k fp16 values,
+same settings and clustering as the shipped (formerly Core AI) asset (kmeans1d for blocks with >= 10k fp16 values,
 sklearn KMeans(random_state=0) otherwise). K-means results are memoized per weight content (kmeans_memo.py,
 out/kmeans_memo.pkl): the first run takes 11-25 min, later runs ~20 s per bucket. Copy ../coreml_probe/out/kmeans_memo.pkl
 here to reuse the probe's clusters (same weights, same settings, same result).
@@ -42,8 +47,10 @@ import coremltools as ct  # noqa: E402
 import coremltools.optimize.coreml as cto  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
-from probe_buckets import LinearConv, linears_to_convs  # noqa: E402
-from rnnt_common import ATT_MAX_SCORES, BUCKETS, Decoder, Encoder, Joint, load_asr  # noqa: E402
+from export_rnnt_weights import write_step_weights  # noqa: E402
+from rnnt_common import (  # noqa: E402
+    ATT_MAX_SCORES, BUCKETS, Decoder, Encoder, Joint, LinearConv, linears_to_convs, load_asr, write_aux,
+)
 
 from coremltools.converters.mil import Builder as mb  # noqa: E402
 from coremltools.converters.mil.frontend.torch.ops import _get_inputs  # noqa: E402
@@ -73,7 +80,7 @@ def _int(context, node):
 
 def _attention_static(self, attn, x, cos, sin, key_bias):
     """rnnt_common.Encoder._attention with the frame count as a Python int (bakes the bucket's T' and its query
-    blocks into the trace: 20 s 2 blocks, 30 s 5 blocks, as in the Core AI asset)."""
+    blocks into the trace: 20 s 2 blocks, 30 s 5 blocks, as in the shipped asset)."""
     t = int(x.shape[1])
     h, dk = attn.h, attn.d_k
     xr = x[0].view(t, h, dk)
@@ -215,7 +222,7 @@ def check(asr, audio_path: Path | None) -> None:
     else:  # no clip given: a synthetic chirp (checks the graph, not the speech path)
         tt = np.arange(16000 * 4) / 16000
         audio = (0.1 * np.sin(2 * np.pi * (200 + 300 * tt) * tt)).astype(np.float32)
-    feats = common.log_mel(audio, *common.load_frontend_arrays())
+    feats = common.log_mel(audio, *common.frontend_arrays(asr))
     frames = feats.shape[1]
     keep = []  # Core ML releases input bindings lazily: keep inputs alive (coreml_probe/RESULTS.md, pitfalls)
     for s in SECONDS:
@@ -267,7 +274,7 @@ def check(asr, audio_path: Path | None) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", choices=["encoder", "step"])
+    ap.add_argument("--only", choices=["aux", "encoder", "step"])
     ap.add_argument("--check", action="store_true", help="compare with torch fp32 on the CPU after exporting")
     ap.add_argument("--check-only", action="store_true")
     ap.add_argument("--audio", type=Path, help="16 kHz clip for --check (e.g. a FLEURS-ru file under Bench/data)")
@@ -276,8 +283,12 @@ def main() -> None:
     kmeans_memo.install(OUT / "kmeans_memo.pkl")
     sizes_path = OUT / "sizes.json"
     sizes = json.loads(sizes_path.read_text()) if sizes_path.exists() else {}
-    asr, _ = load_asr()
+    asr, snap = load_asr()
     if not args.check_only:
+        if args.only in (None, "aux"):
+            write_aux(asr, OUT)
+            write_step_weights(asr, snap, OUT / "fused")
+            print("aux: frontend.json, window.f32, mel_filters.f32, vocab.json, fused/", flush=True)
         if args.only in (None, "step"):
             export_step(asr, sizes)
         if args.only in (None, "encoder"):

@@ -1,6 +1,6 @@
 """Dictation-like RU sets with known sentence boundaries for end-of-utterance evaluation.
 
-    ../.venv/bin/python make_eval_sets.py --manifests <repo>/Bench/manifests
+    uv run --project coreml make_eval_sets.py --manifests <repo>/Bench/manifests
 
 Audio → $SOROKA_BENCH_DATA/turn/*.wav (gitignored), manifests → <manifests>/turn_*.jsonl.
 Each manifest line has `turn_gaps`: [[start, end, kind], ...] in samples, kind = "end" (sentence/utterance

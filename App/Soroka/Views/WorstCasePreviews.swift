@@ -391,7 +391,7 @@ extension WorstCase {
                                             background: .init(remaining: 0, overdue: true, onlyDictation: false))),
         ("download failed", setup(.downloadFailed("The network connection was lost."), done: 0.62)),
         ("dictation failed", setup(.dictationFailed(
-            "The operation couldn’t be completed. (com.apple.CoreAI error 12: the Neural Engine compiler service exited)"),
+            "The operation couldn’t be completed. (com.apple.CoreML error 0: the Neural Engine compiler service exited)"),
                                    done: 1, preparing: 40)),
         ("needs permissions", setup(.waitingForSetup, done: 1)),
     ]

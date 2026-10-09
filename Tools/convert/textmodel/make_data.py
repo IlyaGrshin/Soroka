@@ -1,9 +1,8 @@
 """Builds data/dictation_ru.jsonl: GigaAM-style RU dictation inputs + minimal-edit gold.
 gold == input for clean items. `alts` = other acceptable golds."""
-import json, sys
+import json
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "qwen"))
-from tasks import CLEANUP  # the existing 20
+from tasks import CLEANUP  # the existing 20 (tasks.py, moved here from the removed qwen/ exporter)
 
 NEW = [
  # --- fillers ---

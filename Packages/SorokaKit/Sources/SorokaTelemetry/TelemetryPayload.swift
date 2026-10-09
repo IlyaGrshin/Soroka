@@ -28,7 +28,7 @@ public struct TelemetryPayload: Codable, Sendable, Equatable {
     public var machine: Machine
     public var app: App
     public var packs: [Pack]
-    /// Metric key (`dictation.e2e_ms`, `asr.encoder_ms[gigaam_v3_e2e_rnnt@coreai:fp16_ane]`) → distribution.
+    /// Metric key (`dictation.e2e_ms`, `asr.encoder_ms[gigaam_v3_e2e_rnnt@coreml:fp16_ane]`) → distribution.
     public var latency: [String: Latency]
     /// 0/1 outcome metrics (`dictation.speculative_hit`): how many of n were 1.
     public var shares: [String: Share]
@@ -131,7 +131,7 @@ public struct TelemetryPayload: Codable, Sendable, Equatable {
 
     /// Where one model asset ran: the compute unit asked for, how it was served and how long preparing it took.
     public struct Placement: Codable, Sendable, Equatable {
-        /// Asset file name, e.g. "gigaam_v3_e2e_rnnt_pal6_v2_ane.aimodel".
+        /// Asset file name, e.g. "gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc".
         public var asset: String
         /// "neuralEngine", "cpu", "gpu" or "default".
         public var unit: String
@@ -174,7 +174,7 @@ public enum TelemetryRules {
     static var appVersionPattern: some RegexComponent { /^[0-9]{1,3}(\.[0-9]{1,3}){0,3}(-[a-z]{1,8}[0-9]{0,3})?$/ }
     static var packVersionPattern: some RegexComponent { /^[0-9A-Za-z._-]{1,64}$/ }
     static var assetPattern: some RegexComponent { /^[a-z0-9_.-]{1,96}$/ }
-    /// `family.name` with an optional `[variant]` (an engine, e.g. `gigaam_v3_e2e_rnnt@coreai:fp16_ane`).
+    /// `family.name` with an optional `[variant]` (an engine, e.g. `gigaam_v3_e2e_rnnt@coreml:fp16_ane`).
     static var metricPattern: some RegexComponent { /^[a-z0-9_]{1,24}\.[a-z0-9_]{1,48}(\[[A-Za-z0-9_.:@-]{1,80}\])?$/ }
     static var errorPattern: some RegexComponent { /^[a-z]{1,16}\.[A-Za-z0-9_.-]{1,80}$/ }
 

@@ -1,10 +1,11 @@
 """Dump the GigaAM-v3 e2e_rnnt prediction network + joint weights for the Swift decoder.
 
-    uv run gigaam/export_rnnt_weights.py            # -> gigaam/out/e2e_rnnt_fused/rnnt_step_weights.{f16,json}
+    cd gigaam/coreml && uv run ../export_rnnt_weights.py [--out DIR]   # default: gigaam/out/e2e_rnnt_fused/
+    (coreml/export.py --only aux writes the same files to coreml/out/fused/)
 
 The Swift greedy decoder (`GigaAMRNNTEngine`, `RNNTStepMath`) runs the joint (and optionally the LSTM step) with
-Accelerate instead of one Core AI call per step. Weights are written exactly as the `step_fp16` asset holds
-them (fp32 -> fp16), so the Swift math reproduces the asset's numerics up to accumulation order.
+Accelerate instead of one model call per step. Weights are written as the step model holds them (fp32 -> fp16), so
+the Swift math reproduces the model's numerics up to accumulation order.
 
 Layout (little-endian float16, row-major, concatenated in this order; offsets in the JSON):
   joint_w   [1025, 320]   head.joint.joint_net[1].weight
@@ -34,11 +35,8 @@ from rnnt_common import OUT, load_asr
 FUSED = OUT.parent / "e2e_rnnt_fused"
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--out", type=Path, default=FUSED)
-    out = ap.parse_args().out
-    asr, snap = load_asr()
+def write_step_weights(asr, snap: Path, out: Path) -> None:
+    """rnnt_step_weights.f16 + .json and vocab_scores.json into `out` (existing files are kept)."""
     scores_path = out / "vocab_scores.json"
     if not scores_path.exists():
         import sentencepiece as spm
@@ -81,6 +79,14 @@ def main() -> None:
         "dtype": "float16", "hidden": 320, "vocab": 1025, "blank_id": 1024, "tensors": layout,
     }, indent=1) + "\n")
     print(f"wrote {path} ({len(blob) / 1e6:.1f} MB)")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", type=Path, default=FUSED)
+    out = ap.parse_args().out
+    asr, snap = load_asr()
+    write_step_weights(asr, snap, out)
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
@@ -69,7 +69,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
@@ -100,7 +100,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
@@ -131,7 +131,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
@@ -161,8 +161,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {
       "streamingPartials": "true",
@@ -191,8 +191,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {
       "streamingPartials": "true",
@@ -221,8 +221,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {
       "streamingPartials": "false",
@@ -251,8 +251,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {
       "streamingPartials": "true",
@@ -281,7 +281,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
@@ -294,7 +294,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
@@ -325,7 +325,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
@@ -357,7 +357,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
@@ -389,7 +389,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
@@ -402,7 +402,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
@@ -432,8 +432,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {
       "latency": "560ms"
@@ -461,8 +461,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {
       "latency": "560ms"
@@ -490,8 +490,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {
       "latency": "560ms"
@@ -519,8 +519,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {
       "latency": "560ms"
@@ -548,7 +548,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused"
@@ -576,7 +576,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused"
@@ -604,7 +604,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused"
@@ -632,7 +632,7 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+      "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused"
@@ -660,8 +660,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {}
     }
@@ -687,8 +687,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {}
     }
@@ -714,8 +714,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {}
     }
@@ -741,8 +741,8 @@
      "variant": "pal6",
      "compute": "ane",
      "files": [
-      "parakeet_unified_en/parakeet_unified_en_ane_pal6.aimodel",
-      "parakeet_unified_en/parakeet_unified_en_step_fp16.aimodel"
+      "parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc",
+      "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {}
     }
@@ -768,11 +768,11 @@
      "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.mlmodelc"
      }
     },
     {
@@ -781,11 +781,11 @@
      "variant": "low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_low_pal6.mlmodelc"
      }
     }
    ],
@@ -811,11 +811,11 @@
      "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.mlmodelc"
      }
     },
     {
@@ -824,11 +824,11 @@
      "variant": "low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_low_pal6.mlmodelc"
      }
     }
    ],
@@ -854,11 +854,11 @@
      "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.mlmodelc"
      }
     },
     {
@@ -867,11 +867,11 @@
      "variant": "low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_low_pal6.mlmodelc"
      }
     }
    ],
@@ -897,11 +897,11 @@
      "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel"
+      "file": "nemotron_diar_very_low_pal6.mlmodelc"
      }
     },
     {
@@ -910,11 +910,11 @@
      "variant": "low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_low_pal6.mlmodelc"
      }
     }
    ],
@@ -940,11 +940,11 @@
      "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel",
+      "file": "nemotron_diar_very_low_pal6.mlmodelc",
       "bridge": "1.0"
      }
     },
@@ -954,11 +954,11 @@
      "variant": "offline_fp16",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_offline_fp16.aimodel",
+      "nemotron_diar/nemotron_diar_offline_fp16.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_offline_fp16.aimodel",
+      "file": "nemotron_diar_offline_fp16.mlmodelc",
       "bridge": "0.5"
      }
     },
@@ -968,11 +968,11 @@
      "variant": "low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_low_pal6.mlmodelc"
      }
     }
    ],
@@ -1000,11 +1000,11 @@
      "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel",
+      "file": "nemotron_diar_very_low_pal6.mlmodelc",
       "bridge": "1.0"
      }
     },
@@ -1014,11 +1014,11 @@
      "variant": "offline_fp16",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_offline_fp16.aimodel",
+      "nemotron_diar/nemotron_diar_offline_fp16.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_offline_fp16.aimodel",
+      "file": "nemotron_diar_offline_fp16.mlmodelc",
       "bridge": "0.5"
      }
     },
@@ -1028,11 +1028,11 @@
      "variant": "low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_low_pal6.mlmodelc"
      }
     }
    ],
@@ -1060,11 +1060,11 @@
      "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel",
+      "file": "nemotron_diar_very_low_pal6.mlmodelc",
       "bridge": "1.0"
      }
     },
@@ -1074,11 +1074,11 @@
      "variant": "offline_fp16",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_offline_fp16.aimodel",
+      "nemotron_diar/nemotron_diar_offline_fp16.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_offline_fp16.aimodel",
+      "file": "nemotron_diar_offline_fp16.mlmodelc",
       "bridge": "0.5"
      }
     },
@@ -1088,11 +1088,11 @@
      "variant": "low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_low_pal6.mlmodelc"
      }
     }
    ],
@@ -1120,11 +1120,11 @@
      "variant": "very_low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_very_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_very_low_pal6.aimodel",
+      "file": "nemotron_diar_very_low_pal6.mlmodelc",
       "bridge": "1.0"
      }
     },
@@ -1134,11 +1134,11 @@
      "variant": "low_pal6",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_low_pal6.aimodel",
+      "nemotron_diar/nemotron_diar_low_pal6.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_low_pal6.aimodel"
+      "file": "nemotron_diar_low_pal6.mlmodelc"
      }
     },
     {
@@ -1147,11 +1147,11 @@
      "variant": "offline_fp16",
      "compute": "ane",
      "files": [
-      "nemotron_diar/nemotron_diar_offline_fp16.aimodel",
+      "nemotron_diar/nemotron_diar_offline_fp16.mlmodelc",
       "nemotron_diar/mel_filters.f32"
      ],
      "parameters": {
-      "file": "nemotron_diar_offline_fp16.aimodel",
+      "file": "nemotron_diar_offline_fp16.mlmodelc",
       "bridge": "0.5"
      }
     }
@@ -1180,7 +1180,7 @@
      "variant": "v6_fp32_explicit",
      "compute": "cpu",
      "files": [
-      "silero_vad/silero_vad_v6_fp32_explicit.aimodel"
+      "silero_vad/silero_vad_v6_fp32_explicit.mlmodelc"
      ],
      "parameters": {}
     },
@@ -1211,7 +1211,7 @@
      "variant": "v6_fp32_explicit",
      "compute": "cpu",
      "files": [
-      "silero_vad/silero_vad_v6_fp32_explicit.aimodel"
+      "silero_vad/silero_vad_v6_fp32_explicit.mlmodelc"
      ],
      "parameters": {}
     },
@@ -1242,7 +1242,7 @@
      "variant": "v6_fp32_explicit",
      "compute": "cpu",
      "files": [
-      "silero_vad/silero_vad_v6_fp32_explicit.aimodel"
+      "silero_vad/silero_vad_v6_fp32_explicit.mlmodelc"
      ],
      "parameters": {}
     },
@@ -1273,7 +1273,7 @@
      "variant": "v6_fp32_explicit",
      "compute": "cpu",
      "files": [
-      "silero_vad/silero_vad_v6_fp32_explicit.aimodel"
+      "silero_vad/silero_vad_v6_fp32_explicit.mlmodelc"
      ],
      "parameters": {}
     },
@@ -1304,7 +1304,7 @@
      "variant": "v3_2_fp16",
      "compute": "ane",
      "files": [
-      "smart_turn/smart_turn_v3_2_fp16.aimodel",
+      "smart_turn/smart_turn_v3_2_fp16.mlmodelc",
       "smart_turn/mel_filters.f32"
      ],
      "parameters": {
@@ -1338,7 +1338,7 @@
      "variant": "v3_2_fp16",
      "compute": "ane",
      "files": [
-      "smart_turn/smart_turn_v3_2_fp16.aimodel",
+      "smart_turn/smart_turn_v3_2_fp16.mlmodelc",
       "smart_turn/mel_filters.f32"
      ],
      "parameters": {
@@ -1372,7 +1372,7 @@
      "variant": "v3_2_fp16",
      "compute": "ane",
      "files": [
-      "smart_turn/smart_turn_v3_2_fp16.aimodel",
+      "smart_turn/smart_turn_v3_2_fp16.mlmodelc",
       "smart_turn/mel_filters.f32"
      ],
      "parameters": {
@@ -1406,7 +1406,7 @@
      "variant": "v3_2_fp16",
      "compute": "ane",
      "files": [
-      "smart_turn/smart_turn_v3_2_fp16.aimodel",
+      "smart_turn/smart_turn_v3_2_fp16.mlmodelc",
       "smart_turn/mel_filters.f32"
      ],
      "parameters": {

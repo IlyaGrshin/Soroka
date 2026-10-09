@@ -1,9 +1,9 @@
-"""GigaAM RNN-T step (decoder + joint): Core ML `out/step_fp16.mlmodelc` vs the Core AI step asset, both on the CPU.
+"""GigaAM RNN-T step (decoder + joint): Core ML step model (CPU) vs the PyTorch fp32 reference (rnnt_common modules).
+(Until 0.2.5 the other side was the Core AI step asset; RESULTS.md has those numbers.)
 
     uv run step_parity.py coreml out/step_fp16.mlmodelc --enc coreml_pal6multi_ne --tag step_coreml
-    ../../.venv/bin/python step_parity.py coreai ../out/e2e_rnnt/gigaam_v3_e2e_rnnt_step_fp16.aimodel \
-        --enc coreml_pal6multi_ne --tag step_coreai --replay step_coreml
-    uv run step_parity.py compare step_coreml step_coreai
+    uv run step_parity.py torch --enc coreml_pal6multi_ne --tag step_torch --replay step_coreml
+    uv run step_parity.py compare step_coreml step_torch
 
 Greedy RNN-T (rnnt_common.greedy_decode, = GigaAM RNNTGreedyDecoding) over saved encoder outputs out/enc/<enc>/*.npy,
 with decoder AND joint from the given backend. Saves ids per clip, the per-call inputs/outputs along its own path
@@ -51,22 +51,33 @@ class CoreML:
         return np.asarray(self.jnt.predict(feed)["token_logits"], np.float32)[0].copy()
 
 
-class CoreAI:
-    def __init__(self, path):
-        from parity_rnnt import CoreAIModel
-        self.m = CoreAIModel(path, "cpu", ["decoder", "joint"])
-        self.load_s = self.m.load_s
+class Torch:
+    """PyTorch fp32 reference on the CPU: rnnt_common.Decoder / Joint (the modules the step model is exported from)."""
+
+    def __init__(self, _path=None):
+        import torch
+        from rnnt_common import Decoder, Joint, load_asr
+        t0 = time.perf_counter()
+        asr, _ = load_asr()
+        self.torch, self.dec, self.jnt = torch, Decoder(asr).eval(), Joint(asr).eval()
+        self.load_s = time.perf_counter() - t0
 
     def decoder(self, tok, h, c):
-        o = self.m("decoder", token=np.array([[tok]], np.int32), h=h, c=c)
-        return [o[k].astype(np.float32) for k in ("decoder_out", "h_out", "c_out")]
+        t = self.torch
+        with t.no_grad():
+            o = self.dec(t.tensor([[tok]], dtype=t.int32), t.from_numpy(np.asarray(h, np.float32)),
+                         t.from_numpy(np.asarray(c, np.float32)))
+        return [x.numpy().astype(np.float32) for x in o]
 
     def joint(self, e, d):
-        return self.m("joint", encoder_frame=e[None], decoder_out=d[None])["token_logits"][0].astype(np.float32)
+        t = self.torch
+        with t.no_grad():
+            y = self.jnt(t.from_numpy(np.asarray(e, np.float32)[None]), t.from_numpy(np.asarray(d, np.float32)[None]))
+        return y.numpy()[0].astype(np.float32)
 
 
 def run(args) -> None:
-    b = (CoreML if args.backend == "coreml" else CoreAI)(args.model)
+    b = (CoreML if args.backend == "coreml" else Torch)(args.model)
     out = STEP / args.tag
     out.mkdir(parents=True, exist_ok=True)
     rec = {"dec_in": [], "dec_out": [], "joint_in": [], "joint_out": []}
@@ -134,8 +145,8 @@ def compare(a: str, b: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("backend", choices=["coreml", "coreai", "compare"])
-    ap.add_argument("model")
+    ap.add_argument("backend", choices=["coreml", "torch", "compare"])
+    ap.add_argument("model", nargs="?")
     ap.add_argument("other", nargs="?")
     ap.add_argument("--enc", default="coreml_pal6multi_ne")
     ap.add_argument("--tag")

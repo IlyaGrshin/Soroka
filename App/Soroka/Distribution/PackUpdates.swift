@@ -8,16 +8,16 @@ private let updateLog = Logger(subsystem: "com.grshn.soroka", category: "deliver
 
 /// Background updates of the installed model packs: about two minutes after launch (if the last check is over an
 /// hour old), then every day while running and after waking from sleep, it fetches the small signed manifest. A newer
-/// version of an installed pack (for this app version and runtime: the Core ML variant unless Core AI is forced) is
+/// version of an installed pack (its Core ML variant, for this app version) is
 /// downloaded in the background between sessions, outside Low Power Mode, on a network that is neither expensive nor
 /// constrained and with room on disk (`PackAutoUpdate` decides). A call or Low Power Mode pauses the download (the
 /// bytes stay for the next try); the files are swapped only when no dictation, recognizer load, call or captions is
 /// running, then `modelPacksChanged` rebuilds the engines (`AppModel`, `CallController`). Nothing is installed or
 /// removed in the background, nothing shows outside Settings → Модели, and first-run setup is left alone.
 ///
-/// Exception, the runtime migration (`ModelDelivery.migrateRuntimeIfNeeded`): packs installed for Core AI by an older
-/// app on macOS 27 get their Core ML variant right after launch as a visible run (the setup progress in the menu),
-/// since the move is a one-time download of every pack; the old files keep dictation working until the swap.
+/// Exception, the runtime migration (`ModelDelivery.migrateRuntimeIfNeeded`): packs an app up to 0.2.3 installed for
+/// Core AI on macOS 27 get their Core ML variant right at launch as a visible run (the setup progress in the menu and
+/// onboarding): this app cannot load the old files, so dictation waits for it.
 ///
 /// `defaults write com.grshn.soroka packAutoUpdate -bool NO` turns it off. Debug: `packUpdateInterval` (seconds)
 /// shortens every delay; Settings → Модели has «Проверить пакеты сейчас».
@@ -77,13 +77,11 @@ final class PackUpdater {
         self.model = model
         self.calls = calls
         lastCheck = UserDefaults.standard.object(forKey: Self.lastCheckKey) as? Date
-        ModelDelivery.removeCoreAICacheIfPending()
+        ModelDelivery.removeCoreAILeftovers()
         loop = Task { [weak self] in
-            // Packs installed for Core AI by an older app: their Core ML variant first, visibly (a few seconds in, so
-            // the launch's own model loads start first).
-            try? await Task.sleep(for: .seconds(5))
+            // Packs installed for Core AI by an older app: their Core ML variant first, visibly.
             await self?.migrateRuntime()
-            try? await Task.sleep(for: .seconds(max(0, (self?.schedule.launchDelay ?? 120) - 5)))
+            try? await Task.sleep(for: .seconds(self?.schedule.launchDelay ?? 120))
             await self?.look(.launch)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(self?.schedule.tick ?? 1_800))
@@ -172,8 +170,7 @@ final class PackUpdater {
         }
         guard let manifest = delivery.manifest else { return }
         let plan = PackAutoUpdate.plan(manifest: manifest, installed: delivery.installed,
-                                       architecture: delivery.configuration.architecture,
-                                       appVersion: delivery.configuration.appVersion, runtime: delivery.configuration.runtime)
+                                       appVersion: delivery.configuration.appVersion)
         blocked = plan.blocked
         let decision = PackAutoUpdate.decide(plan, conditions: conditions())
         updateLog.info("pack updates (\(trigger.rawValue, privacy: .public)): \(String(describing: decision), privacy: .public)")

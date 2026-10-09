@@ -1,4 +1,4 @@
-"""Shared bits for Smart Turn v3.2 (pipecat-ai/smart-turn-v3, BSD-2-Clause) → Core AI.
+"""Shared bits for Smart Turn v3.2 (pipecat-ai/smart-turn-v3, BSD-2-Clause) → Core ML (coreml/export.py).
 
 Model (pipecat-ai/smart-turn `train.py: SmartTurnV3Model`):
   Whisper-tiny encoder (4 layers, d=384, 6 heads, 80 mels, max_source_positions=400)
@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent
-# Big outputs (ONNX, weights, .aimodel) live outside git; override with SMART_TURN_OUT.
+# Reference inputs (ONNX, weights_fp32.npz, reference.npz) live here; override with SMART_TURN_OUT.
 OUT = Path(os.environ.get("SMART_TURN_OUT", ROOT / "out"))
 BENCH_DATA = Path(os.environ.get("SOROKA_BENCH_DATA", ROOT.parents[2] / "Bench" / "data"))
 

@@ -1,5 +1,7 @@
 # GigaAM-v3 e2e_ctc → Core AI
 
+> **0.2.5:** the Core AI exporter (`.aimodel`, coreai-torch / coreai-opt) was removed; the model ships as Core ML only (`coreml/export.py`, see `../README.md`). Numbers and commands below that concern `.aimodel` are historical; scripts they name may no longer exist.
+
 Source: `ai-sage/GigaAM-v3`, revision `e2e_ctc`. MIT license. 220.9 M params: a 16-layer Conformer (d=768, rotary attention, conv1d subsampling ×4) with a CTC head over 256 SentencePiece pieces plus a blank. It outputs punctuated, normalized Russian text: digits, `%`, `°C`, `₽`, `кг`.
 
 Toolchain: Python 3.13 (`coreai-opt` 0.3.0 requires `<3.14`), torch 2.13.0, coreai-torch 0.4.3, coreai-core 1.0.0b3, coreai-opt 0.3.0, macOS 27 OS Core AI runtime, Apple M4.

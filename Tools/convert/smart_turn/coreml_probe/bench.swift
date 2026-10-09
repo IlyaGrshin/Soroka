@@ -2,7 +2,7 @@
 //   swiftc -O bench.swift -o out/bench && out/bench <model.mlmodelc> <cpu|ne|gpu|all> [calls] [--ops]
 // Inputs: every multi-array input is filled from $INPUT_<name> (raw little-endian bytes of the input dtype) when set,
 // otherwise with deterministic values in [-1, 1) (latency does not depend on the values). Outputs are preallocated
-// (outputBackings), like CoreAIRunner does for ANE. Prints one JSON line. One model per process; the caller adds the
+// (outputBackings), as the app's runner does. Prints one JSON line. One model per process; the caller adds the
 // timeout watchdog (the first ANE load compiles).
 import CoreML
 import Foundation

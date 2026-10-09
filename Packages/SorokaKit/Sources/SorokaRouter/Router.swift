@@ -64,7 +64,7 @@ public enum RouteLanguage: String, Sendable, Codable, CaseIterable, Hashable {
     }
 }
 
-/// Where a model runs. Mirrors `CoreAI.ComputeUnitKind` without importing Core AI here.
+/// Where a model runs (routing.json `compute`); the inference layer maps it to `ComputeUnit`.
 public enum RouteCompute: String, Sendable, Codable, Hashable {
     case ane, cpu, gpu
 }
