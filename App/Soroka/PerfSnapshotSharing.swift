@@ -14,6 +14,7 @@ enum MetricLabels {
             String(localized: "Нажатие после простоя → обработчик", comment: "Latency metric, first key press after 5 min idle")
         case "calls.detect_ms": String(localized: "Обнаружение звонка", comment: "Latency metric: Core Audio event → call detected")
         case "dictation.segment_insert_ms": String(localized: "Вставка фрагмента при диктовке", comment: "Latency metric")
+        case "insert.pasteboard_read_ms": String(localized: "Вставка через буфер обмена: ожидание", comment: "Latency metric")
         case "dictation.live_chunks": String(localized: "Фрагментов вставлено во время речи", comment: "Count metric, per dictation")
         case "dictation.live_divergences": String(localized: "Расхождения вставки во время речи", comment: "Count metric, per dictation")
         case "dictation.live_divergence_corrected": String(localized: "Расхождения исправлены на месте", comment: "Share metric")

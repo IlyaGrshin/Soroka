@@ -183,23 +183,47 @@ public final class TextInserter: Sendable {
     static let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
 
     /// The pasteboard item for one ⌘V: the text plus the transient and concealed markers (empty data, by convention).
-    static func transientItem(_ text: String) -> NSPasteboardItem {
+    /// With `promise`, the text is provided lazily: `promise` learns when the target app reads it.
+    static func transientItem(_ text: String, promise: PastePromise? = nil) -> NSPasteboardItem {
         let item = NSPasteboardItem()
-        item.setString(text, forType: .string)
+        if let promise {
+            item.setDataProvider(promise, forTypes: [.string])
+        } else {
+            item.setString(text, forType: .string)
+        }
         item.setData(Data(), forType: transientType)
         item.setData(Data(), forType: concealedType)
         return item
     }
 
-    /// False if the ⌘V keystroke could not be created (nothing was pasted).
+    /// The user's clipboard while dictated text sits on it: saved before the first ⌘V of a run, put back once
+    /// `clipboardRestoreDelay` has passed after the last paste was read (each new paste pushes it back).
+    private struct PendingRestore: @unchecked Sendable {
+        var saved: [[(NSPasteboard.PasteboardType, Data)]]
+        var changeCount: Int
+        var task: Task<Void, Never>
+    }
+    private let pendingRestore = Mutex<PendingRestore?>(nil)
+
+    /// False if the ⌘V keystroke could not be created (nothing was pasted). Returns once the target app has read
+    /// the text (usually a few ms after ⌘V) or after `clipboardRestoreDelay` if it never does, so the next chunk
+    /// can't replace the text before it is pasted. The user's clipboard comes back in the background.
     @MainActor @discardableResult
     func insertViaPasteboard(_ text: String) async -> Bool {
         let pasteboard = NSPasteboard.general
-        let saved = pasteboard.pasteboardItems?.map { item in
-            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
-        } ?? []
+        let pending = pendingRestore.withLock { value in
+            defer { value = nil }
+            return value
+        }
+        pending?.task.cancel()
+        // Still our previous chunk on the clipboard: keep the user's items saved before it.
+        let saved = pending.flatMap { $0.changeCount == pasteboard.changeCount ? $0.saved : nil }
+            ?? pasteboard.pasteboardItems?.map { item in
+                item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+            } ?? []
+        let promise = PastePromise(text)
         pasteboard.clearContents()
-        pasteboard.writeObjects([Self.transientItem(text)])
+        pasteboard.writeObjects([Self.transientItem(text, promise: promise)])
         let changeCount = pasteboard.changeCount
 
         let source = CGEventSource(stateID: .combinedSessionState)
@@ -212,9 +236,28 @@ public final class TextInserter: Sendable {
         up?.post(tap: .cgAnnotatedSessionEventTap)
         let posted = down != nil && up != nil
 
-        try? await Task.sleep(for: clipboardRestoreDelay)
-        // Restore only if nobody else touched the clipboard meanwhile.
-        guard pasteboard.changeCount == changeCount else { return posted }
+        if await promise.read(timeout: clipboardRestoreDelay) {
+            PerfRecorder.shared.record("insert.pasteboard_read_ms", promise.readMilliseconds ?? 0)
+        }
+        let delay = clipboardRestoreDelay
+        let task = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            let mine = self.pendingRestore.withLock { value -> PendingRestore? in
+                guard value?.changeCount == changeCount else { return nil }
+                defer { value = nil }
+                return value
+            }
+            // Restore only if nobody else touched the clipboard meanwhile.
+            guard let mine, pasteboard.changeCount == mine.changeCount else { return }
+            Self.restore(mine.saved, to: pasteboard)
+        }
+        pendingRestore.withLock { $0 = PendingRestore(saved: saved, changeCount: changeCount, task: task) }
+        return posted
+    }
+
+    @MainActor
+    private static func restore(_ saved: [[(NSPasteboard.PasteboardType, Data)]], to pasteboard: NSPasteboard) {
         pasteboard.clearContents()
         let items = saved.map { pairs in
             let item = NSPasteboardItem()
@@ -222,7 +265,6 @@ public final class TextInserter: Sendable {
             return item
         }
         if !items.isEmpty { pasteboard.writeObjects(items) }
-        return posted
     }
 
     /// The focused element, with every later call to it bounded by `messagingTimeout` (a hung app costs at most that
@@ -287,5 +329,64 @@ public final class FocusedField: @unchecked Sendable {
     public var pid: pid_t? {
         var pid: pid_t = 0
         return AXUIElementGetPid(element, &pid) == .success ? pid : nil
+    }
+}
+
+/// Provides the dictated text when an app first reads it from the pasteboard (lazy data), so the inserter knows
+/// the ⌘V landed instead of guessing with a fixed delay (Handy: `declareTypes:owner:`). Clipboard managers that
+/// honour the transient/concealed markers check types only and never trigger it.
+final class PastePromise: NSObject, NSPasteboardItemDataProvider, @unchecked Sendable {
+    private let text: String
+    private let posted = ContinuousClock.now
+    private struct State {
+        var readAt: ContinuousClock.Instant?
+        var timedOut = false
+        var waiter: CheckedContinuation<Bool, Never>?
+    }
+    private let state = Mutex(State())
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        item.setString(text, forType: type)
+        let waiter = state.withLock { state -> CheckedContinuation<Bool, Never>? in
+            if state.readAt == nil { state.readAt = .now }
+            defer { state.waiter = nil }
+            return state.waiter
+        }
+        waiter?.resume(returning: true)
+    }
+
+    /// Time from creation (just before ⌘V) to the first read.
+    var readMilliseconds: Double? {
+        state.withLock { $0.readAt }.map { instant in
+            let parts = posted.duration(to: instant).components
+            return Double(parts.seconds) * 1000 + Double(parts.attoseconds) / 1e15
+        }
+    }
+
+    /// True once the text was read; false after `timeout` without a read.
+    func read(timeout: Duration) async -> Bool {
+        let timer = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            let waiter = self?.state.withLock { state -> CheckedContinuation<Bool, Never>? in
+                state.timedOut = true
+                defer { state.waiter = nil }
+                return state.waiter
+            }
+            waiter?.resume(returning: false)
+        }
+        defer { timer.cancel() }
+        return await withCheckedContinuation { continuation in
+            let done = state.withLock { state -> Bool? in
+                if state.readAt != nil { return true }
+                if state.timedOut { return false }
+                state.waiter = continuation
+                return nil
+            }
+            if let done { continuation.resume(returning: done) }
+        }
     }
 }

@@ -663,6 +663,17 @@
         }
       }
     },
+    "Вставка через буфер обмена: ожидание" : {
+      "comment" : "Latency metric",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insertion via the clipboard: wait"
+          }
+        }
+      }
+    },
     "Вставлять текст во время речи" : {
       "localizations" : {
         "en" : {
