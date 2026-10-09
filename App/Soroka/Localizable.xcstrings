@@ -1,6 +1,66 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Быстро" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fast"
+          }
+        }
+      }
+    },
+    "Текст появляется, пока вы говорите." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text appears while you speak."
+          }
+        }
+      }
+    },
+    "Везде" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everywhere"
+          }
+        }
+      }
+    },
+    "В любом поле любого приложения. И в звонках." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In any field of any app. And in calls."
+          }
+        }
+      }
+    },
+    "Приватно by design" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private by design"
+          }
+        }
+      }
+    },
+    "Всё распознаётся на этом Mac, без сети. Звук нигде не хранится." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything is recognized on this Mac, offline. Audio is never stored."
+          }
+        }
+      }
+    },
     "Голосовой ввод и расшифровка звонков на русском и английском." : {
       "localizations" : {
         "en" : {

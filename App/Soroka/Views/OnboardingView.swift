@@ -659,14 +659,14 @@ private struct PagePush: ViewModifier {
     }
 }
 
-/// Three points about the app on the welcome page, as Setup Assistant's bullet lists: tinted symbol, bold title,
-/// one secondary line.
+/// Three points about the app on the welcome page, short as Telegram's intro (fast, everywhere, private by design):
+/// tinted symbol, bold title, one secondary line.
 private struct WelcomeBullets: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            bullet("waveform", "Диктовка в любом поле", "Удерживайте клавишу и говорите: текст появляется по ходу речи.")
-            bullet("phone", "Расшифровка звонков", "Текст по участникам, субтитры, поиск и экспорт.")
-            bullet("lock", "Всё на этом Mac", "Распознавание работает без сети. Звук не сохраняется.")
+            bullet("bolt", "Быстро", "Текст появляется, пока вы говорите.")
+            bullet("text.cursor", "Везде", "В любом поле любого приложения. И в звонках.")
+            bullet("lock", "Приватно by design", "Всё распознаётся на этом Mac, без сети. Звук нигде не хранится.")
         }
     }
 
