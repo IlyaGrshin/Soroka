@@ -60,8 +60,8 @@ enum ChoiceTileMetrics {
     static let cornerRadius: CGFloat = 10
 }
 
-/// A large picture tile with a caption, as in Setup Assistant. Selection is an accent ring around the tile (no
-/// animation); multi-select tiles also show a checkbox in the corner.
+/// A large picture tile with a caption, as in Setup Assistant. Selection is an accent ring around the tile that
+/// fades in; multi-select tiles also show a checkbox in the corner.
 struct ChoiceTile<Art: View, Detail: View>: View {
     let title: String
     let selected: Bool
@@ -83,6 +83,7 @@ struct ChoiceTile<Art: View, Detail: View>: View {
                     .overlay(alignment: .topTrailing) {
                         if showsCheckbox {
                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                .contentTransition(.symbolEffect(.replace))
                                 .font(.system(size: 18))
                                 .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                                 .padding(8)
@@ -95,6 +96,7 @@ struct ChoiceTile<Art: View, Detail: View>: View {
                         RoundedRectangle(cornerRadius: ChoiceTileMetrics.cornerRadius + 3, style: .continuous)
                             .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 3)
                     }
+                    .animation(.smooth(duration: 0.2), value: selected)
                     .padding(-3)
                 VStack(spacing: 1) {
                     Text(title).font(.system(size: 13))

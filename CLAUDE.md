@@ -100,7 +100,7 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
 - UI copy follows the writing guidelines and the glossary at the end of `plan.md` (собеседники, расшифровка, субтитры,
   «Кратко»; no em dash as punctuation, NBSP before units, errors say what to do). System Settings names must match
   macOS 27 exactly (verify against the loctables in `/System/Library/ExtensionKit/Extensions/*Settings*.appex`).
-- Motion: the user prefers the existing caret-overlay animation and instant onboarding steps; captions animate only
+- Motion: the user prefers the existing caret-overlay animation and onboarding steps with a short push (2026-10-10, asked for "simple, smooth"); captions animate only
   the grey→black word solidify. Ask before adding or changing animations.
 - Don't publish a release (`publish.sh`) or packs without the user's go-ahead; tag releases `v<version>`.
 - A new measurement updates its row in `METRICS.md` (value, date, source run or plan.md section); the old value and the

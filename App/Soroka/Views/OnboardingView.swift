@@ -55,11 +55,15 @@ enum OnboardingLayout {
 
 /// First-run setup in the Setup Assistant layout: what Soroka does, languages (the download starts on «Продолжить»
 /// and continues during the next steps), the dictation key, permissions with live status, technical metrics and a
-/// test field. Shown on launch until completed and whenever required setup goes missing. Steps change instantly.
+/// test field. Shown on launch until completed and whenever required setup goes missing. Steps change with a short push (fade only with Reduce Motion).
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var step: OnboardingStep?
+    /// Direction of the last step change: the new page comes in from the trailing edge going forward, from the
+    /// leading edge going back.
+    @State private var forward = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SettingsKey.onboardingCompleted) private var completed = false
     @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
 
@@ -75,6 +79,7 @@ struct OnboardingView: View {
                 content(for: current)
             }
             .id(current)
+            .transition(pageTransition)
         }
         .scrollBounceBehavior(.basedOnSize)
         .bottomBar { tray(current) }
@@ -108,10 +113,20 @@ struct OnboardingView: View {
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
 
-    /// Steps switch instantly: a page transition here only slows setup down.
+    /// A short push, as in Setup Assistant: the page slides 40 pt and cross-fades (a fade only with Reduce Motion).
+    /// The button tray stays put.
     private func go(to new: OnboardingStep) {
-        guard new != (step ?? .welcome) else { return }
-        step = new
+        let old = step ?? .welcome
+        guard new != old else { return }
+        forward = new.rawValue > old.rawValue
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.35)) { step = new }
+    }
+
+    private var pageTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        let shift: CGFloat = 40
+        return .asymmetric(insertion: .offset(x: forward ? shift : -shift).combined(with: .opacity),
+                           removal: .offset(x: forward ? -shift : shift).combined(with: .opacity))
     }
 
     private var firstUnfinishedStep: OnboardingStep {
@@ -394,6 +409,7 @@ private struct PermissionRow<Hint: View>: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .padding(.top, 4)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
             Spacer(minLength: 12)
@@ -411,6 +427,9 @@ private struct PermissionRow<Hint: View>: View {
             }
         }
         .padding(.vertical, 10)
+        // The hint unfolds and «Разрешить» turns into «Разрешено» smoothly.
+        .animation(.smooth(duration: 0.3), value: granted)
+        .animation(.smooth(duration: 0.3), value: pressed)
     }
 }
 
