@@ -206,7 +206,7 @@ struct OnboardingView: View {
     @ViewBuilder
     private func content(for step: OnboardingStep) -> some View {
         switch step {
-        case .welcome: EmptyView()
+        case .welcome: WelcomeBullets()
         case .languages: LanguageTilesSection()
         case .dictationKey: DictationKeyStep(fnKeyConfirmed: $fnKeyConfirmed)
         case .permissions: PermissionsStep()
@@ -267,7 +267,7 @@ struct OnboardingPage<Content: View>: View {
     private var bodyText: String {
         switch step {
         case .welcome:
-            String(localized: "Удерживайте клавишу и говорите: текст появляется в любом поле. Всё работает на этом Mac.")
+            String(localized: "Голосовой ввод и расшифровка звонков на русском и английском.")
         case .languages:
             String(localized: "Выберите языки диктовки и звонков. Модели скачаются один раз и дальше работают без сети.")
         case .dictationKey:
@@ -430,9 +430,12 @@ private struct PermissionRow<Hint: View>: View {
             }
             Spacer(minLength: 12)
             if granted {
-                SetupStatusLabel(state: .done, localized: "Разрешено")
-                    .font(.callout)
-                    .fixedSize()
+                // A larger green check alone: the row's title already says what is granted.
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(.green)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .accessibilityLabel(Text("Разрешено"))
             } else {
                 Button("Разрешить") {
                     pressed = true
@@ -481,32 +484,11 @@ private struct MetricsChoiceSection: View {
 
     var body: some View {
         let send = telemetry.consent != .declined
-        VStack(spacing: 0) {
-            cell("Отправлять", selected: send) { telemetry.choose(true) }
+        ChoiceCellGroup {
+            ChoiceCell(title: String(localized: "Отправлять"), selected: send) { telemetry.choose(true) }
             Divider().padding(.leading, 12)
-            cell("Не отправлять", selected: !send) { telemetry.choose(false) }
+            ChoiceCell(title: String(localized: "Не отправлять"), selected: !send) { telemetry.choose(false) }
         }
-        .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: ChoiceTileMetrics.cornerRadius))
-        .overlay(RoundedRectangle(cornerRadius: ChoiceTileMetrics.cornerRadius).strokeBorder(Color.primary.opacity(0.1)))
-    }
-
-    private func cell(_ title: LocalizedStringKey, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(title).font(.system(size: 13))
-                Spacer()
-                Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.tint)
-                    .opacity(selected ? 1 : 0)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .animation(.smooth(duration: 0.2), value: selected)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -674,5 +656,32 @@ private struct PagePush: ViewModifier {
             .blur(radius: blur)
             .offset(x: x)
             .opacity(opacity)
+    }
+}
+
+/// Three points about the app on the welcome page, as Setup Assistant's bullet lists: tinted symbol, bold title,
+/// one secondary line.
+private struct WelcomeBullets: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            bullet("waveform", "Диктовка в любом поле", "Удерживайте клавишу и говорите: текст появляется по ходу речи.")
+            bullet("phone", "Расшифровка звонков", "Текст по участникам, субтитры, поиск и экспорт.")
+            bullet("lock", "Всё на этом Mac", "Распознавание работает без сети. Звук не сохраняется.")
+        }
+    }
+
+    private func bullet(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 22))
+                .foregroundStyle(.tint)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(detail).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }

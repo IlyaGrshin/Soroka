@@ -232,7 +232,7 @@ private struct ErrorRow: View {
 
 // MARK: - Onboarding
 
-/// Onboarding «Языки»: a large tile per language (multi-select, Setup Assistant style), one status line (what the
+/// Onboarding «Языки»: a cell per language with its flag (multi-select, Setup Assistant style), one status line (what the
 /// selection downloads, all installed, or an error with a retry) and the running setup in one line. «Продолжить»
 /// starts the download (`startIfNeeded`); it goes on in the background during the next steps.
 struct LanguageTilesSection: View {
@@ -241,9 +241,10 @@ struct LanguageTilesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: ChoiceTileMetrics.gap) {
-                ForEach(delivery.languagePacks) { pack in // 2 × 204 + 9 = 417 of the 450 pt column
-                    tile(pack)
+            ChoiceCellGroup {
+                ForEach(Array(delivery.languagePacks.enumerated()), id: \.element.id) { index, pack in
+                    if index > 0 { Divider().padding(.leading, 12) }
+                    cell(pack)
                 }
             }
             status
@@ -254,21 +255,24 @@ struct LanguageTilesSection: View {
         .onChange(of: delivery.installed) { model.refreshSetup() }
     }
 
-    private func tile(_ pack: PackSpec) -> some View {
+    private func cell(_ pack: PackSpec) -> some View {
         let selected = !Set(pack.languages).isDisjoint(with: delivery.selection)
         let code = pack.languages.first ?? pack.id
-        // Lower than the 204×160 appearance tile so the page fits above the tray without scrolling.
-        return ChoiceTile(title: Self.endonym(code), selected: selected, showsCheckbox: true, size: CGSize(width: 220, height: 112)) {
+        return ChoiceCell(leading: Self.flag(code), title: Self.endonym(code), selected: selected) {
             if selected { delivery.selection.subtract(pack.languages) } else { delivery.selection.formUnion(pack.languages) }
-        } art: {
-            // A greeting in the language itself (not translated).
-            Text(verbatim: code == "ru" ? "Привет" : "Hello")
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(.primary.opacity(0.8))
         } detail: {
             PackStatus(id: pack.id, delivery: delivery)
         }
         .disabled(delivery.isRunning)
+    }
+
+    /// Flag emoji in front of the language name.
+    static func flag(_ code: String) -> String? {
+        switch code {
+        case "ru": "🇷🇺"
+        case "en": "🇺🇸"
+        default: nil
+        }
     }
 
     /// One state at a time: nothing chosen, the retry notice while running, all installed, an error with a retry,

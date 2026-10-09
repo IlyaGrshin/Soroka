@@ -1,6 +1,66 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Голосовой ввод и расшифровка звонков на русском и английском." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice typing and call transcripts in Russian and English."
+          }
+        }
+      }
+    },
+    "Диктовка в любом поле" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation in any field"
+          }
+        }
+      }
+    },
+    "Удерживайте клавишу и говорите: текст появляется по ходу речи." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold a key and speak: the text appears as you talk."
+          }
+        }
+      }
+    },
+    "Расшифровка звонков" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call transcripts"
+          }
+        }
+      }
+    },
+    "Текст по участникам, субтитры, поиск и экспорт." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text by participant, captions, search and export."
+          }
+        }
+      }
+    },
+    "Всё на этом Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything stays on this Mac"
+          }
+        }
+      }
+    },
     "Чтобы слышать вас, пока вы держите клавишу." : {
       "comment" : "Onboarding: why the microphone",
       "localizations" : {

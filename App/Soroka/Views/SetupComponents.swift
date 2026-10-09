@@ -60,6 +60,68 @@ enum ChoiceTileMetrics {
     static let cornerRadius: CGFloat = 10
 }
 
+/// Cells of a grouped list, as in Setup Assistant's option lists: rounded background, hairline dividers between
+/// cells (put `Divider().padding(.leading, 12)` between them).
+struct ChoiceCellGroup<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: ChoiceTileMetrics.cornerRadius))
+            .overlay(RoundedRectangle(cornerRadius: ChoiceTileMetrics.cornerRadius).strokeBorder(Color.primary.opacity(0.1)))
+    }
+}
+
+/// One selectable cell: optional leading emoji, title, trailing detail and a checkmark that draws itself in
+/// (macOS 26 Draw On; scale and fade before 26).
+struct ChoiceCell<Detail: View>: View {
+    var leading: String?
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    @ViewBuilder var detail: Detail
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let leading { Text(verbatim: leading).font(.system(size: 15)) }
+                Text(title).font(.system(size: 13))
+                Spacer(minLength: 8)
+                detail.font(.callout).foregroundStyle(.secondary)
+                ZStack {
+                    if selected { checkmark }
+                }
+                .frame(width: 16)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .contentShape(.rect)
+            .opacity(isEnabled ? 1 : 0.6)
+        }
+        .buttonStyle(.plain)
+        .animation(.smooth(duration: 0.15), value: selected)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private var checkmark: some View {
+        let mark = Image(systemName: "checkmark")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.tint)
+        if #available(macOS 26, *) {
+            mark.transition(.symbolEffect(.drawOn, options: .speed(2)))
+        } else {
+            mark.transition(.scale(scale: 0.5).combined(with: .opacity))
+        }
+    }
+}
+
+extension ChoiceCell where Detail == EmptyView {
+    init(leading: String? = nil, title: String, selected: Bool, action: @escaping () -> Void) {
+        self.init(leading: leading, title: title, selected: selected, action: action) { EmptyView() }
+    }
+}
+
 /// A large picture tile with a caption, as in Setup Assistant. Selection is an accent ring around the tile that
 /// fades in; multi-select tiles also show a checkbox in the corner.
 struct ChoiceTile<Art: View, Detail: View>: View {
