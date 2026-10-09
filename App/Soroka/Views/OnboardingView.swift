@@ -366,6 +366,8 @@ private struct DictationKeyStep: View {
 /// hints appear only under a row that is not granted yet.
 private struct PermissionsStep: View {
     @Environment(AppModel.self) private var model
+    /// Row icons, centered on one column.
+    static let symbols = ["mic", "accessibility", "keyboard"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -418,7 +420,7 @@ private struct PermissionRow<Hint: View>: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            LeadingSymbol(name: symbol)
+            LeadingSymbol(name: symbol, group: PermissionsStep.symbols)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
@@ -688,7 +690,7 @@ private struct WelcomeBullets: View {
 
     private func bullet(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            LeadingSymbol(name: symbol)
+            LeadingSymbol(name: symbol, group: ["bolt", "text.cursor", "lock"])
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(OnboardingFont.heading)
@@ -699,12 +701,13 @@ private struct WelcomeBullets: View {
     }
 }
 
-/// Transparent space left of an SF Symbol's glyph, so pictures and row icons can line up with the text's left edge.
+/// Where an SF Symbol's glyph actually is inside its image (symbols carry side bearings), so pictures and row icons
+/// can line up with the text and with each other.
 @MainActor enum SymbolBearing {
-    private static var cache: [String: CGFloat] = [:]
+    private static var cache: [String: ClosedRange<CGFloat>] = [:]
 
-    /// Measured once per symbol and size from a rendered bitmap.
-    static func left(_ name: String, pointSize: CGFloat) -> CGFloat {
+    /// Horizontal extent of the visible glyph, measured once per symbol and size from a 2× bitmap.
+    static func visible(_ name: String, pointSize: CGFloat) -> ClosedRange<CGFloat> {
         let key = "\(name)@\(pointSize)"
         if let cached = cache[key] { return cached }
         let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
@@ -712,35 +715,40 @@ private struct WelcomeBullets: View {
               let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(image.size.width * 2), pixelsHigh: Int(image.size.height * 2),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
-        else { return 0 }
-        rep.size = image.size // 2× pixels for half-point precision
+        else { return 0...0 }
+        rep.size = image.size
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         image.draw(in: NSRect(origin: .zero, size: image.size))
         NSGraphicsContext.restoreGraphicsState()
-        var bearing: CGFloat = 0
-        columns: for x in 0..<rep.pixelsWide {
-            for y in 0..<rep.pixelsHigh where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 {
-                bearing = CGFloat(x) / 2
-                break columns
-            }
+        func inked(_ x: Int) -> Bool {
+            (0..<rep.pixelsHigh).contains { (rep.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.1 }
         }
-        cache[key] = bearing
-        return bearing
+        let first = (0..<rep.pixelsWide).first(where: inked) ?? 0
+        let last = (0..<rep.pixelsWide).last(where: inked) ?? 0
+        let range = CGFloat(first) / 2...CGFloat(last + 1) / 2
+        cache[key] = range
+        return range
     }
+
+    static func left(_ name: String, pointSize: CGFloat) -> CGFloat { visible(name, pointSize: pointSize).lowerBound }
 }
 
-/// A row icon whose glyph starts exactly at the row's leading edge, in a fixed-width column.
+/// A row icon in a column as wide as the widest glyph of its group: the widest one starts at the row's leading edge
+/// and every glyph is centered on the column, so the icons of a list line up with each other.
 struct LeadingSymbol: View {
     let name: String
+    /// All icons of the list this row belongs to.
+    let group: [String]
     var pointSize: CGFloat = 22
-    var width: CGFloat = 28
 
     var body: some View {
+        let glyph = SymbolBearing.visible(name, pointSize: pointSize)
+        let column = group.map { SymbolBearing.visible($0, pointSize: pointSize) }.map { $0.upperBound - $0.lowerBound }.max() ?? 0
         Image(systemName: name)
             .font(.system(size: pointSize))
-            .offset(x: -SymbolBearing.left(name, pointSize: pointSize))
-            .frame(width: width, alignment: .leading)
+            .offset(x: column / 2 - (glyph.lowerBound + glyph.upperBound) / 2)
+            .frame(width: column, alignment: .leading)
             .accessibilityHidden(true)
     }
 }
