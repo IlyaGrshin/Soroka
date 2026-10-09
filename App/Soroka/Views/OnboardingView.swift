@@ -633,6 +633,7 @@ struct DictationStatus: View {
         .environment(model)
 }
 
+#if DEBUG // `ModelDelivery.preview` is Debug-only
 #Preview("Языки: нет сети") {
     let delivery = ModelDelivery.preview(activity: .failed(DeliveryError.offline.localizedDescription))
     return OnboardingPage(step: .languages) { LanguageTilesSection(delivery: delivery) }
@@ -641,6 +642,7 @@ struct DictationStatus: View {
         .ignoresSafeArea(.container, edges: .top)
         .environment(AppModel(autoStart: false))
 }
+#endif
 
 #Preview("Технические метрики") {
     OnboardingView(initialStep: .metrics)
