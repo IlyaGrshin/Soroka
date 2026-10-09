@@ -98,11 +98,14 @@ public struct PhraseBoostingTree: Sendable {
         var potential: Float = 0
         /// Part of `potential` kept when the match breaks (completed phrase or stem).
         var banked: Float = 0
+        /// Bonus for the token leading here: the highest weight of the phrases through this node.
+        var weight: Float = 0
         var isEnd = false
         /// The path covers a phrase except for at most `inflectionSlack` trailing characters.
         var isStem = false
     }
 
+    /// The highest phrase weight.
     public let weight: Float
     public let phraseCount: Int
     private(set) var nodes: [Node] = [Node()]
@@ -113,10 +116,17 @@ public struct PhraseBoostingTree: Sendable {
     ///   - tokenLength: characters of a token (for `inflectionSlack`), e.g. piece length without "▁".
     ///   - inflectionSlack: trailing characters of a phrase that may differ (0: only exact phrases are banked).
     public init(phrases: [[Int]], weight: Float, tokenLength: (Int) -> Int = { _ in 1 }, inflectionSlack: Int = 0) {
-        self.weight = weight
+        self.init(phrases: phrases.map { ($0, weight) }, tokenLength: tokenLength, inflectionSlack: inflectionSlack)
+    }
+
+    /// Phrases with their own weights (e.g. the user's terms stronger than a built-in list); a token shared by
+    /// several phrases gets the highest weight among them.
+    public init(phrases weighted: [(tokens: [Int], weight: Float)], tokenLength: (Int) -> Int = { _ in 1 },
+                inflectionSlack: Int = 0) {
+        weight = weighted.map(\.weight).max() ?? 0
         var count = 0
         var empty = Set<Int>()  // tokens without characters (a bare "▁" word start): never boosted on their own
-        for phrase in phrases where !phrase.isEmpty {
+        for (phrase, phraseWeight) in weighted where !phrase.isEmpty {
             for token in phrase where tokenLength(token) == 0 { empty.insert(token) }
             let total = phrase.reduce(0) { $0 + tokenLength($1) }
             var node = 0
@@ -128,6 +138,7 @@ public struct PhraseBoostingTree: Sendable {
                     nodes[node].children[token] = nodes.count - 1
                     node = nodes.count - 1
                 }
+                nodes[node].weight = max(nodes[node].weight, phraseWeight)
                 // A stem: all but the last `inflectionSlack` characters, at least 4 of them, beyond the first token.
                 if inflectionSlack > 0, index > 0, nodes[node].chars >= max(total - inflectionSlack, 4) {
                     nodes[node].isStem = true
@@ -150,12 +161,31 @@ public struct PhraseBoostingTree: Sendable {
                 let target = nodes[f].children[token] ?? 0
                 nodes[child].fail = target == child ? 0 : target
                 // Past a stem the model picks the ending: no further boost.
-                nodes[child].potential = parent.potential + (parent.isStem || empty.contains(token) ? 0 : weight)
+                nodes[child].potential = parent.potential + (parent.isStem || empty.contains(token) ? 0 : nodes[child].weight)
                 nodes[child].banked = nodes[child].isEnd || nodes[child].isStem ? nodes[child].potential : parent.banked
                 queue.append(child)
             }
         }
+        // Decoding helpers: a token that is no child along the state's failure chain (below the root) scores
+        // `logits[k] + rootPotential[k] + fallbackBonus(state)`; only the few chain children need `bonus`.
+        var rootPotential = [Float](repeating: 0, count: (nodes[0].children.keys.max() ?? -1) + 1)
+        for (token, child) in nodes[0].children { rootPotential[token] = nodes[child].potential }
+        self.rootPotential = rootPotential
+        chainTokens = nodes.indices.map { node in
+            var tokens = Set<Int>()
+            var s = node
+            while s != 0 {
+                tokens.formUnion(nodes[s].children.keys)
+                s = nodes[s].fail
+            }
+            return tokens.sorted()
+        }
     }
+
+    /// `potential` of the root's child per token id (0 for other tokens).
+    private var rootPotential: [Float] = []
+    /// Per node: children of the nodes on its failure chain below the root, sorted.
+    private var chainTokens: [[Int]] = [[]]
 
     public var isEmpty: Bool { nodes.count == 1 }
 
@@ -178,18 +208,6 @@ public struct PhraseBoostingTree: Sendable {
         return potential(n) - potential(state) + nodes[state].banked
     }
 
-    /// Tokens whose transition is not a plain fall-back to the root: the children along the failure chain.
-    /// Every other token gets `fallbackBonus(state)`.
-    func specialTokens(_ state: Int) -> [Int] {
-        var tokens = Set<Int>()
-        var s = state
-        while true {
-            tokens.formUnion(nodes[s].children.keys)
-            if s == 0 { return tokens.sorted() }
-            s = nodes[s].fail
-        }
-    }
-
     func fallbackBonus(_ state: Int) -> Float { -potential(state) + nodes[state].banked }
 
     /// Greedy decision with biasing. `rawBest` is the model's argmax (blank included). A non-blank decision becomes
@@ -204,17 +222,27 @@ public struct PhraseBoostingTree: Sendable {
 
     /// Argmax over the first `count` (non-blank) tokens of `logits[k] + bonus(state, k)`; ties keep the lower id.
     public func biasedArgmax(_ logits: UnsafePointer<Float>, count: Int, state: Int) -> Int {
-        let special = specialTokens(state)
-        let specialSet = Set(special)
-        // Best token with the fall-back bonus (membership is only checked when a token improves the running best).
+        // Tokens off the failure chain: logit + the root child's potential (if any), plus the fall-back bonus.
+        // Chain membership is only checked when a token improves the running best (the chain has a few tokens).
+        let chain = chainTokens[state]
         var best = -1
         var bestValue = -Float.infinity
-        for k in 0..<count where logits[k] > bestValue && !specialSet.contains(k) {
+        let rooted = min(count, rootPotential.count)
+        rootPotential.withUnsafeBufferPointer { root in
+            for k in 0..<rooted {
+                let value = logits[k] + root[k]
+                if value > bestValue && (chain.isEmpty || !chain.contains(k)) {
+                    best = k
+                    bestValue = value
+                }
+            }
+        }
+        for k in rooted..<count where logits[k] > bestValue && (chain.isEmpty || !chain.contains(k)) {
             best = k
             bestValue = logits[k]
         }
         var bestScore = best < 0 ? -Float.infinity : bestValue + fallbackBonus(state)
-        for k in special where k < count {
+        for k in chain where k < count {
             let score = logits[k] + bonus(state, k)
             if score > bestScore || (score == bestScore && k < best) {
                 best = k

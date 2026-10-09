@@ -736,11 +736,14 @@ final class AppModel {
     func updateBias(context: [String] = []) async {
         guard let biasEngine else { return }
         let phrases = vocabulary.phrases(context: context)
-        guard phrases != lastBiasPhrases else { return }
-        lastBiasPhrases = phrases
-        let rejected = await Task.detached(priority: .userInitiated) { biasEngine.setBiasPhrases(phrases) }.value
+        let builtin = vocabulary.builtinPhrases
+        guard phrases + builtin != lastBiasPhrases else { return }
+        lastBiasPhrases = phrases + builtin
+        let rejected = await Task.detached(priority: .userInitiated) {
+            biasEngine.setBiasPhrases([(phrases, GigaAMRNNTEngine.defaultBiasWeight), (builtin, GigaAMRNNTEngine.builtinBiasWeight)])
+        }.value
         vocabulary.rejected = rejected
-        vocabulary.activeCount = phrases.count - rejected.count
+        vocabulary.activeCount = phrases.count - rejected.filter(phrases.contains).count
     }
 
     /// Settings → Диктовка → Микрофон.

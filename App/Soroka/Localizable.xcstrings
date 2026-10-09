@@ -1351,6 +1351,16 @@
         }
       }
     },
+    "Замены: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replacements: %lld"
+          }
+        }
+      }
+    },
     "Замеров пока нет" : {
       "localizations" : {
         "en" : {
@@ -2128,6 +2138,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Title"
+          }
+        }
+      }
+    },
+    "Названия сервисов и сокращения вставляются латиницей: «в фигме» → «в Figma», «эй пи ай» → «API». Профессиональные слова вроде «деплой» и «вайрфрейм» распознаются точнее." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Russian spellings of product names and abbreviations are inserted in Latin: “в фигме” → “в Figma”, “эй пи ай” → “API”. Jargon such as “деплой” and “вайрфрейм” is recognized more accurately."
           }
         }
       }
@@ -3825,6 +3845,16 @@
         }
       }
     },
+    "Словарь для дизайна и разработки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Design and development vocabulary"
+          }
+        }
+      }
+    },
     "Словарь и настройки хранятся только на этом Mac." : {
       "localizations" : {
         "en" : {
@@ -3873,6 +3903,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "End of phrase by meaning"
+          }
+        }
+      }
+    },
+    "Снимите флажок, чтобы слово не менялось и не подсказывалось. Ваши замены и термины важнее встроенных." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear a checkbox to stop replacing and suggesting that word. Your own replacements and terms take priority over the built-in ones."
           }
         }
       }
@@ -4140,6 +4180,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Error text"
+          }
+        }
+      }
+    },
+    "Термины: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terms: %lld"
           }
         }
       }

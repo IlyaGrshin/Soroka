@@ -120,7 +120,31 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     /// not be tokenized. An empty list turns biasing off.
     @discardableResult
     public func setBiasPhrases(_ phrases: [String], weight: Float = 3) -> [String] {
-        var sequences: [[Int]] = []
+        setBiasPhrases([(phrases, weight)])
+    }
+
+    /// Phrase groups with their own weights: the user's terms (`defaultBiasWeight`) and the built-in design/development
+    /// list (`builtinBiasWeight`: a long list of common-sounding jargon needs a lighter touch). A phrase in several
+    /// groups gets the highest weight. Returns the phrases that could not be tokenized.
+    @discardableResult
+    public func setBiasPhrases(_ groups: [(phrases: [String], weight: Float)]) -> [String] {
+        var sequences: [(tokens: [Int], weight: Float)] = []
+        var failed: [String] = []
+        for (phrases, weight) in groups {
+            failed += addBiasSequences(phrases, weight: weight, to: &sequences)
+        }
+        let lengths = tokenizer.pieces.map { $0.replacingOccurrences(of: "▁", with: "").count }
+        let tree = PhraseBoostingTree(phrases: sequences, tokenLength: { lengths[$0] }, inflectionSlack: inflectionSlack)
+        biasStorage.withLock { $0 = tree.isEmpty ? nil : tree }
+        return failed
+    }
+
+    /// Bonus per matched token for the user's terms (measured on rare names, `RESULTS_rnnt.md`).
+    public static let defaultBiasWeight: Float = 3
+    /// Bonus for the built-in design/development list (plan.md «Встроенный словарь для дизайна и разработки»).
+    public static let builtinBiasWeight: Float = 1.25
+
+    private func addBiasSequences(_ phrases: [String], weight: Float, to sequences: inout [(tokens: [Int], weight: Float)]) -> [String] {
         var failed: [String] = []
         for phrase in phrases {
             let trimmed = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -132,12 +156,8 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
             if capitalized != trimmed { variants.append(capitalized) }
             let encoded = variants.compactMap { tokenizer.encode($0) }
             if encoded.isEmpty { failed.append(trimmed) }
-            sequences += encoded
+            sequences += encoded.map { ($0, weight) }
         }
-        let lengths = tokenizer.pieces.map { $0.replacingOccurrences(of: "▁", with: "").count }
-        let tree = PhraseBoostingTree(phrases: sequences, weight: weight, tokenLength: { lengths[$0] },
-                                      inflectionSlack: inflectionSlack)
-        biasStorage.withLock { $0 = tree.isEmpty ? nil : tree }
         return failed
     }
 

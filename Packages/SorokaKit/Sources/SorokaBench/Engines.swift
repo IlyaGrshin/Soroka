@@ -2,6 +2,7 @@ import CoreAI
 import Foundation
 import SorokaInference
 import SorokaReference
+import SorokaText
 
 /// Builds an engine from `--engine` / `--model` / `--compute` options.
 enum EngineFactory {
@@ -25,6 +26,7 @@ enum EngineFactory {
         case "gigaam-rnnt":
             // --step-dir <dir with rnnt_step_weights.f16 / vocab_scores.json>  --rnnt-decode coreai|hybrid|swift
             // --joint-block 8  --tie-margin 0.25  --bias <phrases.txt, one per line>  --bias-weight 3 --bias-slack 2 --bias-over-blank 1
+            // --vocab builtin|bias|replace (built-in design/development vocabulary)  --builtin-weight 1.25
             let engine = try GigaAMRNNTEngine(directory: URL(filePath: try args.require("model")),
                                               encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine,
                                               stepDirectory: args.string("step-dir").map { URL(filePath: $0) })
@@ -38,11 +40,17 @@ enum EngineFactory {
             engine.tieMargin = Float(args.double("tie-margin", default: Double(engine.tieMargin)))
             engine.inflectionSlack = args.int("bias-slack", default: engine.inflectionSlack)
             if let v = args.string("bias-over-blank") { engine.biasOverBlank = v != "0" }
-            if let path = args.string("bias") {
-                let phrases = try String(contentsOf: URL(filePath: path), encoding: .utf8)
+            // --vocab builtin|bias: the built-in design/development vocabulary's phrases (with or instead of --bias),
+            // at --builtin-weight (default `GigaAMRNNTEngine.builtinBiasWeight`), as the app does.
+            let builtin = ["builtin", "bias"].contains(args.string("vocab") ?? "") ? BuiltinVocabulary.biasPhrases() : []
+            if args.string("bias") != nil || !builtin.isEmpty {
+                let own = try (args.string("bias").map { try String(contentsOf: URL(filePath: $0), encoding: .utf8) } ?? "")
                     .split(whereSeparator: \.isNewline).map(String.init).filter { !$0.hasPrefix("#") }
-                let failed = engine.setBiasPhrases(phrases, weight: Float(args.double("bias-weight", default: 3)))
-                print("bias: \(engine.biasPhraseCount) token sequences from \(phrases.count) phrases"
+                let failed = engine.setBiasPhrases([
+                    (own, Float(args.double("bias-weight", default: Double(GigaAMRNNTEngine.defaultBiasWeight)))),
+                    (builtin, Float(args.double("builtin-weight", default: Double(GigaAMRNNTEngine.builtinBiasWeight)))),
+                ])
+                print("bias: \(engine.biasPhraseCount) token sequences from \(own.count + builtin.count) phrases"
                       + (failed.isEmpty ? "" : "; not tokenizable: \(failed)"))
             }
             print("rnnt decode: \(engine.decodeMode.rawValue)")

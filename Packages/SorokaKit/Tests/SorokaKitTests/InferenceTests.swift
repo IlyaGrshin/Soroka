@@ -98,6 +98,19 @@ import Testing
         #expect(tree.bonus(0, 9) == 0)
     }
 
+    @Test func boostingTreeWeightsPerPhrase() {
+        // [1, 2] at weight 3 (the user's term) and [1, 5] at 1 (built-in): the shared token takes the higher weight.
+        let tree = PhraseBoostingTree(phrases: [([1, 2], 3), ([1, 5], 1)])
+        #expect(tree.weight == 3)
+        #expect(tree.bonus(0, 1) == 3)
+        let s1 = tree.next(0, 1)
+        #expect(tree.bonus(s1, 2) == 3)
+        #expect(tree.bonus(s1, 5) == 1)
+        #expect(tree.bonus(s1, 9) == -3)
+        let light = PhraseBoostingTree(phrases: [([7, 8], 1.25)])
+        #expect(light.bonus(0, 7) == 1.25 && light.bonus(light.next(0, 7), 8) == 1.25)
+    }
+
     @Test func boostingTreeInflectionSlack() {
         // One phrase of three 2-character tokens; with slack 2 the stem is the first two tokens.
         let tree = PhraseBoostingTree(phrases: [[1, 2, 3]], weight: 1, tokenLength: { _ in 2 }, inflectionSlack: 2)

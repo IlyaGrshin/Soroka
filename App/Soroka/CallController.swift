@@ -228,9 +228,11 @@ final class CallController {
             captionEngine = engine
         }
         guard let engine = captionEngine else { return nil }
-        // Same vocabulary as dictation (own terms + replacement sources).
-        let phrases = Vocabulary().phrases()
-        _ = await Task.detached(priority: .userInitiated) { engine.setBiasPhrases(phrases) }.value
+        // Same vocabulary as dictation (own terms + replacement sources, the built-in list at its lighter weight).
+        let vocabulary = Vocabulary()
+        let groups: [(phrases: [String], weight: Float)] = [(vocabulary.phrases(), GigaAMRNNTEngine.defaultBiasWeight),
+                      (vocabulary.builtinPhrases, GigaAMRNNTEngine.builtinBiasWeight)]
+        _ = await Task.detached(priority: .userInitiated) { engine.setBiasPhrases(groups) }.value
         return engine
     }
 

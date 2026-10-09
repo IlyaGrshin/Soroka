@@ -40,6 +40,7 @@ enum ASRSuite {
         PerfRecorder.shared.reset()
 
         let dir = try Output.directory(args, suite: "asr")
+        let replacements = try BenchVocabulary.replacements(args)
         var lines: [String] = []
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -62,10 +63,10 @@ enum ASRSuite {
             }
             let ms = start.milliseconds(to: .now())
             let record = HypothesisRecord(id: item.id, engine: engine.descriptor.variantKey, lang: item.lang,
-                                          domain: item.domain, hyp: result.text, ref: item.refText,
+                                          domain: item.domain, hyp: BenchVocabulary.apply(replacements, to: result.text), ref: item.refText,
                                           refPunct: item.refPunctText, audioSeconds: result.audioDuration, computeMs: ms)
             lines.append(String(decoding: try encoder.encode(record), as: UTF8.self))
-            if args.flag("verbose") || index < 3 { print("[\(item.id)] \(result.text)") }
+            if args.flag("verbose") || index < 3 { print("[\(item.id)] \(record.hyp)") }
         }
         try lines.joined(separator: "\n").write(to: dir.appending(path: "hypotheses.jsonl"), atomically: true, encoding: .utf8)
         let report = PerfReport(suite: "asr", environment: Output.environment(args),

@@ -6,13 +6,22 @@ import SorokaText
 /// The user's vocabulary for dictation: terms to boost in recognition (`GigaAMRNNTEngine.setBiasPhrases`),
 /// replacements applied to recognized text ("ютуб → YouTube"), and optionally names/terms from the field being edited.
 /// Pairs learned from the user's corrections (`CorrectionMemory`) are kept apart from the typed lists and merged into
-/// `phrases()` and `replacements` after them (the user's own entries win). Everything stays on this Mac (UserDefaults).
+/// `phrases()` and `replacements` after them (the user's own entries win). The built-in design/development vocabulary
+/// (`BuiltinVocabulary`, on by default) comes last: its replacements after everything else, minus any whose key is one
+/// of the user's own or learned terms, and its phrases in `builtinPhrases` (a lighter bias weight). It is never written
+/// into the user's lists. Everything stays on this Mac (UserDefaults).
 @MainActor @Observable
 final class Vocabulary {
     /// One phrase per line.
-    var terms: String { didSet { save(terms, "vocabularyTerms") } }
+    var terms: String { didSet { save(terms, "vocabularyTerms"); rebuildReplacements() } }
     /// One "from → to" per line.
     var replacementsText: String { didSet { save(replacementsText, "vocabularyReplacements"); rebuildReplacements() } }
+    /// Settings → Словарь → «Словарь для дизайна и разработки».
+    var usesBuiltin: Bool {
+        didSet { UserDefaults.standard.set(usesBuiltin, forKey: Self.builtinKey); rebuildReplacements() }
+    }
+    /// Built-in entries (`BuiltinVocabulary.Entry.id`) and terms the user switched off.
+    private(set) var builtinDisabled: Set<String>
     var useFieldText: Bool { didSet { UserDefaults.standard.set(useFieldText, forKey: "vocabularyFieldText") } }
     /// Settings → Словарь → «Учиться на ваших исправлениях».
     var learnsFromCorrections: Bool {
@@ -28,6 +37,8 @@ final class Vocabulary {
 
     private static let learnKey = "vocabularyLearnFromCorrections"
     private static let learnedKey = "vocabularyLearned"
+    private static let builtinKey = "vocabularyBuiltin"
+    private static let builtinOffKey = "vocabularyBuiltinOff"
 
     init() {
         let defaults = UserDefaults.standard
@@ -35,17 +46,33 @@ final class Vocabulary {
         replacementsText = defaults.string(forKey: "vocabularyReplacements") ?? ""
         useFieldText = defaults.object(forKey: "vocabularyFieldText") as? Bool ?? true
         learnsFromCorrections = defaults.object(forKey: Self.learnKey) as? Bool ?? true
-        let memory = CorrectionMemory.load(from: defaults, key: Self.learnedKey)
-        learned = memory
-        replacements = Self.merged(defaults.string(forKey: "vocabularyReplacements") ?? "", memory)
+        usesBuiltin = defaults.object(forKey: Self.builtinKey) as? Bool ?? true
+        builtinDisabled = Set(defaults.stringArray(forKey: Self.builtinOffKey) ?? [])
+        learned = CorrectionMemory.load(from: defaults, key: Self.learnedKey)
+        replacements = ReplacementMap([String: String]())
+        rebuildReplacements()
     }
 
-    /// Phrases for the recognizer: own terms, learned terms, replacement sources (so the model produces the form that
-    /// gets replaced) and `context` terms (from the edited field). Deduplicated, own terms first.
+    /// Phrases for the recognizer: own terms, learned terms, sources of the own and learned replacements (so the model
+    /// produces the form that gets replaced) and `context` terms (from the edited field). Deduplicated, own terms first.
     func phrases(context: [String] = []) -> [String] {
-        let sources = replacements.entries.map(\.from)
+        let sources = (ownReplacements + learned.replacements).map(\.from)
         var seen = Set<String>()
         return (ownTerms + learned.terms + sources + context).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
+
+    /// Phrases of the built-in design/development vocabulary (empty when it is off), for a lighter bias weight.
+    var builtinPhrases: [String] {
+        usesBuiltin ? BuiltinVocabulary.biasPhrases(disabled: builtinDisabled) : []
+    }
+
+    func isBuiltinEnabled(_ id: String) -> Bool { !builtinDisabled.contains(id) }
+
+    /// Switches one built-in entry or term on or off (Settings → Словарь → the built-in list).
+    func setBuiltin(_ id: String, enabled: Bool) {
+        if enabled { builtinDisabled.remove(id) } else { builtinDisabled.insert(id) }
+        UserDefaults.standard.set(builtinDisabled.sorted(), forKey: Self.builtinOffKey)
+        rebuildReplacements()
     }
 
     /// What one corrected dictation did to the learned vocabulary (Dev diagnostics show it).
@@ -96,11 +123,18 @@ final class Vocabulary {
         terms.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
-    private func rebuildReplacements() { replacements = Self.merged(replacementsText, learned) }
+    private var ownReplacements: [(from: String, to: String)] { ReplacementMap.parse(replacementsText) }
 
-    /// The user's replacements first (they win on the same key), then the learned ones.
-    private static func merged(_ text: String, _ memory: CorrectionMemory) -> ReplacementMap {
-        ReplacementMap(ReplacementMap(text: text).entries + memory.replacements)
+    /// The user's replacements first (they win on the same key), then the learned ones, then the built-in ones whose
+    /// key is not one of the user's own or learned terms (a term «Котлин» keeps the built-in «котлин → Kotlin» away).
+    private func rebuildReplacements() {
+        let user = (ownReplacements + learned.replacements).map { ReplacementMap.Rule(from: $0.from, to: $0.to) }
+        var builtin: [ReplacementMap.Rule] = []
+        if usesBuiltin {
+            let userTerms = Set((ownTerms + learned.terms).map(ReplacementMap.key))
+            builtin = BuiltinVocabulary.rules(disabled: builtinDisabled).filter { !userTerms.contains(ReplacementMap.key($0.from)) }
+        }
+        replacements = ReplacementMap(rules: user + builtin)
     }
 
     private func saveLearned() {

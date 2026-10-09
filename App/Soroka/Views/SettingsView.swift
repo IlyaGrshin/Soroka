@@ -2,6 +2,7 @@ import AppKit
 import SorokaCalls
 import SorokaInput
 import SorokaMetrics
+import SorokaText
 import SwiftUI
 
 /// Settings window (⌘,): one tab per area, grouped forms.
@@ -163,6 +164,7 @@ struct VocabularyView: View {
             } footer: {
                 Text("По одной на строку в виде «как распознаётся → как вставить»: ютуб → YouTube, джира → Jira.")
             }
+            BuiltinVocabularySection(vocabulary: vocabulary)
             Section {
                 Toggle("Имена и термины из поля, в которое диктуете", isOn: $vocabulary.useFieldText)
                 Toggle("Учиться на ваших исправлениях", isOn: $vocabulary.learnsFromCorrections)
@@ -233,6 +235,50 @@ private struct CorrectionDiagnosticsSection: View {
     }
 }
 #endif
+
+/// The built-in design/development vocabulary (`BuiltinVocabulary`): one switch, and the read-only list with a
+/// checkbox per entry. Nothing here goes into the user's own lists.
+private struct BuiltinVocabularySection: View {
+    @Bindable var vocabulary: Vocabulary
+
+    var body: some View {
+        Section {
+            Toggle("Словарь для дизайна и разработки", isOn: $vocabulary.usesBuiltin)
+            if vocabulary.usesBuiltin {
+                DisclosureGroup {
+                    ForEach(BuiltinVocabulary.entries) { entry in
+                        row(entry.id, "\(entry.spoken.joined(separator: ", ")) → \(entry.written)")
+                    }
+                } label: {
+                    Text("Замены: \(BuiltinVocabulary.entries.count)")
+                }
+                DisclosureGroup {
+                    ForEach(BuiltinVocabulary.terms, id: \.self) { term in
+                        row(term, term)
+                    }
+                } label: {
+                    Text("Термины: \(BuiltinVocabulary.terms.count)")
+                }
+            }
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("""
+                    Названия сервисов и сокращения вставляются латиницей: «в фигме» → «в Figma», «эй пи ай» → «API». \
+                    Профессиональные слова вроде «деплой» и «вайрфрейм» распознаются точнее.
+                    """)
+                Text("Снимите флажок, чтобы слово не менялось и не подсказывалось. Ваши замены и термины важнее встроенных.")
+            }
+        }
+    }
+
+    private func row(_ id: String, _ text: String) -> some View {
+        Toggle(isOn: Binding(get: { vocabulary.isBuiltinEnabled(id) },
+                             set: { vocabulary.setBuiltin(id, enabled: $0) })) {
+            Text(verbatim: text).font(.body.monospaced())
+        }
+        .toggleStyle(.checkbox)
+    }
+}
 
 /// Pairs added from the user's corrections (`Vocabulary.learn`), each with a remove button that also blocks it.
 private struct LearnedVocabularySection: View {
