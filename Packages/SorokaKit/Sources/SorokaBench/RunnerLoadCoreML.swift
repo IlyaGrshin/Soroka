@@ -39,9 +39,11 @@ extension RunnerLoadSuite {
         print(String(format: "on ANE after %.1f ms, Core ML cache %d MB", start.milliseconds(to: .now()), CoreMLRunner.programCacheMegabytes))
         if shapes.count == runner.inputNames.count { try await call("ANE") }
         // --calls <n> [--gap-ms <ms>]: warm latency of every function, `gap` idle before each call (the dictation
-        // pattern: a pass every ~0.32 s, the CPU busy with other work in between).
+        // pattern: a pass every ~0.32 s, the CPU busy with other work in between). `--priority utility`: each call
+        // from a utility task, as the live partial passes run (DictationPipeline).
         if let calls = args.string("calls").flatMap(Int.init) {
             let gap = args.int("gap-ms", default: 0)
+            let utility = args.string("priority") == "utility"
             for function in runner.functionNames {
                 let shapes = runner.inputShapes(function: function)
                 guard shapes.values.allSatisfy({ $0.allSatisfy { $0 > 0 } }) else { continue }
@@ -54,7 +56,13 @@ extension RunnerLoadSuite {
                 for i in 0..<(calls + 3) {
                     if gap > 0 { try await Task.sleep(for: .milliseconds(gap)) }
                     let t0 = Timestamp.now()
-                    _ = try await runner.run(inputs: inputs, output: runner.outputNames[0], function: function)
+                    if utility {
+                        _ = try await Task(priority: .utility) {
+                            try await runner.run(inputs: inputs, output: runner.outputNames[0], function: function)
+                        }.value
+                    } else {
+                        _ = try await runner.run(inputs: inputs, output: runner.outputNames[0], function: function)
+                    }
                     if i >= 3 { times.append(t0.milliseconds(to: .now())) }
                 }
                 times.sort()

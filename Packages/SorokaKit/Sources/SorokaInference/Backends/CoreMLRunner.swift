@@ -5,8 +5,8 @@ import SorokaMetrics
 import Synchronization
 
 /// Owns the functions of one compiled Core ML model (`.mlmodelc`, multifunction: one `MLModel` per function via
-/// `MLModelConfiguration.functionName`) and runs them on Float32 tensors. The macOS 26 backend (Core AI is macOS 27
-/// only); on 27 it runs when forced (`ModelRuntime.setPreferred`, `SOROKA_RUNTIME=coreml`).
+/// `MLModelConfiguration.functionName`) and runs them on Float32 tensors. The default backend on every OS (macOS
+/// 15/26/27; Core AI only when forced: `ModelRuntime.setPreferred(.coreAI)`, `SOROKA_RUNTIME=coreai`).
 ///
 /// Mirrors `CoreAIRunner` where it matters:
 /// - `run` calls are serialized per runner (`AsyncGate`, urgent first, cancelled waiters leave the queue);
@@ -20,9 +20,9 @@ import Synchronization
 ///   (~1 s), returns, and in the background loads the other CPU models, then each ANE function in
 ///   `orderedFunctions` order (streaming windows, then buckets from the smallest), switching every function to the ANE
 ///   as soon as it is ready. With a record it loads the ANE models directly (0.2 s per GigaAM bucket from Core ML's
-///   cache). Specialization per function (`CoreMLSpecialization.policy`); cold ANE compile on M4 with it: GigaAM
-///   ~60 s for all five buckets, Parakeet ~100 s for four functions. Each CPU load writes a large program into Core ML's cache (GigaAM 442 MB per
-///   bucket, Parakeet 1.2 GB per function); once a function runs on the ANE its CPU program is removed
+///   cache). Specialization (`CoreMLSpecialization.policy`: default on the ANE, fast on the CPU); cold ANE compile
+///   on M4 with it: GigaAM ~58 s for all five buckets, Parakeet ~70 s for four functions. Each CPU load writes a
+///   large program into Core ML's cache (GigaAM 442 MB per bucket, Parakeet 1.2 GB per function); once a function runs on the ANE its CPU program is removed
 ///   (`CoreMLProgramCache`), and `removeCPUBridgeLeftovers` does the same at launch for a run that quit midway;
 /// - a function that fails to load on the ANE is loaded on the CPU (`model.coreml_ane_failed`): there is no cache entry
 ///   to purge (Core ML keeps small ANE bundles in `~/Library/Caches/<bundle ID>/com.apple.e5rt.e5bundlecache`, the
@@ -228,7 +228,7 @@ public final class CoreMLRunner: ModelRunner {
     static func loadFunction(url: URL, name: String, units: MLComputeUnits) async throws -> LoadedModel {
         let configuration = MLModelConfiguration()
         configuration.computeUnits = units
-        // `.fastPrediction` where latency is felt, the default strategy elsewhere (half the cold ANE compile).
+        // `.fastPrediction` on the CPU, the default strategy on the ANE (a third to a half of the cold compile).
         CoreMLSpecialization.policy(function: name, units: units).apply(to: configuration)
         if name != "main" { configuration.functionName = name } // "main" = a single-function model
         guard units != .cpuOnly else { return LoadedModel(try await MLModel.load(contentsOf: url, configuration: configuration)) }

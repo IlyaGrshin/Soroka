@@ -7,12 +7,22 @@ import Testing
 /// Runtime selection, Core ML asset resolution, `CoreMLRunner` IO handling and per-runtime pack variants (no models).
 @Suite struct CoreMLRuntimeTests {
     @Test func runtimeSelection() {
-        // Core AI only where it is native (macOS 27); Core ML everywhere; no request = native.
-        #expect(ModelRuntime.resolve(requested: nil, native: .coreAI) == .coreAI)
-        #expect(ModelRuntime.resolve(requested: .coreML, native: .coreAI) == .coreML)
-        #expect(ModelRuntime.resolve(requested: nil, native: .coreML) == .coreML)
-        #expect(ModelRuntime.resolve(requested: .coreAI, native: .coreML) == .coreML)
+        // Core ML everywhere by default (macOS 15/26/27); Core AI only when forced and available (macOS 27).
+        #expect(ModelRuntime.resolve(requested: nil, coreAIAvailable: true) == .coreML)
+        #expect(ModelRuntime.resolve(requested: nil, coreAIAvailable: false) == .coreML)
+        #expect(ModelRuntime.resolve(requested: .coreAI, coreAIAvailable: true) == .coreAI)
+        #expect(ModelRuntime.resolve(requested: .coreAI, coreAIAvailable: false) == .coreML)
+        #expect(ModelRuntime.resolve(requested: .coreML, coreAIAvailable: true) == .coreML)
         #expect(ModelRuntime.Kind(rawValue: "coreml") == .coreML && ModelRuntime.Kind(rawValue: "coreai") == .coreAI)
+        // The Core AI fallback for packs installed by an older app: macOS 27 and nothing forced only.
+        #expect(ModelRuntime.fallback(requested: nil, coreAIAvailable: true))
+        #expect(!ModelRuntime.fallback(requested: nil, coreAIAvailable: false))
+        #expect(!ModelRuntime.fallback(requested: .coreML, coreAIAvailable: true))
+        #expect(!ModelRuntime.fallback(requested: .coreAI, coreAIAvailable: true))
+        // This process: SOROKA_RUNTIME decides, else Core ML.
+        let env = ProcessInfo.processInfo.environment["SOROKA_RUNTIME"]
+        if env == nil { #expect(ModelRuntime.active == .coreML && ModelRuntime.coreAIFallback == ModelRuntime.coreAIAvailable) }
+        if env == "coreml" { #expect(ModelRuntime.active == .coreML && !ModelRuntime.coreAIFallback) }
     }
 
     @Test func assetResolution() {
@@ -20,17 +30,48 @@ import Testing
         let mlmodelc = URL(filePath: "/m/gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc")
         // Core AI runtime: unchanged.
         #expect(ModelRuntime.asset(for: aimodel, runtime: .coreAI) == aimodel)
-        // Core ML (macOS 26, or forced on 27): always the sibling, present or not (missing = not installed).
+        // Core ML without the fallback (macOS 15/26, or forced): always the sibling, present or not (missing = not
+        // installed).
         #expect(ModelRuntime.asset(for: aimodel, runtime: .coreML) == mlmodelc)
+        #expect(ModelRuntime.asset(for: aimodel, runtime: .coreML, exists: { $0 == aimodel }) == mlmodelc)
+        // With the fallback (macOS 27, not forced): the sibling when it is there or when neither is (not installed),
+        // the Core AI asset only while it is the only one on disk (a pack installed by an older app).
+        #expect(ModelRuntime.asset(for: aimodel, runtime: .coreML, fallback: true, exists: { _ in true }) == mlmodelc)
+        #expect(ModelRuntime.asset(for: aimodel, runtime: .coreML, fallback: true, exists: { $0 == aimodel }) == aimodel)
+        #expect(ModelRuntime.asset(for: aimodel, runtime: .coreML, fallback: true, exists: { _ in false }) == mlmodelc)
         // Other files are never mapped.
         let f32 = URL(filePath: "/m/smart_turn/mel_filters.f32")
         #expect(ModelRuntime.asset(for: f32, runtime: .coreML) == f32)
+        #expect(ModelRuntime.asset(for: f32, runtime: .coreML, fallback: true, exists: { _ in false }) == f32)
 
         let relative = "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
         let sibling = "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
         #expect(ModelRuntime.candidates(relative, runtime: .coreAI) == [relative])
         #expect(ModelRuntime.candidates(relative, runtime: .coreML) == [sibling])
+        #expect(ModelRuntime.candidates(relative, runtime: .coreML, fallback: true) == [sibling, relative])
         #expect(ModelRuntime.candidates("x/vocab.json", runtime: .coreML) == ["x/vocab.json"])
+        #expect(ModelRuntime.candidates("x/vocab.json", runtime: .coreML, fallback: true) == ["x/vocab.json"])
+    }
+
+    @Test func layoutPrefersTheCoreMLAssetAndFallsBackToAnOldPack() throws {
+        // models/ru/<path> as a pack installed by an app before Core ML everywhere: only the .aimodel.
+        let root = FileManager.default.temporaryDirectory.appending(path: "soroka-runtime-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let relative = "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel"
+        let old = root.appending(path: "ru").appending(path: relative)
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        func resolve(_ fallback: Bool) -> URL? {
+            ModelRuntime.candidates(relative, runtime: .coreML, fallback: fallback).lazy
+                .compactMap { ModelLayout.resolve($0, root: root, packIDs: ["core", "ru", "en"]) }.first
+        }
+        #expect(resolve(false) == nil) // strict Core ML: not installed
+        #expect(resolve(true)?.lastPathComponent == "gigaam_v3_e2e_rnnt_fp16_ane.aimodel")
+        // The Core ML variant swapped in (the whole pack directory): its .mlmodelc wins.
+        try FileManager.default.removeItem(at: root.appending(path: "ru"))
+        let new = root.appending(path: "ru/gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc")
+        try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
+        #expect(resolve(true)?.lastPathComponent == "gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc")
+        #expect(resolve(false)?.lastPathComponent == "gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc")
     }
 
     @Test func functionOrderIsNumeric() {
@@ -47,36 +88,32 @@ import Testing
         func policy(_ function: String, _ units: MLComputeUnits = .cpuAndNeuralEngine) -> CoreMLSpecialization {
             CoreMLSpecialization.policy(function: function, units: units, override: nil)
         }
-        // Where latency is felt: streaming windows, the 5 s bucket, single-function models, everything on the CPU.
-        for function in ["encoder_stream_560ms", "encoder_5s", "main"] {
-            #expect(policy(function) == .fastPrediction, "\(function)")
-        }
-        for function in ["decoder", "joint", "encoder_30s", "main"] {
-            #expect(policy(function, .cpuOnly) == .fastPrediction, "\(function) on the CPU")
-        }
-        // Longer buckets compile with the default strategy (a third to a half of the cold compile).
-        for function in ["encoder_10s", "encoder_15s", "encoder_20s", "encoder_30s"] {
+        // Every Neural Engine load: the default strategy (a third to a half of the cold compile, same latency).
+        for function in ["encoder_stream_560ms", "encoder_5s", "encoder_10s", "encoder_15s", "encoder_20s", "encoder_30s", "main"] {
             #expect(policy(function) == .standard, "\(function)")
+            #expect(policy(function, .cpuAndGPU) == .standard, "\(function) on the GPU")
+        }
+        // CPU-only loads (steps, Silero, the CPU bridge): fast.
+        for function in ["decoder", "joint", "encoder_5s", "encoder_30s", "main"] {
+            #expect(policy(function, .cpuOnly) == .fastPrediction, "\(function) on the CPU")
         }
         // SOROKA_COREML_SPECIALIZATION overrides everything (A/B).
         #expect(CoreMLSpecialization.policy(function: "encoder_30s", units: ane, override: .fastPrediction) == .fastPrediction)
         #expect(CoreMLSpecialization.policy(function: "decoder", units: .cpuOnly, override: .standard) == .standard)
         #expect(CoreMLSpecialization(rawValue: "default") == .standard && CoreMLSpecialization(rawValue: "fast") == .fastPrediction)
-
-        #expect(CoreMLSpecialization.bucketSeconds("encoder_15s") == 15)
-        #expect(CoreMLSpecialization.bucketSeconds("encoder_stream_560ms") == nil)
-        #expect(CoreMLSpecialization.bucketSeconds("main") == nil && CoreMLSpecialization.bucketSeconds("decoder") == nil)
     }
 
     @Test func compileLogKeyNamesTheSpecialization() {
         let url = URL(filePath: "/m/parakeet_unified_en/parakeet_unified_en_ane_pal6.mlmodelc")
         let ane = MLComputeUnits.cpuAndNeuralEngine
-        // A fast function keeps the key written before the per-function policy (no suffix); a default one is marked.
-        let fast = ANECompileLog.key(url: url, function: "encoder_5s", units: ane)
-        let standard = ANECompileLog.key(url: url, function: "encoder_30s", units: ane)
+        // A default-strategy ANE program is marked, so programs compiled fast by earlier versions don't count as
+        // compiled (the first launch after the change bridges on the CPU while the ANE recompiles).
         guard CoreMLSpecialization.override == nil else { return } // SOROKA_COREML_SPECIALIZATION set: one strategy
-        #expect(fast.hasSuffix(ProcessInfo.processInfo.operatingSystemVersionString))
-        #expect(standard.hasSuffix("|default"))
+        for function in ["encoder_5s", "encoder_stream_560ms", "encoder_30s", "main"] {
+            #expect(ANECompileLog.key(url: url, function: function, units: ane).hasSuffix("|default"), "\(function)")
+        }
+        #expect(ANECompileLog.key(url: url, function: "decoder", units: .cpuOnly)
+            .hasSuffix(ProcessInfo.processInfo.operatingSystemVersionString))
     }
 
     @Test func computeUnits() {

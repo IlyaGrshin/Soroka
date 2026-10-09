@@ -46,8 +46,8 @@ enum LeakSuite {
         }
     }
 
-    /// `--function <encoder function>`: the app's runner path (`ModelRuntime.load`, Neural Engine; `SOROKA_RUNTIME=coreml`
-    /// for Core ML) on one encoder function with zero-filled inputs: footprint growth per call after a warm-up, sampled
+    /// `--function <encoder function>`: the app's runner path (`ModelRuntime.load`, Neural Engine; `SOROKA_RUNTIME=coreai`
+    /// for Core AI) on one encoder function with zero-filled inputs: footprint growth per call after a warm-up, sampled
     /// every `calls / 10` calls (`--calls`, default 20 000).
     static func runner(_ url: URL, function: String, args: Arguments) async throws {
         let runner = try await ModelRuntime.load(url: url, computeUnit: .neuralEngine)

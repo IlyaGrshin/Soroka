@@ -24,8 +24,9 @@ enum ModelLocator {
     static var packIDs: [String] { catalog.packs.map(\.id) }
 
     /// `relative` (a path of the models layout, as in `routing.json`) if installed, directly or inside a pack. On the
-    /// Core ML runtime (macOS 26, or `modelRuntime` forced in the Dev app) a Core AI asset path `<name>.aimodel`
-    /// resolves to its `<name>.mlmodelc` sibling (`ModelRuntime.candidates`).
+    /// Core ML runtime (the default everywhere) a Core AI asset path `<name>.aimodel`
+    /// resolves to its `<name>.mlmodelc` sibling, or to itself while it is alone there on macOS 27 (a pack installed
+    /// by an older app, until its Core ML variant replaces it; `ModelRuntime.candidates`).
     static func resolve(_ relative: String) -> URL? {
         ModelRuntime.candidates(relative).lazy.compactMap { ModelLayout.resolve($0, root: modelsDirectory, packIDs: packIDs) }.first
     }

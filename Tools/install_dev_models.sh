@@ -18,7 +18,7 @@ gigaam="$ROOT/Tools/convert/gigaam/out/e2e_rnnt_pal6_v2"
 [[ -d "$gigaam" ]] || gigaam="$ROOT/Tools/convert/gigaam/out/e2e_rnnt_pal6"
 link gigaam_v3_e2e_rnnt  "$gigaam"   # 6-bit LUT encoder (~170 MB), gigaam/RESULTS_palettize.md
 link gigaam_v3_e2e_rnnt_fused "$ROOT/Tools/convert/gigaam/out/e2e_rnnt_fused"   # Swift RNN-T decoder weights + piece scores
-# Core ML (macOS 26 path; Tools/convert/<model>/coreml/export.py): each .mlmodelc is linked next to the .aimodel of the
+# Core ML (the app's runtime on every OS; Tools/convert/<model>/coreml/export.py): each .mlmodelc is linked next to the .aimodel of the
 # same base name (ModelRuntime.asset(for:) looks for <name>.mlmodelc beside <name>.aimodel)
 link_coreml() { # dir-with-aimodel coreml-out-dir name…
   local dir="$1" out="$2"; shift 2

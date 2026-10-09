@@ -7,7 +7,7 @@ import Synchronization
 /// GigaAM-v3 `e2e_rnnt` (MIT) from `Tools/convert/gigaam/out/e2e_rnnt` (see its `model.json`):
 /// encoder buckets `encoder_5s…30s` in `…_fp16_ane.aimodel` on the Neural Engine (padding is masked in-graph, so
 /// buckets don't change the result), prediction network + joint from `…_step_fp16.aimodel` on CPU, greedy RNN-T.
-/// On the Core ML runtime (macOS 26) the same functions come from `…_fp16_ane.mlmodelc` / `…_step_fp16.mlmodelc`
+/// On the Core ML runtime (the default everywhere) the same functions come from `…_fp16_ane.mlmodelc` / `…_step_fp16.mlmodelc`
 /// (`Tools/convert/gigaam/coreml`).
 ///
 /// Greedy decoding (`DecodeMode`): the original loop calls the Core AI `joint` once per frame (+ once per emitted

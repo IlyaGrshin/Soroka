@@ -41,41 +41,53 @@ extension ModelRunner {
     }
 }
 
-/// Picks the model runtime and asset format. Core AI (`.aimodel`) on macOS 27, Core ML (`.mlmodelc`) on macOS 15 and 26.
-/// On 27 the Core ML path can be forced for checks: `SOROKA_RUNTIME=coreml` (bench, tests) or `setPreferred(.coreML)`
-/// (the Dev app reads the `modelRuntime` default). Engines and routing keep naming the Core AI asset; `asset(for:)`
-/// maps `<name>.aimodel` to its Core ML sibling `<name>.mlmodelc` (same directory, same base name).
+/// Picks the model runtime and asset format: Core ML (`.mlmodelc`) on every OS, macOS 15, 26 and 27 (decision
+/// 2026-10-09, plan.md «Core ML везде»). Core AI (`.aimodel`, macOS 27 only) runs only when forced:
+/// `SOROKA_RUNTIME=coreai` (bench, tests) or `setPreferred(.coreAI)` (the Dev app reads the `modelRuntime` default).
+/// Engines and routing keep naming the Core AI asset; `asset(for:)` maps `<name>.aimodel` to its Core ML sibling
+/// `<name>.mlmodelc` (same directory, same base name).
+///
+/// Migration (`coreAIFallback`): on macOS 27, apps before Core ML everywhere installed the packs' base (Core AI)
+/// files. Until the pack update replaces them with the `coreml` variant (`ModelDelivery`), an asset whose `.mlmodelc`
+/// is missing loads its `.aimodel`, so dictation keeps working while the new files download. Never when forced.
 public enum ModelRuntime {
     public enum Kind: String, Sendable, CaseIterable {
         case coreAI = "coreai"
         case coreML = "coreml"
     }
 
-    /// The runtime this OS has: Core AI on macOS 27, else Core ML (macOS 15 and 26: the same `coreml` packs).
-    public static var native: Kind {
-        if #available(macOS 27, *) { return .coreAI }
-        return .coreML
+    /// Core AI exists on this OS (macOS 27).
+    public static var coreAIAvailable: Bool {
+        if #available(macOS 27, *) { return true }
+        return false
     }
 
     private static let preferred = Mutex<Kind?>(nil)
 
-    /// Overrides the runtime on macOS 27 (Core AI is not available on 26, so `.coreAI` there is ignored).
+    /// Forces a runtime (`.coreAI` is ignored before macOS 27); nil = the default, Core ML.
     /// Call before the first model is resolved or loaded.
     public static func setPreferred(_ kind: Kind?) {
         preferred.withLock { $0 = kind }
     }
 
-    /// Runtime models load with: `SOROKA_RUNTIME`, else `setPreferred`, else `native`. Never Core AI before macOS 27.
-    public static var active: Kind {
+    /// The forced runtime: `SOROKA_RUNTIME`, else `setPreferred`; nil = not forced.
+    static var requested: Kind? {
         let env = ProcessInfo.processInfo.environment["SOROKA_RUNTIME"].flatMap { Kind(rawValue: $0.lowercased()) }
-        return resolve(requested: env ?? preferred.withLock { $0 }, native: native)
+        return env ?? preferred.withLock { $0 }
     }
 
-    /// `requested` when the OS supports it (Core ML everywhere, Core AI only where it is native).
-    static func resolve(requested: Kind?, native: Kind) -> Kind {
-        guard let requested else { return native }
-        return requested == .coreAI && native != .coreAI ? native : requested
+    /// Runtime models load with: Core ML, or Core AI when forced on macOS 27.
+    public static var active: Kind { resolve(requested: requested, coreAIAvailable: coreAIAvailable) }
+
+    /// Core AI only when requested and available; everything else runs on Core ML.
+    static func resolve(requested: Kind?, coreAIAvailable: Bool) -> Kind {
+        requested == .coreAI && coreAIAvailable ? .coreAI : .coreML
     }
+
+    /// An asset without its `.mlmodelc` loads its `.aimodel` (Core AI) instead: macOS 27, runtime not forced.
+    public static var coreAIFallback: Bool { fallback(requested: requested, coreAIAvailable: coreAIAvailable) }
+
+    static func fallback(requested: Kind?, coreAIAvailable: Bool) -> Bool { requested == nil && coreAIAvailable }
 
     /// A model backend exists on this OS (Core ML is everywhere; kept for callers that gate on it).
     public static var isAvailable: Bool { true }
@@ -83,21 +95,27 @@ public enum ModelRuntime {
     public static func unavailable() -> SorokaError { .unsupported("this model needs macOS 27 (Core AI)") }
 
     /// Asset for the active runtime. Core ML: `<name>.aimodel` → `<name>.mlmodelc` next to it (missing → the load reports
-    /// `modelNotFound`, routing sees the model as not installed). Every shipped model has a Core ML sibling, so a Core ML
-    /// runtime forced on macOS 27 behaves as macOS 26 does (no mixed Core AI / Core ML mode). Other URLs are unchanged.
-    public static func asset(for url: URL) -> URL { asset(for: url, runtime: active) }
+    /// `modelNotFound`, routing sees the model as not installed), or the `.aimodel` itself while it is the only one of
+    /// the two on disk (`coreAIFallback`). Other URLs are unchanged.
+    public static func asset(for url: URL) -> URL { asset(for: url, runtime: active, fallback: coreAIFallback) }
 
-    static func asset(for url: URL, runtime: Kind) -> URL {
+    static func asset(for url: URL, runtime: Kind, fallback: Bool = false,
+                      exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> URL {
         guard runtime == .coreML, url.pathExtension == "aimodel" else { return url }
-        return url.deletingPathExtension().appendingPathExtension("mlmodelc")
+        let sibling = url.deletingPathExtension().appendingPathExtension("mlmodelc")
+        if fallback, !exists(sibling), exists(url) { return url }
+        return sibling
     }
 
     /// Relative model path (routing / pack layout) for the active runtime (see `asset(for:)`), as a list to try.
-    public static func candidates(_ relative: String) -> [String] { candidates(relative, runtime: active) }
+    public static func candidates(_ relative: String) -> [String] {
+        candidates(relative, runtime: active, fallback: coreAIFallback)
+    }
 
-    static func candidates(_ relative: String, runtime: Kind) -> [String] {
+    static func candidates(_ relative: String, runtime: Kind, fallback: Bool = false) -> [String] {
         guard runtime == .coreML, relative.hasSuffix(".aimodel") else { return [relative] }
-        return [String(relative.dropLast("aimodel".count)) + "mlmodelc"]
+        let sibling = String(relative.dropLast("aimodel".count)) + "mlmodelc"
+        return fallback ? [sibling, relative] : [sibling]
     }
 
     /// Shared runner per asset and load options (`CoreAIRunner.shared` / `CoreMLRunner.shared`). `url` may name the

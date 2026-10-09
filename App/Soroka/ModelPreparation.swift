@@ -240,19 +240,18 @@ enum ModelFamily: Equatable {
 
     /// Cold preparation time, Neural Engine. Core AI: the first launch of a release build (M4, macOS 27.0, 2026-10-06):
     /// GigaAM 69 s, Parakeet EN 75 s, Nemotron 35 s, Smart Turn 61 s (the compiler service was cold; warm ~2 s).
-    /// Core ML (macOS 26 path, M4 on macOS 27.0, 2026-10-08/09, plan.md «macOS 26: остальные модели и пакеты по
-    /// рантайму» and «Core ML: декодер GigaAM и холодная компиляция Parakeet»): with the per-function specialization
-    /// (`CoreMLSpecialization.policy`) GigaAM 60 s (5 buckets), Parakeet EN 102 s (4 functions); Nemotron 24 s, Smart
-    /// Turn 1.2 s; Silero is CPU only. Approximate, shown with «≈»; replaced by this Mac's own measurement after the first
-    /// preparation.
+    /// Core ML (the runtime on every OS; M4 on macOS 27.0, 2026-10-09, plan.md «Core ML везде»): with the default
+    /// specialization on the ANE (`CoreMLSpecialization.policy`) GigaAM 58 s (5 buckets), Parakeet EN 70 s
+    /// (4 functions), Nemotron 11 s, Smart Turn 0.5 s; Silero is CPU only. Approximate, shown with «≈»; replaced by this
+    /// Mac's own measurement after the first preparation.
     func seedSeconds(unit: String, coreML: Bool = false) -> Double {
         let ane = unit == "neuralEngine" || unit == "default"
         if coreML {
             switch self {
-            case .russian: return ane ? 60 : 2
-            case .english: return ane ? 105 : 3
-            case .speakers: return ane ? 25 : 1
-            case .endOfTurn: return ane ? 2 : 1
+            case .russian: return ane ? 58 : 2
+            case .english: return ane ? 70 : 3
+            case .speakers: return ane ? 11 : 1
+            case .endOfTurn: return ane ? 1 : 1
             case .voiceActivity: return 1
             case .other: return ane ? 60 : 5
             }
@@ -304,7 +303,8 @@ struct PreparationEstimates: @unchecked Sendable {
 
     /// A fresh preparation (not a cache hit) took `seconds`; averaged with the previous measurement.
     func record(file: String, unit: String, seconds: Double) {
-        guard seconds >= 0.5 else { return }
+        // On Core ML a Core AI load is the migration fallback (`ModelRuntime.coreAIFallback`): not this runtime's time.
+        guard seconds >= 0.5, !(coreML && file.hasSuffix(".aimodel")) else { return }
         store(key(file: file, unit: unit), seconds)
     }
 

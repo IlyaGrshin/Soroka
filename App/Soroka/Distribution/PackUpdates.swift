@@ -8,12 +8,16 @@ private let updateLog = Logger(subsystem: "com.grshn.soroka", category: "deliver
 
 /// Background updates of the installed model packs: about two minutes after launch (if the last check is over an
 /// hour old), then every day while running and after waking from sleep, it fetches the small signed manifest. A newer
-/// version of an installed pack (for this app version and runtime: the Core ML variant on macOS 26) is downloaded in the
-/// background between sessions, outside Low Power Mode, on a network that is neither expensive nor constrained and with
-/// room on disk (`PackAutoUpdate` decides). A call or Low Power Mode pauses the download (the bytes stay for the
-/// next try); the files are swapped only when no dictation, recognizer load, call or captions is running, then
-/// `modelPacksChanged` rebuilds the engines (`AppModel`, `CallController`). Nothing is installed or removed in the
-/// background, nothing shows outside Settings → Модели, and first-run setup is left alone.
+/// version of an installed pack (for this app version and runtime: the Core ML variant unless Core AI is forced) is
+/// downloaded in the background between sessions, outside Low Power Mode, on a network that is neither expensive nor
+/// constrained and with room on disk (`PackAutoUpdate` decides). A call or Low Power Mode pauses the download (the
+/// bytes stay for the next try); the files are swapped only when no dictation, recognizer load, call or captions is
+/// running, then `modelPacksChanged` rebuilds the engines (`AppModel`, `CallController`). Nothing is installed or
+/// removed in the background, nothing shows outside Settings → Модели, and first-run setup is left alone.
+///
+/// Exception, the runtime migration (`ModelDelivery.migrateRuntimeIfNeeded`): packs installed for Core AI by an older
+/// app on macOS 27 get their Core ML variant right after launch as a visible run (the setup progress in the menu),
+/// since the move is a one-time download of every pack; the old files keep dictation working until the swap.
 ///
 /// `defaults write com.grshn.soroka packAutoUpdate -bool NO` turns it off. Debug: `packUpdateInterval` (seconds)
 /// shortens every delay; Settings → Модели has «Проверить пакеты сейчас».
@@ -73,8 +77,13 @@ final class PackUpdater {
         self.model = model
         self.calls = calls
         lastCheck = UserDefaults.standard.object(forKey: Self.lastCheckKey) as? Date
+        ModelDelivery.removeCoreAICacheIfPending()
         loop = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(self?.schedule.launchDelay ?? 120))
+            // Packs installed for Core AI by an older app: their Core ML variant first, visibly (a few seconds in, so
+            // the launch's own model loads start first).
+            try? await Task.sleep(for: .seconds(5))
+            await self?.migrateRuntime()
+            try? await Task.sleep(for: .seconds(max(0, (self?.schedule.launchDelay ?? 120) - 5)))
             await self?.look(.launch)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(self?.schedule.tick ?? 1_800))
@@ -86,6 +95,7 @@ final class PackUpdater {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(30))
+                await Self.shared.migrateRuntime() // a migration that failed offline tries again
                 await Self.shared.look(.wake)
             }
         })
@@ -94,6 +104,15 @@ final class PackUpdater {
             forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { _ in
             Task { @MainActor in Self.shared.powerChanged() }
         })
+    }
+
+    /// The runtime migration (`ModelDelivery.migrateRuntimeIfNeeded`), once onboarding is done (its own download
+    /// installs the right variant). Does nothing when no pack needs it. A running session is fine: files are swapped
+    /// only between sessions (`ModelDelivery.swapGate`).
+    private func migrateRuntime() async {
+        guard UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) else { return }
+        await ModelDelivery.shared.migrateRuntimeIfNeeded()
+        if ModelDelivery.shared.isRunning, !ModelDelivery.shared.isBackgroundRun { lastResult = "runtime migration started" }
     }
 
     /// Debug: check now (the manifest is fetched whatever the schedule says; the download conditions still apply).

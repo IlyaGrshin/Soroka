@@ -56,7 +56,8 @@ public actor ModelDownloader {
         public var modelsDirectory: URL
         /// `AIModel.deviceArchitectureName` (AOT add-ons); nil = none.
         public var architecture: String?
-        /// Model runtime whose pack variants to install ("coreml" on macOS 26, `PackManifest.Pack.runtimes`); nil = base.
+        /// Model runtime whose pack variants to install ("coreml" unless Core AI is forced, `PackManifest.Pack.runtimes`);
+        /// nil = base.
         public var runtime: String?
         public var manifestPath = "manifest/latest.json"
         public var maxRetries = 5

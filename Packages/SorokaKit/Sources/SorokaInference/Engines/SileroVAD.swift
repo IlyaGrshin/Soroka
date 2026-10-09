@@ -5,7 +5,7 @@ import SorokaAudio
 import SorokaCore
 
 /// Silero VAD v6 (MIT), explicit-state asset from `Tools/convert/silero_vad` (Core AI `.aimodel`, macOS 27) or its
-/// Core ML sibling `.mlmodelc` (`Tools/convert/silero_vad/coreml`, macOS 26 or a forced Core ML runtime).
+/// Core ML sibling `.mlmodelc` (`Tools/convert/silero_vad/coreml`, the default runtime on every OS).
 /// 512-sample windows (32 ms) with a 64-sample context; CPU only (Core AI ~66 µs/window, Core ML ~40 µs; the ANE/GPU
 /// are ~10× slower for this net).
 public actor SileroVAD: VoiceActivityDetector {

@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Soroka is a native macOS 15+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; Core AI on 27, Core ML on 15 and 26): hold a key to dictate into any app, live captions and per-speaker transcripts of calls. Russian first,
+Soroka is a native macOS 15+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; Core ML on every OS, Core AI on 27 only behind an override): hold a key to dictate into any app, live captions and per-speaker transcripts of calls. Russian first,
 English second, everything on-device.
 `README.md` has the module layout; `METRICS.md` is the current scoreboard of product metrics (latest value + source);
 `plan.md` holds decisions, measurements, the backlog and the UI glossary (end of file); `Bench/README.md` has benchmark how-to and the Core AI / ANE findings; `Tools/RELEASE.md` covers signing,
@@ -51,9 +51,11 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
   Smart Turn (off by default). Language ID comes from recognizer confidence. Reference-only models are in
   `SorokaReference` (bench, never in the app). Exporters and parity checks: `Tools/convert/<model>/` (uv); every shipped
   model also has a Core ML export in `Tools/convert/<model>/coreml/` (`<name>.mlmodelc`, same base name as the `.aimodel`).
-- **Inference.** `ModelRuntime` picks the runner: `CoreAIRunner` (`.aimodel`, macOS 27) or `CoreMLRunner` (the
-  `<name>.mlmodelc` sibling, macOS 15 and 26; forced on 27 with `SOROKA_RUNTIME=coreml` or the Dev default `modelRuntime`,
-  then every model resolves to its `.mlmodelc`, as on 26).
+- **Inference.** `ModelRuntime` picks the runner: `CoreMLRunner` (the `<name>.mlmodelc` sibling of each `.aimodel`) on
+  every OS, including 27 (decision 2026-10-09, plan.md «Core ML везде»); `CoreAIRunner` (`.aimodel`) only when forced on
+  27 with `SOROKA_RUNTIME=coreai` or the Dev default `modelRuntime coreai` (`coreml` = strict Core ML). On 27 an asset
+  without its `.mlmodelc` loads its `.aimodel` until the pack migrates (`coreAIFallback`, `RuntimeMigration`).
+  Core ML specialization: `.standard` on the Neural Engine, `.fastPrediction` on CPU-only loads (`CoreMLSpecialization`).
   Both: shared runner per asset, serialized `run`, output buffer reuse, `ModelLoadEvents`; engines go through a
   priority-aware, cancellable `AsyncGate` so stale live passes never delay the dictation tail. A CPU bridge serves
   dictation while the ANE model compiles. Step decoders use `RNNTStepSession` (GigaAM), `TransducerStepSession`
@@ -71,8 +73,10 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
   the post-call pass.
 - **Delivery.** `SorokaDelivery/Resources/packs.json` declares packs (core / ru / en), each with a `runtimes.coreml`
   variant (the `.mlmodelc` files, own version and archive, `minAppVersion`); `soroka-pack` builds AEA archives + an
-  Ed25519-signed manifest (base + variants; the app installs the variant of its runtime); the app verifies the signature, rejects older manifests (rollback guard) and
-  downloads with Range resume through the HMAC Worker. Updates: Sparkle 2 (Release only, daily, beta channel).
+  Ed25519-signed manifest (base + variants; the app installs the `coreml` variant everywhere, the base only under the
+  Core AI override); the app verifies the signature, rejects older manifests (rollback guard) and
+  downloads with Range resume through the HMAC Worker. Base packs installed on 27 by apps before 0.2.4 are moved to
+  `coreml` as a visible pack update right after launch (`ModelDelivery.migrateRuntimeIfNeeded`). Updates: Sparkle 2 (Release only, daily, beta channel).
 - **Localization.** Russian literals in code are the String Catalog keys (`App/Soroka/Localizable.xcstrings`, plus a
   catalog per SorokaKit target used via `bundle: .module`); every new user-facing string needs an English translation
   in the catalog. Changing Russian text changes the key. Dev-only diagnostics use `Text(verbatim:)` / `"…" as String`.

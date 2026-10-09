@@ -1,8 +1,8 @@
 # Soroka
 
 Private, on-device dictation (hold Fn → text appears in any app while you speak) and call transcription for macOS 15 and later.
-Russian first, English second. Audio and text never leave the Mac: every model runs locally on Apple Core AI
-(macOS 27) or Core ML (macOS 15 and 26), on the ANE / CPU / GPU. Network access: the Sparkle update check (Release builds, daily, no system profile) and the model
+Russian first, English second. Audio and text never leave the Mac: every model runs locally on Apple Core ML
+(macOS 15, 26 and 27; Core AI on 27 only behind a developer override), on the ANE / CPU / GPU. Network access: the Sparkle update check (Release builds, daily, no system profile) and the model
 packs the user picks in «Языки» (signed manifest + encrypted archives from `soroka-nest`, no identifiers), and,
 only if the user agreed, one anonymous technical-metrics report a day (latency percentiles, counts, Mac model and
 versions; never text, audio or identifiers) to `soroka-nest` `/t/v1` (plan.md «Технические метрики от пользователей»).
@@ -21,9 +21,10 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaCore             timestamps, languages, transcription types, App Nap activity holder
   SorokaMetrics          TraceContext, latency histograms, signposts, budgets, perf reports
   SorokaAudio            warm mic with pre-roll, process-tap capture, event-driven call monitor, VAD, ring buffer, tee
-  SorokaInference        model runners behind `ModelRuntime`: Core AI (macOS 27; validated inputs, buffer reuse, cache
-                         recovery) and Core ML (macOS 15/26; `.mlmodelc` siblings of every shipped model, CPU bridge,
-                         step sessions on preallocated MLMultiArrays), log-mel frontend,
+  SorokaInference        model runners behind `ModelRuntime`: Core ML (every OS; `.mlmodelc` siblings of every shipped
+                         model, CPU bridge, step sessions on preallocated MLMultiArrays) and Core AI (macOS 27, only
+                         with `SOROKA_RUNTIME=coreai` or for packs not yet migrated; validated inputs, buffer reuse,
+                         cache recovery), log-mel frontend,
                          engines: GigaAM e2e_rnnt, Parakeet Unified EN (offline + streaming), Apple SpeechTranscriber (26+),
                          Silero VAD, Smart Turn, Nemotron 3 Diarization, RU/EN language ID from decoder confidence
   SorokaReference        bench-only reference models, not in the app: pyannote, LS-EEND, embedding labeller, Whisper
@@ -33,7 +34,8 @@ Packages/SorokaKit/      all logic, SwiftPM:
                          (CorrectionLearning: word pairs from the user's edits, sounds-alike filter, counts, block list)
   SorokaInput            dictation key monitor (Fn or right ⌥/⌘), text insertion (AX → pasteboard), caret locator
   SorokaRouter           routing.json (task × language × condition → model), ModelRouter, power/thermal/memory monitor
-  SorokaDelivery         model packs: packs.json, signed manifest, install plan, AEA archives, ModelDownloader
+  SorokaDelivery         model packs: packs.json, signed manifest, install plan, AEA archives, ModelDownloader,
+                         runtime migration (Core AI packs on 27 → their `coreml` variant)
   SorokaTelemetry        opt-in technical metrics: daily aggregate of PerfRecorder values, schema 1, consent-gated send
   SorokaPack             soroka-pack CLI: builds / verifies / test-installs packs (Tools/pack_models.sh)
   SorokaBench            soroka-bench CLI

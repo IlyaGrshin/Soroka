@@ -13,14 +13,14 @@ import SorokaCore
 ///       the bridge's CPU programs removed; `SOROKA_KEEP_CPU_BRIDGE_CACHE=1` keeps them)
 ///   soroka-bench runtime-parity --model <gigaam dir with .aimodel + .mlmodelc> --step-dir … --manifest …
 ///       GigaAM e2e_rnnt on Core ML vs Core AI in one process: encoder parity, transcripts, latency per bucket
-///   SOROKA_RUNTIME=coreml: every suite loads `.mlmodelc` siblings of the Core AI assets (macOS 26 path on 27)
+///   Runtime as in the app: Core ML (`.mlmodelc` siblings of the Core AI assets; an asset with only its `.aimodel`
+///   loads on Core AI). SOROKA_RUNTIME=coreai forces Core AI (macOS 27), SOROKA_RUNTIME=coreml strict Core ML
 ///   --manifest dev (asr, perf-dictation, asr-stream, call-vad): the dataset the Debug app captured on this Mac
 ///       (~/Library/Application Support/Soroka-Dev/dataset/dictation/*/manifest.jsonl); a directory works too
 let args = Arguments(CommandLine.arguments)
 
-// macOS 27 runs every suite (Core AI, or Core ML with SOROKA_RUNTIME=coreml); macOS 26 runs the suites of the app's
-// own models on Core ML (`.mlmodelc` siblings); reference models (Whisper, pyannote, LS-EEND), `leak` and
-// `runtime-parity` need Core AI and say so.
+// Every suite runs the app's models on Core ML, as the app does (Core AI with SOROKA_RUNTIME=coreai on macOS 27).
+// Reference models (Whisper, pyannote, LS-EEND), `leak` and `runtime-parity` need Core AI (macOS 27) and say so.
 await run(args)
 
 /// Error of a suite that needs Core AI, on macOS 26.

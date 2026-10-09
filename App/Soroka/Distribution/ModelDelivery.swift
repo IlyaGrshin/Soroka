@@ -142,7 +142,7 @@ final class ModelDelivery {
             baseURL: base, hmacKey: NestCredentials.hmacKey, packKey: NestCredentials.packKey,
             manifestPublicKey: publicKey, appVersion: version, modelsDirectory: ModelLocator.modelsDirectory,
             architecture: ModelRuntime.deviceArchitectureName)
-        // macOS 26 (Core ML): the packs' `.mlmodelc` variants where the manifest has them.
+        // Core ML (every OS unless Core AI is forced): the packs' `.mlmodelc` variants where the manifest has them.
         configuration.runtime = ModelRuntime.active == .coreML ? ModelRuntime.Kind.coreML.rawValue : nil
         self.configuration = configuration
         let foreground = ModelDownloader(configuration: configuration)
@@ -276,17 +276,18 @@ final class ModelDelivery {
         }
     }
 
-    /// Installs, updates and removes packs to match `selection`.
-    func apply() {
+    /// Installs, updates and removes packs to match `selection`, or runs `fixed` (a runtime migration) instead.
+    func apply(_ fixed: InstallPlan? = nil) {
         guard run == nil else { return }
         activity = .running
         notice = nil
         isBackgroundRun = false
         activeDownloader = downloader
+        let migrating = needsRuntimeMigration
         run = Task {
             defer { run = nil }
             if manifest == nil { await refresh() }
-            guard let plan = plan(selection) else {
+            guard let plan = fixed ?? plan(selection) else {
                 activity = .failed(manifestState.failureText ?? DeliveryError.offline.localizedDescription)
                 return
             }
@@ -325,7 +326,61 @@ final class ModelDelivery {
             }
             installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
             freeBytes = Self.freeSpace()
+            noteMigrationFinished(wasMigrating: migrating)
             if !plan.isEmpty { NotificationCenter.default.post(name: .modelPacksChanged, object: nil) }
+        }
+    }
+
+    // MARK: Runtime migration
+
+    /// UserDefaults: every pack moved to this runtime's variant; Core AI's cache of this app is removed at the next
+    /// launch (`removeCoreAICacheIfPending`), when no Core AI model of the old files can still be loaded.
+    static let coreAICachePendingKey = "coreAICacheRemovalPending"
+
+    /// Some installed packs hold files for another runtime: on macOS 27, the base (Core AI) files an app before Core ML
+    /// everywhere installed (`RuntimeMigration`). They keep working (`ModelRuntime.coreAIFallback`) until migrated.
+    var needsRuntimeMigration: Bool {
+        !RuntimeMigration.packsToMigrate(installed: installed, runtime: configuration.runtime).isEmpty
+    }
+
+    /// Downloads this runtime's variant of the packs installed for another one, as a visible run: the setup progress
+    /// (menu, onboarding) shows the download, then the recognizer's preparation for the Neural Engine. The old files stay
+    /// in use until each pack's new directory replaces them between sessions, which also deletes them. Not during
+    /// first-run setup (its own run installs the right variant), nor while another run owns the downloader.
+    func migrateRuntimeIfNeeded() async {
+        installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
+        guard run == nil, activity != .paused, needsRuntimeMigration else { return }
+        guard let manifest = await checkManifest(), run == nil else { return }
+        let plan = RuntimeMigration.plan(manifest: manifest, installed: installed,
+                                         appVersion: configuration.appVersion, runtime: configuration.runtime)
+        deliveryLog.info("runtime migration: \(plan.steps.map(\.id), privacy: .public), blocked \(plan.blocked.keys.sorted(), privacy: .public)")
+        guard !plan.steps.isEmpty else { return }
+        apply(plan)
+    }
+
+    /// A run that started with packs to migrate left none: Core AI's cache of this app goes at the next launch.
+    private func noteMigrationFinished(wasMigrating: Bool) {
+        guard wasMigrating, !needsRuntimeMigration, ModelRuntime.active == .coreML else { return }
+        UserDefaults.standard.set(true, forKey: Self.coreAICachePendingKey)
+    }
+
+    /// At launch, after a finished migration: removes Core AI's specialization cache of this app
+    /// (`~/Library/Caches/coreai-cache/<OS build>/<bundle ID>`, 1 GB and more), unused on Core ML. Only this bundle ID's
+    /// directories (`RuntimeMigration.coreAICacheDirectories`); never the shared or system caches.
+    static func removeCoreAICacheIfPending() {
+        guard UserDefaults.standard.bool(forKey: coreAICachePendingKey) else { return }
+        guard ModelRuntime.active == .coreML, let bundleID = Bundle.main.bundleIdentifier,
+              bundleID.hasPrefix("com.grshn.soroka") else { return }
+        UserDefaults.standard.removeObject(forKey: coreAICachePendingKey)
+        Task.detached(priority: .utility) {
+            for directory in RuntimeMigration.coreAICacheDirectories(caches: URL.cachesDirectory, bundleID: bundleID) {
+                do {
+                    try FileManager.default.removeItem(at: directory)
+                    deliveryLog.info("Core AI cache removed: \(directory.deletingLastPathComponent().lastPathComponent, privacy: .public)")
+                } catch {
+                    deliveryLog.error("Core AI cache: \(String(describing: error), privacy: .public)")
+                }
+            }
         }
     }
 
@@ -339,6 +394,7 @@ final class ModelDelivery {
         notice = nil
         isBackgroundRun = true
         pausedByUpdater = false
+        let migrating = needsRuntimeMigration
         activeDownloader = backgroundDownloader
         replacing = Set(plan.steps.map(\.id))
         for step in plan.steps { stages[step.id] = .waiting }
@@ -375,6 +431,7 @@ final class ModelDelivery {
         }
         installed = InstalledPacks.load(from: ModelLocator.modelsDirectory)
         freeBytes = Self.freeSpace()
+        noteMigrationFinished(wasMigrating: migrating)
         if outcome == .installed { postPacksChanged(replaced: plan.steps.map(\.id)) }
         return outcome
     }

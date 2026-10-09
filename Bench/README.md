@@ -65,19 +65,22 @@ soroka-bench call-watch [--mode events|poll] [--seconds 600]   # idle wake-ups: 
 soroka-bench runner-load --model <x.aimodel> --compute ane|cpu [--only f1,f2] [--prewarm 1] [--cpu-bridge 0]
                         [--features <raw f16 input> --length <n> --dump <raw f32 output>]   # compare with Python
 zsh ../Tools/aot_compile.sh [h16g …]                  # <name>.<arch>.aimodelc next to the shipped ANE assets
-# Core ML runtime (macOS 26 path, on 27): SOROKA_RUNTIME=coreml makes every suite load <name>.mlmodelc next to <name>.aimodel
-# (every model: a missing .mlmodelc = model not found). On macOS 26 the bench runs the app's models on Core ML by itself;
-# reference models (Whisper, pyannote, LS-EEND), `leak` and `runtime-parity` need macOS 27.
-SOROKA_RUNTIME=coreml soroka-bench asr --engine gigaam-rnnt --model <dir with both> --step-dir … --manifest …
+# Runtime: Core ML by default on every OS, as the app (since 2026-10-09; plan.md «Core ML везде»): every suite loads
+# <name>.mlmodelc next to <name>.aimodel, an asset with only its .aimodel loads on Core AI (the app's migration fallback).
+# SOROKA_RUNTIME=coreai forces Core AI (macOS 27; METRICS rows measured before 2026-10-09 without SOROKA_RUNTIME are
+# Core AI), SOROKA_RUNTIME=coreml is strict Core ML (a missing .mlmodelc = model not found).
+# Reference models (Whisper, pyannote, LS-EEND), `leak` and `runtime-parity` need macOS 27.
+soroka-bench asr --engine gigaam-rnnt --model <dir with both> --step-dir … --manifest …      # Core ML
+SOROKA_RUNTIME=coreai soroka-bench asr --engine gigaam-rnnt --model <dir with both> --step-dir … --manifest …   # Core AI
 soroka-bench runtime-parity --model <dir with both> --step-dir … --manifest manifests/fleurs_ru_test_100.jsonl \
                             [--calls 50 --gap-ms 0 --priority utility --transcribe 0]   # Core ML vs Core AI in one process
 soroka-bench runtime-parity --kind vad --model <silero_vad_v6_fp32_explicit.aimodel> --manifest a.jsonl,b.jsonl [--limit 20]
 soroka-bench runtime-parity --kind turn --model <smart_turn_v3_2_fp16.aimodel> --manifest manifests/turn_fleurs_ru.jsonl,… [--step 0.5]
 # Nemotron / Parakeet: the usual suites twice, SOROKA_RUNTIME=coreai and =coreml (diarize/live-diarize → score.sh; asr/asr-stream → score.py)
 soroka-bench runner-load --model <x.mlmodelc> --compute ane [--per-function 0 --cpu-bridge 2000]   # compile per function, bridge
-                        [--calls 40 --gap-ms 300]   # + warm latency of every function (idle gap = dictation/captions pattern)
-# Core ML specialization per function (CoreMLSpecialization.policy): SOROKA_COREML_SPECIALIZATION=fast|default for all,
-# SOROKA_COREML_FAST_BUCKET_SECONDS=<n> moves the offline-bucket threshold (default 5); a fresh binary name per cold run
+                        [--calls 40 --gap-ms 300 --priority utility]   # + warm latency of every function (idle gap = dictation/captions pattern)
+# Core ML specialization (CoreMLSpecialization.policy): default on the ANE, fast on CPU-only loads (plan.md «Core ML везде»);
+# SOROKA_COREML_SPECIALIZATION=fast|default applies one to every load (A/B); a fresh binary name per cold run
 soroka-bench step-profile --model <…_step_fp16.mlmodelc> [--aimodel <…_step_fp16.aimodel>] [--burst 30 --idle 20]
                           [--functions decoder,joint] [--stateful 1]   # where an RNN-T decoder step's time goes (Core ML vs Core AI)
 soroka-bench step-profile --model <…_step_fp16.mlmodelc> --aimodel <…_step_fp16.aimodel> --ab 1 [--layers 2 --hidden 640]
