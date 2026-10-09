@@ -118,7 +118,7 @@ struct OnboardingView: View {
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
 
-    /// A short push, as in Setup Assistant: the page slides 80 pt and cross-fades (a fade only with Reduce Motion).
+    /// A short push: the page slides 80 pt, scales slightly, blurs and cross-fades (a fade only with Reduce Motion).
     /// The button tray stays put.
     private func go(to new: OnboardingStep) {
         let old = step ?? .welcome
@@ -130,8 +130,8 @@ struct OnboardingView: View {
     private var pageTransition: AnyTransition {
         if reduceMotion { return .opacity }
         let shift: CGFloat = 80
-        return .asymmetric(insertion: .offset(x: forward ? shift : -shift).combined(with: .opacity),
-                           removal: .offset(x: forward ? -shift : shift).combined(with: .opacity))
+        return .asymmetric(insertion: .modifier(active: PagePush(x: forward ? shift : -shift, scale: 1.03), identity: .identity),
+                           removal: .modifier(active: PagePush(x: forward ? -shift : shift, scale: 0.97), identity: .identity))
     }
 
     private var firstUnfinishedStep: OnboardingStep {
@@ -508,6 +508,8 @@ private struct TryItStep: View {
         VStack(alignment: .leading, spacing: 10) {
             TextEditor(text: $model.tryItText)
                 .font(.title3)
+                // No Writing Tools / «Ask Siri» affordance in the test field: it's for dictation only.
+                .writingToolsBehavior(.disabled)
                 .focused($focused)
                 .scrollContentBackground(.hidden)
                 .padding(10)
@@ -643,5 +645,23 @@ private struct StepSymbol: View {
             .font(.system(size: 80))
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(.secondary)
+    }
+}
+
+/// One side of the page push: offset, slight scale, blur and fade.
+private struct PagePush: ViewModifier {
+    var x: CGFloat = 0
+    var scale: CGFloat = 1
+    var blur: CGFloat = 6
+    var opacity: Double = 0
+
+    static let identity = PagePush(x: 0, scale: 1, blur: 0, opacity: 1)
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(scale)
+            .blur(radius: blur)
+            .offset(x: x)
+            .opacity(opacity)
     }
 }
