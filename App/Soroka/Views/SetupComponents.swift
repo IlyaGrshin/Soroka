@@ -52,6 +52,92 @@ struct SetupStatusLabel: View {
     }
 }
 
+/// Setup Assistant «Оформление» tiles (MBAppearanceViewController): 204×160, 9 pt apart, 13 pt caption 7 pt below.
+enum ChoiceTileMetrics {
+    static let size = CGSize(width: 204, height: 160)
+    static let gap: CGFloat = 9
+    static let captionGap: CGFloat = 7
+    static let cornerRadius: CGFloat = 10
+}
+
+/// A large picture tile with a caption, as in Setup Assistant. Selection is an accent ring around the tile (no
+/// animation); multi-select tiles also show a checkbox in the corner.
+struct ChoiceTile<Art: View, Detail: View>: View {
+    let title: String
+    let selected: Bool
+    var showsCheckbox = false
+    var size = ChoiceTileMetrics.size
+    let action: () -> Void
+    @ViewBuilder var art: Art
+    @ViewBuilder var detail: Detail
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: ChoiceTileMetrics.cornerRadius, style: .continuous)
+        Button(action: action) {
+            VStack(spacing: ChoiceTileMetrics.captionGap) {
+                art
+                    .frame(width: size.width, height: size.height)
+                    .background(Color.primary.opacity(0.05), in: shape)
+                    .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+                    .overlay(alignment: .topTrailing) {
+                        if showsCheckbox {
+                            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 18))
+                                .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                                .padding(8)
+                                .accessibilityHidden(true) // the tile carries the selected trait
+                        }
+                    }
+                    // The ring hugs the tile from outside and takes no layout space (3 pt of the 9 pt gap).
+                    .padding(3)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: ChoiceTileMetrics.cornerRadius + 3, style: .continuous)
+                            .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 3)
+                    }
+                    .padding(-3)
+                VStack(spacing: 1) {
+                    Text(title).font(.system(size: 13))
+                    detail.font(.caption).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.center)
+                .frame(width: size.width)
+            }
+            .contentShape(.rect)
+            .opacity(isEnabled ? 1 : 0.6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+extension ChoiceTile where Detail == EmptyView {
+    init(title: String, selected: Bool, showsCheckbox: Bool = false, size: CGSize = ChoiceTileMetrics.size,
+         action: @escaping () -> Void, @ViewBuilder art: () -> Art) {
+        self.init(title: title, selected: selected, showsCheckbox: showsCheckbox, size: size, action: action,
+                  art: art, detail: { EmptyView() })
+    }
+}
+
+/// A key cap for the dictation key tiles: the symbol large, the key's name small under it.
+struct KeyCapArt: View {
+    let symbol: String
+    let name: String
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(verbatim: symbol).font(.system(size: 22, weight: .regular))
+            Text(verbatim: name).font(.system(size: 9))
+                .foregroundStyle(.secondary)
+        }
+        .frame(width: 54, height: 54)
+        .background(.background, in: .rect(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+        .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+    }
+}
+
 /// The dictation key picker and, for Fn, its Input Monitoring permission and the 🌐 key setting.
 /// Shared by onboarding and Settings → Диктовка.
 struct DictationKeySections: View {

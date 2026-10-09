@@ -142,29 +142,6 @@ struct ModelPreparationRowView: View {
 
 // MARK: - Setup (first run)
 
-/// The first-run wait in a form (onboarding «Языки»): one bar from the download to «Диктовка готова», one line of
-/// stage text with the total time left, then a quiet line for the models still preparing in the background.
-struct SetupProgressSection: View {
-    @Environment(AppModel.self) private var model
-    var delivery = ModelDelivery.shared
-    var preparation = ModelPreparation.shared
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            if let reading = SetupProgress.shared.reading(model: model, delivery: delivery, preparation: preparation,
-                                                          at: context.date) {
-                Section {
-                    SetupProgressContent(reading: reading)
-                } footer: {
-                    if reading.stage == .preparing {
-                        Text("Это происходит один раз после установки моделей или обновления macOS. Потом диктовка запускается за доли секунды.")
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// Bar, stage and time left; «Диктовка готова» with the background line once dictation works.
 struct SetupProgressContent: View {
     let reading: SetupReading

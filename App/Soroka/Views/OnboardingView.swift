@@ -1,20 +1,20 @@
 import AppKit
+import SorokaDelivery
 import SorokaInput
 import SwiftUI
 
 enum OnboardingStep: Int, CaseIterable, Identifiable {
     // System audio is not here: Soroka asks for it when captions or a call recording first start.
-    case welcome, microphone, dictationKey, accessibility, languages, metrics, tryIt
+    case welcome, languages, dictationKey, permissions, metrics, tryIt
 
     var id: Int { rawValue }
 
     var title: String {
         switch self {
-        case .welcome: String(localized: "Добро пожаловать", comment: "Onboarding step")
-        case .microphone: String(localized: "Микрофон", comment: "Onboarding step")
-        case .dictationKey: String(localized: "Клавиша диктовки", comment: "Onboarding step")
-        case .accessibility: String(localized: "Вставка текста", comment: "Onboarding step")
+        case .welcome: AppInfo.name
         case .languages: String(localized: "Языки", comment: "Onboarding step")
+        case .dictationKey: String(localized: "Клавиша диктовки", comment: "Onboarding step")
+        case .permissions: String(localized: "Разрешения", comment: "Onboarding step")
         case .metrics: String(localized: "Технические метрики", comment: "Onboarding step: consent to send anonymous metrics")
         case .tryIt: String(localized: "Попробуйте", comment: "Onboarding step")
         }
@@ -23,18 +23,35 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .welcome: "waveform"
-        case .microphone: "mic"
-        case .dictationKey: "keyboard"
-        case .accessibility: "character.cursor.ibeam"
         case .languages: "character.bubble"
+        case .dictationKey: "keyboard"
+        case .permissions: "hand.raised"
         case .metrics: "chart.bar.xaxis"
         case .tryIt: "text.bubble"
         }
     }
 }
 
-/// First-run setup: what Soroka does, the dictation key (Fn: Input Monitoring and the 🌐 setting), permissions with
-/// live status, models and a test field. Shown on launch until completed and whenever required setup goes missing.
+/// macOS 27 Setup Assistant geometry (OnBoardingKit `OBTemplateView`, measured; plan.md «Онбординг как Ассистент
+/// настройки»): 800×600 window, a 450 pt leading-aligned column with 175 pt margins, picture, 17 pt bold title,
+/// 17 pt secondary body, the step's controls 27 pt below, a 63 pt button tray.
+enum OnboardingLayout {
+    static let window = CGSize(width: 800, height: 600)
+    static let column: CGFloat = 450
+    /// Top of the picture block (32 pt titlebar + 63 pt spacer).
+    static let top: CGFloat = 95
+    /// Picture block height: the title starts at y = 218 (7 pt below the 116 pt block).
+    static let pictureHeight: CGFloat = 116
+    static let titleGap: CGFloat = 7
+    static let contentGap: CGFloat = 27
+    static let tray: CGFloat = 63
+    static let buttonInset: CGFloat = 20
+    static let buttonMinWidth: CGFloat = 128
+}
+
+/// First-run setup in the Setup Assistant layout: what Soroka does, languages (the download starts on «Продолжить»
+/// and continues during the next steps), the dictation key, permissions with live status, technical metrics and a
+/// test field. Shown on launch until completed and whenever required setup goes missing. Steps change instantly.
 struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismissWindow) private var dismissWindow
@@ -48,41 +65,27 @@ struct OnboardingView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            List(OnboardingStep.allCases, selection: Binding(get: { step }, set: { if let new = $0 { go(to: new) } })) { item in
-                Label {
-                    HStack {
-                        Text(item.title)
-                        Spacer()
-                        if let state = state(of: item), state != .optional {
-                            Image(systemName: state.symbol).foregroundStyle(state.color)
-                                .contentTransition(.symbolEffect(.replace))
-                                .accessibilityLabel(state == .done ? Text("готово") : Text("требуется"))
-                        }
-                    }
-                } icon: {
-                    Image(systemName: item.symbol)
-                }
-                .tag(item)
+        let current = step ?? .welcome
+        ScrollView {
+            OnboardingPage(step: current) {
+                content(for: current)
             }
-            .listStyle(.sidebar)
-            .frame(width: 210)
-            Divider()
-            let current = step ?? .welcome
-            VStack(spacing: 0) {
-                OnboardingPage(step: current) {
-                    content(for: current)
-                }
-                .id(current)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-                navigation(current)
-            }
+            .id(current)
         }
-        .animation(.smooth(duration: 0.3), value: states)
-        .frame(width: 780, height: 540)
+        .scrollBounceBehavior(.basedOnSize)
+        .bottomBar { tray(current) }
+        .softScrollEdge(.bottom)
+        .frame(width: OnboardingLayout.window.width, height: OnboardingLayout.window.height)
+        .background(.background)
+        .toolbar(removing: .title) // Setup Assistant shows only the traffic lights
+        // Transparent titlebar: the page is measured from the window's top edge, under the traffic lights.
+        .ignoresSafeArea(.container, edges: .top)
         .task {
             if step == nil { step = completed ? firstUnfinishedStep : .welcome }
+            #if DEBUG
+            // Previews set the permission state themselves (see the previews below); polling would overwrite it.
+            if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" { return }
+            #endif
             while !Task.isCancelled {
                 model.refreshSetup()
                 try? await Task.sleep(for: .seconds(1))
@@ -100,9 +103,6 @@ struct OnboardingView: View {
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
 
-    /// Sidebar status icons: a grant shows up with a cross-fade, not a cut.
-    private var states: [SetupState?] { OnboardingStep.allCases.map(state(of:)) }
-
     /// Steps switch instantly: a page transition here only slows setup down.
     private func go(to new: OnboardingStep) {
         guard new != (step ?? .welcome) else { return }
@@ -110,229 +110,323 @@ struct OnboardingView: View {
     }
 
     private var firstUnfinishedStep: OnboardingStep {
-        OnboardingStep.allCases.first { state(of: $0) == .missing } ?? .tryIt
+        OnboardingStep.allCases.first { isMissing($0) } ?? .tryIt
     }
 
-    private func state(of step: OnboardingStep) -> SetupState? {
+    /// A required step whose requirement is not met (re-opening starts there; nothing blocks «Продолжить»).
+    private func isMissing(_ step: OnboardingStep) -> Bool {
         switch step {
-        case .welcome, .tryIt, .metrics: nil
-        case .microphone: model.micGranted ? .done : .missing
-        case .dictationKey:
-            !model.dictationKey.needsInputMonitoring || (model.inputMonitoringGranted && model.fnKeyDoesNothing) ? .done : .missing
-        case .accessibility: model.accessibilityGranted ? .done : .missing
-        case .languages: model.hasDictationModel ? .done : .missing
+        case .welcome, .metrics, .tryIt: false
+        case .languages: !model.hasDictationModel
+        case .dictationKey: model.dictationKey.needsInputMonitoring && !model.fnKeyDoesNothing
+        case .permissions:
+            !model.micGranted || !model.accessibilityGranted
+                || (model.dictationKey.needsInputMonitoring && !model.inputMonitoringGranted)
         }
     }
 
-    private func navigation(_ current: OnboardingStep) -> some View {
+    /// Bottom tray: «Назад» bottom-left, the default button bottom-right, 20 pt from the edges.
+    private func tray(_ current: OnboardingStep) -> some View {
         HStack {
             if let previous = OnboardingStep(rawValue: current.rawValue - 1) {
                 // ⌘[ like Back in Finder and Safari; Esc no longer pages back by accident.
-                Button("Назад") { go(to: previous) }
-                    .keyboardShortcut("[", modifiers: .command)
-                    .help("Назад (⌘[)")
+                Button { go(to: previous) } label: {
+                    Text("Назад").trayLabel()
+                }
+                .glassButtonStyle()
+                .keyboardShortcut("[", modifiers: .command)
+                .help("Назад (⌘[)")
             }
             Spacer()
-            if let next = OnboardingStep(rawValue: current.rawValue + 1) {
-                Button(current == .welcome ? "Начать" : "Продолжить") { go(to: next) }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-            } else {
-                Button("Готово") {
-                    completed = true
-                    dismissWindow(id: "onboarding")
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
+            Button {
+                advance(from: current)
+            } label: {
+                Text(primaryTitle(current)).trayLabel()
             }
+            .glassButtonStyle(prominent: true)
+            .keyboardShortcut(.defaultAction)
         }
-        .controlSize(.large)
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
+        .controlSize(.extraLarge) // 36 pt, as the template's buttons
+        .padding(.horizontal, OnboardingLayout.buttonInset)
+        .padding(.bottom, OnboardingLayout.buttonInset)
+        .frame(height: OnboardingLayout.tray, alignment: .bottom)
+    }
+
+    private func primaryTitle(_ current: OnboardingStep) -> LocalizedStringKey {
+        switch current {
+        case .welcome: "Начать"
+        case .tryIt: "Готово"
+        default: "Продолжить"
+        }
+    }
+
+    private func advance(from current: OnboardingStep) {
+        if current == .languages { LanguageTilesSection.startIfNeeded() }
+        if let next = OnboardingStep(rawValue: current.rawValue + 1) {
+            go(to: next)
+        } else {
+            completed = true
+            dismissWindow(id: "onboarding")
+        }
     }
 
     @ViewBuilder
     private func content(for step: OnboardingStep) -> some View {
         switch step {
-        case .welcome:
-            OnboardingPageText("Удерживайте клавишу и говорите: текст появляется в любом поле по ходу речи. Ещё Soroka расшифровывает звонки и показывает субтитры.")
-            Form {
-                Section {
-                    feature("waveform", "Диктовка", "По-русски и по-английски, в любом приложении")
-                    feature("phone", "Звонки", "Расшифровка по участникам, поиск и экспорт")
-                    feature("lock", "Всё остаётся на этом Mac", "Распознавание работает без сети. Звук не сохраняется.")
-                    feature("hand.raised", "Только нужные разрешения",
-                            "Для диктовки нужны микрофон и Универсальный доступ, для клавиши Fn ещё «Мониторинг ввода». Доступ к звуку звонков Soroka запросит при первой записи.")
-                }
-            }
-            .formStyle(.grouped)
-            .contentMargins(.horizontal, 0, for: .scrollContent)
-            .scrollDisabled(true)
+        case .welcome: EmptyView()
+        case .languages: LanguageTilesSection()
+        case .dictationKey: DictationKeyStep(fnKeyConfirmed: $fnKeyConfirmed)
+        case .permissions: PermissionsStep()
+        case .metrics: MetricsStep()
+        case .tryIt: TryItStep()
+        }
+    }
+}
 
-        case .microphone:
-            OnboardingPageText(text: PermissionCopy.microphone)
-            Form {
-                Section {
-                    LabeledContent("Доступ к микрофону") {
-                        SetupStatusLabel(state: model.micGranted ? .done : .missing, text: micText)
-                    }
-                    if !model.micGranted {
-                        Button(model.micStatus == .notDetermined ? "Разрешить доступ" : "Открыть Системные настройки") {
-                            Task { await model.requestMicrophone() }
+private extension Text {
+    /// Tray button title: 13 pt, at least 128 pt wide with the bezel.
+    func trayLabel() -> some View {
+        font(.system(size: 13)).frame(minWidth: OnboardingLayout.buttonMinWidth - 2 * 18) // .extraLarge bezel padding
+    }
+}
+
+/// One Setup Assistant page: picture, title, body, then the step's controls; the column scrolls when it overflows.
+struct OnboardingPage<Content: View>: View {
+    let step: OnboardingStep
+    @ViewBuilder var content: Content
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            picture
+                .frame(width: OnboardingLayout.column, height: OnboardingLayout.pictureHeight, alignment: .topLeading)
+            Text(step.title)
+                .font(.system(size: 17, weight: .bold))
+                .padding(.top, OnboardingLayout.titleGap)
+            Text(bodyText)
+                .font(.system(size: 17))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            content
+                .padding(.top, OnboardingLayout.contentGap)
+        }
+        .frame(width: OnboardingLayout.column, alignment: .leading)
+        .padding(.top, OnboardingLayout.top)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var picture: some View {
+        if step == .welcome {
+            // 88 pt view, ≈ 72 pt of visible icon, as the template's app icon.
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 88, height: 88)
+                .padding(.top, 1)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: step.symbol)
+                .font(.system(size: 80))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var bodyText: String {
+        switch step {
+        case .welcome:
+            String(localized: "Удерживайте клавишу и говорите: текст появляется в любом поле. Всё работает на этом Mac.")
+        case .languages:
+            String(localized: "Выберите языки диктовки и звонков. Модели скачаются один раз и дальше работают без сети.")
+        case .dictationKey:
+            String(localized: "Удерживайте её, пока говорите. Изменить клавишу можно в настройках.")
+        case .permissions:
+            String(localized: "Soroka нужен доступ к микрофону, чтобы слышать вас, и Универсальный доступ, чтобы вставлять текст в поля.")
+        case .metrics:
+            String(localized: "Раз в день Soroka может отправлять обезличенные замеры скорости. Так мы узнаем, где её ускорить.")
+        case .tryIt:
+            String(localized: "Нажмите в поле, удерживайте \(model.dictationKey.name) и скажите что-нибудь. Отпустите клавишу, чтобы закончить.",
+                   comment: "The argument is the dictation key, e.g. «Fn» or «right ⌥»")
+        }
+    }
+}
+
+/// Three key tiles; for Fn, the «Нажатие клавиши 🌐» setting under them (Input Monitoring is on «Разрешения»).
+private struct DictationKeyStep: View {
+    @Environment(AppModel.self) private var model
+    @Binding var fnKeyConfirmed: Bool
+
+    /// Three tiles in the 450 pt column: (450 − 2 × 9) / 3.
+    private static let tileSize = CGSize(width: 144, height: 84)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: ChoiceTileMetrics.gap) {
+                ForEach(DictationKey.allCases) { key in
+                    ChoiceTile(title: key.title, selected: model.dictationKey == key, size: Self.tileSize) {
+                        model.dictationKey = key
+                    } art: {
+                        switch key {
+                        case .fn: KeyCapArt(symbol: "🌐", name: "fn")
+                        case .rightOption: KeyCapArt(symbol: "⌥", name: "option")
+                        case .rightCommand: KeyCapArt(symbol: "⌘", name: "command")
                         }
                     }
                 }
             }
-            .formStyle(.grouped)
-            .contentMargins(.horizontal, 0, for: .scrollContent)
+            if model.dictationKey.needsInputMonitoring {
+                fnKeyRow // Input Monitoring is on «Разрешения»
+            } else {
+                Text(model.dictationKey.detail)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
 
-        case .dictationKey:
-            DictationKeyStep(fnKeyConfirmed: $fnKeyConfirmed)
+    /// «Нажатие клавиши 🌐» must be «действие не требуется», or holding Fn opens emoji or switches the language.
+    private var fnKeyRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Нажатие клавиши 🌐").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                SetupStatusLabel(state: model.fnKeyDoesNothing ? .done : .missing,
+                                 localized: model.fnKeyDoesNothing ? "Действие не требуется" : "Нужно «действие не требуется»")
+                    .font(.callout)
+            }
+            if !model.fnKeyDoesNothing {
+                Text("Иначе при удержании Fn macOS откроет эмодзи или сменит язык. В настройках **Клавиатура** выберите «действие не требуется».")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
+                    // macOS 27 drops the preference key for "Do Nothing", so it can't always be read back.
+                    if Permissions.fnKeyUsage == nil {
+                        Button("«Действие не требуется» уже выбрано") { fnKeyConfirmed = true; model.refreshSetup() }
+                    }
+                }
+                .controlSize(.small)
+            }
+        }
+        .padding(10)
+        .background(Color.primary.opacity(0.04), in: .rect(cornerRadius: ChoiceTileMetrics.cornerRadius, style: .continuous))
+    }
+}
 
-        case .accessibility:
-            OnboardingPageText(text: PermissionCopy.accessibility(model.dictationKey))
-            Form {
-                Section {
-                    LabeledContent("Универсальный доступ") {
-                        SetupStatusLabel(state: model.accessibilityGranted ? .done : .missing,
-                                         localized: model.accessibilityGranted ? "Разрешено" : "Не разрешено")
+/// Microphone, Accessibility and (Fn only) Input Monitoring: a row each with «Разрешить» or «Разрешено»; the longer
+/// hints appear only under a row that is not granted yet.
+private struct PermissionsStep: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PermissionRow(symbol: "mic", title: "Микрофон", reason: PermissionCopy.microphone,
+                          granted: model.micGranted, asked: model.micStatus == .denied) {
+                Task { await model.requestMicrophone() }
+            } hint: {
+                Text("Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Микрофон** и включите Soroka.")
+            }
+            Divider()
+            PermissionRow(symbol: "accessibility", title: "Универсальный доступ",
+                          reason: PermissionCopy.accessibility(model.dictationKey),
+                          granted: model.accessibilityGranted,
+                          asked: UserDefaults.standard.bool(forKey: "accessibilityRequested")) {
+                model.requestAccessibility()
+            } hint: {
+                Text("Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ** и включите Soroka.")
+            }
+            if model.dictationKey.needsInputMonitoring {
+                Divider()
+                PermissionRow(symbol: "keyboard", title: "Мониторинг ввода", reason: PermissionCopy.inputMonitoring,
+                              granted: model.inputMonitoringGranted,
+                              asked: UserDefaults.standard.bool(forKey: "inputMonitoringRequested")) {
+                    model.requestInputMonitoring()
+                } hint: {
+                    Text("Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Мониторинг ввода** и включите Soroka.")
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Если вы включили Soroka в списке, а статус не изменился, перезапустите Soroka.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Перезапустить") { model.relaunch() }.controlSize(.small)
                     }
-                    if !model.accessibilityGranted {
-                        Button("Разрешить…") { model.requestAccessibility() }
-                        Button("Открыть Системные настройки") { SystemSettingsPane.accessibility.open() }
-                    }
-                } footer: {
-                    Text("Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ** и включите Soroka.")
                 }
             }
-            .formStyle(.grouped)
-            .contentMargins(.horizontal, 0, for: .scrollContent)
-
-        case .languages:
-            OnboardingPageText("Выберите языки, на которых будете диктовать и созваниваться. Модели скачиваются один раз и дальше работают на этом Mac без сети.")
-            LanguagesStep()
-
-        case .metrics:
-            MetricsStep()
-
-        case .tryIt:
-            TryItStep()
-        }
-    }
-
-    private var micText: String {
-        switch model.micStatus {
-        case .granted: String(localized: "Разрешено", comment: "Permission status")
-        case .notDetermined: String(localized: "Не запрашивалось", comment: "Permission status")
-        case .denied: String(localized: "Запрещено", comment: "Permission status")
-        }
-    }
-
-    private func feature(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-        Label {
-            Text(title)
-            Text(detail)
-        } icon: {
-            Image(systemName: symbol).foregroundStyle(.tint)
         }
     }
 }
 
-/// Large symbol + title header with the step's content below.
-struct OnboardingPage<Content: View>: View {
-    let step: OnboardingStep
-    @ViewBuilder var content: Content
+private struct PermissionRow<Hint: View>: View {
+    let symbol: String
+    let title: LocalizedStringKey
+    let reason: String
+    let granted: Bool
+    /// Asked before (this or an earlier launch): the hint shows from the start, not only after «Разрешить».
+    let asked: Bool
+    let request: () -> Void
+    @ViewBuilder var hint: Hint
+    /// «Разрешить» was pressed here: the system prompt may not appear again, so say where the switch is.
+    @State private var pressed = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                if step == .welcome {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable()
-                        .frame(width: 52, height: 52)
-                } else {
-                    Image(systemName: step.symbol)
-                        .font(.system(size: 30))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.tint)
-                        .frame(width: 40)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 22))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.secondary)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(reason)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !granted, asked || pressed {
+                    VStack(alignment: .leading, spacing: 4) { hint }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
                 }
-                Text(step == .welcome ? AppInfo.name : step.title)
-                    .font(.largeTitle.weight(.semibold))
             }
-            .padding(.horizontal, 20)
-            content
+            Spacer(minLength: 12)
+            if granted {
+                SetupStatusLabel(state: .done, localized: "Разрешено")
+                    .font(.callout)
+                    .fixedSize()
+            } else {
+                Button("Разрешить") {
+                    pressed = true
+                    request()
+                }
+                    .glassButtonStyle(prominent: false)
+                    .fixedSize()
+            }
         }
-        .padding(.top, 24)
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.vertical, 10)
     }
 }
 
-/// Body copy under the step title.
-struct OnboardingPageText: View {
-    let text: String
-    init(_ text: LocalizedStringResource) { self.text = String(localized: text) }
-    /// An already localized string.
-    init(text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .font(.title3)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.bottom, 4)
-            .padding(.horizontal, 20) // aligned with the grouped form below
-    }
-}
-
-/// The key choice; Fn adds Input Monitoring and the 🌐 setting.
-private struct DictationKeyStep: View {
-    @Binding var fnKeyConfirmed: Bool
-
-    var body: some View {
-        OnboardingPageText("Выберите клавишу, которую будете удерживать во время диктовки. Изменить её можно в настройках.")
-        Form {
-            DictationKeySections(fnKeyConfirmed: $fnKeyConfirmed)
-        }
-        .formStyle(.grouped)
-        .contentMargins(.horizontal, 0, for: .scrollContent)
-    }
-}
-
-private struct LanguagesStep: View {
-    var body: some View {
-        Form {
-            LanguagePacksSection()
-            // One bar for the whole wait (downloads, then the dictation recognizer); per-model detail lives in
-            // Settings → Модели.
-            SetupProgressSection()
-        }
-        .formStyle(.grouped)
-        .contentMargins(.horizontal, 0, for: .scrollContent)
-    }
-}
-
-/// Consent to anonymous technical metrics: two equal choices, nothing selected by default (undecided sends nothing).
+/// Consent to anonymous technical metrics, as Setup Assistant's «Аналитика»: two equal choices, nothing selected by
+/// default (undecided sends nothing).
 private struct MetricsStep: View {
     @State private var showsPayload = false
 
     var body: some View {
-        OnboardingPageText("Разрешите Soroka отправлять обезличенные технические метрики. Так мы узнаем, как быстро Soroka работает на разных Mac, и сможем её ускорить.")
-        Form {
-            Section {
-                Text(TelemetryCopy.explanation)
-                TelemetryChoiceButtons()
-                Button("Что отправляется…") { showsPayload = true }
-            } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(TelemetryCopy.neverSent)
-                    Text("Изменить решение можно в Настройках → О программе.")
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            TelemetryChoiceButtons()
+            VStack(alignment: .leading, spacing: 6) {
+                Text(TelemetryCopy.neverSent)
+                Text("Изменить решение можно в Настройках → О программе.")
             }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            Button("Что отправляется…") { showsPayload = true }
+                .buttonStyle(.link)
         }
-        .formStyle(.grouped)
-        .contentMargins(.horizontal, 0, for: .scrollContent)
         .sheet(isPresented: $showsPayload) { TelemetryPayloadView() }
         .onAppear { Telemetry.shared.asked = true } // offered once: no launch prompt later
     }
@@ -344,37 +438,33 @@ private struct TryItStep: View {
 
     var body: some View {
         @Bindable var model = model
-        let key = model.dictationKey.name
-        OnboardingPageText("Нажмите в поле, удерживайте \(key) и скажите что-нибудь. Текст появится, пока вы говорите. Отпустите \(key), чтобы закончить.")
-        TextEditor(text: $model.tryItText)
-            .font(.title3)
-            .focused($focused)
-            .scrollContentBackground(.hidden)
-            .padding(10)
-            .background(.background.secondary, in: .rect(cornerRadius: 12))
-            .overlay(alignment: .topLeading) {
-                if model.tryItText.isEmpty {
-                    Text("Например: «Привет, это проверка диктовки»")
-                        .font(.title3).foregroundStyle(.tertiary)
-                        .padding(.horizontal, 15).padding(.vertical, 10)
-                        .allowsHitTesting(false)
+        VStack(alignment: .leading, spacing: 10) {
+            TextEditor(text: $model.tryItText)
+                .font(.title3)
+                .focused($focused)
+                .scrollContentBackground(.hidden)
+                .padding(10)
+                .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: ChoiceTileMetrics.cornerRadius))
+                .overlay(alignment: .topLeading) {
+                    if model.tryItText.isEmpty {
+                        Text("Например: «Привет, это проверка диктовки»")
+                            .font(.title3).foregroundStyle(.tertiary)
+                            .padding(.horizontal, 15).padding(.vertical, 10)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .frame(height: 130)
+            HStack(alignment: .firstTextBaseline) {
+                DictationStatus(phase: model.phase)
+                Spacer()
+                if !model.tryItText.isEmpty {
+                    Button("Очистить") { model.tryItText = "" }.controlSize(.small)
                 }
             }
-            .frame(minHeight: 140)
-            .padding(.horizontal, 20)
-        HStack(alignment: .firstTextBaseline) {
-            DictationStatus(phase: model.phase)
-            Spacer()
-            if !model.tryItText.isEmpty {
-                Button("Очистить") { model.tryItText = "" }.controlSize(.small)
-            }
+            // The same wait as on «Языки» (downloads still running, or the recognizer being prepared), then the quiet
+            // background line once dictation works.
+            SetupStatusLine()
         }
-        .padding(.horizontal, 20)
-        // The same wait as on «Языки» (downloads still running, or the recognizer being prepared), then the quiet
-        // background line once dictation works.
-        SetupStatusLine()
-            .frame(maxWidth: 420, alignment: .leading)
-            .padding(.horizontal, 20)
         .onAppear {
             model.tryItActive = true
             focused = true
@@ -407,8 +497,8 @@ struct DictationStatus: View {
         .environment(AppModel(autoStart: false))
 }
 
-#Preview("Микрофон") {
-    OnboardingView(initialStep: .microphone)
+#Preview("Языки") {
+    OnboardingView(initialStep: .languages)
         .environment(AppModel(autoStart: false))
 }
 
@@ -417,8 +507,31 @@ struct DictationStatus: View {
         .environment(AppModel(autoStart: false))
 }
 
-#Preview("Языки") {
-    OnboardingView(initialStep: .languages)
+#Preview("Разрешения") {
+    OnboardingView(initialStep: .permissions)
+        .environment(AppModel(autoStart: false))
+}
+
+#Preview("Разрешения: не выдано") {
+    let model = AppModel(autoStart: false)
+    model.micStatus = .denied
+    return OnboardingView(initialStep: .permissions)
+        .environment(model)
+}
+
+#Preview("Клавиша: Fn не настроена") {
+    let model = AppModel(autoStart: false)
+    model.dictationKey = .fn
+    return OnboardingView(initialStep: .dictationKey)
+        .environment(model)
+}
+
+#Preview("Языки: нет сети") {
+    let delivery = ModelDelivery.preview(activity: .failed(DeliveryError.offline.localizedDescription))
+    return OnboardingPage(step: .languages) { LanguageTilesSection(delivery: delivery) }
+        .frame(width: OnboardingLayout.window.width, height: OnboardingLayout.window.height, alignment: .top)
+        .background(.background)
+        .ignoresSafeArea(.container, edges: .top)
         .environment(AppModel(autoStart: false))
 }
 

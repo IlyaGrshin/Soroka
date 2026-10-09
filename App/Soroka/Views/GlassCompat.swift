@@ -31,6 +31,17 @@ extension View {
         }
     }
 
+    /// A bar pinned to the bottom of a scroll view: `safeAreaBar` on macOS 26+ (the scroll edge effect blurs the
+    /// content under it); on macOS 15 a `safeAreaInset` on the window background, so content never shows through.
+    @ViewBuilder
+    func bottomBar(@ViewBuilder _ bar: () -> some View) -> some View {
+        if #available(macOS 26, *) {
+            safeAreaBar(edge: .bottom, spacing: 0, content: bar)
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0) { bar().background(.background) }
+        }
+    }
+
     /// `scrollEdgeEffectStyle(.soft, for: edges)` on macOS 26+; macOS 15 has no scroll edge effect (plain edge).
     @ViewBuilder
     func softScrollEdge(_ edges: Edge.Set) -> some View {

@@ -49,16 +49,16 @@
     "%@ · осталось %@" : {
       "comment" : "Elapsed · time left",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · осталось %2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ · %2$@ left"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · осталось %2$@"
           }
         }
       }
@@ -76,16 +76,16 @@
     },
     "%@ звука · обычно %@ на этом Mac" : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ звука · обычно %2$@ на этом Mac"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ of audio · usually %2$@ on this Mac"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ звука · обычно %2$@ на этом Mac"
           }
         }
       }
@@ -93,16 +93,16 @@
     "%@ из %@" : {
       "comment" : "Downloaded of total, e.g. «12 MB of 80 MB»",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ из %2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ of %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ из %2$@"
           }
         }
       }
@@ -171,12 +171,6 @@
         "ru" : {
           "variations" : {
             "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld звонок"
-                }
-              },
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
@@ -187,6 +181,12 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld звонков"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld звонок"
                 }
               },
               "other" : {
@@ -203,16 +203,16 @@
     "%lld из %lld" : {
       "comment" : "Find in call: current match of total",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld из %2$lld"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld из %2$lld"
           }
         }
       }
@@ -246,6 +246,7 @@
       }
     },
     "P50: медиана, P95: 95-й перцентиль, в миллисекундах. Красным отмечены значения выше бюджета. Замеры остаются на этом Mac." : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -253,8 +254,7 @@
             "value" : "P50 is the median, P95 the 95th percentile, in milliseconds. Values over budget are red. Measurements stay on this Mac."
           }
         }
-      },
-      "extractionState" : "stale"
+      }
     },
     "P50: медиана, P95: 95-й перцентиль. Красным отмечены значения выше бюджета. Замеры остаются на этом Mac: экспорт сохраняет только числа, без текста и звука." : {
       "localizations" : {
@@ -336,6 +336,16 @@
         }
       }
     },
+    "Soroka нужен доступ к микрофону, чтобы слышать вас, и Универсальный доступ, чтобы вставлять текст в поля." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka needs access to the microphone to hear you, and Accessibility to type text into fields."
+          }
+        }
+      }
+    },
     "Soroka реагирует только на клавишу Fn и не видит, что вы печатаете." : {
       "localizations" : {
         "en" : {
@@ -379,16 +389,16 @@
     },
     "n = %lld · бюджет P95 %@" : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "n = %1$lld · бюджет P95 %2$@"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "n = %1$lld · P95 budget %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "n = %1$lld · бюджет P95 %2$@"
           }
         }
       }
@@ -754,6 +764,16 @@
         }
       }
     },
+    "Выберите языки диктовки и звонков. Модели скачаются один раз и дальше работают без сети." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the languages for dictation and calls. The models download once and then work offline."
+          }
+        }
+      }
+    },
     "Выберите языки, на которых будете диктовать и созваниваться. Модели скачиваются один раз и дальше работают на этом Mac без сети." : {
       "localizations" : {
         "en" : {
@@ -860,16 +880,16 @@
     },
     "Готово %lld из %lld" : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Готово %1$lld из %2$lld"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld of %2$lld ready"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Готово %1$lld из %2$lld"
           }
         }
       }
@@ -1636,6 +1656,16 @@
         }
       }
     },
+    "Иначе при удержании Fn macOS откроет эмодзи или сменит язык. В настройках **Клавиатура** выберите «действие не требуется»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otherwise holding Fn opens emoji or switches the input source. In **Keyboard** settings, choose “Do Nothing”."
+          }
+        }
+      }
+    },
     "Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку. Откройте **Клавиатура** и в пункте «Нажатие клавиши 🌐» (или «Нажатие клавиши Fn») выберите «действие не требуется»." : {
       "localizations" : {
         "en" : {
@@ -2053,18 +2083,29 @@
         }
       }
     },
+    "Нажмите в поле, удерживайте %@ и скажите что-нибудь. Отпустите клавишу, чтобы закончить." : {
+      "comment" : "The argument is the dictation key, e.g. «Fn» or «right ⌥»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click in the field, hold %@ and say something. Release the key to finish."
+          }
+        }
+      }
+    },
     "Нажмите в поле, удерживайте %@ и скажите что-нибудь. Текст появится, пока вы говорите. Отпустите %@, чтобы закончить." : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Нажмите в поле, удерживайте %1$@ и скажите что-нибудь. Текст появится, пока вы говорите. Отпустите %2$@, чтобы закончить."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Click in the field, hold %1$@ and say something. Text appears while you speak. Release %2$@ to finish."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Нажмите в поле, удерживайте %1$@ и скажите что-нибудь. Текст появится, пока вы говорите. Отпустите %2$@, чтобы закончить."
           }
         }
       }
@@ -2502,16 +2543,16 @@
     "Определяю язык реплик · %lld из %lld" : {
       "comment" : "Post-call stage",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Определяю язык реплик · %1$lld из %2$lld"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Detecting languages · %1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Определяю язык реплик · %1$lld из %2$lld"
           }
         }
       }
@@ -2523,6 +2564,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Freed after the temporary CPU model, MB"
+          }
+        }
+      }
+    },
+    "Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Микрофон** и включите Soroka." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open **System Settings** → **Privacy & Security** → **Microphone** and turn on Soroka."
+          }
+        }
+      }
+    },
+    "Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Мониторинг ввода** и включите Soroka." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open **System Settings** → **Privacy & Security** → **Input Monitoring** and turn on Soroka."
           }
         }
       }
@@ -2910,16 +2971,16 @@
     "Повторная попытка %lld через %@…" : {
       "comment" : "Download retry: attempt number, then the wait, e.g. «4 s»",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Повторная попытка %1$lld через %2$@…"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retry %1$lld in %2$@…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Повторная попытка %1$lld через %2$@…"
           }
         }
       }
@@ -3319,6 +3380,16 @@
         }
       }
     },
+    "Раз в день Soroka может отправлять обезличенные замеры скорости. Так мы узнаем, где её ускорить." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once a day, Soroka can send anonymous speed measurements. They show us where to make it faster."
+          }
+        }
+      }
+    },
     "Раз в день Soroka проверяет, есть ли новая версия, и предлагает установить её. Бета-версии выходят раньше, но могут работать нестабильно." : {
       "localizations" : {
         "en" : {
@@ -3351,6 +3422,7 @@
       }
     },
     "Разрешения" : {
+      "comment" : "Onboarding step",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -3377,6 +3449,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Allow Soroka to send anonymous technical metrics. They show how fast Soroka runs on different Macs, so we can make it faster."
+          }
+        }
+      }
+    },
+    "Разрешить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow"
           }
         }
       }
@@ -3455,16 +3537,16 @@
     "Распознаю реплики (%@) · %lld из %lld" : {
       "comment" : "Post-call stage; the first argument is a language code, RU or EN",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Распознаю реплики (%1$@) · %2$lld из %3$lld"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recognizing lines (%1$@) · %2$lld of %3$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Распознаю реплики (%1$@) · %2$lld из %3$lld"
           }
         }
       }
@@ -3472,16 +3554,16 @@
     "Распознаю реплики · %lld из %lld" : {
       "comment" : "Post-call stage",
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Распознаю реплики · %1$lld из %2$lld"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recognizing lines · %1$lld of %2$lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Распознаю реплики · %1$lld из %2$lld"
           }
         }
       }
@@ -3658,6 +3740,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS will now ask for permission. Click “Allow”."
+          }
+        }
+      }
+    },
+    "Скачается %@ вместе с моделями пауз в речи и собеседников." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will download, including the speech pause and speaker models."
           }
         }
       }
@@ -4235,12 +4327,6 @@
         "ru" : {
           "variations" : {
             "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Удалить %lld звонок"
-                }
-              },
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
@@ -4251,6 +4337,12 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "Удалить %lld звонков"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Удалить %lld звонок"
                 }
               },
               "other" : {
@@ -4356,12 +4448,32 @@
         }
       }
     },
+    "Удерживайте её, пока говорите. Изменить клавишу можно в настройках." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold it while you speak. You can change the key in Settings."
+          }
+        }
+      }
+    },
     "Удерживайте клавишу и говорите: текст появляется в любом поле по ходу речи. Ещё Soroka расшифровывает звонки и показывает субтитры." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold a key and speak: text appears in any field as you talk. Soroka also transcribes calls and shows captions."
+          }
+        }
+      }
+    },
+    "Удерживайте клавишу и говорите: текст появляется в любом поле. Всё работает на этом Mac." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold a key and speak: the text appears in any field. Everything runs on this Mac."
           }
         }
       }
@@ -4430,32 +4542,32 @@
     },
     "Установлено %lld из %lld, всего %@." : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Установлено %1$lld из %2$lld, всего %3$@."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld of %2$lld installed, %3$@ in total."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Установлено %1$lld из %2$lld, всего %3$@."
           }
         }
       }
     },
     "Установлено %lld из %lld." : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Установлено %1$lld из %2$lld."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld of %2$lld installed."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Установлено %1$lld из %2$lld."
           }
         }
       }

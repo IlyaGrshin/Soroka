@@ -1,13 +1,13 @@
 import SorokaDelivery
 import SwiftUI
 
-/// Language selection with sizes, download progress and errors: onboarding «Языки» and Settings → Модели.
+/// Language selection with sizes, download progress and errors: Settings → Модели (onboarding uses
+/// `LanguageTilesSection`).
 struct LanguagePacksSection: View {
     @Environment(AppModel.self) private var model
     /// `ModelDelivery.shared`; previews pass `ModelDelivery.preview(…)`.
     var delivery = ModelDelivery.shared
-    /// Settings shows installed state, updates, an explicit Apply for removals and a bar per pack. Onboarding shows
-    /// one bar for the whole setup instead (`SetupProgressSection`).
+    /// Settings shows installed state, updates, an explicit Apply for removals and a bar per pack.
     var showsManagement = false
 
     var body: some View {
@@ -227,6 +227,94 @@ private struct ErrorRow: View {
             Spacer()
             Button("Повторить", action: retry)
         }
+    }
+}
+
+// MARK: - Onboarding
+
+/// Onboarding «Языки»: a large tile per language (multi-select, Setup Assistant style), one status line (what the
+/// selection downloads, all installed, or an error with a retry) and the running setup in one line. «Продолжить»
+/// starts the download (`startIfNeeded`); it goes on in the background during the next steps.
+struct LanguageTilesSection: View {
+    @Environment(AppModel.self) private var model
+    var delivery = ModelDelivery.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: ChoiceTileMetrics.gap) {
+                ForEach(delivery.languagePacks) { pack in // 2 × 204 + 9 = 417 of the 450 pt column
+                    tile(pack)
+                }
+            }
+            status
+            SetupStatusLine()
+        }
+        .font(.callout)
+        .task { await delivery.refresh() }
+        .onChange(of: delivery.installed) { model.refreshSetup() }
+    }
+
+    private func tile(_ pack: PackSpec) -> some View {
+        let selected = !Set(pack.languages).isDisjoint(with: delivery.selection)
+        let code = pack.languages.first ?? pack.id
+        return ChoiceTile(title: Self.endonym(code), selected: selected, showsCheckbox: true) {
+            if selected { delivery.selection.subtract(pack.languages) } else { delivery.selection.formUnion(pack.languages) }
+        } art: {
+            // A greeting in the language itself (not translated).
+            Text(verbatim: code == "ru" ? "Привет" : "Hello")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(.primary.opacity(0.8))
+        } detail: {
+            PackStatus(id: pack.id, delivery: delivery)
+        }
+        .disabled(delivery.isRunning)
+    }
+
+    /// One state at a time: nothing chosen, the retry notice while running, all installed, an error with a retry,
+    /// or what «Продолжить» will download.
+    @ViewBuilder private var status: some View {
+        let download = delivery.estimatedDownload(delivery.selection)
+        if delivery.selection.isEmpty {
+            Text("Выберите хотя бы один язык").foregroundStyle(.secondary)
+        } else if delivery.isRunning {
+            if let notice = delivery.notice {
+                Label(notice, systemImage: "arrow.clockwise").foregroundStyle(.secondary)
+            }
+        } else if delivery.plan(delivery.selection)?.steps.isEmpty ?? (download == 0) {
+            SetupStatusLabel(state: .done, localized: "Всё установлено")
+        } else if case .failed(let message) = delivery.activity {
+            ErrorRow(message: message) { delivery.apply() }
+        } else if let message = delivery.manifestState.failureText {
+            ErrorRow(message: message) { Task { await delivery.refresh(force: true) } }
+        } else {
+            downloadLine(download)
+        }
+    }
+
+    private func downloadLine(_ download: Int64) -> some View {
+        let size = (delivery.sizesAreExact ? "" : "≈\u{00A0}") + download.fileSize
+        return Text("Скачается \(size) вместе с моделями пауз в речи и собеседников.")
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The language in its own name: «Русский», «English».
+    static func endonym(_ code: String) -> String {
+        let locale = Locale(identifier: code)
+        return locale.localizedString(forLanguageCode: code)?.capitalized(with: locale) ?? code
+    }
+
+    /// «Продолжить» on «Языки»: downloads what the selection is missing. Nothing when the selection is empty or
+    /// installed, a run is going or paused (from the menu), or the plan would only remove packs (unticking an
+    /// installed language here should not delete it on the way to the next step).
+    static func startIfNeeded(_ delivery: ModelDelivery = .shared) {
+        guard !delivery.selection.isEmpty, delivery.unavailableReason == nil else { return }
+        switch delivery.activity {
+        case .running, .paused: return
+        case .idle, .failed: break
+        }
+        if let plan = delivery.plan(delivery.selection), plan.steps.isEmpty { return }
+        delivery.apply()
     }
 }
 
