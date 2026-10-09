@@ -80,6 +80,12 @@ soroka-bench runner-load --model <x.mlmodelc> --compute ane [--per-function 0 --
 # SOROKA_COREML_FAST_BUCKET_SECONDS=<n> moves the offline-bucket threshold (default 5); a fresh binary name per cold run
 soroka-bench step-profile --model <…_step_fp16.mlmodelc> [--aimodel <…_step_fp16.aimodel>] [--burst 30 --idle 20]
                           [--functions decoder,joint] [--stateful 1]   # where an RNN-T decoder step's time goes (Core ML vs Core AI)
+soroka-bench step-profile --model <…_step_fp16.mlmodelc> --aimodel <…_step_fp16.aimodel> --ab 1 [--layers 2 --hidden 640]
+                          [--rounds 4 --burst 30 --idle 20]   # decoder + joint on both runtimes in one process, blocks A B B A
+soroka-bench runtime-parity --kind diar --dir <nemotron_diar> --manifest manifests/diar_ytru.jsonl [--limit 4 --seconds 120]
+                            [--chunk-ms 100 --gap-ms 100]   # Nemotron step on both runtimes per file + frame agreement
+#   --kind encoder [--functions encoder_stream_560ms --gap-ms 560]; --kind turn prints model vs front end per runtime
+#   one-session A/B of all models: plan.md «Core AI против Core ML: сравнение в одной сессии»
 # language ID (RU/EN) from the recognizers' confidence: features + cascade decision on 0.5/1/2/3 s of speech
 python3 scripts/make_codeswitch_set.py               # RU sentences with English terms (Milena) → manifests/tts_codeswitch_ru.jsonl
 soroka-bench lid --ru-model <gigaam e2e_rnnt> --step-dir <…_fused> --en-model <parakeet_unified_en_pal6.aimodel> \

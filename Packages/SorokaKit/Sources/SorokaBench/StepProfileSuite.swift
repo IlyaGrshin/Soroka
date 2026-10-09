@@ -44,6 +44,11 @@ enum StepProfileSuite {
         let hidden = args.int("hidden", default: 320)
         print(String(format: "step-profile: %@, %d calls%@", url.lastPathComponent, timing.calls,
                      timing.burst > 0 ? String(format: ", bursts of %d with %d ms idle", timing.burst, timing.idle) : ""))
+        if #available(macOS 27, *), args.int("ab", default: 0) == 1, let aimodel = args.string("aimodel") {
+            return try await runtimeAB(mlmodel: url, aimodel: URL(filePath: aimodel), hidden: hidden,
+                                       layers: args.int("layers", default: 1), durations: args.int("durations", default: 0) == 1,
+                                       rounds: args.int("rounds", default: 4), timing)
+        }
         if let functions = args.string("functions") {
             for function in functions.split(separator: ",").map(String.init) { try await zeroInputs(url, function, timing) }
             return
@@ -101,6 +106,76 @@ enum StepProfileSuite {
         let options = MLPredictionOptions()
         options.outputBackings = ["decoder_out": try CoreMLProbeArrays.zeros([1, hidden as NSNumber], .float16)]
         try await timing.measure("stateful decoder") { _ = try model.prediction(from: provider, using: state, options: options) }
+    }
+
+    /// `--ab 1 --aimodel <…_step_fp16.aimodel> [--layers 2 --hidden 640 --durations 1] [--rounds 4]`: raw `decoder` and
+    /// `joint` calls (zero inputs, CPU, as the step sessions load them) on Core ML vs Core AI in one process, in rounds
+    /// ordered A B B A … (`calls / rounds` per block). Core ML: `prediction` into preallocated output backings; Core AI:
+    /// `call` with `NDArray`s (decoder h/c fed back). Model call only: no state copy, no logits conversion.
+    /// GigaAM: `--layers 1 --hidden 320`; Parakeet: `--layers 2 --hidden 640 --durations 1`.
+    @available(macOS 27, *)
+    static func runtimeAB(mlmodel: URL, aimodel: URL, hidden: Int, layers: Int, durations: Bool, rounds: Int,
+                          _ timing: Timing) async throws {
+        func arrays(_ features: [String: MLFeatureDescription]) throws -> [String: MLMultiArray] {
+            try features.compactMapValues { feature in
+                try feature.multiArrayConstraint.map { try CoreMLProbeArrays.zeros($0.shape, $0.dataType) }
+            }
+        }
+        var ml: [String: (MLModel, MLFeatureProvider, MLPredictionOptions)] = [:]
+        for function in ["decoder", "joint"] {
+            let model = try await load(mlmodel, function)
+            let provider = try MLDictionaryFeatureProvider(
+                dictionary: try arrays(model.modelDescription.inputDescriptionsByName).mapValues { MLFeatureValue(multiArray: $0) })
+            let options = MLPredictionOptions()
+            options.outputBackings = try arrays(model.modelDescription.outputDescriptionsByName)
+            ml[function] = (model, provider, options)
+        }
+        let runner = try await CoreAIRunner(url: aimodel, computeUnit: .cpu, only: ["decoder", "joint"])
+        var h = NDArray.copying([Float16](repeating: 0, count: layers * hidden), shape: [layers, 1, hidden], scalarType: .float16)
+        var c = h
+        let token = NDArray(scalars: [Int32(5)], shape: [1, 1])
+        var decoderOut = try await runner.call("decoder", ["token": token, "h": h, "c": c],
+                                               outputs: ["decoder_out", "h_out", "c_out"])[0]
+        let frame = NDArray.copying([Float16](repeating: 0.01, count: hidden), shape: [1, hidden], scalarType: .float16)
+        let jointOutputs = durations ? ["token_logits", "duration_logits"] : ["token_logits"]
+        func coreAI(_ function: String) async throws {
+            if function == "decoder" {
+                let out = try await runner.call("decoder", ["token": token, "h": h, "c": c], outputs: ["decoder_out", "h_out", "c_out"])
+                (decoderOut, h, c) = (out[0], out[1], out[2])
+            } else {
+                _ = try await runner.call("joint", ["encoder_frame": frame, "decoder_out": decoderOut], outputs: jointOutputs)
+            }
+        }
+        func coreML(_ function: String) throws {
+            let (model, provider, options) = ml[function]!
+            _ = try model.prediction(from: provider, options: options)
+        }
+        let perBlock = max(1, timing.calls / rounds)
+        print(String(format: "runtime A/B: %d rounds × %d calls per runtime and function%@", rounds, perBlock,
+                     timing.burst > 0 ? String(format: ", bursts of %d with %d ms idle", timing.burst, timing.idle) : ""))
+        for function in ["decoder", "joint"] {
+            for _ in 0..<200 { try coreML(function); try await coreAI(function) } // warm
+            var times: [String: [Double]] = ["coreml": [], "coreai": []]
+            var blockP50: [String: [Double]] = ["coreml": [], "coreai": []]
+            for round in 0..<rounds {
+                let order = round % 2 == 0 ? ["coreai", "coreml"] : ["coreml", "coreai"]
+                for name in order {
+                    var block: [Double] = []
+                    for i in 0..<perBlock {
+                        if timing.burst > 0, i % timing.burst == 0 { try await Task.sleep(for: .milliseconds(timing.idle)) }
+                        let t0 = Timestamp.now()
+                        if name == "coreml" { try coreML(function) } else { try await coreAI(function) }
+                        block.append(t0.milliseconds(to: .now()) * 1000)
+                    }
+                    times[name]! += block
+                    blockP50[name]!.append(block.sorted()[block.count / 2])
+                }
+            }
+            for name in ["coreai", "coreml"] {
+                Timing.print("\(function) \(name == "coreai" ? "Core AI" : "Core ML")", times[name]!)
+                print("    P50 per block:", blockP50[name]!.map { String(format: "%.2f", $0) }.joined(separator: " "))
+            }
+        }
     }
 
     @available(macOS 27, *)

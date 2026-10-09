@@ -133,7 +133,9 @@ enum RuntimeParityModels {
         let calls = args.int("calls", default: 50)
         let gap = args.int("gap-ms", default: 0)
         var summary: [String: Any] = ["loadMs": ["coreai": aiLoad, "coreml": mlLoad]]
-        for function in coreML.functionNames where coreAI.functionNames.contains(function) {
+        // --functions a,b: only these (e.g. the streaming window at the captions cadence, --gap-ms 560).
+        let wanted = args.string("functions").map { Set($0.split(separator: ",").map(String.init)) }
+        for function in coreML.functionNames where coreAI.functionNames.contains(function) && wanted?.contains(function) != false {
             var times: [String: [Double]] = ["coreai": [], "coreml": []]
             for _ in 0..<calls {
                 for (name, runner) in [("coreai", coreAI), ("coreml", coreML)] {
@@ -166,6 +168,62 @@ enum RuntimeParityModels {
         return [1, mels, t]
     }
 
+    // MARK: - Nemotron
+
+    /// `--kind diar --dir <nemotron_diar> --file nemotron_diar_very_low_pal6.aimodel --manifest diar_ytru.jsonl
+    /// [--limit 4] [--seconds 120] [--chunk-ms 100 --gap-ms 0]`: each file streamed through both runtimes in turn
+    /// (order alternates per file), `--chunk-ms` feeds (the tap's 100 ms chunks) with `--gap-ms` idle after each
+    /// (live cadence); per-runtime step latency (`diarization.nemotron_step_ms`) and the share of 10 ms frames ×
+    /// speakers whose activity (> 0.5) agrees.
+    static func diar(_ args: Arguments) async throws {
+        let dir = URL(filePath: try args.require("dir"))
+        let file = args.string("file", default: "nemotron_diar_very_low_pal6.aimodel")
+        let (coreAI, aiLoad) = try await loaded(.coreAI) { try await NemotronDiarizer(directory: dir, file: file, computeUnit: .neuralEngine) }
+        let (coreML, mlLoad) = try await loaded(.coreML) { try await NemotronDiarizer(directory: dir, file: file, computeUnit: .neuralEngine) }
+        print(String(format: "load: Core AI %.0f ms, Core ML %.0f ms", aiLoad, mlLoad))
+        let chunk = Int(args.double("chunk-ms", default: 100) * 16)
+        let gap = args.int("gap-ms", default: 0)
+        let seconds = args.double("seconds", default: 0)
+        var steps: [String: [Double]] = ["coreai": [], "coreml": []]
+        var agree = 0, total = 0
+        let manifest = URL(filePath: try args.require("manifest"))
+        let entries = try String(contentsOf: manifest, encoding: .utf8).split(whereSeparator: \.isNewline)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            .map { try JSONDecoder().decode(DiarizeSuite.Item.self, from: Data($0.utf8)) }
+            .prefix(args.int("limit", default: 4))
+        for (index, item) in entries.enumerated() {
+            var audio = try AudioFileLoader.load(manifest.deletingLastPathComponent().appending(path: item.audio))
+            if seconds > 0 { audio = Array(audio.prefix(Int(seconds * 16_000))) }
+            var activity: [String: [[Float]]] = [:]
+            let order = index % 2 == 0 ? [("coreai", coreAI), ("coreml", coreML)] : [("coreml", coreML), ("coreai", coreAI)]
+            for (name, model) in order {
+                let stream = try model.makeStream()
+                for start in stride(from: 0, to: audio.count, by: chunk) {
+                    PerfRecorder.shared.reset()
+                    _ = try await stream.feed(Array(audio[start..<min(start + chunk, audio.count)]))
+                    if let step = PerfRecorder.shared.snapshot()["diarization.nemotron_step_ms"] { steps[name]!.append(step.max) }
+                    if gap > 0 { try await Task.sleep(for: .milliseconds(gap)) }
+                }
+                _ = try await stream.finish()
+                activity[name] = stream.activity
+            }
+            for (a, b) in zip(activity["coreai"]!, activity["coreml"]!) {
+                for (x, y) in zip(a, b) {
+                    total += 1
+                    if (x > 0.5) == (y > 0.5) { agree += 1 }
+                }
+            }
+            print(String(format: "%@: %.0f s, steps so far Core AI P50 %.2f, Core ML P50 %.2f ms", item.id,
+                         Double(audio.count) / 16_000, percentile(steps["coreai"]!, 0.5), percentile(steps["coreml"]!, 0.5)))
+        }
+        let p = steps.mapValues { ["p50": percentile($0, 0.5), "p95": percentile($0, 0.95), "n": Double($0.count)] }
+        print(String(format: "step P50 / P95: Core AI %.2f / %.2f ms, Core ML %.2f / %.2f ms (%d / %d steps); frames agree %.4f %%",
+                     p["coreai"]!["p50"]!, p["coreai"]!["p95"]!, p["coreml"]!["p50"]!, p["coreml"]!["p95"]!,
+                     steps["coreai"]!.count, steps["coreml"]!.count, 100 * Double(agree) / Double(max(1, total))))
+        try write(["loadMs": ["coreai": aiLoad, "coreml": mlLoad], "stepMs": p,
+                   "frameAgreement": Double(agree) / Double(max(1, total))], args, suite: "runtime-parity-diar")
+    }
+
     // MARK: - Smart Turn
 
     static func turn(_ args: Arguments) async throws {
@@ -187,16 +245,32 @@ enum RuntimeParityModels {
         // Warm latency: one clip's last 8 s, `calls` runs alternating runtimes.
         let calls = args.int("calls", default: 200)
         var aiTimes: [Double] = [], mlTimes: [Double] = []
+        // Per call: the detector's own split (`smart_turn.frontend_ms`: Swift features, the same code on both
+        // runtimes; `smart_turn.model_ms`: the model call), read back from a recorder reset before each call.
+        var parts: [String: [Double]] = [:]
+        func split(_ name: String) {
+            let snapshot = PerfRecorder.shared.snapshot()
+            for part in ["frontend", "model"] {
+                if let value = snapshot["smart_turn.\(part)_ms"]?.max { parts["\(name).\(part)", default: []].append(value) }
+            }
+        }
         if let (item, manifest) = clips.first {
             let audio = try AudioFileLoader.load(item.audioURL(relativeTo: manifest))
             for _ in 0..<calls {
+                PerfRecorder.shared.reset()
                 var t = Timestamp.now()
                 _ = try await coreAI.completionProbability(audio)
                 aiTimes.append(t.milliseconds(to: .now()))
+                split("coreai")
+                PerfRecorder.shared.reset()
                 t = Timestamp.now()
                 _ = try await coreML.completionProbability(audio)
                 mlTimes.append(t.milliseconds(to: .now()))
+                split("coreml")
             }
+        }
+        for (key, values) in parts.sorted(by: { $0.key < $1.key }) {
+            print(String(format: "  %@ P50 / P95 %.3f / %.3f ms", key, percentile(values, 0.5), percentile(values, 0.95)))
         }
         let diffs = zip(a, b).map { Double(abs($0 - $1)) }
         var agree: [String: Int] = [:]
@@ -212,6 +286,7 @@ enum RuntimeParityModels {
         try write(["clips": clips.count, "decisions": a.count, "maxAbsDiff": diffs.max() ?? 0,
                    "meanAbsDiff": diffs.reduce(0, +) / Double(max(1, diffs.count)), "agree": agree,
                    "loadMs": ["coreai": aiLoad, "coreml": mlLoad],
+                   "partsMs": parts.mapValues { ["p50": percentile($0, 0.5), "p95": percentile($0, 0.95)] },
                    "callMs": ["coreai": ["p50": percentile(aiTimes, 0.5), "p95": percentile(aiTimes, 0.95)],
                               "coreml": ["p50": percentile(mlTimes, 0.5), "p95": percentile(mlTimes, 0.95)]]],
                   args, suite: "runtime-parity-turn")

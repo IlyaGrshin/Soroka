@@ -30,6 +30,7 @@ enum RuntimeParitySuite {
         case "vad": return try await RuntimeParityModels.vad(args)
         case "turn": return try await RuntimeParityModels.turn(args)
         case "encoder": return try await RuntimeParityModels.encoder(args)
+        case "diar": return try await RuntimeParityModels.diar(args)
         default: break
         }
         let manifestURL = try ManifestItem.resolve(args.require("manifest"))
