@@ -42,6 +42,8 @@
 | Пунктуация F1, FLEURS‑ru (775) | 86.5 | — | `score.py` | `Bench/results/apple_dictation_1007/gigaam_pal6_v2`, 2026-10-07 (pal6_v2; машина делилась с другим агентом) |
 | Определение языка RU/EN (каскад, ~1300 фраз, 9 наборов) | 92.7 / 97.9 / 99.7 / 99.9 % на 0.5 / 1 / 2 / 3 с; счёт P50 18.5 / P95 70 мс | — | `soroka-bench lid …` → `lid_eval.py` | `plan.md` «Автоматический язык RU/EN», 2026-10-06 |
 | LID, русский с английскими терминами | 65 % на 1 с, 100 % на 2 с | — | то же, `tts_codeswitch_ru.jsonl` | то же |
+| Встроенный словарь дизайна и разработки: термины в точном написании / WER, `tts_it_ru` (90 фраз TTS, 140 терминов) | 58.6 % / 19.17 (без словаря 22.1 % / 29.60); слова-двойники не тронуты 8/8 сверх ошибок самой модели | — | `soroka-bench asr --engine gigaam-rnnt … --manifest Bench/manifests/tts_it_ru.jsonl --vocab builtin` → `score_it.py` | `Bench/results/vcx_it4_*`, 2026-10-09, `plan.md` «Встроенный словарь для дизайна и разработки» |
+| WER / CER со встроенным словарём (по умолчанию вкл.), FLEURS‑ru (775) / Golos farfield (1915) | 4.44 / 1.50; 5.75 / 1.99; декодер на фразу FLEURS P50 3.69 / 3.65 мс (без словаря 3.73 / 4.12, A B B A); замены 0.14 мс | — | то же + `--vocab builtin` → `score.py` | `Bench/results/vcx_fleurs_ru_test_*`, `vcx_golos_farfield_test_*`, `vcx_ab*`, 2026-10-09 |
 
 ### 1a. Диктовка в настоящем приложении (Soroka Dev, живые нажатия)
 

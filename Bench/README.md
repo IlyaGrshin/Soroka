@@ -22,6 +22,10 @@ uv run scripts/summarize_duel.py results/duel_ru --out results/summary_ru.md
 #   contextual biasing: --bias manifests/bias_terms_ru.txt [--bias-weight 3 --bias-slack 2 --bias-over-blank 1]
 python3 scripts/make_bias_set.py                     # rare-term TTS set → manifests/tts_bias_ru.jsonl
 uv run --with jiwer --with num2words scripts/score_bias.py results/<run> …   # term recall + WER
+#   built-in design/development vocabulary (as the app): --vocab builtin|bias|replace [--builtin-weight 1.25]
+#   [--replacements <"from → to" file>] (replacements are applied to each hypothesis; time in text.replace_ms)
+python3 scripts/make_it_set.py                       # IT/design TTS set (+ collision sentences) → manifests/tts_it_ru.jsonl
+uv run --with jiwer --with num2words scripts/score_it.py results/<run> … [-v]   # exact written-form term accuracy + WER
 # live captions (buffered streaming, simulated real time): WER of the committed text + latency/flicker/compute per hop
 soroka-bench asr-stream --model …/parakeet_unified_en_ane_pal6.mlmodelc --latency 560ms [--volatile 0|1] --manifest …  # EN
 soroka-bench asr-stream --engine gigaam-rnnt --model …/gigaam_v3_e2e_rnnt --step-dir …/gigaam_v3_e2e_rnnt_fused --hop 0.32 \
