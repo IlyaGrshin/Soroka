@@ -3,7 +3,7 @@
 //   python3 coldload.py <model.mlmodelc> [functions…]     # copies the binary under a fresh name = empty cache
 // Core ML caches the specialized program per process name (bundle ID for apps) and OS build:
 //   ~/Library/Caches/<process name>/com.apple.e5rt.e5bundlecache/<build>/<model hash>/<config hash>.bundle/H16G.bundle
-// so a binary under a new name has an empty cache (like Core AI's «runner-load под новым именем бинаря»).
+// so a binary under a new name has an empty cache.
 // Loads every function one after another (one ANE compile at a time), then once more (warm), then one prediction per
 // function. Prints one JSON line.
 import CoreML

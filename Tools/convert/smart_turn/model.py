@@ -1,4 +1,4 @@
-"""PyTorch Smart Turn v3.2 rebuilt from the fp32 ONNX weights (coreai venv: torch + transformers)."""
+"""PyTorch Smart Turn v3.2 rebuilt from the fp32 ONNX weights (torch + transformers: the coreml/ venv)."""
 
 import numpy as np
 import torch
@@ -37,8 +37,8 @@ class SmartTurn(nn.Module):
         hidden = self.encoder(input_features=input_features).last_hidden_state  # [1, 400, 384]
         weights = torch.softmax(self.pool_attention(hidden), dim=1)
         pooled = torch.sum(hidden * weights, dim=1, keepdim=True)  # [1, 1, 384]
-        # Rank-3 on purpose: the rank-2 Linear→GELU→Linear(64→1) chain fails to load on the CPU backend
-        # (AIModelError 1; cpu_bisect.py), the same ops on [1, 1, C] load and run fine.
+        # Rank-3 on purpose: the rank-2 Linear→GELU→Linear(64→1) chain failed to load on the Core AI CPU backend
+        # (RESULTS.md); the same ops on [1, 1, C] load and run fine, and the shipped Core ML model keeps this graph.
         return torch.sigmoid(self.classifier(pooled))[:, 0, :]
 
 

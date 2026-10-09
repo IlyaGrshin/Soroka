@@ -1,9 +1,9 @@
-"""Silero VAD v6 -> Core ML, production asset of the macOS 26 path (promoted from ../coreml_probe, 2026-10-09).
+"""Silero VAD v6 -> Core ML: the shipped VAD model of the `core` pack (promoted from ../coreml_probe, 2026-10-09).
 
     uv run export.py            # -> out/silero_vad_v6_fp32_explicit.mlmodelc (+ .mlpackage), parity vs silero_vad.jit
 
-Same network and IO as the shipped Core AI asset `silero_vad_v6_fp32_explicit.aimodel` (../export.py `explicit`,
-../common.py), same base name so `ModelRuntime.asset(for:)` finds it next to the `.aimodel`:
+out/ = models/silero_vad/ of the pack (the model is the only file). Network: ../common.py (SileroVAD16k with explicit
+state, the IO of the Core AI asset it replaced in 0.2.5):
     main(audio f32 [1,576], state_in f32 [2,1,128]) -> prob f32 [1,1], state_out f32 [2,1,128]
 fp32 weights and compute (the probe: palettized or fp16 variants move probabilities on real speech; Core ML keeps
 the model on the CPU anyway, 39-46 us per window). Opset macOS 15; the `.mlmodelc` is compiled for macOS 26.0.

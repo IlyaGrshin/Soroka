@@ -1,5 +1,7 @@
 # Speaker diarization → Core AI: results
 
+> **0.2.5:** the Core AI runtime and this directory's exporter (`.aimodel`, coreai-torch / coreai-opt) were removed; only this record of the measurements remains. Everything below is historical.
+
 Two diarization stacks exported for the Core AI runtime (`coreai-torch 0.4.3`,
 `coreai-opt 0.3.0`, `coreai-core 1.0.0b3`, torch 2.13, pyannote.audio 4.0.7), on an Apple M4
 under macOS 27. Other heavy jobs were running at the same time, so all timings are indicative.

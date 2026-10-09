@@ -1,6 +1,6 @@
 """Score perf-dictation runs (segments.jsonl + perf.json) for end-of-utterance commits.
 
-    ../.venv/bin/python analyze.py --manifests <repo>/Bench/manifests <results root> [--examples]
+    uv run --project coreml analyze.py --manifests <repo>/Bench/manifests <results root> [--examples]
 
 Results root layout: <root>/<manifest stem>/<config>/<timestamp>-perf-dictation/{perf.json,segments.jsonl}.
 Per (set, config):

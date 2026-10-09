@@ -1,8 +1,8 @@
-"""Encoder outputs for a manifest, per clip: Core ML (this probe), PyTorch fp32 or Core AI (the shipped asset).
+"""Encoder outputs for a manifest, per clip: Core ML (a probe or the shipped model) or PyTorch fp32 (the reference).
 
     uv run encode.py coreml out/enc_pal6_16l_multi.mlmodelc --unit ne [--manifest …] [--limit N] [--max-seconds 5]
+    uv run encode.py coreml ../coreml/out/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc --unit ne --tag shipped_ne
     uv run encode.py torch                                                  # PyTorch fp32 reference (CPU)
-    ../../.venv/bin/python encode.py coreai ../out/e2e_rnnt_pal6_v2/gigaam_v3_e2e_rnnt_fp16_ane.aimodel --unit ane
 
 -> out/enc/<tag>/<id>.npy (fp32 [T', 320], valid frames only) + out/enc/<tag>/run.json (latency per bucket, load time).
 Features: the numpy GigaAM front end (common.log_mel; the Swift front end matches it). Each clip goes to the smallest
@@ -59,7 +59,8 @@ class CoreML:
     def fn(self, s: int):
         if s not in self.models:
             t0 = time.perf_counter()
-            multi = "multi" in Path(self.path).name
+            name = Path(self.path).name  # multifunction: the probe's *_multi and the shipped model
+            multi = "multi" in name or name.startswith("gigaam_v3_e2e_rnnt_fp16_ane")
             self.models[s] = self.ct.models.CompiledMLModel(
                 self.path, compute_units=self.unit, function_name=f"encoder_{s}s" if multi else None)
             self.load_s[s] = round(time.perf_counter() - t0, 3)
@@ -75,37 +76,10 @@ class CoreML:
         return call
 
 
-class CoreAI:
-    def __init__(self, path: str, unit: str):
-        import asyncio
-        from coreai.runtime import AIModel, ComputeUnitKind, NDArray, SpecializationOptions
-        self.NDArray, self.loop = NDArray, asyncio.new_event_loop()
-        opts = (SpecializationOptions.cpu_only() if unit == "cpu" else
-                SpecializationOptions.from_preferred_compute_unit_kind(ComputeUnitKind.neural_engine()))
-        t0 = time.perf_counter()
-        self.model = self.loop.run_until_complete(AIModel.load(path, specialization_options=opts))
-        self.load_s = {"asset": round(time.perf_counter() - t0, 3)}
-        self.fns = {}
-
-    def fn(self, s: int):
-        if s not in self.fns:
-            t0 = time.perf_counter()
-            self.fns[s] = self.model.load_function(f"encoder_{s}s")
-            self.load_s[s] = round(time.perf_counter() - t0, 3)
-        f = self.fns[s]
-
-        def call(x, n):
-            arrs = {"features": self.NDArray(np.ascontiguousarray(x)),
-                    "length": self.NDArray(np.array([n], np.int32))}
-            return self.loop.run_until_complete(f(arrs))["encoded"].numpy()
-        return call
-
-
 class Torch:
     def __init__(self, *_):
         import torch
-        from probe_buckets import LinearConv, linears_to_convs
-        from rnnt_common import Encoder, load_asr
+        from rnnt_common import Encoder, LinearConv, linears_to_convs, load_asr
         self.torch = torch
         asr, _ = load_asr()
         self.enc = Encoder(asr).eval()
@@ -122,7 +96,7 @@ class Torch:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("backend", choices=["coreml", "coreai", "torch"])
+    ap.add_argument("backend", choices=["coreml", "torch"])
     ap.add_argument("model", nargs="?")
     ap.add_argument("--unit", default="ne")
     ap.add_argument("--manifest", type=Path, default=MANIFEST)
@@ -136,7 +110,7 @@ def main() -> None:
         f"_max{args.max_seconds:g}s" if args.max_seconds else "")
     out = HERE / "out" / "enc" / tag
     out.mkdir(parents=True, exist_ok=True)
-    backend = {"coreml": CoreML, "coreai": CoreAI, "torch": Torch}[args.backend](args.model, args.unit)
+    backend = {"coreml": CoreML, "torch": Torch}[args.backend](args.model, args.unit)
     arrs = common.load_frontend_arrays()
     lat: dict[int, list[float]] = {}
     seen: dict[int, tuple] = {}

@@ -770,7 +770,7 @@ wheels = [
 ]
 
 [[package]]
-name = "soroka-coreml-probe-gigaam"
+name = "soroka-coreml-gigaam"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

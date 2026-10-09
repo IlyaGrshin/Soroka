@@ -3,13 +3,14 @@
     uv run export.py --buckets 5 [--layers 2] [--variants fp16 pal6]     # -> out/enc_<variant>_<L>l_<s>s.mlpackage/.mlmodelc
     uv run export.py --buckets 5 10 15 20 30 --variants pal6 --multi      # one multifunction package, weights shared
 
-Graph = ../palettize_rnnt.py `build pal6_v2`: rnnt_common.Encoder (pad-masked static bucket, int32 `length`, rotary
-attention in query blocks for 20/30 s, time-last masks) with every encoder nn.Linear and the joint's encoder projection
-as a 1x1 conv (probe_buckets.LinearConv). IO = the Core AI asset's encoder_<N>s function:
+Graph = the shipped pal6_v2 graph (built for the Core AI runtime then, removed in 0.2.5): rnnt_common.Encoder
+(pad-masked static bucket, int32 `length`, rotary attention in query blocks for 20/30 s, time-last masks) with every
+encoder nn.Linear and the joint's encoder projection as a 1x1 conv (rnnt_common.LinearConv). IO = that asset's
+encoder_<N>s function:
     features fp16 [1, 64, T_bucket], length int32 [1]  ->  encoded fp16 [1, 320, T'].
 pal6 = coremltools palettize_weights, k-means 6-bit, per_grouped_channel, group 16, weight threshold 1024 - the same
-settings as coreai_opt's palettize_weights in palettize_rnnt.py, and the same clustering code (kmeans1d for blocks with
->= 10k fp16 values, sklearn KMeans(random_state=0) otherwise), applied after conversion on fp16 weights.
+settings and the same clustering as the shipped (formerly Core AI) asset (kmeans1d for blocks with >= 10k fp16
+values, sklearn KMeans(random_state=0) otherwise), applied after conversion on fp16 weights.
 """
 
 from __future__ import annotations
@@ -28,8 +29,7 @@ import coremltools as ct  # noqa: E402
 import coremltools.optimize.coreml as cto  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
-from probe_buckets import LinearConv, linears_to_convs  # noqa: E402
-from rnnt_common import ATT_MAX_SCORES, BUCKETS, Encoder, load_asr  # noqa: E402
+from rnnt_common import ATT_MAX_SCORES, BUCKETS, Encoder, LinearConv, linears_to_convs, load_asr  # noqa: E402
 
 from coremltools.converters.mil import Builder as mb  # noqa: E402
 from coremltools.converters.mil.frontend.torch.ops import _get_inputs  # noqa: E402
@@ -56,7 +56,7 @@ TARGET = ct.target.macOS15
 def _attention_static(self, attn, x, cos, sin, key_bias):
     """rnnt_common.Encoder._attention with the frame count as a Python int. Under torch.jit.trace `x.shape[1]` is a
     traced value, so the original takes the unblocked branch; int() bakes the bucket's static T' into the graph and
-    restores the ATT_MAX_SCORES query blocks of the Core AI pal6_v2 asset (20 s: 2 blocks, 30 s: 5 blocks)."""
+    restores the ATT_MAX_SCORES query blocks of the shipped pal6_v2 asset (20 s: 2 blocks, 30 s: 5 blocks)."""
     t = int(x.shape[1])
     h, dk = attn.h, attn.d_k
     xr = x[0].view(t, h, dk)

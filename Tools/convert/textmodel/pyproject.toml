@@ -1,0 +1,17 @@
+[project]
+name = "soroka-textmodel-eval"
+version = "0.1.0"
+description = "Text model bake-off (dictation cleanup, call summaries) with PyTorch + transformers on MPS; was the qwen/ venv"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "torch==2.13.0",
+    "transformers==5.9.0",
+    "tokenizers",
+    "huggingface-hub",
+    "safetensors",
+    "numpy",
+    "jinja2",
+]
+
+[tool.uv]
+package = false

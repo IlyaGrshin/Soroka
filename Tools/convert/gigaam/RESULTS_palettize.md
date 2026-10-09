@@ -1,5 +1,7 @@
 # GigaAM-v3 e2e_rnnt: weight palettization for the Neural Engine
 
+> **0.2.5:** the Core AI exporter (`.aimodel`, coreai-torch / coreai-opt) was removed; the model ships as Core ML only (`coreml/export.py`, see `../README.md`). Numbers and commands below that concern `.aimodel` are historical; scripts they name may no longer exist.
+
 Goal: shrink the ANE encoder asset (`gigaam_v3_e2e_rnnt_fp16_ane.aimodel`, 423 MB, static buckets 5/10/15/20/30 s)
 without losing WER or ANE speed. Activations stay fp16; shapes stay static; only the weights are stored as k-means
 look-up tables (LUT). Script: `palettize_rnnt.py`. Apple M4, macOS 27.0 (26A428), coreai-opt 0.3.0, coreai-torch 0.4.3.

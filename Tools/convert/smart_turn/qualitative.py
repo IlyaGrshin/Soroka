@@ -1,7 +1,7 @@
 """P(complete) at every pause of the hesitation set, as the pipeline sees it: audio from the start of the
 dictation up to 0.2 s into the pause (torch fp32 rebuild = ONNX reference within 1e-5).
 
-    ../.venv/bin/python qualitative.py <repo>/Bench/manifests/turn_hesitant_ru.jsonl
+    uv run --project coreml qualitative.py <repo>/Bench/manifests/turn_hesitant_ru.jsonl
 """
 
 import json

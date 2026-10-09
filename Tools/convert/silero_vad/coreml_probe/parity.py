@@ -2,7 +2,7 @@
 
     uv run parity.py [--variants fp32 fp16 ...] [--units cpu ane gpu all] [--calls 2000]
 
-Audio: (a) the same 278 s synthetic mix ../parity.py built (../.cache/parity_windows.npy:
+Audio: (a) the 278 s synthetic mix of ../test_audio.py (cached in ../.cache/parity_windows.npy:
 TTS + Bench/data/tts + silence/noise/tones), and (b) real speech: 8 FLEURS ru + 8 FLEURS en
 clips from Bench/manifests plus Bench/data/tts/call_mic.wav, joined with 1 s of silence.
 Reference = original silero_vad.jit (fp32, CPU), streamed in 512-sample windows.
@@ -117,8 +117,8 @@ def main() -> None:
         return worker(args.worker[0], args.worker[1], args.calls, Path(args.worker[2]))
 
     CACHE.mkdir(parents=True, exist_ok=True)
-    synth = np.load(HERE.parent / ".cache" / "parity_windows.npy").astype(np.float32)
-    synth_audio = synth[:, CONTEXT:].reshape(-1)
+    from test_audio import synth_audio as build_synth
+    synth_audio = build_synth()
     real = real_audio()
     sets = {"synth": synth_audio, "real": real}
     jit = load_jit()

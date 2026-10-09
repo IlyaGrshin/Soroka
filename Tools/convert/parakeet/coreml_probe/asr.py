@@ -1,15 +1,17 @@
 """Parakeet Unified EN, full recognizer per backend: offline static buckets and the 560 ms streaming window, greedy
-RNN-T with the backend's own decoder/joint. Core ML (this probe) or Core AI (the shipped v3 assets).
+RNN-T with the backend's own decoder/joint. Core ML (a probe or the shipped models) or the PyTorch fp32 reference
+(model_fns modules; until 0.2.5 the other side was the Core AI v3 assets, RESULTS.md).
 
     uv run asr.py coreml out/ane_pal6_24l_multi.mlmodelc out/step_fp16.mlmodelc --mode offline|stream [--unit ne]
-    ../.venv/bin/python asr.py coreai ../out/parakeet_unified_en_v3/parakeet_unified_en_ane_pal6.aimodel \
-        ../out/parakeet_unified_en_v3/parakeet_unified_en_step_fp16.aimodel --mode offline|stream
+    uv run asr.py coreml ../coreml/out/parakeet_unified_en_ane_pal6.mlmodelc \
+        ../coreml/out/parakeet_unified_en_step_fp16.mlmodelc --mode offline|stream --tag shipped_offline
+    uv run asr.py torch - - --mode offline|stream   # PyTorch fp32 reference (CPU)
     uv run asr.py compare <tag A> <tag B>          # encoder-output parity (per-frame cosine) + identical transcripts
 
 -> out/asr/<tag>/hypotheses.jsonl (soroka-bench format: Bench/scripts/score.py), enc/<id>.npy (fp32 [frames, 640]:
 the offline bucket's valid frames, or the decoded frames of every streaming hop concatenated), run.json (latency per
 function, load time). Offline: each clip goes to the smallest bucket that holds it (5/15/30 s; > 30 s is truncated,
-as the app splits long audio). Stream: parity.stream_windows (NeMo buffered streaming), features per window
+as the app splits long audio). Stream: common.stream_windows (NeMo buffered streaming), features per window
 (common.log_mel, normalized per window), zero-padded to 616 mel frames + `length`, as ParakeetEngine does.
 One backend per process; the first Neural Engine load compiles, so wrap the command in watchdog.py.
 """
@@ -59,7 +61,8 @@ class CoreML:
     def static(self, fn, x, n):
         if fn not in self.fns:
             t0 = time.perf_counter()
-            multi = "multi" in Path(self.enc_path).name
+            name = Path(self.enc_path).name  # multifunction: the probe's *_multi and the shipped model
+            multi = "multi" in name or name.startswith("parakeet_unified_en_ane")
             self.fns[fn] = self.ct.models.CompiledMLModel(self.enc_path, compute_units=self.unit,
                                                           function_name=fn if multi else None)
             self.load_s[fn] = round(time.perf_counter() - t0, 3)
@@ -78,21 +81,40 @@ class CoreML:
         return np.asarray(self.jnt.predict(feed)["token_logits"], np.float32)[0].copy()
 
 
-class CoreAI:
-    def __init__(self, enc_path, step_path, unit):
-        from parity import CoreAIModel
-        self.enc = CoreAIModel(enc_path, "ane" if unit == "ne" else unit)
-        self.step = CoreAIModel(step_path, "cpu")
-        self.load_s = {"enc": round(self.enc.load_s, 3), "step": round(self.step.load_s, 3)}
+class Torch:
+    """PyTorch fp32 reference on the CPU: the modules the Core ML functions are exported from (model_fns), same
+    zero-padded static inputs and `length`, the streaming window with its constant chunk mask."""
+
+    def __init__(self, *_):
+        import torch
+        from model_fns import DecoderFn, EncoderFn, JointFn, StaticEncoderFn
+        t0 = time.perf_counter()
+        model = common.load_model(common.SPECS["unified"])
+        enc = EncoderFn(model)
+        self.torch = torch
+        self.offline = StaticEncoderFn(enc).eval()
+        self.stream = StaticEncoderFn(enc, STREAM[2], STREAM[1], const_mask=True).eval()
+        self.dec, self.jnt = DecoderFn(model).eval(), JointFn(model).eval()
+        self.load_s = {"model": round(time.perf_counter() - t0, 3)}
 
     def static(self, fn, x, n):
-        return self.enc(fn, features=x, length=np.array([n], np.float32))["encoded"].astype(np.float32)
+        t = self.torch
+        with t.no_grad():
+            m = self.stream if fn == STREAM[0] else self.offline
+            return m(t.from_numpy(x.astype(np.float32)), t.tensor([n], dtype=t.float32)).numpy()
 
     def dec_step(self, tok, h, c):
-        return self.step.dec_step(tok, h, c)
+        t = self.torch
+        with t.no_grad():
+            d, h2, c2 = self.dec(t.tensor([[tok]], dtype=t.int32), t.from_numpy(np.asarray(h, np.float32)),
+                                 t.from_numpy(np.asarray(c, np.float32)))
+        return d.numpy()[0], h2.numpy(), c2.numpy()
 
     def joint(self, e, d):
-        return self.step.joint(e, d)
+        t = self.torch
+        with t.no_grad():
+            y = self.jnt(t.from_numpy(np.asarray(e, np.float32)[None]), t.from_numpy(np.asarray(d, np.float32)[None]))
+        return y.numpy()[0]
 
 
 def rows(manifest: Path, limit):
@@ -105,8 +127,8 @@ def rows(manifest: Path, limit):
 
 def run(args) -> None:
     import soundfile as sf
-    from parity import stream_windows
-    b = (CoreML if args.backend == "coreml" else CoreAI)(args.enc, args.step, args.unit)
+    from common import stream_windows
+    b = (CoreML if args.backend == "coreml" else Torch)(args.enc, args.step, args.unit)
     win, fb = common.frontend_arrays(common.SPECS["unified"])
     tag = args.tag or f"{args.backend}_{args.mode}"
     out = HERE / "out" / "asr" / tag
@@ -179,7 +201,7 @@ def compare(a: str, b: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("backend", choices=["coreml", "coreai", "compare"])
+    ap.add_argument("backend", choices=["coreml", "torch", "compare"])
     ap.add_argument("enc")
     ap.add_argument("step")
     ap.add_argument("--mode", default="offline", choices=["offline", "stream"])

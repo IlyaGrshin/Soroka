@@ -1,12 +1,14 @@
 """Stream YT-RU files through the Core ML step (../stream.py numpy blueprint of the Swift NemotronDiarizer) and compare
-the 10 ms speaker probabilities with the Core AI runs of the same blueprint.
+the 10 ms speaker probabilities with the fp32 PyTorch reference of the same blueprint (torch_ref.py).
 
     uv run stream_parity.py out/nd_very_low_pal6.mlmodelc --unit ne --ids yt_astrology_1 … [--tag coreml_pal6_ne]
-    uv run stream_parity.py --compare out/runs/coreml_pal6_ne ../out/coreai_runs/nemotron_diar_very_low_pal6_ane/very_low/ytru
+    uv run stream_parity.py ../coreml/out/nemotron_diar_very_low_pal6.mlmodelc --unit ne --ids … --tag shipped_ne
+    ../.venv/bin/python torch_ref.py yt_astrology_1 …          # -> out/runs/torch_fp32/<id>.npy (NeMo env, CPU)
+    uv run stream_parity.py --compare out/runs/coreml_pal6_ne out/runs/torch_fp32
 
-Core AI side: ../.venv/bin/python ../parity.py --asset ../out/coreai/nemotron_diar_very_low_pal6.aimodel --unit ane \
-    --set ytru --id <id> --config very_low   (writes ../out/coreai_runs/nemotron_diar_very_low_pal6_ane/very_low/ytru/<id>.npy)
-One model per process; the first Neural Engine load compiles, so wrap the command in watchdog.py.
+(Until 0.2.5 the comparison was against the Core AI asset's runs; RESULTS.md has those numbers.)
+Front-end constants come from the checkpoint (nd_model.front_end_constants). One model per process; the first Neural
+Engine load compiles, so wrap the command in watchdog.py.
 """
 
 from __future__ import annotations
@@ -28,9 +30,9 @@ from stream import log_mel, run_stream, stack_embed  # noqa: E402
 
 
 def consts():
-    d = ND_OUT / "coreai"
-    rd = lambda n, shape: np.fromfile(d / f"{n}.f32", dtype="<f4").reshape(shape)
-    return rd("window", (400,)), rd("mel_filters", (128, 257)), rd("pre_encode", (512, 1024)), rd("silence", (512,))
+    from nd_model import front_end_constants, load_state
+    c = front_end_constants(load_state(ND_OUT / "nemo_unpacked" / "model_weights.ckpt"))
+    return c["window"], c["mel_filters"], c["pre_encode"], c["silence"]
 
 
 def compare(a: Path, b: Path) -> None:

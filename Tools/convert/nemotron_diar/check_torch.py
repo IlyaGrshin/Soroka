@@ -4,7 +4,7 @@
 2. the full streaming loop (stream.run_stream + nd_model.Step fp32) vs NeMo probabilities saved by nemo_ref.py.
 
     .venv/bin/python check_torch.py --set ru --id ru_mf_1 --config offline
-Also writes the front-end constants to out/coreai/ (window.f32, mel_filters.f32, pre_encode.f32, silence.f32).
+The front-end constants come from the checkpoint (nd_model.front_end_constants; coreml/export.py writes them as .f32).
 """
 
 from __future__ import annotations
@@ -16,20 +16,8 @@ import soundfile as sf
 import torch
 
 from common import CONFIGS, OUT, manifest, static_len
-from nd_model import load_state
+from nd_model import front_end_constants, load_state
 from stream import log_mel, run_stream, stack_embed, torch_step
-
-
-def export_constants(sd) -> dict[str, np.ndarray]:
-    d = OUT / "coreai"
-    d.mkdir(parents=True, exist_ok=True)
-    arrays = {"window": sd["preprocessor.featurizer.window"].numpy(),                 # [400]
-              "mel_filters": sd["preprocessor.featurizer.fb"][0].numpy(),             # [128, 257]
-              "pre_encode": sd["encoder.pre_encode.proj.weight"].numpy(),             # [512, 1024]
-              "silence": sd["sortformer_modules.learnable_sil_emb"].numpy()}          # [512]
-    for k, v in arrays.items():
-        np.ascontiguousarray(v, dtype="<f4").tofile(d / f"{k}.f32")
-    return arrays
 
 
 def main():
@@ -41,7 +29,7 @@ def main():
     args = ap.parse_args()
     torch.set_num_threads(4)
     sd = load_state(OUT / "nemo_unpacked" / "model_weights.ckpt")
-    c = export_constants(sd)
+    c = front_end_constants(sd)
     it = next(i for i in manifest(args.set) if i["id"] == args.id)
     audio, _ = sf.read(it["audio_path"], dtype="float32")
     if args.seconds:

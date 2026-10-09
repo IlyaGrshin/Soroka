@@ -2,10 +2,10 @@
 
     uv run export.py        # -> out/smart_turn_v3_2_{fp16,fp32,fp16io}.mlpackage + .mlmodelc, out/sizes.json
 
-Same PyTorch module as ../export.py (../model.py, weights from ../out/weights_fp32.npz) and the same IO as
-smart_turn_v3_2_fp16.aimodel: main(input_features[1,80,800]) -> prob[1,1]. Variants:
+Same PyTorch module as the Core AI exporter of that time (../model.py, weights from ../out/weights_fp32.npz) and the
+same IO as its smart_turn_v3_2_fp16 asset: main(input_features[1,80,800]) -> prob[1,1]. Variants:
   fp16   - fp16 compute, fp32 IO (casts inside)
-  fp16io - fp16 compute and fp16 IO (like the Core AI asset; avoids the IO casts on the ANE)
+  fp16io - fp16 compute and fp16 IO (like that asset; avoids the IO casts on the ANE)
   fp32   - fp32 reference (CPU/GPU only)
 coremlcompiler only produces .mlmodelc (MIL -> espresso-style bundle); the ANE compile happens at MLModel load.
 """
