@@ -36,11 +36,20 @@ enum SettingsKey {
     static let fnKeyConfirmed = "fnKeyConfirmed"
     /// Microphone between dictations: `MicKeepWarm` raw value.
     static let micKeepWarm = "micKeepWarm"
+    /// Dictated text keeps its punctuation (default on; off: `TextStyle.punctuation`).
+    static let punctuation = "punctuation"
+    /// Sentences start with a capital letter (default on; off: `TextStyle.capitalization`).
+    static let capitalization = "capitalization"
+    /// The user flipped «Открывать Soroka при входе в систему», or Soroka already turned it on by default
+    /// (`LaunchAtLogin`): the default is never applied again.
+    static let launchAtLoginChosen = "launchAtLoginChosen"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             dictationEngine: DictationEngineChoice.auto.rawValue,
             removeFillers: true,
+            punctuation: true,
+            capitalization: true,
             liveInsertion: true,
             turnDetection: false,
             turnThreshold: Float(0.7),
@@ -324,6 +333,14 @@ extension Int64 {
 /// project.yml), so titles always say which build is running. Prose that mentions the product keeps "Soroka".
 enum AppInfo {
     static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Soroka"
+
+    /// «0.2.5 (42)»: the marketing version and the build.
+    static var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let build = info?["CFBundleVersion"] as? String ?? "—"
+        return "\(short) (\(build))"
+    }
 }
 
 extension Double {

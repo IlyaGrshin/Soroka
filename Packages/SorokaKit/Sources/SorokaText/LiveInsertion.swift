@@ -88,6 +88,8 @@ public struct LiveInsertionCursor: Sendable {
     /// Normalized word sequences a trailing run of stable words must not be a prefix of (held back until more
     /// follows); `whole`: also while the run is the complete phrase (its removal depends on what follows).
     let holdPhrases: [(words: [String], whole: Bool)]
+    /// Punctuation and capital letters (`TextStyle`), applied by the formatter to chunks and final text alike.
+    let style: TextStyle
 
     /// Index of the segment being inserted (earlier ones are final and fully in the field).
     public private(set) var segment = 0
@@ -106,11 +108,12 @@ public struct LiveInsertionCursor: Sendable {
 
     /// `replacementKeys`: keys of the replacement map (multi-word ones are held back while incomplete);
     /// `fillerPhrases`: discourse fillers when they are removed (held back while they are the last words: whether
-    /// they go depends on the punctuation after them).
+    /// they go depends on the punctuation after them); `style`: the user's punctuation and capitalization.
     public init(policy: LiveInsertionPolicy, fillers: @escaping @Sendable (String) -> String,
                 replacements: @escaping @Sendable (String) -> String = { $0 },
-                replacementKeys: [String] = [], fillerPhrases: [String] = []) {
+                replacementKeys: [String] = [], fillerPhrases: [String] = [], style: TextStyle = .standard) {
         self.policy = policy
+        self.style = style
         self.fillers = fillers
         self.replacements = replacements
         let keys = replacementKeys.map(Self.normalizedWords).filter { $0.count > 1 }.map { (words: $0, whole: false) }
@@ -147,9 +150,11 @@ public struct LiveInsertionCursor: Sendable {
         var n = agreedReady
         while n < words.count, isConfident(n) { n += 1 }
         while n > 0, startsHoldPhrase(Array(words[..<n])) { n -= 1 }
-        // Unconfirmed punctuation: stop at that word (its mark is cut with the trailing punctuation below).
-        if policy.punctuationHold > 0 {
-            for j in 0..<max(0, n - 1) where Self.hasTrailingMark(words[j]) && exact - 1 - j < policy.punctuationHold
+        // Unconfirmed punctuation: stop at that word (its mark is cut with the trailing punctuation below). Without
+        // punctuation (`TextStyle`) marks never reach the field and sentence starts are lowercase: nothing to wait for.
+        let punctuationHold = style.punctuation ? policy.punctuationHold : 0
+        if punctuationHold > 0 {
+            for j in 0..<max(0, n - 1) where Self.hasTrailingMark(words[j]) && exact - 1 - j < punctuationHold
                 && !isConfident(j) {
                 n = j + 1
                 break
@@ -195,7 +200,7 @@ public struct LiveInsertionCursor: Sendable {
         } else {
             before = context ?? nil
         }
-        let full = InsertionFormatter.format(replacements(text), precedingText: before)
+        let full = InsertionFormatter.format(replacements(text), precedingText: before, style: style)
         if full.hasPrefix(inserted) {
             let rest = String(full.dropFirst(inserted.count))
             if !rest.isEmpty { steps.append(.insert(rest)) }
@@ -236,7 +241,7 @@ public struct LiveInsertionCursor: Sendable {
     }
 
     private func transform(_ raw: String, _ preceding: String?) -> String {
-        InsertionFormatter.format(replacements(fillers(raw)), precedingText: preceding)
+        InsertionFormatter.format(replacements(fillers(raw)), precedingText: preceding, style: style)
     }
 
     /// The last words of `words` are a proper prefix of a held phrase, or end inside one.

@@ -13,15 +13,17 @@ private struct Harness {
     var history: [String] = []
     let fillers: @Sendable (String) -> String
     let replacements: ReplacementMap
+    let style: TextStyle
 
     init(policy: LiveInsertionPolicy = .fine, prefix: String = "", discourse: Bool = false,
-         replacements: ReplacementMap = ReplacementMap([String: String]())) {
+         replacements: ReplacementMap = ReplacementMap([String: String]()), style: TextStyle = .standard) {
         let fillers: @Sendable (String) -> String = { FillerRemover.russian.apply($0, removeDiscourseFillers: discourse) }
         self.fillers = fillers
         self.replacements = replacements
+        self.style = style
         cursor = LiveInsertionCursor(policy: policy, fillers: fillers, replacements: { replacements.apply($0) },
                                      replacementKeys: replacements.entries.map(\.from),
-                                     fillerPhrases: discourse ? FillerRemover.russian.discourseFillers : [])
+                                     fillerPhrases: discourse ? FillerRemover.russian.discourseFillers : [], style: style)
         field = prefix
         history = [prefix]
     }
@@ -78,7 +80,7 @@ private struct Harness {
         for raw in raws {
             let segment = fillers(raw)
             guard !segment.isEmpty else { continue }
-            text += InsertionFormatter.format(replacements.apply(segment), precedingText: String(text.suffix(64)))
+            text += InsertionFormatter.format(replacements.apply(segment), precedingText: String(text.suffix(64)), style: style)
         }
         return text
     }
@@ -343,5 +345,61 @@ private struct Harness {
         pacing.record(app: "fast", ms: 6)
         #expect(pacing.policy(app: "slow", pasteboard: false) == .coarse)
         #expect(pacing.policy(app: "fast", pasteboard: false) == .fine)
+    }
+}
+
+/// `TextStyle` (Settings → Диктовка: punctuation, capital letters) through live insertion: the field only grows, and
+/// ends up with exactly what segment-wise insertion with the same style produces.
+@Suite struct LiveInsertionStyleTests {
+    /// Every field state is a prefix of the next: nothing was inserted and then taken back.
+    private func onlyGrows(_ h: Harness) -> Bool {
+        zip(h.history, h.history.dropFirst()).allSatisfy { $1.hasPrefix($0) }
+    }
+
+    private func dictate(_ h: inout Harness, _ segments: [String]) {
+        for (index, final) in segments.enumerated() {
+            let words = final.split(separator: " ").map(String.init)
+            for n in 1...words.count {
+                h.partial(index, words[..<n].joined(separator: " "))
+                h.partial(index, words[..<n].joined(separator: " "))
+            }
+            h.final(index, final)
+        }
+    }
+
+    @Test func withoutPunctuation() {
+        var h = Harness(style: TextStyle(punctuation: false))
+        let segments = ["Привет, как дела? Давай созвонимся в 10:30.", "Ну что, договорились — завтра в 3.5 часа?"]
+        dictate(&h, segments)
+        #expect(h.field == "Привет как дела давай созвонимся в 10:30 ну что договорились завтра в 3.5 часа")
+        #expect(h.field == h.reference(segments))
+        #expect(h.cursor.divergences == 0)
+        #expect(onlyGrows(h))
+    }
+
+    @Test func withoutCapitals() {
+        var h = Harness(prefix: "Готово.", style: TextStyle(capitalization: false, keepCase: ["Москва"]))
+        let segments = ["Я в Москве. Москва большая, API работает.", "Завтра позвоню."]
+        dictate(&h, segments)
+        #expect(h.field == "Готово. я в Москве. Москва большая, API работает. завтра позвоню.")
+        #expect(h.field == h.reference(segments, prefix: "Готово."))
+        #expect(h.cursor.divergences == 0)
+        #expect(onlyGrows(h))
+    }
+
+    @Test func neitherPunctuationNorCapitals() {
+        var h = Harness(style: TextStyle(punctuation: false, capitalization: false))
+        let segments = ["Эээ, привет! Как дела?", "Всё хорошо."]
+        dictate(&h, segments)
+        #expect(h.field == "привет как дела всё хорошо")
+        #expect(h.field == h.reference(segments))
+        #expect(onlyGrows(h))
+    }
+
+    @Test func punctuationIsNotWaitedForWithoutPunctuation() {
+        var h = Harness(policy: LiveInsertionPolicy(holdBack: 0, punctuationHold: 2), style: TextStyle(punctuation: false))
+        h.partial(0, "Привет, как")
+        h.partial(0, "Привет, как")
+        #expect(h.field == "Привет как") // with punctuation, «Привет,» would wait for two more stable words
     }
 }

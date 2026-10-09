@@ -61,6 +61,12 @@ final class Vocabulary {
         return (ownTerms + learned.terms + sources + context).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
 
+    /// Words whose case dictation keeps when «Начинать с заглавной буквы» is off (`TextStyle.keepCase`): the own and
+    /// learned terms and every replacement target («YouTube», «Мкртчян»); `TextStyle` keeps those with a capital.
+    var caseKeepingWords: [String] {
+        ownTerms + learned.terms + replacements.entries.map(\.to)
+    }
+
     /// Phrases of the built-in design/development vocabulary (empty when it is off), for a lighter bias weight.
     var builtinPhrases: [String] {
         usesBuiltin ? BuiltinVocabulary.biasPhrases(disabled: builtinDisabled) : []

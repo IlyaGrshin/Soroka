@@ -5,8 +5,249 @@ import SorokaMetrics
 import SorokaText
 import SwiftUI
 
-/// Settings window (⌘,): one tab per area, grouped forms.
+/// Settings window (⌘,): one page for everyday use (plan.md «Простые настройки»). Everything else (model choice,
+/// live insertion, the microphone between dictations, Smart Turn, captions panel, storage, models, diagnostics, beta
+/// updates) is in `DeveloperSettingsView`, opened from the bottom of this page in Soroka Dev only.
 struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Form {
+            SimpleDictationSection()
+            LanguagePacksSection()
+            Section {
+                Button("Словарь…") { open("vocabulary") }
+            } footer: {
+                Text("Имена, термины и замены, которые Soroka пишет так, как вам нужно.")
+            }
+            SimpleCallsSection()
+            SimplePrivacySection()
+            AboutRow()
+            #if DEBUG
+            Section {
+                Button(String("Для разработчиков…")) { open("developer-settings") }
+            }
+            #endif
+        }
+        .formStyle(.grouped)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: 560)
+        .frame(minHeight: 420, idealHeight: 760)
+        .task {
+            // Grants made in System Settings show up while Settings is open.
+            while !Task.isCancelled {
+                model.refreshSetup()
+                LaunchAtLogin.shared.refresh()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func open(_ id: String) {
+        openWindow(id: id)
+        NSApp.activate()
+    }
+}
+
+/// Диктовка: the key (with the 🌐 setting when Fn needs it), opening at login and how the text is written.
+private struct SimpleDictationSection: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
+    @AppStorage(SettingsKey.punctuation) private var punctuation = true
+    @AppStorage(SettingsKey.capitalization) private var capitalization = true
+    private let launchAtLogin = LaunchAtLogin.shared
+
+    var body: some View {
+        @Bindable var model = model
+        Section {
+            Picker("Клавиша диктовки", selection: $model.dictationKey) {
+                ForEach(DictationKey.allCases) { Text($0.title).tag($0) }
+            }
+            if model.dictationKey.needsInputMonitoring, !model.fnKeyDoesNothing {
+                LabeledContent {
+                    SetupStatusLabel(state: .missing, localized: "Нужно «действие не требуется»")
+                } label: {
+                    Text("Нажатие клавиши 🌐")
+                    Text("Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку.")
+                }
+                HStack {
+                    Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
+                    // macOS 27 drops the preference key for "Do Nothing", so it can't always be read back.
+                    if Permissions.fnKeyUsage == nil {
+                        Button("«Действие не требуется» уже выбрано") { fnKeyConfirmed = true; model.refreshSetup() }
+                    }
+                }
+            }
+            Toggle("Открывать Soroka при входе в систему", isOn: Binding(
+                get: { launchAtLogin.isOn },
+                set: { launchAtLogin.set($0) }))
+            if launchAtLogin.needsApproval {
+                LabeledContent {
+                    Button("Открыть Системные настройки") { launchAtLogin.openLoginItemsSettings() }
+                } label: {
+                    Text("Разрешите Soroka в Системных настройках → Основные → Объекты входа и расширения.")
+                }
+            } else if let error = launchAtLogin.error {
+                Text(error).foregroundStyle(.secondary)
+            }
+            Toggle("Убирать «эээ» и слова-паразиты", isOn: $model.removeFillers)
+            Toggle("Ставить знаки препинания", isOn: $punctuation)
+            Toggle("Начинать с заглавной буквы", isOn: $capitalization)
+        } header: {
+            Text("Диктовка")
+        } footer: {
+            if !capitalization {
+                Text("Предложения начинаются со строчной буквы. Имена из словаря и сокращения вроде API не меняются.")
+            }
+        }
+    }
+}
+
+/// Звонки: captions, their language, automatic recording and deleting every transcript.
+private struct SimpleCallsSection: View {
+    @Environment(CallController.self) private var calls
+    @AppStorage(SettingsKey.captionsLanguage) private var captionsLanguage = "auto"
+    @State private var confirmingDelete = false
+    @State private var storedCalls: Int?
+    @State private var deleteError: String?
+    private var delivery = ModelDelivery.shared
+
+    /// English captions without the English pack: macOS 26+ falls back to the system recognizer, macOS 15 has none.
+    private var needsEnglishPack: Bool {
+        guard #unavailable(macOS 26) else { return false }
+        return captionsLanguage == "en" && !delivery.isInstalled("en")
+    }
+
+    private var busy: Bool {
+        switch calls.phase {
+        case .recording, .processing: true
+        case .idle, .failed, .captioning: false
+        }
+    }
+
+    var body: some View {
+        @Bindable var calls = calls
+        Section {
+            Toggle("Показывать субтитры", isOn: CaptionsSetting.binding(calls))
+            Picker("Язык субтитров", selection: $captionsLanguage) {
+                Text("Авто").tag("auto")
+                Text(verbatim: LanguageTilesSection.endonym("ru")).tag("ru")
+                Text(verbatim: LanguageTilesSection.endonym("en")).tag("en")
+            }
+            .disabled(!calls.captionsEnabled)
+            Toggle("Записывать звонки автоматически", isOn: $calls.autoStart)
+            Button("Удалить все звонки…", role: .destructive) { confirmingDelete = true }
+                .disabled(busy || storedCalls == 0)
+        } header: {
+            Text("Звонки")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if needsEnglishPack {
+                    Text("Для английских субтитров скачайте английский язык выше.")
+                }
+                if busy { Text("Дождитесь окончания записи звонка.") }
+                if let deleteError { Text(deleteError).foregroundStyle(.red) }
+            }
+        }
+        .task(id: calls.transcripts.count) { storedCalls = calls.store.usage().count }
+        .confirmationDialog("Удалить все расшифровки звонков?", isPresented: $confirmingDelete) {
+            Button("Удалить \(storedCalls ?? 0) звонков", role: .destructive) { deleteAll() }
+        } message: {
+            Text("Это действие нельзя отменить.")
+        }
+    }
+
+    private func deleteAll() {
+        do {
+            try calls.store.deleteAll()
+            try calls.index?.removeAll()
+            deleteError = nil
+        } catch {
+            deleteError = String(localized: "Не удалось удалить звонки. \(error.localizedDescription)")
+        }
+        calls.reload()
+        calls.search("")
+        storedCalls = calls.store.usage().count
+    }
+}
+
+/// Конфиденциальность: technical metrics and, only when one is missing, the permissions dictation needs.
+private struct SimplePrivacySection: View {
+    @Environment(AppModel.self) private var model
+    @Bindable private var telemetry = Telemetry.shared
+
+    var body: some View {
+        Section {
+            Toggle("Отправлять технические метрики", isOn: Binding(
+                get: { telemetry.consent == .granted },
+                set: { telemetry.choose($0) }))
+                .disabled(!telemetry.isAvailable && telemetry.consent != .granted)
+            if !model.micGranted {
+                permission("Микрофон", PermissionCopy.microphone) { Task { await model.requestMicrophone() } }
+            }
+            if !model.accessibilityGranted {
+                permission("Универсальный доступ", PermissionCopy.accessibility(model.dictationKey)) {
+                    model.requestAccessibility()
+                }
+            }
+            if model.dictationKey.needsInputMonitoring, !model.inputMonitoringGranted {
+                permission("Мониторинг ввода", PermissionCopy.inputMonitoring) { model.requestInputMonitoring() }
+                HStack {
+                    Text("Если вы включили Soroka в списке, а статус не изменился, перезапустите Soroka.")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Перезапустить") { model.relaunch() }
+                }
+            }
+        } header: {
+            Text("Конфиденциальность")
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("""
+                    Звук и текст не покидают этот Mac. С вашего разрешения Soroka раз в день отправляет обезличенные \
+                    замеры: задержки, модель Mac, версии macOS и Soroka.
+                    """)
+                if let reason = telemetry.unavailableReason { Text(reason) }
+            }
+        }
+    }
+
+    private func permission(_ title: LocalizedStringKey, _ detail: String, allow: @escaping () -> Void) -> some View {
+        LabeledContent {
+            Button("Разрешить", action: allow)
+        } label: {
+            Label {
+                Text(title)
+                Text(detail)
+            } icon: {
+                Image(systemName: SetupState.missing.symbol).foregroundStyle(SetupState.missing.color)
+            }
+        }
+    }
+}
+
+/// The version and a manual update check (Sparkle).
+private struct AboutRow: View {
+    private let updates = Updates.shared
+
+    var body: some View {
+        Section {
+            LabeledContent {
+                Button("Проверить обновления…") { updates.checkForUpdates() }
+                    .disabled(!updates.isAvailable)
+            } label: {
+                Text(AppInfo.name)
+                Text("Версия \(AppInfo.version)")
+            }
+        } footer: {
+            if let reason = updates.unavailableReason { Text(reason) }
+        }
+    }
+}
+
+/// Soroka Dev: the full settings (the tabs the window had before the simple page), in their own window.
+struct DeveloperSettingsView: View {
     var body: some View {
         TabView {
             Tab("Диктовка", systemImage: "waveform") { DictationSettings() }
@@ -646,12 +887,7 @@ struct MetricRow: View {
 // MARK: - О программе
 
 struct AboutSettings: View {
-    private var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "—"
-        let build = info?["CFBundleVersion"] as? String ?? "—"
-        return "\(short) (\(build))"
-    }
+    private var version: String { AppInfo.version }
 
     var body: some View {
         Form {
@@ -704,6 +940,12 @@ struct UpdatesSection: View {
 
 #Preview("Настройки") {
     SettingsView()
+        .environment(AppModel(autoStart: false))
+        .environment(CallController())
+}
+
+#Preview("Для разработчиков") {
+    DeveloperSettingsView()
         .environment(AppModel(autoStart: false))
         .environment(CallController())
 }

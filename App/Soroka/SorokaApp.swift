@@ -18,6 +18,7 @@ import SwiftUI
         #endif
         Telemetry.shared.start() // opt-in metrics: nothing is collected or sent without consent
         Telemetry.shared.offerIfNeeded(onboardingShown: Self.needsOnboardingAtLaunch)
+        LaunchAtLogin.shared.start() // on by default once onboarding is completed (Release only)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -99,12 +100,32 @@ struct SorokaApp: App {
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(showOnboarding ? .presented : .suppressed)
 
+        // Settings → «Словарь…».
+        Window("Словарь", id: "vocabulary") {
+            VocabularyView()
+                .environment(model)
+                .frame(minWidth: 520, minHeight: 420)
+        }
+        .defaultSize(width: 600, height: 680)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+
         #if DEBUG
         Window(Text(verbatim: "Инструменты разработчика"), id: "devtools") {
             DevToolsView()
                 .frame(minWidth: 760, minHeight: 520)
         }
         .defaultSize(width: 1100, height: 820)
+        .defaultLaunchBehavior(.suppressed)
+
+        // Settings → «Для разработчиков…»: the full settings tabs.
+        Window(Text(verbatim: "Настройки для разработчиков"), id: "developer-settings") {
+            DeveloperSettingsView()
+                .environment(model)
+                .environment(calls)
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
         #endif
 

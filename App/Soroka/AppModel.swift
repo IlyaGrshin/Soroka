@@ -434,6 +434,14 @@ final class AppModel {
         return options
     }
 
+    /// Settings → Диктовка: punctuation and capital letters; the user's vocabulary keeps its case.
+    private func textStyle() -> TextStyle {
+        let defaults = UserDefaults.standard
+        return TextStyle(punctuation: defaults.bool(forKey: SettingsKey.punctuation),
+                         capitalization: defaults.bool(forKey: SettingsKey.capitalization),
+                         keepCase: vocabulary.caseKeepingWords)
+    }
+
     private func handle(_ event: HotkeyEvent) async {
         guard let pipeline else { return }
         switch event {
@@ -471,6 +479,7 @@ final class AppModel {
                 // field while the key is held; each segment's commit inserts only the rest (same final text).
                 let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials
                 let replacements = vocabulary.replacements
+                let style = textStyle()
                 let pipelineOptions = options
                 insertionTask?.cancel() // never two consumers inserting at once
                 insertionTask = Task { @MainActor in
@@ -479,7 +488,8 @@ final class AppModel {
                                                      fillers: { pipelineOptions.postProcess($0) },
                                                      replacements: { replacements.apply($0) },
                                                      replacementKeys: replacements.entries.map(\.from),
-                                                     fillerPhrases: pipelineOptions.removedFillerPhrases)
+                                                     fillerPhrases: pipelineOptions.removedFillerPhrases,
+                                                     style: style)
                     /// The newest partial (overlay text for a chunk that goes in after the previous segment's commit).
                     var lastPartial: DictationPartial?
                     // Onboarding "try it": Soroka itself is the field.
@@ -659,7 +669,7 @@ final class AppModel {
                 if last != nil { corrections.inserted(viaPasteboard: insertedViaPasteboard) } else { corrections.discard() }
                 PerfRecorder.shared.record(trace)
                 PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
-                lastText = vocabulary.replacements.apply(result.text)
+                lastText = textStyle().apply(vocabulary.replacements.apply(result.text))
                 lastLatencyMs = trace.milliseconds(.endToEnd)
                 metrics = PerfRecorder.shared.snapshot()
                 #if DEBUG

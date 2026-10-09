@@ -11,6 +11,116 @@
         }
       }
     },
+    "Для английских субтитров скачайте английский язык выше." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For English captions, download English above."
+          }
+        }
+      }
+    },
+    "Звук и текст не покидают этот Mac. С вашего разрешения Soroka раз в день отправляет обезличенные замеры: задержки, модель Mac, версии macOS и Soroka." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio and text never leave this Mac. With your permission, Soroka sends anonymous measurements once a day: latencies, the Mac model, and the macOS and Soroka versions."
+          }
+        }
+      }
+    },
+    "Изменить решение можно в Настройках, в разделе «Конфиденциальность»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can change this in Settings → Privacy."
+          }
+        }
+      }
+    },
+    "Имена, термины и замены, которые Soroka пишет так, как вам нужно." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Names, terms and replacements that Soroka writes the way you want."
+          }
+        }
+      }
+    },
+    "Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otherwise, holding Fn makes macOS open emoji, switch the input source or start its own dictation."
+          }
+        }
+      }
+    },
+    "Начинать с заглавной буквы" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start sentences with a capital letter"
+          }
+        }
+      }
+    },
+    "Открывать Soroka при входе в систему" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Soroka at login"
+          }
+        }
+      }
+    },
+    "Предложения начинаются со строчной буквы. Имена из словаря и сокращения вроде API не меняются." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sentences start with a lowercase letter. Names from the vocabulary and abbreviations like API keep their case."
+          }
+        }
+      }
+    },
+    "Разрешите Soroka в Системных настройках → Основные → Объекты входа и расширения." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Soroka in System Settings → General → Login Items & Extensions."
+          }
+        }
+      }
+    },
+    "Словарь…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vocabulary…"
+          }
+        }
+      }
+    },
+    "Ставить знаки препинания" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add punctuation"
+          }
+        }
+      }
+    },
     "Текст появляется, пока вы говорите." : {
       "localizations" : {
         "en" : {

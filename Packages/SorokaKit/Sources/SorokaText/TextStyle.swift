@@ -1,0 +1,116 @@
+/// How dictated text is written (Settings → Диктовка): punctuation and sentence capitalization, applied by
+/// `InsertionFormatter` to every piece of a segment, so live insertion and the final text agree.
+///
+/// - `punctuation` off: sentence punctuation (. , ! ? ; : … and stand-alone dashes) is dropped. A mark between two
+///   letters or digits stays (3.5, 10:30, google.com, «кто-то»); apostrophes, quotes and brackets stay.
+/// - `capitalization` off: each sentence starts with a lowercase letter (a casual chat style).
+/// - With punctuation off there are no sentences inside the text: their starts are lowercased too, and only the start
+///   of the inserted text follows the field (capitalized after a sentence end or in an empty field).
+///
+/// `keepCase` words (the user's terms and replacement targets) and acronyms («API», «ООО», English «I») never change.
+/// Both rules depend only on the text before a word and on the word itself, so a prefix of the words is styled
+/// exactly like the same words inside the longer text (what live insertion relies on).
+public struct TextStyle: Sendable, Equatable {
+    public var punctuation: Bool
+    public var capitalization: Bool
+    /// Lowercased words whose case is kept.
+    public var keepCase: Set<String>
+
+    public static let standard = Self()
+
+    public init(punctuation: Bool = true, capitalization: Bool = true, keepCase: some Sequence<String> = [String]()) {
+        self.punctuation = punctuation
+        self.capitalization = capitalization
+        // Only words written with a capital are names: a lowercase term («деплой») may start a lowercase sentence.
+        self.keepCase = Set(keepCase.flatMap { $0.split(whereSeparator: \.isWhitespace).map { Self.core($0) } }
+            .filter { $0.contains(where: \.isUppercase) }.map { $0.lowercased() })
+    }
+
+    /// Text as recognized (both options on).
+    public var isStandard: Bool { punctuation && capitalization }
+
+    /// `text` styled on its own, its start treated as a sentence start (e.g. the last dictation in the menu).
+    public func apply(_ text: String) -> String {
+        guard !isStandard else { return text }
+        var body = lowercasingSentenceStarts(text, includingFirst: !capitalization)
+        if !punctuation { body = Self.strippingPunctuation(body) }
+        return body
+    }
+
+    /// A word that keeps its case: a vocabulary word or an acronym.
+    func keepsCase<S: StringProtocol>(_ word: S) -> Bool {
+        let core = Self.core(word)
+        guard !core.isEmpty else { return true }
+        if keepCase.contains(core.lowercased()) { return true }
+        let letters = core.filter(\.isLetter)
+        if letters.count > 1, letters.allSatisfy(\.isUppercase) { return true }
+        // English «I», «I'm», «I'll».
+        return core == "I" || core.hasPrefix("I'") || core.hasPrefix("I’")
+    }
+
+    /// Lowercases the first letter of each sentence start inside `text` (after . ! ? … and a space; with punctuation off,
+    /// those starts too) and, if `includingFirst`, of the text's first word.
+    func lowercasingSentenceStarts(_ text: String, includingFirst: Bool) -> String {
+        let lowerInside = !capitalization || !punctuation
+        guard includingFirst || lowerInside else { return text }
+        var out = ""
+        out.reserveCapacity(text.utf8.count)
+        var atStart = includingFirst
+        var sawEnd = false
+        var index = text.startIndex
+        while index < text.endIndex {
+            let ch = text[index]
+            if ch.isWhitespace {
+                if sawEnd, lowerInside { atStart = true }
+                sawEnd = false
+                out.append(ch)
+                index = text.index(after: index)
+                continue
+            }
+            // A word: up to the next whitespace.
+            let end = text[index...].firstIndex(where: \.isWhitespace) ?? text.endIndex
+            let word = text[index..<end]
+            if atStart, !keepsCase(word), let first = word.firstIndex(where: \.isLetter), word[first].isUppercase {
+                out += String(word[..<first]) + word[first].lowercased() + String(word[word.index(after: first)...])
+            } else {
+                out += word
+            }
+            atStart = false
+            sawEnd = word.last.map { ".!?…".contains($0) } ?? false
+            index = end
+        }
+        return out
+    }
+
+    /// Sentence punctuation removed; whitespace left behind collapsed.
+    static func strippingPunctuation(_ text: String) -> String {
+        let chars = Array(text)
+        var out = ""
+        out.reserveCapacity(chars.count)
+        func isWord(_ i: Int) -> Bool { i >= 0 && i < chars.count && (chars[i].isLetter || chars[i].isNumber) }
+        for (i, ch) in chars.enumerated() {
+            if marks.contains(ch), !(isWord(i - 1) && isWord(i + 1)) { continue }
+            // Spaces collapse; none before a line break or at the start of a line.
+            if ch == " " || ch == "\t" {
+                if out.isEmpty || out.last == " " || out.last == "\n" { continue }
+                out.append(" ")
+                continue
+            }
+            if ch.isNewline, out.last == " " { out.removeLast() }
+            out.append(ch)
+        }
+        while out.last == " " { out.removeLast() }
+        return out
+    }
+
+    /// Marks dropped with punctuation off (kept between two letters or digits).
+    static let marks: Set<Character> = [".", ",", "!", "?", ";", ":", "…", "¡", "¿", "-", "–", "—"]
+
+    /// The word without the punctuation around it: «(Москва),» → «Москва».
+    static func core<S: StringProtocol>(_ word: S) -> Substring {
+        let s = Substring(word)
+        guard let first = s.firstIndex(where: { $0.isLetter || $0.isNumber }),
+              let last = s.lastIndex(where: { $0.isLetter || $0.isNumber }) else { return "" }
+        return s[first...last]
+    }
+}
