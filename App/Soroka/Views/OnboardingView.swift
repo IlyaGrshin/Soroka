@@ -84,12 +84,13 @@ struct OnboardingView: View {
         .scrollBounceBehavior(.basedOnSize)
         .bottomBar { tray(current) }
         .softScrollEdge(.bottom)
+        .background(.background)
+        // Transparent titlebar: the page is measured from the window's top edge, under the traffic lights. Before the
+        // frame, so the page grows by the titlebar band and the tray sits at the window's bottom edge.
+        .ignoresSafeArea(.container, edges: .top)
         // The window adds the titlebar band on top of this size, so 800×600 overall needs the band subtracted.
         .frame(width: OnboardingLayout.window.width, height: OnboardingLayout.window.height - OnboardingLayout.titlebar)
-        .background(.background)
         .toolbar(removing: .title) // Setup Assistant shows only the traffic lights
-        // Transparent titlebar: the page is measured from the window's top edge, under the traffic lights.
-        .ignoresSafeArea(.container, edges: .top)
         .task {
             if step == nil { step = completed ? firstUnfinishedStep : .welcome }
             #if DEBUG
@@ -225,6 +226,8 @@ struct OnboardingPage<Content: View>: View {
                 .padding(.top, OnboardingLayout.titleGap)
             Text(bodyText)
                 .font(.system(size: 17))
+                .lineSpacing(3)
+                .padding(.top, 2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             content
@@ -245,11 +248,7 @@ struct OnboardingPage<Content: View>: View {
                 .padding(.top, 1)
                 .accessibilityHidden(true)
         } else {
-            Image(systemName: step.symbol)
-                .font(.system(size: 80))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+            StepSymbol(name: step.symbol)
         }
     }
 
@@ -433,14 +432,14 @@ private struct PermissionRow<Hint: View>: View {
     }
 }
 
-/// Consent to anonymous technical metrics, as Setup Assistant's «Аналитика»: two equal choices, nothing selected by
-/// default (undecided sends nothing).
+/// Consent to anonymous technical metrics, as Setup Assistant's «Аналитика»: two cells, «Отправлять» preselected
+/// (the user's decision, 2026-10-10).
 private struct MetricsStep: View {
     @State private var showsPayload = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TelemetryChoiceButtons()
+            MetricsChoiceSection()
             VStack(alignment: .leading, spacing: 6) {
                 Text(TelemetryCopy.neverSent)
                 Text("Изменить решение можно в Настройках → О программе.")
@@ -453,6 +452,44 @@ private struct MetricsStep: View {
         }
         .sheet(isPresented: $showsPayload) { TelemetryPayloadView() }
         .onAppear { Telemetry.shared.asked = true } // offered once: no launch prompt later
+        // «Отправлять» is preselected (2026-10-10): leaving the page without a choice keeps it.
+        .onDisappear { if Telemetry.shared.consent == .undecided { Telemetry.shared.choose(true) } }
+    }
+}
+
+/// «Отправлять» / «Не отправлять» as two cells of a grouped section with a trailing checkmark; undecided shows
+/// «Отправлять» selected.
+private struct MetricsChoiceSection: View {
+    @Bindable private var telemetry = Telemetry.shared
+
+    var body: some View {
+        let send = telemetry.consent != .declined
+        VStack(spacing: 0) {
+            cell("Отправлять", selected: send) { telemetry.choose(true) }
+            Divider().padding(.leading, 12)
+            cell("Не отправлять", selected: !send) { telemetry.choose(false) }
+        }
+        .background(Color.primary.opacity(0.05), in: .rect(cornerRadius: ChoiceTileMetrics.cornerRadius))
+        .overlay(RoundedRectangle(cornerRadius: ChoiceTileMetrics.cornerRadius).strokeBorder(Color.primary.opacity(0.1)))
+    }
+
+    private func cell(_ title: LocalizedStringKey, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).font(.system(size: 13))
+                Spacer()
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.tint)
+                    .opacity(selected ? 1 : 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .animation(.smooth(duration: 0.2), value: selected)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -567,4 +604,38 @@ struct DictationStatus: View {
 #Preview("Попробуйте") {
     OnboardingView(initialStep: .tryIt)
         .environment(AppModel(autoStart: false))
+}
+
+/// The step picture: drawn stroke by stroke as the page comes in (macOS 26 Draw On; a plain appear before 26 and
+/// with Reduce Motion).
+private struct StepSymbol: View {
+    let name: String
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if shown || reduceMotion {
+                if #available(macOS 26, *) {
+                    symbol.transition(.symbolEffect(.drawOn.byLayer))
+                } else {
+                    symbol.transition(.symbolEffect(.appear))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityHidden(true)
+        .task {
+            // After the page push has mostly landed.
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation(.smooth(duration: 0.6)) { shown = true }
+        }
+    }
+
+    private var symbol: some View {
+        Image(systemName: name)
+            .font(.system(size: 80))
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(.secondary)
+    }
 }
