@@ -257,7 +257,8 @@ struct LanguageTilesSection: View {
     private func tile(_ pack: PackSpec) -> some View {
         let selected = !Set(pack.languages).isDisjoint(with: delivery.selection)
         let code = pack.languages.first ?? pack.id
-        return ChoiceTile(title: Self.endonym(code), selected: selected, showsCheckbox: true) {
+        // Lower than the 204×160 appearance tile so the page fits above the tray without scrolling.
+        return ChoiceTile(title: Self.endonym(code), selected: selected, showsCheckbox: true, size: CGSize(width: 220, height: 112)) {
             if selected { delivery.selection.subtract(pack.languages) } else { delivery.selection.formUnion(pack.languages) }
         } art: {
             // A greeting in the language itself (not translated).

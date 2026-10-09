@@ -1,6 +1,89 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Чтобы слышать вас, пока вы держите клавишу." : {
+      "comment" : "Onboarding: why the microphone",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To hear you while you hold the key."
+          }
+        }
+      }
+    },
+    "Чтобы вставлять текст туда, где стоит курсор." : {
+      "comment" : "Onboarding: why Accessibility",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To insert text where the cursor is."
+          }
+        }
+      }
+    },
+    "Чтобы замечать нажатие Fn. Что вы печатаете, Soroka не видит." : {
+      "comment" : "Onboarding: why Input Monitoring",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To notice the Fn key. Soroka doesn't see what you type."
+          }
+        }
+      }
+    },
+    "Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Микрофон**." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Soroka in **System Settings** → **Privacy & Security** → **Microphone**."
+          }
+        }
+      }
+    },
+    "Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ**." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Soroka in **System Settings** → **Privacy & Security** → **Accessibility**."
+          }
+        }
+      }
+    },
+    "Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Мониторинг ввода**." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on Soroka in **System Settings** → **Privacy & Security** → **Input Monitoring**."
+          }
+        }
+      }
+    },
+    "Статус не изменился?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status didn't change?"
+          }
+        }
+      }
+    },
+    "Перезапустить Soroka" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relaunch Soroka"
+          }
+        }
+      }
+    },
     "" : {
       "shouldTranslate" : false
     },

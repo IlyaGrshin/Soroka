@@ -74,20 +74,22 @@ struct OnboardingView: View {
 
     var body: some View {
         let current = step ?? .welcome
-        // The whole scroll view is the page that moves: a transition on the scroll view's content doesn't run.
-        ZStack {
-            ScrollView {
-                OnboardingPage(step: current) {
-                    content(for: current)
+        // A fixed canvas: the page and the tray are overlays on it, so neither a tall page nor the page push can move
+        // the tray, and a page taller than the space above the tray is clipped (pages are written to fit; no scrolling).
+        Color.clear
+            .overlay(alignment: .top) {
+                ZStack(alignment: .top) {
+                    OnboardingPage(step: current) {
+                        content(for: current)
+                    }
+                    .id(current)
+                    .transition(pageTransition)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.bottom, OnboardingLayout.tray)
+                .clipped()
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .id(current)
-            .transition(pageTransition)
-        }
-        .clipped()
-        .bottomBar { tray(current) }
-        .softScrollEdge(.bottom)
+            .overlay(alignment: .bottom) { tray(current) }
         .background(.background)
         // Transparent titlebar: the page is measured from the window's top edge, under the traffic lights. Before the
         // frame, so the page grows by the titlebar band and the tray sits at the window's bottom edge.
@@ -96,6 +98,12 @@ struct OnboardingView: View {
         .frame(width: OnboardingLayout.window.width, height: OnboardingLayout.window.height - OnboardingLayout.titlebar)
         .toolbar(removing: .title) // Setup Assistant shows only the traffic lights
         .task {
+            #if DEBUG
+            // `open -a "Soroka Dev" --args -onboardingDebugStep 3` opens that step (argument domain, nothing stored).
+            if step == nil, UserDefaults.standard.object(forKey: "onboardingDebugStep") != nil {
+                step = OnboardingStep(rawValue: UserDefaults.standard.integer(forKey: "onboardingDebugStep"))
+            }
+            #endif
             if step == nil { step = completed ? firstUnfinishedStep : .welcome }
             #if DEBUG
             // Previews set the permission state themselves (see the previews below); polling would overwrite it.
@@ -348,34 +356,34 @@ private struct PermissionsStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PermissionRow(symbol: "mic", title: "Микрофон", reason: PermissionCopy.microphone,
+            PermissionRow(symbol: "mic", title: "Микрофон",
+                          reason: String(localized: "Чтобы слышать вас, пока вы держите клавишу.", comment: "Onboarding: why the microphone"),
                           granted: model.micGranted, asked: model.micStatus == .denied) {
                 Task { await model.requestMicrophone() }
             } hint: {
-                Text("Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Микрофон** и включите Soroka.")
+                Text("Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Микрофон**.")
             }
             Divider()
             PermissionRow(symbol: "accessibility", title: "Универсальный доступ",
-                          reason: PermissionCopy.accessibility(model.dictationKey),
+                          reason: String(localized: "Чтобы вставлять текст туда, где стоит курсор.", comment: "Onboarding: why Accessibility"),
                           granted: model.accessibilityGranted,
                           asked: UserDefaults.standard.bool(forKey: "accessibilityRequested")) {
                 model.requestAccessibility()
             } hint: {
-                Text("Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ** и включите Soroka.")
+                Text("Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ**.")
             }
             if model.dictationKey.needsInputMonitoring {
                 Divider()
-                PermissionRow(symbol: "keyboard", title: "Мониторинг ввода", reason: PermissionCopy.inputMonitoring,
+                PermissionRow(symbol: "keyboard", title: "Мониторинг ввода",
+                              reason: String(localized: "Чтобы замечать нажатие Fn. Что вы печатаете, Soroka не видит.", comment: "Onboarding: why Input Monitoring"),
                               granted: model.inputMonitoringGranted,
                               asked: UserDefaults.standard.bool(forKey: "inputMonitoringRequested")) {
                     model.requestInputMonitoring()
                 } hint: {
-                    Text("Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Мониторинг ввода** и включите Soroka.")
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Если вы включили Soroka в списке, а статус не изменился, перезапустите Soroka.")
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                        Button("Перезапустить") { model.relaunch() }.controlSize(.small)
+                    Text("Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Мониторинг ввода**.")
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("Статус не изменился?")
+                        Button("Перезапустить Soroka") { model.relaunch() }.buttonStyle(.link)
                     }
                 }
             }
@@ -405,16 +413,19 @@ private struct PermissionRow<Hint: View>: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 13, weight: .semibold))
-                Text(reason)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                // The System Settings path takes the reason's place, so the page never outgrows the window.
                 if !granted, asked || pressed {
-                    VStack(alignment: .leading, spacing: 4) { hint }
-                        .font(.caption)
+                    VStack(alignment: .leading, spacing: 2) { hint }
+                        .font(.callout)
                         .foregroundStyle(.secondary)
-                        .padding(.top, 4)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
+                } else {
+                    Text(reason)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
                 }
             }
             Spacer(minLength: 12)
