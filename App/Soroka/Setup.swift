@@ -36,9 +36,6 @@ enum SettingsKey {
     static let fnKeyConfirmed = "fnKeyConfirmed"
     /// Microphone between dictations: `MicKeepWarm` raw value.
     static let micKeepWarm = "micKeepWarm"
-    /// Debug builds only: forced model runtime ("coreai" | "coreml", `ModelRuntime.Kind`), read once at launch. Unset:
-    /// Core ML. "coreai" runs every model on Core AI (macOS 27); "coreml" is strict Core ML (no `.aimodel` fallback).
-    static let modelRuntime = "modelRuntime"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [

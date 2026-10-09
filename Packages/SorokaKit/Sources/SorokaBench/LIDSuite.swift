@@ -5,7 +5,7 @@ import SorokaInference
 import SorokaMetrics
 
 /// Spoken language ID (RU vs EN) from the two recognizers' confidence on the first `--durations` seconds of speech.
-///   soroka-bench lid --ru-model <gigaam e2e_rnnt dir> --step-dir <…_fused> --en-model <parakeet_unified_en_*.aimodel>
+///   soroka-bench lid --ru-model <gigaam e2e_rnnt dir> --step-dir <…_fused> --en-model <parakeet_unified_en_*.mlmodelc>
 ///       --vad <silero> --manifest a.jsonl[,b.jsonl…] [--limit 100] [--durations 0.5,1,2,3] --out <dir>
 /// Speech onset = first Silero speech frame (VAD input normalized) − 0.1 s; the cut ends once `d` seconds of speech
 /// frames were seen (like the live decision window). Writes one row per (item, duration) with both recognizers'

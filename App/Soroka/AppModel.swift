@@ -269,18 +269,18 @@ final class AppModel {
 
     private var bridgeLeftoversChecked = false
 
-    /// Core ML, once per launch: removes the CPU bridge's programs (0.4–1.2 GB per function in Core ML's cache) that
+    /// Once per launch: removes the CPU bridge's programs (0.4–1.2 GB per function in Core ML's cache) that
     /// an earlier run left when it quit before its recognizers reached the Neural Engine. Only functions recorded as
     /// compiled for the Neural Engine are touched; a bridge running now cleans up after itself (`CoreMLRunner`).
     private func removeCPUBridgeLeftovers() {
-        guard ModelRuntime.active == .coreML, !bridgeLeftoversChecked else { return }
+        guard !bridgeLeftoversChecked else { return }
         bridgeLeftoversChecked = true
         var models = Set<URL>()
         for task in [RouteTask.dictation, .captions, .postCall] {
             for language in [RouteLanguage.ru, .en] {
                 guard let route = Routing.route(task, language), Routing.computeUnit(route.choice) == .neuralEngine,
                       !route.choice.files.isEmpty else { continue }
-                models.insert(ModelRuntime.asset(for: Routing.url(route.choice)))
+                models.insert(Routing.url(route.choice))
             }
         }
         Task.detached(priority: .utility) { [models] in
@@ -327,7 +327,7 @@ final class AppModel {
     }
 
     /// Dictation engine: `dictationEngine` user default ("auto" default: the routing table under the current
-    /// conditions | "gigaam-rnnt" | "gigaam" (ctc) | "parakeet").
+    /// conditions | "gigaam-rnnt").
     private func makeEngine() throws -> any ASREngine {
         let preferred = DictationEngineChoice.effective.rawValue
         dictationRoute = nil
@@ -341,20 +341,13 @@ final class AppModel {
             }
             return try Routing.makeASR(route.choice)
         }
-        if preferred == "parakeet", let found = ModelLocator.parakeetUltra() {
-            return try ParakeetEngine(modelURL: found.url, quantization: found.quantization, encoderUnit: .neuralEngine)
-        }
         if preferred == "gigaam-rnnt", let dir = ModelLocator.gigaAMRNNT() {
             // Swift greedy decoder weights (rnnt_step_weights.f16), if linked by Tools/install_dev_models.sh.
             return try GigaAMRNNTEngine(directory: dir, encoderUnit: .neuralEngine,
                                         stepDirectory: ModelLocator.modelsDirectory.appending(path: "gigaam_v3_e2e_rnnt_fused"))
         }
-        guard let found = ModelLocator.gigaAM() else {
-            throw SorokaError.modelNotFound(String(localized: "распознавание, папка \(ModelLocator.modelsDirectory.path)", comment: "Detail in «Soroka can't find a model (…)»"))
-        }
-        // Static-shape asset → Neural Engine; dynamic assets run fastest on CPU (ANE re-specializes per length).
-        return try GigaAMEngine(modelURL: found.url, quantization: found.quantization,
-                                computeUnit: found.quantization == "fp16_ane" ? .neuralEngine : .cpu)
+        throw SorokaError.modelNotFound(String(localized: "распознавание, папка \(ModelLocator.modelsDirectory.path)",
+                                               comment: "Detail in «Soroka can't find a model (…)»"))
     }
 
     /// Re-routes dictation when the conditions change (power, heat, memory): parameters apply from the next

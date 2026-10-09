@@ -12,51 +12,36 @@ import Testing
     }
 
     @Test func splitLayoutResolvesSiblings() throws {
-        let dir = try Self.directory(["p_stream_pal6.aimodel", "p_offline_pal6.aimodel", "p_step_fp16.aimodel"])
-        let assets = ParakeetEngine.Assets.resolve(dir.appending(path: "p_stream_pal6.aimodel"))
-        #expect(assets.stream.lastPathComponent == "p_stream_pal6.aimodel")
-        #expect(assets.offline.lastPathComponent == "p_offline_pal6.aimodel")
-        #expect(assets.step.lastPathComponent == "p_step_fp16.aimodel")
+        let dir = try Self.directory(["p_stream_pal6.mlmodelc", "p_offline_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
+        let assets = ParakeetEngine.Assets.resolve(dir.appending(path: "p_stream_pal6.mlmodelc"))
+        #expect(assets.stream.lastPathComponent == "p_stream_pal6.mlmodelc")
+        #expect(assets.offline.lastPathComponent == "p_offline_pal6.mlmodelc")
+        #expect(assets.step.lastPathComponent == "p_step_fp16.mlmodelc")
         #expect(assets.all.count == 3)
     }
 
     @Test func missingPartsFallBackToTheGivenAsset() throws {
-        let dir = try Self.directory(["p_stream_pal6.aimodel", "p_step_fp16.aimodel"])
-        let url = dir.appending(path: "p_stream_pal6.aimodel")
+        let dir = try Self.directory(["p_stream_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
+        let url = dir.appending(path: "p_stream_pal6.mlmodelc")
         let assets = ParakeetEngine.Assets.resolve(url)
         #expect(assets.offline == url)
-        #expect(assets.step.lastPathComponent == "p_step_fp16.aimodel")
+        #expect(assets.step.lastPathComponent == "p_step_fp16.mlmodelc")
     }
 
     @Test func legacySingleAssetServesEverything() {
-        let url = URL(filePath: "/tmp/parakeet_unified_en_pal6.aimodel")
+        let url = URL(filePath: "/tmp/parakeet_unified_en_pal6.mlmodelc")
         let assets = ParakeetEngine.Assets.resolve(url)
         #expect(assets.offline == url && assets.stream == url && assets.step == url)
         #expect(assets.all == [url])
     }
 
     @Test func sharedANEAssetServesOfflineAndStream() throws {
-        let dir = try Self.directory(["p_ane_pal6.aimodel", "p_stream_pal6.aimodel", "p_offline_pal6.aimodel", "p_step_fp16.aimodel"])
-        let assets = ParakeetEngine.Assets.resolve(dir.appending(path: "p_stream_pal6.aimodel"))
-        #expect(assets.offline.lastPathComponent == "p_ane_pal6.aimodel")
-        #expect(assets.stream.lastPathComponent == "p_ane_pal6.aimodel")
-        #expect(assets.step.lastPathComponent == "p_step_fp16.aimodel")
+        let dir = try Self.directory(["p_ane_pal6.mlmodelc", "p_stream_pal6.mlmodelc", "p_offline_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
+        let assets = ParakeetEngine.Assets.resolve(dir.appending(path: "p_stream_pal6.mlmodelc"))
+        #expect(assets.offline.lastPathComponent == "p_ane_pal6.mlmodelc")
+        #expect(assets.stream.lastPathComponent == "p_ane_pal6.mlmodelc")
+        #expect(assets.step.lastPathComponent == "p_step_fp16.mlmodelc")
         #expect(assets.all.count == 2)
-    }
-
-    /// A macOS 26 pack has only the `.mlmodelc` files: the Core AI names still resolve (each runner maps its URL), so the
-    /// step is the step asset, not the encoder asset.
-    @Test func coreMLPackLayoutResolvesByTheMLModelcSiblings() throws {
-        let dir = try Self.directory(["p_ane_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
-        let url = dir.appending(path: "p_ane_pal6.aimodel")
-        let assets = ParakeetEngine.Assets.resolve(url) {
-            FileManager.default.fileExists(atPath: ModelRuntime.asset(for: $0, runtime: .coreML).path)
-        }
-        #expect(assets.offline == url && assets.stream == url)
-        #expect(assets.step.lastPathComponent == "p_step_fp16.aimodel")
-        // The same directory seen by Core AI (no .aimodel): nothing found, everything falls back to the given asset.
-        let coreAI = ParakeetEngine.Assets.resolve(url) { FileManager.default.fileExists(atPath: $0.path) }
-        #expect(coreAI.step == url)
     }
 
     /// Stream word times: token at frame f of a range starting at sample s → (s + 1280 f) / 16000 s; a word spans its

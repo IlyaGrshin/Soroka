@@ -6,16 +6,17 @@ import SorokaDelivery
 //
 //   soroka-pack files   [--models DIR] [--catalog packs.json]
 //   soroka-pack build   --models DIR --out DIR [--catalog F] [--prefix P] [--compression none|lzfse] [--part-mib 95]
-//                       [--previous manifest.json] [--arch h16g,…] [--runtimes all|none|coreml,…] [--force]
-//                       runtime variants (packs.json `runtimes`, e.g. the Core ML `.mlmodelc` files of macOS 26) are
-//                       archived as their own version next to the base pack (default: every declared variant)
+//                       [--previous manifest.json] [--force] [--no-legacy]
+//                       packs.json files → each pack's `runtimes.coreml` variant; the legacy base entries (Core AI files
+//                       for apps up to 0.2.3 on macOS 27) are copied unchanged from --previous (default: the last
+//                       built manifest in --out, i.e. the published one); --no-legacy only for a fresh test prefix
 //                       env SOROKA_PACK_KEY (hex, 32 bytes), SOROKA_MANIFEST_SIGNING_KEY (base64 raw Ed25519)
 //   soroka-pack keygen  pack|signing              new key on stdout (pipe it into `security add-generic-password`)
 //   soroka-pack public-key                        public key of SOROKA_MANIFEST_SIGNING_KEY (base64, for project.yml)
 //   soroka-pack verify  --manifest F [--sig F] --public-key B64
 //   soroka-pack missing --base URL --manifest F [--local DIR]   parts not on the host yet (env SOROKA_NEST_HMAC)
 //   soroka-pack get     --base URL --path P [--offset N]   one signed request (env SOROKA_NEST_HMAC)
-//   soroka-pack install --base URL --models DIR --languages ru,en --public-key B64 [--manifest-path P] [--arch A]
+//   soroka-pack install --base URL --models DIR --languages ru,en --public-key B64 [--manifest-path P]
 //                       [--app-version V]     real download through ModelDownloader (env SOROKA_NEST_HMAC, SOROKA_PACK_KEY)
 //   soroka-pack probe   --base URL [--path P] [--slices 2,4,8] [--repeats 3]   download throughput: one request vs N
 //                       concurrent ranges of one part (read-only GETs; env SOROKA_NEST_HMAC)
@@ -120,73 +121,26 @@ func materialize(_ source: URL, to destination: URL) throws {
     }
 }
 
-/// `<name>.<arch>.aimodelc` next to the pack's `.aimodel` files whose `sourceHash` matches the asset (a stale one is
-/// skipped: the app would ignore it anyway), grouped by architecture.
-func aotFiles(for files: [String], in models: URL) -> [String: [String]] {
-    var out: [String: [String]] = [:]
-    for file in files where file.hasSuffix(".aimodel") {
-        let url = models.appending(path: file)
-        let base = url.deletingPathExtension().lastPathComponent
-        let directory = url.deletingLastPathComponent()
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.resolvingSymlinksInPath().path)) ?? []
-        for name in names.sorted() where name.hasPrefix(base + ".") && name.hasSuffix(".aimodelc") {
-            let arch = String(name.dropFirst(base.count + 1).dropLast(".aimodelc".count))
-            guard !arch.isEmpty, !arch.contains(".") else { continue }
-            let compiled = directory.appending(path: name)
-            let built = (try? Data(contentsOf: compiled.appending(path: "metadata.json")))
-                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["sourceHash"] as? String
-            let source = (try? Data(contentsOf: url.appending(path: "main.hash")))?.map { String(format: "%02X", $0) }.joined()
-            if let built, let source, built.uppercased() != source {
-                stderr("skip stale \(name) (built from another \(base).aimodel)")
-                continue
-            }
-            let relative = (file as NSString).deletingLastPathComponent
-            out[arch, default: []].append(relative.isEmpty ? name : "\(relative)/\(name)")
-        }
-    }
-    return out
-}
-
 // MARK: - Commands
-
-/// Runtime variants to build: `--runtimes all` (default) | `none` | a comma list ("coreml").
-func selectedRuntimes(_ spec: PackSpec) -> [String] {
-    let declared = (spec.runtimes ?? [:]).keys.sorted()
-    switch option("runtimes") ?? "all" {
-    case "all": return declared
-    case "none": return []
-    case let list:
-        let wanted = Set(list.split(separator: ",").map(String.init))
-        return declared.filter(wanted.contains)
-    }
-}
 
 func files() throws {
     let models = option("models").map(expand) ?? defaultModels()
-    var totals: [String: Int64] = [:]
+    var total: Int64 = 0
     for spec in try catalog().packs {
-        for runtime in [nil] + selectedRuntimes(spec).map(Optional.some) {
-            let list = try spec.forRuntime(runtime).resolveFiles(in: models)
-            let sizes = list.map { PackArchive.size(of: models.appending(path: $0)) }
-            let size = sizes.reduce(0, +)
-            totals[runtime ?? "base", default: 0] += size
-            print("\(spec.id)\(runtime.map { " [\($0)]" } ?? "")\t\(human(size))\t(\(spec.title))")
-            for (file, bytes) in zip(list, sizes) { print("  \(human(bytes))\t\(file)") }
-            guard runtime == nil else { continue }
-            for (arch, extra) in aotFiles(for: list, in: models).sorted(by: { $0.key < $1.key }) {
-                let bytes = extra.map { PackArchive.size(of: models.appending(path: $0)) }.reduce(0, +)
-                print("  + AOT \(arch)\t\(human(bytes))\t\(extra.joined(separator: ", "))")
-            }
-        }
+        let list = try spec.resolveFiles(in: models)
+        let sizes = list.map { PackArchive.size(of: models.appending(path: $0)) }
+        let size = sizes.reduce(0, +)
+        total += size
+        print("\(spec.id)\t\(human(size))\t(\(spec.title))")
+        for (file, bytes) in zip(list, sizes) { print("  \(human(bytes))\t\(file)") }
     }
-    for (runtime, total) in totals.sorted(by: { $0.key < $1.key }) {
-        print("total \(runtime)\t\(human(total))\(runtime == "base" ? " (without AOT)" : "")")
-    }
+    print("total\t\(human(total))")
 }
 
-/// Version of a file set: content hashes of every entry (+ the runtime, so a variant never shares a base version).
-func filesVersion(of list: [String], in models: URL, runtime: String? = nil) throws -> String {
-    let listing = (runtime.map { ["runtime \($0)"] } ?? []) + (try list.map { "\($0) \(try contentHash(models.appending(path: $0)))" })
+/// Version of a variant's file set: content hashes of every entry, after a `runtime <name>` line (so a variant never
+/// shared a version with a legacy base; unchanged files keep the version they were published with).
+func filesVersion(of list: [String], in models: URL, runtime: String) throws -> String {
+    let listing = ["runtime \(runtime)"] + (try list.map { "\($0) \(try contentHash(models.appending(path: $0)))" })
     return String(SHA256.hash(data: Data(listing.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined().prefix(16))
 }
 
@@ -214,6 +168,20 @@ func archive(_ entries: [String], from models: URL, name: String, version: Strin
                                         parts: manifestParts))
 }
 
+/// `minAppVersion` of the legacy base of a pack that has none (new since 0.2.5): apps up to 0.2.3 then report that the
+/// pack needs a newer app instead of installing files they cannot load.
+let legacyBlockedVersion = "99.0.0"
+
+/// The legacy base of `id` (Core AI files for apps up to 0.2.3 on macOS 27, frozen since 0.2.5) from `previous` (a
+/// pack whose top-level fields are that base), or a placeholder pointing at `variant` that those apps refuse
+/// (`legacyBlockedVersion`).
+func legacyBase(_ id: String, previous: PackManifest?, variant: PackManifest.Variant) -> PackManifest.Pack {
+    if let old = previous?.pack(id) { return old }
+    stderr("\(id): no legacy base in the previous manifest; old apps will be asked to update for it")
+    return PackManifest.Pack(id: id, title: id, version: variant.version, minAppVersion: legacyBlockedVersion,
+                             installedBytes: variant.installedBytes, files: variant.files, archive: variant.archive)
+}
+
 func build() throws {
     let models = expand(try required("models"))
     let out = expand(try required("out"))
@@ -221,77 +189,54 @@ func build() throws {
     let compression = PackArchive.Compression(rawValue: option("compression") ?? "none") ?? .none
     let partSize = Int64(option("part-mib").flatMap(Int.init) ?? 95) << 20
     guard partSize <= 95 << 20 else { throw Failure("--part-mib must be ≤ 95 (Cloudflare API request body limit is 100 MB)") }
-    let architectures = option("arch").map { Set($0.split(separator: ",").map(String.init)) }
     let key = try packKey()
     let signer = try signingKey()
     let manifestURL = out.appending(path: "\(prefix)manifest/latest.json")
     let previousURL = option("previous").map(expand) ?? manifestURL
-    let previous = flag("force") ? nil : (try? Data(contentsOf: previousURL))
-        .flatMap { try? JSONDecoder().decode(PackManifest.self, from: $0) }
+    // The published manifest: its legacy base entries are copied as they are (they must outlive Core AI for apps up to
+    // 0.2.3 on macOS 27), its unchanged variants reused. Without it the base entries would be lost: refuse, unless
+    // --no-legacy (a fresh test prefix).
+    let previous: PackManifest?
+    if let data = try? Data(contentsOf: previousURL) {
+        previous = try JSONDecoder().decode(PackManifest.self, from: data)
+    } else if flag("no-legacy") {
+        previous = nil
+    } else {
+        throw Failure("no previous manifest at \(previousURL.path): its legacy Core AI entries would be lost "
+                      + "(apps up to 0.2.3 on macOS 27 install them). Pass --previous <published latest.json>, "
+                      + "or --no-legacy for a fresh test prefix.")
+    }
     let stage = out.appending(path: ".stage")
     try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: stage) }
 
+    let runtime = PackManifest.runtime
     var packs: [PackManifest.Pack] = []
     for spec in try catalog().packs {
-        let list = try spec.resolveFiles(in: models)
-        stderr("\(spec.id): hashing \(list.count) entries…")
-        let version = try filesVersion(of: list, in: models)
-        var aot = aotFiles(for: list, in: models)
-        // AOT add-ons are opt-in (deferred: on-device specialization + the CPU bridge cover the first launch, and
-        // per-architecture add-ons multiply download and R2 size). `--arch all` or `--arch h16g,…` to include them.
-        if let architectures, !architectures.contains("all") { aot = aot.filter { architectures.contains($0.key) } } else if architectures == nil { aot = [:] }
-
-        let old = previous?.pack(spec.id)
-        let base: (files: [PackManifest.File], archive: PackManifest.Archive)
-        if let old, old.version == version {
-            stderr("\(spec.id): unchanged (\(version)), reusing")
-            base = (old.files, old.archive)
+        let entries = try spec.resolveFiles(in: models)
+        stderr("\(spec.id): hashing \(entries.count) entries…")
+        let version = try filesVersion(of: entries, in: models, runtime: runtime)
+        let variant: PackManifest.Variant
+        if !flag("force"), var reused = previous?.pack(spec.id)?.runtimes?[runtime], reused.version == version {
+            stderr("\(spec.id) [\(runtime)]: unchanged (\(version)), reusing")
+            reused.minAppVersion = spec.minAppVersion
+            variant = reused
         } else {
-            stderr("\(spec.id): archiving \(version)…")
-            base = try archive(list, from: models, name: spec.id, version: version, prefix: prefix, out: out,
-                               stage: stage, key: key, compression: compression, partSize: partSize)
-        }
-        var addOns: [PackManifest.AddOn] = []
-        for (arch, extra) in aot.sorted(by: { $0.key < $1.key }) {
-            let listing = try extra.map { "\($0) \(try contentHash(models.appending(path: $0)))" }.joined(separator: "\n")
-            let addOnVersion = String(SHA256.hash(data: Data(listing.utf8)).map { String(format: "%02x", $0) }.joined().prefix(16))
-            if let reused = old?.addOn(for: arch), old?.version == version, reused.version == addOnVersion {
-                addOns.append(reused)
-                continue
-            }
-            stderr("\(spec.id): archiving AOT \(arch) \(addOnVersion)…")
-            let built = try archive(extra, from: models, name: "\(spec.id).\(arch).\(addOnVersion.prefix(8))",
-                                    version: version, prefix: prefix, out: out, stage: stage, key: key,
-                                    compression: compression, partSize: partSize)
-            addOns.append(PackManifest.AddOn(architecture: arch, version: addOnVersion,
-                                             installedBytes: built.files.map(\.size).reduce(0, +), files: built.files,
-                                             archive: built.archive))
-        }
-        var variants: [String: PackManifest.Variant] = [:]
-        for runtime in selectedRuntimes(spec) {
-            let variantSpec = spec.forRuntime(runtime)
-            let entries = try variantSpec.resolveFiles(in: models)
-            let variantVersion = try filesVersion(of: entries, in: models, runtime: runtime)
-            let minimum = spec.runtimes?[runtime]?.minAppVersion
-            if var reused = old?.runtimes?[runtime], reused.version == variantVersion {
-                stderr("\(spec.id) [\(runtime)]: unchanged (\(variantVersion)), reusing")
-                reused.minAppVersion = minimum
-                variants[runtime] = reused
-                continue
-            }
-            stderr("\(spec.id) [\(runtime)]: archiving \(variantVersion)…")
-            let built = try archive(entries, from: models, name: "\(spec.id).\(runtime)", version: variantVersion,
+            stderr("\(spec.id) [\(runtime)]: archiving \(version)…")
+            let built = try archive(entries, from: models, name: "\(spec.id).\(runtime)", version: version,
                                     prefix: prefix, out: out, stage: stage, key: key, compression: compression,
                                     partSize: partSize)
-            variants[runtime] = PackManifest.Variant(version: variantVersion, installedBytes: built.files.map(\.size).reduce(0, +),
-                                                     files: built.files, archive: built.archive, minAppVersion: minimum)
+            variant = PackManifest.Variant(version: version, installedBytes: built.files.map(\.size).reduce(0, +),
+                                           files: built.files, archive: built.archive, minAppVersion: spec.minAppVersion)
         }
+        var runtimes = previous?.pack(spec.id)?.runtimes ?? [:] // other variants, if any, stay as published
+        runtimes[runtime] = variant
+        let base = legacyBase(spec.id, previous: previous, variant: variant)
         packs.append(PackManifest.Pack(
             id: spec.id, title: spec.title, detail: spec.detail, titles: spec.titles, details: spec.details,
             languages: spec.languages, required: spec.required,
-            version: version, minAppVersion: spec.minAppVersion, installedBytes: base.files.map(\.size).reduce(0, +),
-            files: base.files, archive: base.archive, addOns: addOns, runtimes: variants.isEmpty ? nil : variants))
+            version: base.version, minAppVersion: base.minAppVersion, installedBytes: base.installedBytes,
+            files: base.files, archive: base.archive, addOns: base.addOns, runtimes: runtimes))
     }
     let manifest = PackManifest(created: ISO8601DateFormatter().string(from: Date()), packs: packs)
     let encoder = JSONEncoder()
@@ -302,10 +247,11 @@ func build() throws {
     try ManifestSignature.sign(manifest: data, privateKey: signer)
         .write(to: manifestURL.appendingPathExtension("sig"), options: .atomic)
     for pack in packs {
-        let aot = pack.addOns.map { "\($0.architecture) \(human($0.archive.size))" }.joined(separator: ", ")
-        print("\(pack.id)\t\(pack.version)\tdownload \(human(pack.archive.size)) (\(pack.archive.parts.count) part(s)), installed \(human(pack.installedBytes))\(aot.isEmpty ? "" : "\tAOT: \(aot)")")
-        for (runtime, variant) in (pack.runtimes ?? [:]).sorted(by: { $0.key < $1.key }) {
-            print("  [\(runtime)]\t\(variant.version)\tdownload \(human(variant.archive.size)) "
+        let legacy = pack.minAppVersion == legacyBlockedVersion ? "placeholder (app ≥ \(legacyBlockedVersion))"
+            : "\(pack.version) frozen, \(pack.archive.parts.count) part(s)"
+        print("\(pack.id)\tlegacy base: \(legacy)")
+        for (name, variant) in (pack.runtimes ?? [:]).sorted(by: { $0.key < $1.key }) {
+            print("  [\(name)]\t\(variant.version)\tdownload \(human(variant.archive.size)) "
                   + "(\(variant.archive.parts.count) part(s)), installed \(human(variant.installedBytes)), "
                   + "app ≥ \(variant.minAppVersion ?? pack.minAppVersion)")
         }
@@ -368,8 +314,7 @@ func install() async throws {
     guard let publicKey = Data(base64Encoded: try required("public-key")) else { throw Failure("bad --public-key") }
     var configuration = ModelDownloader.Configuration(
         baseURL: base, hmacKey: hmac, packKey: pack, manifestPublicKey: publicKey,
-        appVersion: option("app-version") ?? "9.9.9", modelsDirectory: expand(try required("models")),
-        architecture: option("arch"))
+        appVersion: option("app-version") ?? "9.9.9", modelsDirectory: expand(try required("models")))
     if let path = option("manifest-path") { configuration.manifestPath = path }
     let languages = Set((option("languages") ?? "ru").split(separator: ",").map(String.init))
     let downloader = ModelDownloader(configuration: configuration)
@@ -432,7 +377,7 @@ func probe() async throws {
     } else {
         let (data, _) = try await makeSession(ProtocolProbe()).data(for: signer.request("manifest/latest.json"))
         let manifest = try JSONDecoder().decode(PackManifest.self, from: data)
-        let parts = manifest.packs.flatMap { [$0.archive] + $0.addOns.map(\.archive) }.flatMap(\.parts)
+        let parts = manifest.packs.flatMap { ($0.runtimes ?? [:]).values.map(\.archive) }.flatMap(\.parts)
         guard let largest = parts.max(by: { $0.size < $1.size }) else { throw Failure("no parts in the manifest") }
         path = largest.path
         size = largest.size

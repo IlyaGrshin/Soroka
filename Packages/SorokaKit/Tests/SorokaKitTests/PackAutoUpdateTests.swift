@@ -10,8 +10,8 @@ import Testing
 
     static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    static func entry(_ id: String, _ version: String, addOn: String? = nil, addOnVersion: String? = nil) -> InstalledPacks.Entry {
-        .init(id: id, version: version, addOn: addOn, addOnVersion: addOnVersion, installedBytes: 100, files: [])
+    static func entry(_ id: String, _ version: String) -> InstalledPacks.Entry {
+        .init(id: id, version: version, installedBytes: 100, files: ["\(id).mlmodelc"])
     }
 
     static func manifest(core: String = "v1", ru: String = "v1", en: String = "v1", ruMinApp: String = "0.1.0") -> PackManifest {
@@ -24,9 +24,8 @@ import Testing
 
     static let installed = InstalledPacks(packs: ["core": entry("core", "v1"), "ru": entry("ru", "v1")])
 
-    static func plan(_ manifest: PackManifest, installed: InstalledPacks = installed, appVersion: String = "0.2.1",
-                     runtime: String? = nil, architecture: String? = nil) -> InstallPlan {
-        Auto.plan(manifest: manifest, installed: installed, architecture: architecture, appVersion: appVersion, runtime: runtime)
+    static func plan(_ manifest: PackManifest, installed: InstalledPacks = installed, appVersion: String = "0.2.1") -> InstallPlan {
+        Auto.plan(manifest: manifest, installed: installed, appVersion: appVersion)
     }
 
     // MARK: Schedule
@@ -71,15 +70,6 @@ import Testing
         #expect(devOnly.steps.map(\.id) == ["ru"])
     }
 
-    @Test func addOnForThisMacIsAnUpdate() {
-        var manifest = Self.manifest()
-        manifest.packs[1] = InstallPlanTests.pack("ru", languages: ["ru"], addOns: ["h16g": "a2"])
-        let installed = InstalledPacks(packs: ["core": Self.entry("core", "v1"), "ru": Self.entry("ru", "v1", addOn: "h16g", addOnVersion: "a1")])
-        let plan = Self.plan(manifest, installed: installed, architecture: "h16g")
-        #expect(plan.steps.map(\.kind) == [.addOn])
-        #expect(Self.plan(manifest, installed: installed, architecture: "h14g").isEmpty)
-    }
-
     @Test func updateNeedingNewerAppIsBlockedNotDownloaded() {
         let plan = Self.plan(Self.manifest(ru: "v2", ruMinApp: "9.0.0"))
         #expect(plan.steps.isEmpty)
@@ -92,25 +82,16 @@ import Testing
         #expect(Self.plan(Self.manifest(ru: "v2", ruMinApp: "9.0.0"), installed: enOnly).blocked.isEmpty)
     }
 
-    @Test func runtimeVariantDecidesTheVersion() {
-        func variant(_ version: String, minApp: String? = nil) -> PackManifest.Variant {
-            .init(version: version, installedBytes: 90, files: [.init(path: "ru.mlmodelc", size: 90)],
-                  archive: .init(size: 95, parts: []), minAppVersion: minApp)
-        }
+    @Test func coreMLVariantDecidesTheVersion() {
         var manifest = Self.manifest()
-        manifest.packs[1].runtimes = ["coreml": variant("c2")]
-        let coreML = InstalledPacks(packs: ["core": Self.entry("core", "v1"), "ru": Self.entry("ru", "c1")])
-        // Core ML (macOS 26): the variant's newer version is downloaded, as the variant.
-        let plan = Self.plan(manifest, installed: coreML, runtime: "coreml")
-        #expect(plan.steps.map(\.id) == ["ru"] && plan.steps.first?.pack.version == "c2")
-        #expect(plan.steps.first?.pack.archive.size == 95)
-        // Core AI (27): the base files are current.
-        #expect(Self.plan(manifest, runtime: nil).isEmpty)
-        // A variant that needs a newer app is blocked only on Core ML.
-        manifest.packs[1].runtimes = ["coreml": variant("c2", minApp: "9.0.0")]
-        #expect(Self.plan(manifest, installed: coreML, runtime: "coreml").blocked == ["ru": "9.0.0"])
-        #expect(Self.plan(manifest, installed: coreML, runtime: "coreml").steps.isEmpty)
-        #expect(Self.plan(manifest, runtime: nil).blocked.isEmpty)
+        // A new legacy (Core AI) base alone is no update for this app.
+        manifest.packs[1].version = "legacy-v9"
+        #expect(Self.plan(manifest).isEmpty)
+        // A new variant is downloaded, as the variant.
+        manifest.packs[1] = InstallPlanTests.pack("ru", version: "v2", languages: ["ru"])
+        let plan = Self.plan(manifest)
+        #expect(plan.steps.map(\.id) == ["ru"] && plan.steps.first?.pack.version == "v2")
+        #expect(plan.steps.first?.pack.files.map(\.path) == ["ru.mlmodelc"] && plan.steps.first?.pack.archive.size == 110)
     }
 
     // MARK: Conditions
@@ -148,7 +129,7 @@ import Testing
     @Test func updateWaitsForTheSwapGate() async throws {
         var fixture = try Fixture("gate")
         defer { fixture.cleanup() }
-        let file = "asr/asr.aimodel/weights.bin"
+        let file = "asr/asr.mlmodelc/weights.bin"
         try fixture.addPack("core", required: true, files: ["vad.bin": bytes(500, seed: 1)])
         try fixture.addPack("ru", languages: ["ru"], files: [file: bytes(3000, seed: 1)])
         try fixture.publishManifest()
@@ -161,8 +142,7 @@ import Testing
         try fixture.addPack("ru", languages: ["ru"], version: "v2", files: [file: bytes(3000, seed: 2)])
         try fixture.publishManifest()
         let manifest = try await downloader.fetchManifest()
-        let plan = Auto.plan(manifest: manifest, installed: await downloader.installedPacks(), architecture: nil,
-                             appVersion: "0.2.1", runtime: nil)
+        let plan = Auto.plan(manifest: manifest, installed: await downloader.installedPacks(), appVersion: "0.2.1")
         #expect(plan.steps.map(\.id) == ["ru"] && plan.steps.first?.kind == .update)
         let models = fixture.models
         let oldWhileWaiting = Mutex<[Bool]>([])

@@ -4,11 +4,12 @@
 # packs.json; the work is done by `soroka-pack` (Packages/SorokaKit/Sources/SorokaPack). Details: Tools/RELEASE.md «Модели».
 #
 #   zsh Tools/pack_models.sh keys                 create the two keys in the login keychain (once, owner decides)
-#   zsh Tools/pack_models.sh files                what goes into each pack (sizes, AOT add-ons) — no keys needed
+#   zsh Tools/pack_models.sh files                what goes into each pack (Core ML files, sizes) — no keys needed
 #   zsh Tools/pack_models.sh build [opts]         → dist/models/{packs/<version>/…, manifest/latest.json(.sig)}
 #        opts: --models DIR (default ~/Library/Application Support/Soroka/models, symlinks followed)
 #              --compression none|lzfse (default none: weights don't compress) --part-mib N (default 95, ≤ 95)
-#              --arch h16g,h15g|all (AOT add-ons; default: none — deferred) --force (re-archive unchanged packs)
+#              --previous F (published manifest: its frozen Core AI base entries are copied; default: the last build in dist/models)
+#              --force (re-archive unchanged Core ML variants)
 #              --catalog F --prefix P (tests: another pack list, object keys under P)
 #   zsh Tools/pack_models.sh publish [--dry-run] [--prefix P]   upload missing parts, then the manifest
 #   zsh Tools/pack_models.sh verify [--prefix P]  check the built manifest against SOROKA_MANIFEST_PUBLIC_KEY

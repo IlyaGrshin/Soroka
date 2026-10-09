@@ -41,7 +41,7 @@ private func temporaryFile() -> URL {
 private func sampleDrain() -> [String: LatencyHistogram] {
     [
         "dictation.e2e_ms": histogram([200, 250, 300, 900]),
-        "asr.encoder_ms[gigaam_v3_e2e_rnnt@coreai:fp16_ane]": histogram([12, 14]),
+        "asr.encoder_ms[gigaam_v3_e2e_rnnt@coreml:fp16_ane]": histogram([12, 14]),
         "dictation.speculative_hit": histogram([1, 0, 1, 1]),
         "insert.accessibility": histogram([1, 1, 1]),
         "insert.pasteboard": histogram([1]),
@@ -64,11 +64,11 @@ private func sampleDrain() -> [String: LatencyHistogram] {
         let start = Date(timeIntervalSince1970: 1_000_000)
         aggregate.merge(sampleDrain(), now: start)
         aggregate.merge(["dictation.e2e_ms": histogram([280])], now: start.addingTimeInterval(3600))
-        aggregate.recordLoad(asset: "gigaam_v3_e2e_rnnt_pal6_v2_ane.aimodel", unit: "neuralEngine", source: "jit",
+        aggregate.recordLoad(asset: "gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc", unit: "neuralEngine", source: "jit",
                              bridged: true, milliseconds: 61_234, now: start)
-        aggregate.recordLoad(asset: "gigaam_v3_e2e_rnnt_pal6_v2_ane.aimodel", unit: "neuralEngine", source: "cache",
+        aggregate.recordLoad(asset: "gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc", unit: "neuralEngine", source: "cache",
                              bridged: false, milliseconds: 40, now: start)
-        aggregate.recordLoad(asset: "/Users/someone/secret.aimodel", unit: "neuralEngine", source: "jit", bridged: false,
+        aggregate.recordLoad(asset: "/Users/someone/secret.mlmodelc", unit: "neuralEngine", source: "jit", bridged: false,
                              milliseconds: 1, now: start) // a path is not an asset name
         #expect(aggregate.periodStart == start)
         #expect(aggregate.histograms["whisper.encoder_ms[large]"] == nil)
@@ -82,7 +82,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
         #expect(e2e.n == 5)
         #expect(abs(e2e.p50 - 280) / 280 < 0.02)
         #expect(e2e.max == 900)
-        #expect(payload.latency["asr.encoder_ms[gigaam_v3_e2e_rnnt@coreai:fp16_ane]"]?.n == 2)
+        #expect(payload.latency["asr.encoder_ms[gigaam_v3_e2e_rnnt@coreml:fp16_ane]"]?.n == 2)
         #expect(payload.shares["dictation.speculative_hit"] == .init(n: 4, hits: 3))
         #expect(payload.counts["insert.accessibility"] == 3)
         #expect(payload.counts["insert.pasteboard"] == 1)
@@ -164,7 +164,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
     private func fullPayload() -> TelemetryPayload {
         var aggregate = TelemetryAggregate()
         aggregate.merge(sampleDrain(), now: Date())
-        aggregate.recordLoad(asset: "silero_vad.aimodel", unit: "cpu", source: "jit", bridged: false, milliseconds: 900,
+        aggregate.recordLoad(asset: "silero_vad.mlmodelc", unit: "cpu", source: "jit", bridged: false, milliseconds: 900,
                              now: Date())
         return aggregate.payload(environment: environment, now: Date())
     }
@@ -215,7 +215,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
         payload.latency["dictation.e2e_ms[Привет, мир]"] = .init(n: 1, p50: 1, p95: 1, max: 1)
         payload.counts["typed text"] = 1
         payload.errors["dictation.SorokaError.audio(\"/Users/x\")"] = 1
-        payload.placement.append(.init(asset: "~/Documents/a.aimodel", unit: "neuralEngine", source: "jit", loads: 1,
+        payload.placement.append(.init(asset: "~/Documents/a.mlmodelc", unit: "neuralEngine", source: "jit", loads: 1,
                                        cpuBridge: false, prepareMs: nil))
         let v = payload.validated()
         #expect(v.machine.model == "unknown" && v.machine.chip == "unknown" && v.machine.uiLanguage == "other")
@@ -285,7 +285,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
         let store = TelemetryStore(fileURL: file, transport: transport)
         let start = Date()
         store.collect(sampleDrain(), consented: false, now: start)
-        store.recordLoad(asset: "a.aimodel", unit: "cpu", source: "jit", bridged: false, milliseconds: 1, consented: false)
+        store.recordLoad(asset: "a.mlmodelc", unit: "cpu", source: "jit", bridged: false, milliseconds: 1, consented: false)
         #expect(store.pendingPayload(environment: environment) == nil)
         #expect(!FileManager.default.fileExists(atPath: file.path()))
         let outcome = await store.sendIfDue(environment: environment, consented: false, force: true,

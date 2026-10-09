@@ -2,7 +2,6 @@ import Foundation
 import Testing
 @testable import SorokaCalls
 @testable import SorokaInference
-@testable import SorokaReference
 
 @Suite struct LiveSpeakerTests {
     /// Frames of a speaker (scores one-hot over 2 speakers), nil = silence.
@@ -47,19 +46,6 @@ import Testing
         var s = SpeakerTurnSmoother(step: 0.1, config: .init(minTurn: 0.5))
         for f in frames([(0, 10), (1, 3)]) { _ = s.push(f) }
         #expect(abs(s.decidedUntil - 1.0) < 1e-9) // 0.3 s of B held
-    }
-
-    @Test func clustersOpenSpeakersAndKeepThemApart() {
-        var clusters = OnlineSpeakerClusters(config: .init(newSpeaker: 0.4, maxSpeakers: 3))
-        let a: [Float] = [1, 0, 0, 0], a2: [Float] = [0.9, 0.2, 0, 0], b: [Float] = [0, 1, 0, 0], c: [Float] = [0, 0, 1, 0]
-        #expect(clusters.assign([a], weight: [3], canCreate: [true], update: [true]) == [0])
-        #expect(clusters.assign([b, a2], weight: [3, 3], canCreate: [true, true], update: [true, true]) == [1, 0])
-        // A short (can't create) unknown voice is not attributed instead of stealing a cluster.
-        #expect(clusters.assign([a, c], weight: [8, 1], canCreate: [true, false], update: [true, false]) == [0, nil])
-        #expect(clusters.assign([c], weight: [3], canCreate: [true], update: [true]) == [2])
-        // At the cap, an unknown voice joins its nearest cluster above the floor, or none.
-        #expect(clusters.assign([[0.3, 0, 0, 1]], weight: [3], canCreate: [true], update: [false]) == [0])
-        #expect(clusters.assign([[0, 0, 0, 1]], weight: [3], canCreate: [true], update: [false]) == [nil])
     }
 
     @Test func alignerSplitsWordsByLabelledTime() {

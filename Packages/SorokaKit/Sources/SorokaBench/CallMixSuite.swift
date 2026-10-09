@@ -4,15 +4,14 @@ import SorokaCalls
 import SorokaCore
 import SorokaInference
 import SorokaMetrics
-import SorokaReference
 
 /// Simulated RU/EN calls (`Bench/scripts/make_mixed_calls.py`): the live per-channel path (`CallTranscriber`), the
 /// post-call pass (diarization → per-speaker language → per-turn recognition) and, with `--captions true`, auto-language
 /// live captions of the app channel with Nemotron live speaker labels (fed chunk by chunk, as fast as possible).
 ///   soroka-bench call-mix --manifest Bench/manifests/calls_mix.jsonl --vad <silero>
-///       --asr auto --ru-model <gigaam e2e_rnnt dir> --step-dir <…_fused> --en-model <parakeet_unified_en_*.aimodel>
-///       | --asr ultra --ultra-model <parakeet_ultra_fp16.aimodel>
-///       --diarizer nemotron --nemotron-dir <dir> | --diarizer pyannote --pyannote-dir <dir>
+///       --asr auto --ru-model <gigaam e2e_rnnt dir> --step-dir <…_fused> --en-model <parakeet_unified_en_*.mlmodelc>
+///       | --asr ultra --ultra-model <parakeet_ultra asset>
+///       --diarizer nemotron --nemotron-dir <dir> [--nemotron-file nemotron_diar_very_low_pal6.mlmodelc]
 ///       [--lid-window 30] [--captions true] [--only id,id] --out <dir>
 /// Writes `<call>.json` (live/final segments with language, caption events, timings); score with
 /// `Bench/scripts/score_call_mix.py <run>`.
@@ -83,21 +82,14 @@ enum CallMixSuite {
         try await recognizers.prepare()
         let diarizerName = args.string("diarizer", default: "nemotron")
         var nemotron: NemotronDiarizer?
-        var pyannote: (@Sendable ([Float]) async throws -> [SpeakerTurn])?  // PyannoteDiarizer (Core AI only)
-        switch diarizerName {
-        case "nemotron":
+        if diarizerName == "nemotron" { // pyannote (Core AI) was removed in 0.2.5
             nemotron = try await NemotronDiarizer(directory: URL(filePath: try args.require("nemotron-dir")),
-                                                  file: args.string("nemotron-file", default: "nemotron_diar_offline_fp16.aimodel"))
-        case "pyannote":
-            guard #available(macOS 27, *) else { throw ModelRuntime.unavailable() }
-            let model = try await PyannoteDiarizer(directory: URL(filePath: try args.require("pyannote-dir")))
-            pyannote = { try await model.diarize($0) }
-        default: break
+                                                  file: args.string("nemotron-file", default: "nemotron_diar_very_low_pal6.mlmodelc"))
         }
         let captions = args.flag("captions") && ru != nil && en != nil
         var liveLabelModel: NemotronDiarizer?
         if captions, let dir = args.string("nemotron-dir") {
-            liveLabelModel = try await NemotronDiarizer(directory: URL(filePath: dir), file: "nemotron_diar_very_low_pal6.aimodel")
+            liveLabelModel = try await NemotronDiarizer(directory: URL(filePath: dir), file: "nemotron_diar_very_low_pal6.mlmodelc")
         }
         let lidWindow = args.double("lid-window", default: 30)
         let only = args.string("only").map { Set($0.split(separator: ",").map(String.init)) }
@@ -127,8 +119,6 @@ enum CallMixSuite {
             var turns: [SpeakerTurn] = []
             if let nemotron {
                 turns = try await CallFinalPass.diarize(app, nemotron: nemotron)
-            } else if let pyannote {
-                turns = try await pyannote(CallFinalPass.diarizationInput(app))
             }
             let diarizeMs = start.milliseconds(to: .now())
             start = Timestamp.now()

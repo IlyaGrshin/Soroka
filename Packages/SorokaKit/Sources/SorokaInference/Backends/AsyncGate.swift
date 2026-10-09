@@ -1,9 +1,9 @@
 import Foundation
 import Synchronization
 
-/// Async mutex for model calls. Concurrent `run` calls into one Core AI model on the Neural Engine can hang inside the
+/// Async mutex for model calls. Concurrent `run` calls into one model on the Neural Engine can hang inside the
 /// runtime (seen with Parakeet: 15 overlapping encoder calls from `CallTranscriber` segments + language ID, 0 % CPU,
-/// never returning), so `CoreAIRunner.run` passes through a gate: one call at a time.
+/// never returning; seen on Core AI, kept for Core ML), so `CoreMLRunner.run` passes through a gate: one call at a time.
 ///
 /// Waiters are served in arrival order, except that urgent ones (task priority ≥ `.userInitiated`: dictation segments
 /// and the speculative tail) go ahead of the rest (live partial passes, call segments). A waiter whose task is

@@ -143,7 +143,7 @@ final class SetupProgress {
         let language: RouteLanguage = delivery.selection.contains("ru") || delivery.selection.isEmpty ? .ru : .en
         guard let choice = Routing.table.cell(.dictation, language, .normal)?.choices.first,
               let file = choice.files.first else {
-            return ModelFamily.russian.seedReadySeconds(unit: "neuralEngine", coreML: estimates.coreML)
+            return ModelFamily.russian.seedReadySeconds(unit: "neuralEngine")
         }
         return estimates.readySeconds(file: (file as NSString).lastPathComponent,
                                       unit: String(describing: Routing.computeUnit(choice)))

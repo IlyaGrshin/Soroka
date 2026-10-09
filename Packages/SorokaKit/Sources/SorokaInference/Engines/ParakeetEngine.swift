@@ -1,4 +1,3 @@
-import CoreAI
 import Foundation
 import SorokaAudio
 import SorokaCore
@@ -20,22 +19,18 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     /// not ready within this time (first launch after install / OS update: ANE compiler service). nil = wait for the ANE.
     public var cpuBridgeAfter: Duration? = .seconds(2)
 
-    /// Assets per use. Shared layout (`split.py build ane …`, `parakeet_unified_en_v3/`): `<base>_ane_<q>.aimodel` holds
-    /// the offline buckets and the streaming window over one weight set (ANE) + `<base>_step_fp16.aimodel`.
-    /// Split layout (`Tools/convert/parakeet/split.py`, `parakeet_unified_en_v2/`):
-    /// `<base>_offline_<q>.aimodel` (static offline buckets, ANE), `<base>_stream_<q>.aimodel` (static streaming window,
-    /// ANE), `<base>_step_fp16.aimodel` (decoder + joint, CPU); `modelURL` may name any of them, missing parts fall back
-    /// to `modelURL`. Legacy layout: one asset holds every function (Parakeet Unified 10 functions: its weights were not
-    /// shared after compilation — 9.6 GB `.aimodelc`, ~25 s load on every launch).
+    /// Assets per use. Shared layout (`Tools/convert/parakeet/coreml`, the shipped one): `<base>_ane_<q>.mlmodelc` holds
+    /// the offline buckets and the streaming window over one weight set (ANE) + `<base>_step_fp16.mlmodelc` (decoder +
+    /// joint, CPU). Split layout: `<base>_offline_<q>.mlmodelc` (static offline buckets), `<base>_stream_<q>.mlmodelc`
+    /// (static streaming window), `<base>_step_fp16.mlmodelc`; `modelURL` may name any of them, missing parts fall back
+    /// to `modelURL`, and an asset without a role in its name holds every function.
     public struct Assets: Sendable, Equatable {
         public var offline: URL
         public var stream: URL
         public var step: URL
 
-        /// The asset URLs name the Core AI files (`.aimodel`); a file counts as present when the active runtime's asset is
-        /// (`ModelRuntime.asset(for:)`: on Core ML its `.mlmodelc`, the only file a macOS 26 pack installs).
         public static func resolve(_ url: URL) -> Self {
-            resolve(url) { FileManager.default.fileExists(atPath: ModelRuntime.asset(for: $0).path) }
+            resolve(url) { FileManager.default.fileExists(atPath: $0.path) }
         }
 
         static func resolve(_ url: URL, exists: (URL) -> Bool) -> Self {
@@ -50,10 +45,11 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
                 return exists(candidate) ? candidate : nil
             }
             // One shared ANE asset (offline buckets + streaming window, one weight set) wins over the per-use assets.
-            let shared = existing("\(base)_ane_\(quant).aimodel")
-            return Self(offline: shared ?? existing("\(base)_offline_\(quant).aimodel") ?? url,
-                          stream: shared ?? existing("\(base)_stream_\(quant).aimodel") ?? url,
-                          step: existing("\(base)_step_fp16.aimodel") ?? url)
+            let ext = url.pathExtension
+            let shared = existing("\(base)_ane_\(quant).\(ext)")
+            return Self(offline: shared ?? existing("\(base)_offline_\(quant).\(ext)") ?? url,
+                          stream: shared ?? existing("\(base)_stream_\(quant).\(ext)") ?? url,
+                          step: existing("\(base)_step_fp16.\(ext)") ?? url)
         }
 
         public var all: [URL] { Array(Set([offline, stream, step])).sorted { $0.path < $1.path } }
@@ -66,14 +62,12 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     private let durations: [Int]
     private let maxSymbolsPerStep = 10
     let hidden = 640
-    private let layers = 2
-    /// Runners set by `prepare` / `prepareStreaming`, from `CoreAIRunner.shared`: concurrent preparation shares one
-    /// load, and each runner serializes its own `run` calls (overlapping calls into an ANE model hung in Core AI).
+    /// Runners set by `prepare` / `prepareStreaming`, from `ModelRuntime.shared`: concurrent preparation shares one
+    /// load, and each runner serializes its own `run` calls (overlapping calls into one ANE model can hang).
     private let loaded = Mutex(Runners())
     private struct Runners: Sendable {
         var encoder: (any ModelRunner)?
-        /// Decoder + joint, called step by step through a `TransducerStepSession` (`CoreAITransducerStep` /
-        /// `CoreMLTransducerStep`).
+        /// Decoder + joint, called step by step through a `TransducerStepSession` (`CoreMLTransducerStep`).
         var stepper: (any ModelRunner)?
         var stream: [StreamingLatency: any ModelRunner] = [:]
     }
@@ -96,10 +90,9 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         skipIDs = Set(vocab?["special_ids"] as? [Int] ?? [])
         durations = vocab?["durations"] as? [Int] ?? []
         let id = directory.lastPathComponent
-        let files = assets.all.map(ModelRuntime.asset(for:))
-        descriptor = EngineDescriptor(id: id, languages: id.contains("_en") ? [.en] : [.ru, .en],
-                                      backend: files.first?.pathExtension == "mlmodelc" ? .coreML : .coreAI,
-                                      quantization: quantization, sizeBytes: files.map(GigaAMEngine.directorySize).reduce(0, +),
+        descriptor = EngineDescriptor(id: id, languages: id.contains("_en") ? [.en] : [.ru, .en], backend: .coreML,
+                                      quantization: quantization,
+                                      sizeBytes: assets.all.map(GigaAMRNNTEngine.directorySize).reduce(0, +),
                                       streaming: false)
     }
 
@@ -189,17 +182,12 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         stats?.frames = frameCount
         let rows = Self.rows(encoded, stride: encodedFrames, range: 0..<frameCount, hidden: hidden)
         let tokens: [Int]
-        if let stepper = stepper as? CoreMLRunner {
-            let step = try CoreMLTransducerStep(runner: stepper)
-            var state = try await step.initialState(blank: blankID)
-            tokens = try await decodeTimed(rows, frames: frameCount, state: &state, step: step, stats: &stats).map(\.token)
-        } else if #available(macOS 27, *), let stepper = stepper as? CoreAIRunner {
-            let step = coreAIStep(stepper)
-            var state = try await step.initialState(blank: blankID)
-            tokens = try await decodeTimed(rows, frames: frameCount, state: &state, step: step, stats: &stats).map(\.token)
-        } else {
-            throw ModelRuntime.unavailable()
+        guard let stepper = stepper as? CoreMLRunner else {
+            throw SorokaError.invalidModel("\(assets.step.lastPathComponent): no Core ML decoder/joint runner")
         }
+        let step = try CoreMLTransducerStep(runner: stepper)
+        var state = try await step.initialState(blank: blankID)
+        tokens = try await decodeTimed(rows, frames: frameCount, state: &state, step: step, stats: &stats).map(\.token)
         PerfRecorder.shared.record("asr.decode_loop_ms[\(descriptor.variantKey)]", decodeStart.milliseconds(to: .now()))
         let elapsed = start.milliseconds(to: .now())
         PerfRecorder.shared.record("asr.encoder_ms[\(descriptor.variantKey)]", encoderMs)
@@ -216,11 +204,6 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         var t = frames
         for _ in 0..<3 { t = (t - 1) / 2 + 1 }
         return t
-    }
-
-    @available(macOS 27, *)
-    func coreAIStep(_ runner: CoreAIRunner) -> CoreAITransducerStep {
-        CoreAITransducerStep(runner: runner, layers: layers, hidden: hidden, durations: !durations.isEmpty)
     }
 
     /// Encoder output [1, 640, stride] → contiguous float16 rows for frames `range`.
@@ -269,25 +252,6 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             .map { pieces[$0] }.joined().replacingOccurrences(of: "▁", with: " ")
     }
 
-    @available(macOS 27, *)
-    static func argmax(_ array: NDArray) -> Int {
-        let count = array.shape.reduce(1, *)
-        func scan<T: BinaryFloatingPoint>(_ p: UnsafePointer<T>) -> Int {
-            var best = 0
-            var bestValue = p[0]
-            for i in 1..<count where p[i] > bestValue {
-                bestValue = p[i]
-                best = i
-            }
-            return best
-        }
-        switch array.scalarType {
-        case .float16: return array.view(as: Float16.self).withUnsafePointer { p, _, _ in scan(p) }
-        case .float32: return array.view(as: Float.self).withUnsafePointer { p, _, _ in scan(p) }
-        default: preconditionFailure("argmax: unsupported \(array.scalarType)")
-        }
-    }
-
     // MARK: - Streaming (Parakeet Unified: NeMo buffered streaming with a static window)
 
     /// Streaming contexts exported as static functions: (left, chunk, right) in 80 ms encoder frames.
@@ -324,16 +288,12 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         guard let encoder = runners.stream[latency], let stepper = runners.stepper else {
             throw SorokaError.invalidModel("prepareStreaming(\(latency.rawValue)) not called")
         }
-        let decoder: any StreamDecoding
-        if let stepper = stepper as? CoreMLRunner {
-            let step = try CoreMLTransducerStep(runner: stepper)
-            decoder = StreamDecoder(engine: self, step: step, state: try await step.initialState(blank: blankID))
-        } else if #available(macOS 27, *), let stepper = stepper as? CoreAIRunner {
-            let step = coreAIStep(stepper)
-            decoder = StreamDecoder(engine: self, step: step, state: try await step.initialState(blank: blankID))
-        } else {
-            throw ModelRuntime.unavailable()
+        guard let stepper = stepper as? CoreMLRunner else {
+            throw SorokaError.invalidModel("\(assets.step.lastPathComponent): no Core ML decoder/joint runner")
         }
+        let step = try CoreMLTransducerStep(runner: stepper)
+        let decoder: any StreamDecoding = StreamDecoder(engine: self, step: step,
+                                                        state: try await step.initialState(blank: blankID))
         return Stream(engine: self, latency: latency, encoder: encoder, decoder: decoder)
     }
 

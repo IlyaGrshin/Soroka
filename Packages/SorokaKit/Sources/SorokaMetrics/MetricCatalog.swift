@@ -17,7 +17,7 @@ public enum MetricUnit: String, Sendable, Codable, CaseIterable {
 }
 
 /// A `PerfRecorder` key split into the metric and the engine variant it was measured on:
-/// `asr.decode_ms[gigaam_v3_e2e_rnnt@coreai:fp16_ane]` → base `asr.decode_ms`, variant `gigaam_v3_e2e_rnnt@coreai:fp16_ane`.
+/// `asr.decode_ms[gigaam_v3_e2e_rnnt@coreml:fp16_ane]` → base `asr.decode_ms`, variant `gigaam_v3_e2e_rnnt@coreml:fp16_ane`.
 public struct MetricKey: Sendable, Hashable, Comparable {
     public let raw: String
     public let base: String
@@ -57,10 +57,7 @@ public struct MetricKey: Sendable, Hashable, Comparable {
         "dictation.vocab_learned": .events,
         "mic.non_silent": .share,
         "mic.idle_device_running": .share,
-        "model.aot": .events,
-        "model.aot_fallback": .events,
         "model.cpu_bridge": .events,
-        "model.cache_recovered": .events,
         "model.ane_bridge_failed": .events,
         "model.prewarm_failed": .events,
         "lid.cascade_short": .events,

@@ -484,7 +484,7 @@ private struct ResourcesTab: View {
                     }
                     .font(.callout)
                 }
-                GroupBox("Загрузка моделей (CoreAIRunner)" as String) {
+                GroupBox("Загрузка моделей (CoreMLRunner)" as String) {
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 3) {
                         ForEach(loads) { load in
                             GridRow {
@@ -497,7 +497,8 @@ private struct ResourcesTab: View {
                         }
                     }
                     .font(.callout)
-                    Text(verbatim: "aot: .aimodelc импортирован сейчас; aotCache: уже в кэше; cache: JIT из кэша; jit: специализация на устройстве; +cpuBridge: пока ANE компилируется, работает CPU; aneReady: переход на ANE.")
+                    Text(verbatim: "coreml.cache: из кэша Core ML; coreml.jit: компиляция сейчас; "
+                         + "+cpuBridge: пока ANE компилируется, работает CPU; aneReady: переход на ANE.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
