@@ -1,6 +1,7 @@
 import AppleArchive
 import CryptoKit
 import Foundation
+import SorokaNest
 import System
 
 /// Apple Encrypted Archive (AEA, profile `hkdf_sha256_aesctr_hmac__symmetric__none`: AES-CTR + HMAC with a 256-bit
@@ -172,35 +173,4 @@ private final class RejectedEntries: @unchecked Sendable {
 
     func add(_ path: String) { lock.withLock { paths.append(path) } }
     var first: String? { lock.withLock { paths.first } }
-}
-
-extension Digest {
-    var hex: String { map { String(format: "%02x", $0) }.joined() }
-}
-
-extension Data {
-    /// Bytes of a hex string (even length, no separators); nil if malformed.
-    public init?(hex: String) {
-        let chars = Array(hex.utf8)
-        guard chars.count % 2 == 0 else { return nil }
-        var bytes = [UInt8]()
-        bytes.reserveCapacity(chars.count / 2)
-        func value(_ c: UInt8) -> UInt8? {
-            switch c {
-            case 48...57: c - 48
-            case 65...70: c - 55
-            case 97...102: c - 87
-            default: nil
-            }
-        }
-        var i = 0
-        while i < chars.count {
-            guard let hi = value(chars[i]), let lo = value(chars[i + 1]) else { return nil }
-            bytes.append(hi << 4 | lo)
-            i += 2
-        }
-        self.init(bytes)
-    }
-
-    public var hex: String { map { String(format: "%02x", $0) }.joined() }
 }

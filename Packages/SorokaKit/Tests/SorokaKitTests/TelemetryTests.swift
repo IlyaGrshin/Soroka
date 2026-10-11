@@ -33,10 +33,6 @@ private final class MockTransport: TelemetryTransport {
     var sentCount: Int { sent.withLock { $0.count } }
 }
 
-private func temporaryFile() -> URL {
-    FileManager.default.temporaryDirectory.appending(path: "soroka-telemetry-\(UUID().uuidString)/telemetry.json")
-}
-
 /// One of everything the app records, plus keys that must never leave the Mac.
 private func sampleDrain() -> [String: LatencyHistogram] {
     [
@@ -278,9 +274,10 @@ private func sampleDrain() -> [String: LatencyHistogram] {
 
 @Suite struct TelemetryStoreTests {
     let day: TimeInterval = 86_400
+    let tmp = TemporaryDirectory("soroka-telemetry")
+    var file: URL { tmp.appending(path: "telemetry.json") }
 
     @Test func nothingWithoutConsent() async throws {
-        let file = temporaryFile()
         let transport = MockTransport()
         let store = TelemetryStore(fileURL: file, transport: transport)
         let start = Date()
@@ -295,7 +292,6 @@ private func sampleDrain() -> [String: LatencyHistogram] {
     }
 
     @Test func revokingConsentDeletesPendingData() async throws {
-        let file = temporaryFile()
         let transport = MockTransport()
         let start = Date()
         let store = TelemetryStore(fileURL: file, transport: transport)
@@ -312,7 +308,6 @@ private func sampleDrain() -> [String: LatencyHistogram] {
     }
 
     @Test func sendsOncePerDayAndRotates() async throws {
-        let file = temporaryFile()
         let transport = MockTransport()
         let store = TelemetryStore(fileURL: file, transport: transport)
         let start = Date(timeIntervalSince1970: 2_000_000_000)
@@ -339,7 +334,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
     @Test func retriesWithBackoffThenDropsOldData() async throws {
         let transport = MockTransport()
         transport.failure.withLock { $0 = .retryable }
-        let store = TelemetryStore(fileURL: temporaryFile(), transport: transport)
+        let store = TelemetryStore(fileURL: file, transport: transport)
         let start = Date(timeIntervalSince1970: 2_000_000_000)
         store.collect(sampleDrain(), consented: true, now: start)
         let first = start.addingTimeInterval(day)
@@ -362,7 +357,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
     @Test func rejectedReportIsDropped() async throws {
         let transport = MockTransport()
         transport.failure.withLock { $0 = .rejected(400) }
-        let store = TelemetryStore(fileURL: temporaryFile(), transport: transport)
+        let store = TelemetryStore(fileURL: file, transport: transport)
         store.collect(sampleDrain(), consented: true)
         #expect(await store.sendIfDue(environment: environment, consented: true, force: true) == .dropped)
         #expect(store.pendingPayload(environment: environment) == nil)

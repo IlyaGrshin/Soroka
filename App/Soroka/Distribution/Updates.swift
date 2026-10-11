@@ -14,6 +14,8 @@ import Sparkle
     static let betaChannel = "beta"
     /// UserDefaults: also offer updates tagged `<sparkle:channel>beta</sparkle:channel>`.
     static let betaKey = "updatesBeta"
+    /// UserDefaults: Sparkle's own «check automatically» setting (written here only while the updater is off).
+    private static let automaticChecksKey = "SUEnableAutomaticChecks"
 
     /// Release build with a real feed and key: the updater is running.
     let isAvailable: Bool
@@ -25,7 +27,7 @@ import Sparkle
     var automaticallyChecks: Bool {
         didSet {
             controller?.updater.automaticallyChecksForUpdates = automaticallyChecks
-            if controller == nil { UserDefaults.standard.set(automaticallyChecks, forKey: "SUEnableAutomaticChecks") }
+            if controller == nil { UserDefaults.standard.set(automaticallyChecks, forKey: Self.automaticChecksKey) }
         }
     }
 
@@ -60,7 +62,7 @@ import Sparkle
         unavailableReason = reason
         isAvailable = reason == nil
         beta = UserDefaults.standard.bool(forKey: Self.betaKey)
-        automaticallyChecks = UserDefaults.standard.object(forKey: "SUEnableAutomaticChecks") as? Bool ?? true
+        automaticallyChecks = UserDefaults.standard.object(forKey: Self.automaticChecksKey) as? Bool ?? true
         super.init()
         guard isAvailable else { return }
         let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self,

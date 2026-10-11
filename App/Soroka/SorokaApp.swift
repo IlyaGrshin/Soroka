@@ -21,7 +21,7 @@ import SwiftUI
         LaunchAtLogin.shared.start() // on by default once onboarding is completed (Release only)
         #if DEBUG
         // `open -a "Soroka Dev" --args -debugOpenSettings 1` opens Settings at launch (argument domain, nothing stored).
-        if UserDefaults.standard.bool(forKey: "debugOpenSettings") {
+        if UserDefaults.standard.bool(forKey: SettingsKey.debugOpenSettings) {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1.5))
                 NSApp.setActivationPolicy(.regular)
@@ -75,15 +75,13 @@ struct SorokaApp: App {
         #endif
         _ = ModelPreparation.shared // listens to model loads from the first one
         let model = AppModel()
-        let calls = CallController() // restores the stored captions and auto-recording switches
+        // Restores the stored captions and auto-recording switches; boosts dictation's vocabulary.
+        let calls = CallController(vocabulary: model.vocabulary)
         PackUpdater.shared.start(model: model, calls: calls) // background updates of installed model packs
         _model = State(initialValue: model)
         _calls = State(initialValue: calls)
-        // Input Monitoring only for the Fn key; system audio is asked when captions or a recording first start.
-        let setupMissing = Permissions.microphone != .granted
-            || (DictationKey.current.needsInputMonitoring && !Permissions.inputMonitoring)
-            || !Permissions.accessibility || !ModelPack.hasDictationModel
-        showOnboarding = !UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) || setupMissing
+        model.refreshPermissions()
+        showOnboarding = !UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) || model.setupMissing
         AppDelegate.needsOnboardingAtLaunch = showOnboarding
     }
 

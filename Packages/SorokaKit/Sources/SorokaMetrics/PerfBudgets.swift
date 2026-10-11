@@ -1,5 +1,5 @@
 /// P50/P95 budgets from the plan ("Технические метрики"), targets for Apple M4 on AC power.
-/// The perf gate fails when a measured P95 exceeds its budget.
+/// The perf gate fails when a measured P95 exceeds its budget (`PerfReport.budgets` carries them to perf_gate.py).
 public struct Budget: Sendable, Codable, Equatable {
     public var p50: Double
     public var p95: Double

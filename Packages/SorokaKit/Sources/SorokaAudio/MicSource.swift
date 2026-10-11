@@ -327,7 +327,8 @@ struct MicHardware: Sendable {
         currentDevice: { MicHAL.currentSignature() },
         watchDefaultInput: { handler in
             guard let listener = HALPropertyListener(object: AudioObjectID(kAudioObjectSystemObject),
-                                                     selector: kAudioHardwarePropertyDefaultInputDevice, handler: handler)
+                                                     selector: kAudioHardwarePropertyDefaultInputDevice,
+                                                     queue: DispatchQueue(label: "com.grshn.soroka.mic.device"), handler: handler)
             else { return nil }
             return { listener.cancel() }
         },

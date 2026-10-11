@@ -3,17 +3,17 @@ import Testing
 @testable import SorokaInference
 
 @Suite struct ParakeetAssetsTests {
-    static func directory(_ files: [String]) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "parakeet-\(UUID().uuidString)")
+    let tmp = TemporaryDirectory("parakeet")
+
+    func directory(_ files: [String]) throws -> URL {
         for file in files {
-            try FileManager.default.createDirectory(at: dir.appending(path: file), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: tmp.appending(path: file), withIntermediateDirectories: true)
         }
-        return dir
+        return tmp.url
     }
 
     @Test func aneAssetResolvesTheStepSibling() throws {
-        let dir = try Self.directory(["p_ane_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try directory(["p_ane_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
         let assets = ParakeetEngine.Assets.resolve(dir.appending(path: "p_ane_pal6.mlmodelc"))
         #expect(assets.encoder.lastPathComponent == "p_ane_pal6.mlmodelc")
         #expect(assets.step.lastPathComponent == "p_step_fp16.mlmodelc")
@@ -21,8 +21,7 @@ import Testing
     }
 
     @Test func missingStepFallsBackToTheGivenAsset() throws {
-        let dir = try Self.directory(["p_ane_pal6.mlmodelc"])
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = try directory(["p_ane_pal6.mlmodelc"])
         let url = dir.appending(path: "p_ane_pal6.mlmodelc")
         let assets = ParakeetEngine.Assets.resolve(url)
         #expect(assets.encoder == url && assets.step == url)

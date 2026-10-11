@@ -44,14 +44,14 @@ public final class TextInserter: Sendable {
     public func focusedText(maxLength: Int = 20_000) -> String? {
         guard let element = focusedElement() else { return nil }
         var parts: [String] = []
-        if let window = attribute(element, kAXWindowAttribute), let title = attribute(window as! AXUIElement, kAXTitleAttribute) as? String {
+        if let window = element.attribute(kAXWindowAttribute), let title = (window as! AXUIElement).stringAttribute(kAXTitleAttribute) {
             parts.append(title)
         }
         // Only the tail of a long document crosses the IPC boundary (the whole value as a fallback).
         if let count = characterCount(element),
            let tail = string(element, CFRange(location: max(0, count - maxLength), length: min(count, maxLength))) {
             parts.append(tail)
-        } else if let value = attribute(element, kAXValueAttribute) as? String {
+        } else if let value = element.stringAttribute(kAXValueAttribute) {
             parts.append(String(value.suffix(maxLength)))
         }
         return parts.isEmpty ? nil : parts.joined(separator: "\n")
@@ -59,11 +59,11 @@ public final class TextInserter: Sendable {
 
     /// Text immediately left of the cursor in the focused element (for spacing/capitalization), if readable.
     public func precedingText(maxLength: Int = 64) -> String? {
-        guard let element = focusedElement(), let caret = selectedRange(element) else { return nil }
+        guard let element = focusedElement(), let caret = element.rangeAttribute(kAXSelectedTextRangeAttribute) else { return nil }
         let start = max(0, caret.location - maxLength)
         if let text = string(element, CFRange(location: start, length: caret.location - start)) { return text }
         // Apps without kAXStringForRange (some Electron / web fields): cut it out of the whole value.
-        guard let value = attribute(element, kAXValueAttribute) as? String else { return nil }
+        guard let value = element.stringAttribute(kAXValueAttribute) else { return nil }
         let utf16 = value.utf16
         let end = min(caret.location, utf16.count)
         let from = max(0, end - maxLength)
@@ -103,7 +103,7 @@ public final class TextInserter: Sendable {
     /// is put back where it was and false is returned.
     @MainActor
     public func replaceBeforeCaret(_ old: String, with new: String) -> Bool {
-        guard !frontmostUsesPasteboard(), let element = focusedElement(), let caret = selectedRange(element),
+        guard !frontmostUsesPasteboard(), let element = focusedElement(), let caret = element.rangeAttribute(kAXSelectedTextRangeAttribute),
               caret.length == 0, let count = characterCount(element) else { return false }
         let oldUnits = Array(old.utf16), newUnits = Array(new.utf16)
         let start = caret.location - oldUnits.count
@@ -147,34 +147,19 @@ public final class TextInserter: Sendable {
 
     /// Length of the element's text in UTF-16 units: `kAXNumberOfCharacters`, else the length of the whole value.
     private func characterCount(_ element: AXUIElement) -> Int? {
-        if let number = attribute(element, kAXNumberOfCharactersAttribute) as? NSNumber { return number.intValue }
-        return (attribute(element, kAXValueAttribute) as? String)?.utf16.count
+        element.intAttribute(kAXNumberOfCharactersAttribute) ?? element.stringAttribute(kAXValueAttribute)?.utf16.count
     }
 
     /// Text in `range` (UTF-16 units): `kAXStringForRange`, else cut out of the whole value. nil if out of bounds.
     private func string(_ element: AXUIElement, _ range: CFRange) -> String? {
         guard range.location >= 0, range.length >= 0 else { return nil }
-        var cfRange = range
-        if let axRange = AXValueCreate(.cfRange, &cfRange) {
-            var value: CFTypeRef?
-            if AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString,
-                                                          axRange, &value) == .success,
-               let text = value as? String, text.utf16.count == range.length {
-                return text
-            }
-        }
-        guard let whole = attribute(element, kAXValueAttribute) as? String else { return nil }
+        if let text = element.string(for: range), text.utf16.count == range.length { return text }
+        guard let whole = element.stringAttribute(kAXValueAttribute) else { return nil }
         let utf16 = whole.utf16
         guard range.location + range.length <= utf16.count else { return nil }
         let from = utf16.index(utf16.startIndex, offsetBy: range.location)
         let to = utf16.index(from, offsetBy: range.length)
         return String(utf16[from..<to])
-    }
-
-    private func selectedRange(_ element: AXUIElement) -> CFRange? {
-        guard let value = attribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        var range = CFRange()
-        return AXValueGetValue(value as! AXValue, .cfRange, &range) ? range : nil
     }
 
     /// nspasteboard.org markers: clipboard managers (Paste, Raycast, Maccy, Alfred) skip items carrying them, so the
@@ -272,17 +257,9 @@ public final class TextInserter: Sendable {
     /// on the system-wide object (that would change the process-wide default).
     private func focusedElement() -> AXUIElement? {
         let system = AXUIElementCreateSystemWide()
-        guard let value = attribute(system, kAXFocusedUIElementAttribute), CFGetTypeID(value) == AXUIElementGetTypeID() else {
-            return nil
-        }
-        let element = value as! AXUIElement
+        guard let element = system.elementAttribute(kAXFocusedUIElementAttribute) else { return nil }
         AXUIElementSetMessagingTimeout(element, messagingTimeout)
         return element
-    }
-
-    private func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
 }
 
@@ -293,36 +270,17 @@ public final class FocusedField: @unchecked Sendable {
     init(_ element: AXUIElement) { self.element = element }
 
     /// Full text of the element, if the app exposes it.
-    public var value: String? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &value) == .success else { return nil }
-        return value as? String
-    }
+    public var value: String? { element.stringAttribute(kAXValueAttribute) }
 
     /// Length of the text in UTF-16 units (`kAXNumberOfCharacters`), if the app exposes it.
-    public var characterCount: Int? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXNumberOfCharactersAttribute as CFString, &value) == .success else {
-            return nil
-        }
-        return (value as? NSNumber)?.intValue
-    }
+    public var characterCount: Int? { element.intAttribute(kAXNumberOfCharactersAttribute) }
 
     /// A password field (`AXSecureTextField`): never read.
-    public var isSecure: Bool {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSubroleAttribute as CFString, &value) == .success else { return false }
-        return value as? String == kAXSecureTextFieldSubrole
-    }
+    public var isSecure: Bool { element.stringAttribute(kAXSubroleAttribute) == kAXSecureTextFieldSubrole }
 
     /// Caret / selection in UTF-16 units.
     public var selectedRange: Range<Int>? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
-        return range.location..<range.location + range.length
+        element.rangeAttribute(kAXSelectedTextRangeAttribute).map { $0.location..<$0.location + $0.length }
     }
 
     /// Process of the element's app.
@@ -349,12 +307,7 @@ public final class FocusedField: @unchecked Sendable {
         let count = characterCount
         if let count {
             let lower = min(max(0, range.lowerBound), count), upper = min(max(lower, range.upperBound), count)
-            var cfRange = CFRange(location: lower, length: upper - lower)
-            var value: CFTypeRef?
-            if let axRange = AXValueCreate(.cfRange, &cfRange),
-               AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString,
-                                                          axRange, &value) == .success,
-               let text = value as? String, text.utf16.count == upper - lower {
+            if let text = element.string(for: CFRange(location: lower, length: upper - lower)), text.utf16.count == upper - lower {
                 return .text(start: lower, text)
             }
             if count > wholeValueLimit { return .tooLong }

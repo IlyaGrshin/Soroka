@@ -17,7 +17,7 @@ final class OverlayDemo {
 
     /// Starts listening for Fn if the `overlayDemo` default is set. Call once at launch.
     static func startIfEnabled() {
-        guard shared == nil, UserDefaults.standard.bool(forKey: "overlayDemo") else { return }
+        guard shared == nil, UserDefaults.standard.bool(forKey: SettingsKey.overlayDemo) else { return }
         let demo = OverlayDemo()
         shared = demo
         demo.listen()
@@ -30,7 +30,7 @@ final class OverlayDemo {
     /// Text already "inserted" in this session (for the optional real insertion on release).
     private var pending = ""
 
-    private var insertsText: Bool { UserDefaults.standard.bool(forKey: "overlayDemoInsert") }
+    private var insertsText: Bool { UserDefaults.standard.bool(forKey: SettingsKey.overlayDemoInsert) }
 
     private func listen() {
         do { try monitor.start() } catch { return }

@@ -44,7 +44,7 @@ public struct CaptionSpeakerAligner: Sendable {
     }
 
     /// Committed words held until their speaker is known.
-    public var pendingText: String { pending.map { " " + $0.text }.joined() }
+    public var pendingText: String { LiveCaptions.text(pending) }
 
     /// New confirmed labels; returns words they release.
     public mutating func add(_ labels: LiveSpeakerLabels) -> [Piece] {

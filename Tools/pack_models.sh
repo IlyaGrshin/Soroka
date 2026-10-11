@@ -23,7 +23,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PKG="$ROOT/Packages/SorokaKit"
 OUT="${SOROKA_PACKS_OUT:-$ROOT/dist/models}"
 BUCKET=soroka-nest
-DOMAIN=$(sed -n 's/^ *SOROKA_HOST_DOMAIN: *//p' "$ROOT/project.yml" | head -1)
+source "$ROOT/Tools/lib.sh"
+DOMAIN=$(host_domain)
 BASE="https://soroka-nest.$DOMAIN"
 cmd=${1:-help}; [[ $# -gt 0 ]] && shift
 

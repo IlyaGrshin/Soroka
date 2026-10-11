@@ -41,23 +41,70 @@ enum SettingsKey {
     /// The user flipped «Открывать Soroka при входе в систему», or Soroka already turned it on by default
     /// (`LaunchAtLogin`): the default is never applied again.
     static let launchAtLoginChosen = "launchAtLoginChosen"
+    /// Set once the Accessibility / Input Monitoring prompt was shown: later requests open System Settings instead.
+    static let accessibilityRequested = "accessibilityRequested"
+    static let inputMonitoringRequested = "inputMonitoringRequested"
+    /// Live text every ~0.3 s (absent: the dictation route's choice, else on); `defaults write` only, NO → 1 s partials.
+    static let streamingPartials = "streamingPartials"
+    /// RU captions hop in seconds, overriding the `captions/ru` route; `defaults write` only.
+    static let captionsHop = "captionsHop"
+    /// Diagnostic: tap a browser's audio processes by bundle ID instead of all system audio; `defaults write` only.
+    static let captionsBundleTap = "captionsBundleTap"
+
+    // `Vocabulary`: own terms (one per line), own replacements («from → to», one per line), terms from the edited
+    // field, learning from corrections and the learned pairs, the built-in list and the built-in entries switched off.
+    static let vocabularyTerms = "vocabularyTerms"
+    static let vocabularyReplacements = "vocabularyReplacements"
+    static let vocabularyFieldText = "vocabularyFieldText"
+    static let vocabularyLearnFromCorrections = "vocabularyLearnFromCorrections"
+    static let vocabularyLearned = "vocabularyLearned"
+    static let vocabularyBuiltin = "vocabularyBuiltin"
+    static let vocabularyBuiltinOff = "vocabularyBuiltinOff"
+
+    #if DEBUG
+    // Soroka Dev launch arguments (argument domain, nothing stored) and `defaults write` switches.
+    static let debugOpenSettings = "debugOpenSettings"
+    static let debugOpenDevSettings = "debugOpenDevSettings"
+    static let onboardingDebugStep = "onboardingDebugStep"
+    static let overlayDemo = "overlayDemo"
+    static let overlayDemoInsert = "overlayDemoInsert"
+    #endif
+
+    /// The registered defaults (`registerDefaults`). `@AppStorage` initial values use the same constants, so each
+    /// default is written once.
+    enum Default {
+        static let dictationEngine = DictationEngineChoice.auto.rawValue
+        static let removeFillers = true
+        static let punctuation = true
+        static let capitalization = true
+        static let liveInsertion = true
+        static let turnDetection = false
+        static let turnThreshold = 0.7
+        static let turnTextCue = false
+        static let captionsEnabled = true
+        static let captionsLanguage = "auto"
+        static let captionsClickThrough = true
+        static let captionsTextSize = "medium"
+        static let micKeepWarm = MicKeepWarm.off.rawValue
+        static let dictationKey = DictationKey.fn.rawValue
+    }
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
-            dictationEngine: DictationEngineChoice.auto.rawValue,
-            removeFillers: true,
-            punctuation: true,
-            capitalization: true,
-            liveInsertion: true,
-            turnDetection: false,
-            turnThreshold: Float(0.7),
-            turnTextCue: false,
-            captionsEnabled: true,
-            captionsLanguage: "auto",
-            captionsClickThrough: true,
-            captionsTextSize: "medium",
-            micKeepWarm: MicKeepWarm.off.rawValue,
-            dictationKey: DictationKey.fn.rawValue,
+            dictationEngine: Default.dictationEngine,
+            removeFillers: Default.removeFillers,
+            punctuation: Default.punctuation,
+            capitalization: Default.capitalization,
+            liveInsertion: Default.liveInsertion,
+            turnDetection: Default.turnDetection,
+            turnThreshold: Float(Default.turnThreshold),
+            turnTextCue: Default.turnTextCue,
+            captionsEnabled: Default.captionsEnabled,
+            captionsLanguage: Default.captionsLanguage,
+            captionsClickThrough: Default.captionsClickThrough,
+            captionsTextSize: Default.captionsTextSize,
+            micKeepWarm: Default.micKeepWarm,
+            dictationKey: Default.dictationKey,
         ])
     }
 }
@@ -220,13 +267,21 @@ extension Int64 {
 enum AppInfo {
     static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Soroka"
 
+    /// `CFBundleShortVersionString` («0.2.5»), nil when missing.
+    static let shortVersion = infoString("CFBundleShortVersionString")
+    /// `CFBundleVersion` (the build number), nil when missing.
+    static let build = infoString("CFBundleVersion")
+
     /// «0.2.5 (42)»: the marketing version and the build.
-    static var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "—"
-        let build = info?["CFBundleVersion"] as? String ?? "—"
-        return "\(short) (\(build))"
-    }
+    static var version: String { "\(shortVersion ?? "—") (\(build ?? "—"))" }
+
+    /// Host of the model packs and the technical metrics (`SorokaModelsURL`, project.yml). Not configured →
+    /// "about:blank": every request is refused before it is made (https only).
+    static let modelsURL = infoString("SorokaModelsURL").flatMap(URL.init(string:)) ?? URL(string: "about:blank")!
+    /// Ed25519 public key of the signed model manifest (`SorokaManifestPublicKey`); empty when not configured.
+    static let manifestPublicKey = infoString("SorokaManifestPublicKey").flatMap { Data(base64Encoded: $0) } ?? Data()
+
+    private static func infoString(_ key: String) -> String? { Bundle.main.infoDictionary?[key] as? String }
 }
 
 extension Double {

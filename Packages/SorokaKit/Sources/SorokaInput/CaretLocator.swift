@@ -131,7 +131,7 @@ public final class CaretLocator: Sendable {
 
         var appElement: AXUIElement?
         var pid: pid_t?
-        if let app = Self.element(system, kAXFocusedApplicationAttribute) {
+        if let app = system.elementAttribute(kAXFocusedApplicationAttribute) {
             var p: pid_t = 0
             if AXUIElementGetPid(app, &p) == .success { pid = p }
             appElement = app
@@ -144,8 +144,8 @@ public final class CaretLocator: Sendable {
         let info = pid.map(appInfo)
 
         func finish(_ quartz: CGRect, _ method: CaretMethod, _ element: AXUIElement?) -> CaretLocation {
-            let role = element.flatMap { Self.string($0, kAXRoleAttribute) }
-            let subrole = element.flatMap { Self.string($0, kAXSubroleAttribute) }
+            let role = element.flatMap { $0.stringAttribute(kAXRoleAttribute) }
+            let subrole = element.flatMap { $0.stringAttribute(kAXSubroleAttribute) }
             return CaretLocation(rect: CaretGeometry.appKitRect(fromQuartz: quartz, primaryHeight: primaryHeight),
                                  quartzRect: quartz, method: method, pid: pid, bundleID: info?.bundleID, role: role,
                                  isSecure: subrole == kAXSecureTextFieldSubrole as String || role == "AXSecureTextField")
@@ -177,7 +177,7 @@ public final class CaretLocator: Sendable {
             if let line = markerLine(in: focused), let caret = CaretGeometry.caret(fromQuartz: line, displays: displays) {
                 return finish(caret, .focusedElement, focused)
             }
-            if let frame = Self.frame(of: focused), let caret = CaretGeometry.caret(atLeadingEdgeOf: frame),
+            if let frame = focused.frame, let caret = CaretGeometry.caret(atLeadingEdgeOf: frame),
                CaretGeometry.caret(fromQuartz: caret, displays: displays) != nil {
                 return finish(caret, .focusedElement, focused)
             }
@@ -191,7 +191,7 @@ public final class CaretLocator: Sendable {
     // MARK: - Precise methods
 
     private func preciseCaret(in element: AXUIElement, displays: [CGRect]) -> (CGRect, CaretMethod)? {
-        let frame = Self.frame(of: element)
+        let frame = element.frame
         if let result = rangeCaret(in: element, displays: displays, frame: frame) { return result }
         if let rect = runCaret(in: element, displays: displays, frame: frame) { return (rect, .textRunBounds) }
         // Text markers live on the field itself in Chromium/Firefox, on the enclosing web area in WebKit.
@@ -199,8 +199,8 @@ public final class CaretLocator: Sendable {
         for _ in 0..<6 {
             guard let candidate = current else { break }
             if let rect = markerCaret(in: candidate, displays: displays, frame: frame) { return (rect, .textMarker) }
-            if Self.string(candidate, kAXRoleAttribute) == "AXWebArea" { break }
-            current = Self.element(candidate, kAXParentAttribute)
+            if candidate.stringAttribute(kAXRoleAttribute) == "AXWebArea" { break }
+            current = candidate.elementAttribute(kAXParentAttribute)
         }
         if let rect = emptyFieldCaret(in: element, displays: displays) { return (rect, .textMarker) }
         return nil
@@ -210,13 +210,13 @@ public final class CaretLocator: Sendable {
     /// builds) answer `AXBoundsForRange` with garbage on the editable itself, but precisely on its `AXStaticText`
     /// descendants. Map the selection offset into those runs and ask the right one.
     func runCaret(in element: AXUIElement, displays: [CGRect], frame: CGRect?) -> CGRect? {
-        guard let selection = Self.range(element, kAXSelectedTextRangeAttribute),
-              let text = Self.string(element, kAXValueAttribute), !text.isEmpty else { return nil }
+        guard let selection = element.rangeAttribute(kAXSelectedTextRangeAttribute),
+              let text = element.stringAttribute(kAXValueAttribute), !text.isEmpty else { return nil }
         let runs = Self.staticTexts(under: element)
         guard !runs.isEmpty,
               let (index, offset) = CaretGeometry.textRun(containing: max(0, selection.location), in: text,
                                                           runs: runs.map(\.text)) else { return nil }
-        guard let rect = Self.bounds(runs[index].element, CFRange(location: offset, length: 0)) else { return nil }
+        guard let rect = runs[index].element.bounds(for: CFRange(location: offset, length: 0)) else { return nil }
         return CaretGeometry.caret(fromQuartz: rect, displays: displays, element: frame)
     }
 
@@ -228,19 +228,19 @@ public final class CaretLocator: Sendable {
     /// Bounds of the selection's start as a collapsed text-marker range (public `AXTextMarkerRange` API, so it works
     /// for Chromium too, which lacks WebKit's `AXStartTextMarkerForTextMarkerRange`).
     private func collapsedMarkerBounds(in element: AXUIElement) -> CGRect? {
-        guard let value = Self.value(element, "AXSelectedTextMarkerRange"),
+        guard let value = element.attribute("AXSelectedTextMarkerRange"),
               CFGetTypeID(value) == AXTextMarkerRangeGetTypeID() else { return nil }
         let range = value as! AXTextMarkerRange
         let start = AXTextMarkerRangeCopyStartMarker(range)
         let collapsed = AXTextMarkerRangeCreate(nil, start, start)
-        return Self.parameterized(element, "AXBoundsForTextMarkerRange", collapsed).flatMap(Self.rect)
+        return element.parameterizedAttribute("AXBoundsForTextMarkerRange", collapsed).flatMap(AXValue.rect)
     }
 
     /// Chromium answers a collapsed selection in an empty editable with the whole line box: in an empty field
     /// the caret is at that line's start. (Not Monaco's hidden `inputarea`, which is always empty.)
     private func emptyFieldCaret(in element: AXUIElement, displays: [CGRect]) -> CGRect? {
-        guard (Self.int(element, kAXNumberOfCharactersAttribute) ?? Int.max) <= 1,
-              (Self.string(element, kAXValueAttribute) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        guard (element.intAttribute(kAXNumberOfCharactersAttribute) ?? Int.max) <= 1,
+              (element.stringAttribute(kAXValueAttribute) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !Self.isMonacoInput(element), let line = markerLine(in: element) else { return nil }
         return CaretGeometry.caret(fromQuartz: line, displays: displays)
     }
@@ -255,7 +255,7 @@ public final class CaretLocator: Sendable {
     /// VS Code / Cursor editor input: a one-line, always-empty proxy (`native-edit-context` since VS Code 1.10x,
     /// `inputarea` textarea before) placed on the caret's line. Its x is the line start, not the caret.
     private static func isMonacoInput(_ element: AXUIElement) -> Bool {
-        let classes = (value(element, "AXDOMClassList") as? [String]) ?? []
+        let classes = (element.attribute("AXDOMClassList") as? [String]) ?? []
         return classes.contains("native-edit-context") || classes.contains("inputarea")
     }
 
@@ -266,11 +266,11 @@ public final class CaretLocator: Sendable {
         func walk(_ element: AXUIElement, depth: Int) {
             guard visited < limit, depth < 12 else { return }
             visited += 1
-            if string(element, kAXRoleAttribute) == "AXStaticText" {
-                result.append((element, string(element, kAXValueAttribute) ?? ""))
+            if element.stringAttribute(kAXRoleAttribute) == "AXStaticText" {
+                result.append((element, element.stringAttribute(kAXValueAttribute) ?? ""))
                 return
             }
-            guard let children = value(element, kAXChildrenAttribute) as? [AXUIElement] else { return }
+            guard let children = element.attribute(kAXChildrenAttribute) as? [AXUIElement] else { return }
             for child in children { walk(child, depth: depth + 1) }
         }
         walk(root, depth: 0)
@@ -278,9 +278,9 @@ public final class CaretLocator: Sendable {
     }
 
     func rangeCaret(in element: AXUIElement, displays: [CGRect], frame: CGRect?) -> (CGRect, CaretMethod)? {
-        guard let selection = Self.range(element, kAXSelectedTextRangeAttribute) else { return nil }
+        guard let selection = element.rangeAttribute(kAXSelectedTextRangeAttribute) else { return nil }
         let location = max(0, selection.location)
-        let zero = Self.bounds(element, CFRange(location: location, length: 0))
+        let zero = element.bounds(for: CFRange(location: location, length: 0))
             .flatMap { CaretGeometry.caret(fromQuartz: $0, displays: displays, element: frame) }
         // A neighbour character on the caret's line: the fallback when zero-length ranges are unsupported
         // (Terminal), and a cross-check — TextEdit on macOS 27 answers zero-length ranges one line too high, while
@@ -296,14 +296,14 @@ public final class CaretLocator: Sendable {
     }
 
     private func neighbourCaret(in element: AXUIElement, location: Int, displays: [CGRect], frame: CGRect?) -> CGRect? {
-        if location > 0, !Self.isLineBreak(Self.string(element, CFRange(location: location - 1, length: 1))),
-           let rect = Self.bounds(element, CFRange(location: location - 1, length: 1)), rect.width > 0,
+        if location > 0, !Self.isLineBreak(element.string(for: CFRange(location: location - 1, length: 1))),
+           let rect = element.bounds(for: CFRange(location: location - 1, length: 1)), rect.width > 0,
            let caret = CaretGeometry.caret(fromQuartz: CaretGeometry.caret(afterCharacter: rect), displays: displays, element: frame) {
             return caret
         }
-        if let count = Self.int(element, kAXNumberOfCharactersAttribute), location < count,
-           !Self.isLineBreak(Self.string(element, CFRange(location: location, length: 1))),
-           let rect = Self.bounds(element, CFRange(location: location, length: 1)), rect.width > 0,
+        if let count = element.intAttribute(kAXNumberOfCharactersAttribute), location < count,
+           !Self.isLineBreak(element.string(for: CFRange(location: location, length: 1))),
+           let rect = element.bounds(for: CFRange(location: location, length: 1)), rect.width > 0,
            let caret = CaretGeometry.caret(fromQuartz: CaretGeometry.caret(beforeCharacter: rect), displays: displays, element: frame) {
             return caret
         }
@@ -315,7 +315,7 @@ public final class CaretLocator: Sendable {
     private func enableAccessibility(pid: pid_t, app: AXUIElement, kind: AppKind, options: Options) {
         apps.withLock { $0[pid]?.enabled = true }
         // Chromium: an AT reading the application's role switches on basic web accessibility.
-        _ = Self.string(app, kAXRoleAttribute)
+        _ = app.stringAttribute(kAXRoleAttribute)
         // Electron (and harmless elsewhere: unsupported attributes are just refused).
         AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         if kind == .chromium, options.enhancedUserInterfaceForChromium {
@@ -359,8 +359,8 @@ public final class CaretLocator: Sendable {
 
     private func focusedElement(app: AXUIElement?, system: AXUIElement, timeout: Float) -> AXUIElement? {
         // The app's own answer is more reliable than the system-wide one for Chromium/Electron.
-        let element = app.flatMap { Self.element($0, kAXFocusedUIElementAttribute) }
-            ?? Self.element(system, kAXFocusedUIElementAttribute)
+        let element = app.flatMap { $0.elementAttribute(kAXFocusedUIElementAttribute) }
+            ?? system.elementAttribute(kAXFocusedUIElementAttribute)
         if let element { AXUIElementSetMessagingTimeout(element, timeout) }
         return element
     }
@@ -370,11 +370,11 @@ public final class CaretLocator: Sendable {
     /// Worth placing a caret at its leading edge: a text role, or another element with a text selection that is
     /// not a whole page or pane (Chromium reports a selection range on every web area).
     private static func isTextLike(_ element: AXUIElement) -> Bool {
-        let role = string(element, kAXRoleAttribute) ?? ""
+        let role = element.stringAttribute(kAXRoleAttribute) ?? ""
         if textRoles.contains(role) { return true }
         guard !["AXWebArea", "AXScrollArea", "AXWindow", "AXApplication"].contains(role),
-              range(element, kAXSelectedTextRangeAttribute) != nil else { return false }
-        return (frame(of: element)?.height ?? .infinity) <= CaretGeometry.maxCaretHeight * 3
+              element.rangeAttribute(kAXSelectedTextRangeAttribute) != nil else { return false }
+        return (element.frame?.height ?? .infinity) <= CaretGeometry.maxCaretHeight * 3
     }
 
     // MARK: - AX helpers
@@ -387,69 +387,8 @@ public final class CaretLocator: Sendable {
         return ids.prefix(Int(count)).map(CGDisplayBounds)
     }
 
-    private static func value(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
-    }
-
-    private static func parameterized(_ element: AXUIElement, _ name: String, _ parameter: CFTypeRef) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyParameterizedAttributeValue(element, name as CFString, parameter, &value) == .success ? value : nil
-    }
-
-    private static func element(_ element: AXUIElement, _ name: String) -> AXUIElement? {
-        guard let value = value(element, name), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    private static func string(_ element: AXUIElement, _ name: String) -> String? {
-        value(element, name) as? String
-    }
-
-    private static func int(_ element: AXUIElement, _ name: String) -> Int? {
-        (value(element, name) as? NSNumber)?.intValue
-    }
-
-    private static func axValue(_ value: CFTypeRef?) -> AXValue? {
-        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        return (value as! AXValue)
-    }
-
-    private static func range(_ element: AXUIElement, _ name: String) -> CFRange? {
-        guard let value = axValue(value(element, name)), AXValueGetType(value) == .cfRange else { return nil }
-        var range = CFRange()
-        return AXValueGetValue(value, .cfRange, &range) ? range : nil
-    }
-
-    private static func rect(_ value: CFTypeRef) -> CGRect? {
-        guard let value = axValue(value), AXValueGetType(value) == .cgRect else { return nil }
-        var rect = CGRect.zero
-        return AXValueGetValue(value, .cgRect, &rect) ? rect : nil
-    }
-
-    private static func bounds(_ element: AXUIElement, _ range: CFRange) -> CGRect? {
-        var range = range
-        guard let parameter = AXValueCreate(.cfRange, &range),
-              let value = parameterized(element, kAXBoundsForRangeParameterizedAttribute, parameter) else { return nil }
-        return rect(value)
-    }
-
-    private static func string(_ element: AXUIElement, _ range: CFRange) -> String? {
-        var range = range
-        guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
-        return parameterized(element, kAXStringForRangeParameterizedAttribute, parameter) as? String
-    }
-
     private static func isLineBreak(_ string: String?) -> Bool {
         guard let string else { return false }
         return string.unicodeScalars.contains { CharacterSet.newlines.contains($0) }
-    }
-
-    static func frame(of element: AXUIElement) -> CGRect? {
-        guard let p = axValue(value(element, kAXPositionAttribute)), let s = axValue(value(element, kAXSizeAttribute)) else { return nil }
-        var origin = CGPoint.zero
-        var size = CGSize.zero
-        guard AXValueGetValue(p, .cgPoint, &origin), AXValueGetValue(s, .cgSize, &size) else { return nil }
-        return CGRect(origin: origin, size: size)
     }
 }

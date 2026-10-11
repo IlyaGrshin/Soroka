@@ -10,9 +10,8 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
-    @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
-    @AppStorage(SettingsKey.punctuation) private var punctuation = true
-    @AppStorage(SettingsKey.capitalization) private var capitalization = true
+    @AppStorage(SettingsKey.punctuation) private var punctuation = SettingsKey.Default.punctuation
+    @AppStorage(SettingsKey.capitalization) private var capitalization = SettingsKey.Default.capitalization
     @Bindable private var telemetry = Telemetry.shared
     private let launchAtLogin = LaunchAtLogin.shared
     private let updates = Updates.shared
@@ -40,7 +39,7 @@ struct SettingsView: View {
                     SettingsRow("Нажатие клавиши 🌐: «действие не требуется»") {
                         Button("Открыть") { SystemSettingsPane.keyboard.open() }.glassButtonStyle(prominent: false)
                         if Permissions.fnKeyUsage == nil {
-                            Button("Уже выбрано") { fnKeyConfirmed = true; model.refreshSetup() }.glassButtonStyle(prominent: false)
+                            Button("Уже выбрано") { model.confirmFnKeyDoesNothing() }.glassButtonStyle(prominent: false)
                         }
                     }
                 }
@@ -110,17 +109,11 @@ struct SettingsView: View {
         #if DEBUG
         .task {
             // `-debugOpenDevSettings 1` (with `-debugOpenSettings 1`): also open the developer window, for checks.
-            if UserDefaults.standard.bool(forKey: "debugOpenDevSettings") { open("developer-settings") }
+            if UserDefaults.standard.bool(forKey: SettingsKey.debugOpenDevSettings) { open("developer-settings") }
         }
         #endif
-        .task {
-            // Grants made in System Settings show up while Settings is open.
-            while !Task.isCancelled {
-                model.refreshSetup()
-                LaunchAtLogin.shared.refresh()
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
+        // Grants made in System Settings show up while Settings is open.
+        .task { await model.pollSetup { LaunchAtLogin.shared.refresh() } }
     }
 
     /// The first permission dictation lacks (one row at the top; the others follow once it's granted).

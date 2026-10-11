@@ -10,8 +10,9 @@ version=${1:?usage: Tools/publish.sh <version> [--dry-run]}
 dry=0; [[ ${2:-} == --dry-run ]] && dry=1
 root=${0:A:h:h}
 cd "$root"
+source Tools/lib.sh
 BUCKET=soroka-tail
-domain=$(sed -n 's/^ *SOROKA_HOST_DOMAIN: *\(.*\)$/\1/p' project.yml)
+domain=$(host_domain)
 dmg=dist/updates/Soroka-$version.dmg
 [[ -f $dmg ]] || dmg=dist/Soroka-$version.dmg
 appcast=dist/updates/appcast.xml

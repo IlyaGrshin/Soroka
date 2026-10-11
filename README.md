@@ -34,6 +34,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaDelivery         model packs: packs.json, signed manifest, install plan, AEA archives, ModelDownloader,
                          migration of packs an app up to 0.2.3 installed for Core AI → their `coreml` variant
   SorokaTelemetry        opt-in technical metrics: daily aggregate of PerfRecorder values, schema 1, consent-gated send
+  SorokaNest             model host requests shared by delivery and telemetry: HMAC signer, session configuration, hex
   SorokaPack             soroka-pack CLI: builds / verifies / test-installs packs (Tools/pack_models.sh)
   SorokaBench            soroka-bench CLI
 Tools/release.sh         signed + notarized DMG and appcast (Tools/RELEASE.md); Tools/publish.sh uploads it

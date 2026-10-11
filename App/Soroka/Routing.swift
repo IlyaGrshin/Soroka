@@ -48,7 +48,7 @@ enum Routing {
         case "gigaam_v3_e2e_rnnt":
             return try makeRNNT(choice)
         case "parakeet_unified_en":
-            return try ParakeetEngine(modelURL: url(choice), quantization: choice.variant, encoderUnit: computeUnit(choice))
+            return try makeParakeet(choice)
         default:
             throw SorokaError.modelNotFound(String(localized: "движок \(choice.engine)", comment: "Detail in «Soroka can't find a model (…)»"))
         }
@@ -58,6 +58,11 @@ enum Routing {
     static func makeRNNT(_ choice: ModelChoice) throws -> GigaAMRNNTEngine {
         try GigaAMRNNTEngine(directory: directory(choice), encoderUnit: computeUnit(choice),
                              stepDirectory: choice.string("stepDirectory").map { ModelLocator.resolve($0) ?? ModelLocator.modelsDirectory.appending(path: $0) })
+    }
+
+    /// Parakeet Unified EN (offline and streaming from one asset).
+    static func makeParakeet(_ choice: ModelChoice) throws -> ParakeetEngine {
+        try ParakeetEngine(modelURL: url(choice), quantization: choice.variant, encoderUnit: computeUnit(choice))
     }
 
     /// Silero (routed and installed: its `.mlmodelc`) or the

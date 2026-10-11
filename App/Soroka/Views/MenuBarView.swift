@@ -283,7 +283,7 @@ struct CallSection: View {
             switch calls.phase {
             case .idle, .failed:
                 if let call = calls.detected {
-                    let name = Self.appName(call)
+                    let name = call.displayName
                     Button {
                         Task { await calls.start(call) }
                     } label: {
@@ -413,7 +413,7 @@ struct SystemAudioSilentNotice: View {
 
 /// Lets the captions panel be moved and resized while a call is recorded.
 struct CaptionsClickThroughToggle: View {
-    @AppStorage(SettingsKey.captionsClickThrough) private var clickThrough = true
+    @AppStorage(SettingsKey.captionsClickThrough) private var clickThrough = SettingsKey.Default.captionsClickThrough
 
     var body: some View {
         MenuToggle(title: "Перемещать субтитры", symbol: "arrow.up.and.down.and.arrow.left.and.right",
@@ -472,14 +472,8 @@ struct MenuBarIcon: View {
 extension CallSection {
     /// "Safari", or "Safari · сейчас тихо" for an app that plays nothing at the moment.
     static func menuTitle(_ item: (app: CallDetector.ActiveCall, playing: Bool)) -> String {
-        let name = appName(item.app)
+        let name = item.app.displayName
         return item.playing ? name : String(localized: "\(name) · сейчас тихо", comment: "Capture menu item: the app is silent right now")
-    }
-
-    static func appName(_ app: CallDetector.ActiveCall) -> String {
-        NSRunningApplication(processIdentifier: app.pid)?.localizedName
-            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID).map { FileManager.default.displayName(atPath: $0.path) }
-            ?? app.bundleID
     }
 }
 

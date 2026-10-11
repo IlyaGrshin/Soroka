@@ -75,7 +75,6 @@ struct OnboardingView: View {
     @State private var forward = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SettingsKey.onboardingCompleted) private var completed = false
-    @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
 
     /// Starts on the first unfinished required step when re-opened after setup went missing.
     init(initialStep: OnboardingStep? = nil) {
@@ -114,8 +113,8 @@ struct OnboardingView: View {
         .task {
             #if DEBUG
             // `open -a "Soroka Dev" --args -onboardingDebugStep 3` opens that step (argument domain, nothing stored).
-            if step == nil, UserDefaults.standard.object(forKey: "onboardingDebugStep") != nil {
-                step = OnboardingStep(rawValue: UserDefaults.standard.integer(forKey: "onboardingDebugStep"))
+            if step == nil, UserDefaults.standard.object(forKey: SettingsKey.onboardingDebugStep) != nil {
+                step = OnboardingStep(rawValue: UserDefaults.standard.integer(forKey: SettingsKey.onboardingDebugStep))
             }
             #endif
             if step == nil { step = completed ? firstUnfinishedStep : .welcome }
@@ -123,10 +122,7 @@ struct OnboardingView: View {
             // Previews set the permission state themselves (see the previews below); polling would overwrite it.
             if ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1" { return }
             #endif
-            while !Task.isCancelled {
-                model.refreshSetup()
-                try? await Task.sleep(for: .seconds(1))
-            }
+            await model.pollSetup()
         }
         // A menu-bar app has no Dock icon; show one while setup is open so the window is easy to find.
         .onAppear {
@@ -166,9 +162,7 @@ struct OnboardingView: View {
         case .welcome, .metrics, .tryIt: false
         case .languages: !model.hasDictationModel
         case .dictationKey: model.dictationKey.needsInputMonitoring && !model.fnKeyDoesNothing
-        case .permissions:
-            !model.micGranted || !model.accessibilityGranted
-                || (model.dictationKey.needsInputMonitoring && !model.inputMonitoringGranted)
+        case .permissions: model.permissionsMissing
         }
     }
 
@@ -224,7 +218,7 @@ struct OnboardingView: View {
         switch step {
         case .welcome: WelcomeBullets()
         case .languages: LanguageTilesSection()
-        case .dictationKey: DictationKeyStep(fnKeyConfirmed: $fnKeyConfirmed)
+        case .dictationKey: DictationKeyStep()
         case .permissions: PermissionsStep()
         case .metrics: MetricsStep()
         case .tryIt: TryItStep()
@@ -308,7 +302,6 @@ struct OnboardingPage<Content: View>: View {
 /// Three key tiles; for Fn, the «Нажатие клавиши 🌐» setting under them (Input Monitoring is on «Разрешения»).
 private struct DictationKeyStep: View {
     @Environment(AppModel.self) private var model
-    @Binding var fnKeyConfirmed: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -374,7 +367,7 @@ private struct DictationKeyStep: View {
                     Button("Открыть настройки клавиатуры") { SystemSettingsPane.keyboard.open() }
                     // macOS 27 drops the preference key for "Do Nothing", so it can't always be read back.
                     if Permissions.fnKeyUsage == nil {
-                        Button("«Действие не требуется» уже выбрано") { fnKeyConfirmed = true; model.refreshSetup() }
+                        Button("«Действие не требуется» уже выбрано") { model.confirmFnKeyDoesNothing() }
                     }
                 }
                 .controlSize(.small)
@@ -405,7 +398,7 @@ private struct PermissionsStep: View {
             PermissionRow(symbol: "accessibility.fill", title: "Универсальный доступ",
                           reason: String(localized: "Чтобы вставлять текст туда, где стоит курсор.", comment: "Onboarding: why Accessibility"),
                           granted: model.accessibilityGranted,
-                          asked: UserDefaults.standard.bool(forKey: "accessibilityRequested")) {
+                          asked: UserDefaults.standard.bool(forKey: SettingsKey.accessibilityRequested)) {
                 model.requestAccessibility()
             } hint: {
                 Text("Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ**.")
@@ -415,7 +408,7 @@ private struct PermissionsStep: View {
                 PermissionRow(symbol: "keyboard.fill", title: "Мониторинг ввода",
                               reason: String(localized: "Чтобы замечать нажатие Fn. Что вы печатаете, Soroka не видит.", comment: "Onboarding: why Input Monitoring"),
                               granted: model.inputMonitoringGranted,
-                              asked: UserDefaults.standard.bool(forKey: "inputMonitoringRequested")) {
+                              asked: UserDefaults.standard.bool(forKey: SettingsKey.inputMonitoringRequested)) {
                     model.requestInputMonitoring()
                 } hint: {
                     Text("Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Мониторинг ввода**.")
@@ -574,7 +567,7 @@ private struct TryItStep: View {
 /// One-line dictation state for the "try it" step.
 struct DictationStatus: View {
     let phase: AppModel.Phase
-    @AppStorage(SettingsKey.dictationKey) private var key = DictationKey.fn.rawValue
+    @AppStorage(SettingsKey.dictationKey) private var key = SettingsKey.Default.dictationKey
 
     var body: some View {
         switch phase {

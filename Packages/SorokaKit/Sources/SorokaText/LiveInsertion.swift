@@ -1,4 +1,5 @@
 import Foundation
+import SorokaCore
 
 /// What the field driver must do next (`LiveInsertionCursor`).
 public enum LiveInsertionStep: Sendable, Equatable {
@@ -252,7 +253,7 @@ public struct LiveInsertionCursor: Sendable {
     /// The last words of `words` are a proper prefix of a held phrase, or end inside one.
     private func startsHoldPhrase(_ words: [String]) -> Bool {
         guard !holdPhrases.isEmpty else { return false }
-        let tail = words.suffix(8).map(Self.normalizedWord)
+        let tail = words.suffix(8).map { WordKey.make($0, foldYo: true) }
         for phrase in holdPhrases {
             for k in 1...min(phrase.words.count, tail.count)
             where (k < phrase.words.count || phrase.whole) && Array(tail.suffix(k)) == Array(phrase.words.prefix(k)) {
@@ -308,12 +309,8 @@ public struct LiveInsertionCursor: Sendable {
 
     static func wordCount(_ text: String) -> Int { text.split(whereSeparator: \.isWhitespace).count }
 
-    static func normalizedWord<S: StringProtocol>(_ word: S) -> String {
-        word.lowercased().replacingOccurrences(of: "ё", with: "е").filter { $0.isLetter || $0.isNumber }
-    }
-
     static func normalizedWords(_ phrase: String) -> [String] {
-        phrase.split(whereSeparator: \.isWhitespace).map(normalizedWord).filter { !$0.isEmpty }
+        phrase.split(whereSeparator: \.isWhitespace).map { WordKey.make($0, foldYo: true) }.filter { !$0.isEmpty }
     }
 }
 

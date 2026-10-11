@@ -6,11 +6,12 @@ import Testing
 
 /// Runtime selection, Core ML asset resolution, `CoreMLRunner` IO handling and per-runtime pack variants (no models).
 @Suite struct CoreMLRuntimeTests {
+    let tmp = TemporaryDirectory("soroka-runtime")
+
     /// A pack an app up to 0.2.3 installed for Core AI holds only `.aimodel` files: the models layout finds none of the
     /// `.mlmodelc` paths routing names, so the pack counts as not installed until its Core ML variant replaces it.
     @Test func legacyCoreAIPackIsNotInstalledForRouting() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "soroka-runtime-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = tmp.url
         let relative = "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
         let old = root.appending(path: "ru/gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel")
         try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
@@ -111,7 +112,7 @@ import Testing
     // MARK: - Pack variants
 
     static func variantPack() -> PackManifest.Pack {
-        InstallPlanTests.pack("ru", version: "m1", languages: ["ru"], minApp: "0.2.1")
+        fixturePack("ru", version: "m1", languages: ["ru"], minApp: "0.2.1")
     }
 
     @Test func installablePackIsTheCoreMLVariant() throws {
@@ -127,7 +128,7 @@ import Testing
     }
 
     @Test func manifestsWithAndWithoutVariantsDecode() throws {
-        var legacyOnly = InstallPlanTests.pack("en")
+        var legacyOnly = fixturePack("en")
         legacyOnly.runtimes = nil
         let manifest = PackManifest(created: "x", packs: [Self.variantPack(), legacyOnly])
         let data = try JSONEncoder().encode(manifest)

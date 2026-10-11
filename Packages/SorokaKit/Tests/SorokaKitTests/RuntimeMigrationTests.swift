@@ -4,13 +4,15 @@ import Testing
 
 /// Moving packs an app up to 0.2.3 installed for Core AI (macOS 27) to their `coreml` variant (Core AI removed in 0.2.5).
 @Suite struct RuntimeMigrationTests {
+    let tmp = TemporaryDirectory("soroka-migration")
+
     static func entry(_ id: String, version: String, files: [String]) -> InstalledPacks.Entry {
         InstalledPacks.Entry(id: id, version: version, installedBytes: 100, files: files)
     }
 
     /// A manifest pack: legacy base (Core AI) `<id>/m.aimodel` version `b1`, `coreml` variant `<id>/m.mlmodelc`.
     static func pack(_ id: String, coreML: String? = "m1", variantMinApp: String? = "0.2.1") -> PackManifest.Pack {
-        var pack = InstallPlanTests.pack(id, version: coreML ?? "x", languages: id == "core" ? [] : [id], required: id == "core")
+        var pack = fixturePack(id, version: coreML ?? "x", languages: id == "core" ? [] : [id], required: id == "core")
         pack.version = "b1"
         pack.files = [.init(path: "\(id)/m.aimodel", size: 100), .init(path: "\(id)/v.json", size: 1)]
         if let coreML {
@@ -41,9 +43,7 @@ import Testing
     @Test func oldRecordWithAddOnKeysDecodes() throws {
         let json = #"{"packs":{"ru":{"id":"ru","version":"b1","addOn":"h16g","addOnVersion":"a1","installedBytes":5,"#
             + #""files":["ru/m.aimodel","ru/m.h16g.aimodelc"],"installedAt":"2026-10-08T10:00:00Z"}}}"#
-        let models = FileManager.default.temporaryDirectory.appending(path: "soroka-record-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: models) }
-        try FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
+        let models = tmp.url
         try Data(json.utf8).write(to: models.appending(path: InstalledPacks.fileName))
         let record = InstalledPacks.load(from: models)
         #expect(record.packs["ru"]?.version == "b1" && RuntimeMigration.legacyPacks(record) == ["ru"])
@@ -88,8 +88,7 @@ import Testing
 
     @Test func swapReplacesTheOldPackDirectoryWithTheVariant() throws {
         let fm = FileManager.default
-        let models = fm.temporaryDirectory.appending(path: "soroka-migration-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: models) }
+        let models = tmp.url
         // Installed by the older app: Core AI asset, its AOT add-on, a shared file.
         for path in ["ru/ru/m.aimodel/x", "ru/ru/m.h16g.aimodelc/x", "ru/ru/v.json"] {
             try fm.createDirectory(at: models.appending(path: path).deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -112,8 +111,7 @@ import Testing
 
     @Test func coreAILeftoversAreOnlyThisBundleIDAndTheAOTMarkers() throws {
         let fm = FileManager.default
-        let caches = fm.temporaryDirectory.appending(path: "soroka-caches-\(UUID().uuidString)")
-        defer { try? fm.removeItem(at: caches) }
+        let caches = tmp.url
         for path in ["26A428/com.grshn.soroka", "26A428/com.grshn.soroka.dev", "26A428/other.app", "27A100/com.grshn.soroka",
                      "tmp/com.grshn.soroka", "sync/26A428"] {
             try fm.createDirectory(at: caches.appending(path: "coreai-cache/\(path)"), withIntermediateDirectories: true)

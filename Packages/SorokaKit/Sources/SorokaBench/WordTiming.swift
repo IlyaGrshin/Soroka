@@ -1,4 +1,5 @@
 import Foundation
+import SorokaCore
 import SorokaInference
 import SorokaMetrics
 import SorokaPipelines
@@ -10,12 +11,8 @@ import SorokaPipelines
 /// punctuation ignored) is compared with the end of that word in an offline pass over the same audio
 /// (GigaAM rnnt emission frames: a pseudo-alignment, ±40 ms).
 enum WordTiming {
-    /// Word without case and punctuation.
-    static func key<S: StringProtocol>(_ word: S) -> String { word.lowercased().filter { $0.isLetter || $0.isNumber } }
-
-    static func words(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isWhitespace).map(key).filter { !$0.isEmpty }
-    }
+    /// Word keys of `text`, as the app's developer timeline compares them.
+    static func words(_ text: String) -> [String] { DictationWordTimeline.words(text) }
 
     static func firstWord(_ text: String) -> String? { words(text).first }
 
@@ -105,8 +102,8 @@ enum WordTiming {
             recorder.record("dictation.partial_rewrites_per_min", Double(rewrites) / max(audioSeconds / 60, 1e-9))
             guard !alignment.isEmpty else { return }
             let final = segmentWords
-            let reference = alignment.map { WordTiming.key($0.text) }
-            for (i, j) in WordTiming.lcs(final, reference) {
+            let reference = alignment.map { WordKey.make($0.text) }
+            for (i, j) in DictationWordTimeline.lcs(final, reference) {
                 let end = alignment[j].end * 1000 / speed
                 if let seen = shown[i], seen.key == final[i] {
                     recorder.record("dictation.word_visible_ms", max(0, seen.ms - end))
@@ -114,30 +111,5 @@ enum WordTiming {
                 if let inserted = segmentAt[i] { recorder.record("dictation.word_inserted_ms", max(0, inserted - end)) }
             }
         }
-    }
-
-    /// Index pairs of a longest common subsequence.
-    static func lcs(_ a: [String], _ b: [String]) -> [(Int, Int)] {
-        guard !a.isEmpty, !b.isEmpty else { return [] }
-        var table = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
-        for i in stride(from: a.count - 1, through: 0, by: -1) {
-            for j in stride(from: b.count - 1, through: 0, by: -1) {
-                table[i][j] = a[i] == b[j] ? table[i + 1][j + 1] + 1 : max(table[i + 1][j], table[i][j + 1])
-            }
-        }
-        var pairs: [(Int, Int)] = []
-        var i = 0, j = 0
-        while i < a.count, j < b.count {
-            if a[i] == b[j] {
-                pairs.append((i, j))
-                i += 1
-                j += 1
-            } else if table[i + 1][j] >= table[i][j + 1] {
-                i += 1
-            } else {
-                j += 1
-            }
-        }
-        return pairs
     }
 }

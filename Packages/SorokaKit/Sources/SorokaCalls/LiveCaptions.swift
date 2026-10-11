@@ -141,6 +141,7 @@ public actor LiveCaptions {
         probe.metric("live.audio_s", Double(consumedSamples) / 16_000)
     }
 
+    /// Caption text of `words`: each preceded by a space.
     static func text(_ words: [StreamWord]) -> String { words.map { " " + $0.text }.joined() }
 
     /// Consumes audio until the source finishes. `onUpdate` receives newly committed text and the volatile tail.
@@ -148,53 +149,10 @@ public actor LiveCaptions {
         switch source {
         case .parakeet(let engine, let latency):
             try await engine.prepareStreaming(latency)
-            let stream = try await engine.makeStream(latency)
-            var shownTail = ""
-            for await chunk in chunks {
-                defer { consumedChunks += 1 }
-                let received = Timestamp.now()
-                if anchor == nil { anchor = received }
-                let update = try await stream.push(chunk.samples)
-                let tail = Self.text(update.volatile)
-                let changed = !update.committed.isEmpty || tail != shownTail
-                let out = Update(committed: Self.text(update.committed), volatile: tail, words: update.committed,
-                                 volatileWords: update.volatile)
-                measure(chunk.samples.count, received: received, changed ? [out] : [])
-                guard changed else { continue }
-                if !update.committed.isEmpty {
-                    PerfRecorder.shared.record("live.chunk_to_caption_ms", received.milliseconds(to: .now()))
-                }
-                shownTail = tail
-                await onUpdate(out)
-            }
-            let last = try await stream.finishWords()
-            finishProbe()
-            await onUpdate(Update(committed: Self.text(last.committed), volatile: "", words: last.committed))
+            try await caption(engine.makeStream(latency), chunks, onUpdate: onUpdate)
         case .gigaAM(let engine, let hop, let vad):
             await vad.reset()
-            let stream = engine.makeStream(hop: hop, vad: vad)
-            var shownTail = ""
-            func text(_ words: [StreamWord]) -> String { words.map { " " + $0.text }.joined() }
-            for await chunk in chunks {
-                defer { consumedChunks += 1 }
-                let received = Timestamp.now()
-                if anchor == nil { anchor = received }
-                let update = try await stream.push(chunk.samples)
-                let tail = text(update.volatile)
-                let changed = !update.committed.isEmpty || tail != shownTail
-                let out = Update(committed: text(update.committed), volatile: tail, words: update.committed,
-                                 volatileWords: update.volatile)
-                measure(chunk.samples.count, received: received, changed ? [out] : [])
-                guard changed else { continue }
-                if !update.committed.isEmpty {
-                    PerfRecorder.shared.record("live.chunk_to_caption_ms", received.milliseconds(to: .now()))
-                }
-                shownTail = tail
-                await onUpdate(out)
-            }
-            let last = try await stream.finish()
-            finishProbe()
-            await onUpdate(Update(committed: text(last.committed), volatile: "", words: last.committed))
+            try await caption(engine.makeStream(hop: hop, vad: vad), chunks, onUpdate: onUpdate)
         case .auto(let config):
             try await config.en.prepareStreaming(config.latency)
             let auto = AutoLanguageCaptions(config, probe: probe)
@@ -232,6 +190,46 @@ public actor LiveCaptions {
             if let last { await onUpdate(last) }
         }
     }
+
+    /// One fixed-language stream: committed words and a changed volatile tail go to `onUpdate` per chunk, then the
+    /// stream's last words.
+    private func caption(_ stream: some CaptionWordStream, _ chunks: AsyncStream<AudioChunk>,
+                         onUpdate: @Sendable (Update) async -> Void) async throws {
+        var shownTail = ""
+        for await chunk in chunks {
+            defer { consumedChunks += 1 }
+            let received = Timestamp.now()
+            if anchor == nil { anchor = received }
+            let update = try await stream.push(chunk.samples)
+            let tail = Self.text(update.volatile)
+            let changed = !update.committed.isEmpty || tail != shownTail
+            let out = Update(committed: Self.text(update.committed), volatile: tail, words: update.committed,
+                             volatileWords: update.volatile)
+            measure(chunk.samples.count, received: received, changed ? [out] : [])
+            guard changed else { continue }
+            if !update.committed.isEmpty {
+                PerfRecorder.shared.record("live.chunk_to_caption_ms", received.milliseconds(to: .now()))
+            }
+            shownTail = tail
+            await onUpdate(out)
+        }
+        let last = try await stream.finishWords()
+        finishProbe()
+        await onUpdate(Update(committed: Self.text(last.committed), volatile: "", words: last.committed))
+    }
+}
+
+/// A word stream behind the captions: Parakeet (EN) and GigaAM (RU) differ only in how they flush.
+protocol CaptionWordStream: Sendable {
+    func push(_ samples: [Float]) async throws -> StreamUpdate
+    /// Commits everything left.
+    func finishWords() async throws -> StreamUpdate
+}
+
+extension ParakeetEngine.Stream: CaptionWordStream {}
+
+extension GigaAMRNNTEngine.Stream: CaptionWordStream {
+    func finishWords() async throws -> StreamUpdate { try await finish() }
 }
 
 let captionsLog = Logger(subsystem: "com.grshn.soroka", category: "captions")
@@ -316,10 +314,10 @@ actor AutoLanguageCaptions {
         case .ru(let stream):
             let last = try await stream.finish()
             let words = offset(last.committed)
-            return [LiveCaptions.Update(committed: text(words), volatile: "", words: words, language: .ru)]
+            return [LiveCaptions.Update(committed: LiveCaptions.text(words), volatile: "", words: words, language: .ru)]
         case .en(let stream):
             let words = offset(try await stream.finishWords().committed)
-            return words.isEmpty ? [] : [LiveCaptions.Update(committed: text(words), volatile: "", words: words, language: .en)]
+            return words.isEmpty ? [] : [LiveCaptions.Update(committed: LiveCaptions.text(words), volatile: "", words: words, language: .en)]
         case nil:
             return []
         }
@@ -379,25 +377,20 @@ actor AutoLanguageCaptions {
 
     private func feed(_ samples: [Float]) async throws -> [LiveCaptions.Update] {
         switch current {
-        case .ru(let stream):
-            let update = try await stream.push(samples)
-            let tail = text(update.volatile)
-            guard !update.committed.isEmpty || tail != shownTail else { return [] }
-            shownTail = tail
-            let words = offset(update.committed)
-            return [LiveCaptions.Update(committed: text(words), volatile: tail, words: words, language: .ru,
-                                        volatileWords: offset(update.volatile))]
-        case .en(let stream):
-            let update = try await stream.push(samples)
-            let tail = text(update.volatile)
-            guard !update.committed.isEmpty || tail != shownTail else { return [] }
-            shownTail = tail
-            let words = offset(update.committed)
-            return [LiveCaptions.Update(committed: text(words), volatile: tail, words: words, language: .en,
-                                        volatileWords: offset(update.volatile))]
-        case nil:
-            return []
+        case .ru(let stream): return try await feed(samples, into: stream, language: .ru)
+        case .en(let stream): return try await feed(samples, into: stream, language: .en)
+        case nil: return []
         }
+    }
+
+    private func feed(_ samples: [Float], into stream: some CaptionWordStream, language: Language) async throws -> [LiveCaptions.Update] {
+        let update = try await stream.push(samples)
+        let tail = LiveCaptions.text(update.volatile)
+        guard !update.committed.isEmpty || tail != shownTail else { return [] }
+        shownTail = tail
+        let words = offset(update.committed)
+        return [LiveCaptions.Update(committed: LiveCaptions.text(words), volatile: tail, words: words, language: language,
+                                    volatileWords: offset(update.volatile))]
     }
 
     /// Drops the current stream's unfinished text and restarts in `language` from the start of the speaker's turn:
@@ -482,8 +475,6 @@ actor AutoLanguageCaptions {
         let base = Double(streamStart) / Double(Self.rate)
         return words.map { StreamWord(text: $0.text, start: $0.start + base, end: $0.end + base) }
     }
-
-    private func text(_ words: [StreamWord]) -> String { words.map { " " + $0.text }.joined() }
 }
 
 /// Developer metrics sink (Debug tools: `DevCapture.captionsSession`); values are numbers and short labels only,

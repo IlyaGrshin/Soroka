@@ -109,10 +109,7 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
         d.aggregateID = device
 
         var format = AudioStreamBasicDescription()
-        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioTapPropertyFormat, mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        try check(AudioObjectGetPropertyData(tap, &address, 0, nil, &size, &format), "read tap format")
+        try check(HAL.status(tap, kAudioTapPropertyFormat, &format), "read tap format")
         let channels = max(Int(format.mChannelsPerFrame), 1)
         tapLog.info("tap format \(format.mSampleRate) Hz × \(format.mChannelsPerFrame) ch, output \(outputUID, privacy: .public)")
         let ring = AudioRingBuffer(capacity: Int(format.mSampleRate) * 30 * channels)
@@ -172,19 +169,13 @@ public final class ProcessTapCapture: AudioSource, @unchecked Sendable {
 
     static func defaultOutputUID() throws -> String {
         var device = AudioObjectID(kAudioObjectUnknown)
-        var size = UInt32(MemoryLayout<AudioObjectID>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr else {
+        guard HAL.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultSystemOutputDevice, &device) else {
             throw SorokaError.audio("no default output device")
         }
-        var uid: Unmanaged<CFString>?
-        size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        address.mSelector = kAudioDevicePropertyDeviceUID
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &uid) == noErr, let uid else {
+        guard let uid = HAL.string(device, kAudioDevicePropertyDeviceUID) else {
             throw SorokaError.audio("cannot read output device UID")
         }
-        return uid.takeRetainedValue() as String
+        return uid
     }
 }
 
@@ -211,7 +202,7 @@ public enum CallDetector {
     public static func browserAudioBundleIDs(for bundleID: String) -> [String] {
         let family = browsers.first { bundleID.hasPrefix($0) } ?? bundleID
         let prefixes = family == "com.apple.Safari" ? [family, "com.apple.WebKit"] : [family]
-        let ids = processObjects().compactMap { string($0, kAudioProcessPropertyBundleID) }
+        let ids = processObjects().compactMap { HAL.string($0, kAudioProcessPropertyBundleID) }
             .filter { id in prefixes.contains { id.hasPrefix($0) } }
         return Array(Set(ids)).sorted()
     }
@@ -227,7 +218,7 @@ public enum CallDetector {
     /// with `CallMonitor` instead of polling this).
     public static func activeCalls() -> [ActiveCall] {
         processObjects().compactMap { object in
-            guard isRunningInput(object), let bundle = string(object, kAudioProcessPropertyBundleID),
+            guard isRunningInput(object), let bundle = HAL.string(object, kAudioProcessPropertyBundleID),
                   isCallApp(bundle) else { return nil }
             return ActiveCall(bundleID: bundle, pid: pid(object))
         }
@@ -238,7 +229,7 @@ public enum CallDetector {
     public static func playingApps(excluding excludedPID: pid_t = getpid()) -> [ActiveCall] {
         var seen = Set<String>()
         return processObjects().compactMap { object -> ActiveCall? in
-            guard isRunningOutput(object), let bundle = string(object, kAudioProcessPropertyBundleID) else { return nil }
+            guard isRunningOutput(object), let bundle = HAL.string(object, kAudioProcessPropertyBundleID) else { return nil }
             let pid = pid(object)
             guard pid != excludedPID else { return nil }
             let key = browsers.first { bundle.hasPrefix($0) }.map { $0 == "com.apple.WebKit" ? "com.apple.Safari" : $0 } ?? bundle
@@ -249,10 +240,7 @@ public enum CallDetector {
 
     static func isRunningOutput(_ object: AudioObjectID) -> Bool {
         var value: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningOutput,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr && value != 0
+        return HAL.get(object, kAudioProcessPropertyIsRunningOutput, &value) && value != 0
     }
 
     static func processObjects() -> [AudioObjectID] {
@@ -267,28 +255,13 @@ public enum CallDetector {
 
     static func isRunningInput(_ object: AudioObjectID) -> Bool {
         var value: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningInput,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr && value != 0
+        return HAL.get(object, kAudioProcessPropertyIsRunningInput, &value) && value != 0
     }
 
     static func pid(_ object: AudioObjectID) -> pid_t {
         var value: pid_t = 0
-        var size = UInt32(MemoryLayout<pid_t>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyPID,
-                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        _ = AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value)
+        _ = HAL.get(object, kAudioProcessPropertyPID, &value)
         return value
-    }
-
-    static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
-        var value: Unmanaged<CFString>?
-        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr, let value else { return nil }
-        return value.takeRetainedValue() as String
     }
 }
 

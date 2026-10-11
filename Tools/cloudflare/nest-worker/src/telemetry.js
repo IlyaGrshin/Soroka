@@ -1,7 +1,7 @@
 // POST /t/v1: opt-in anonymous technical metrics from the Soroka app (SorokaTelemetry, schema 1).
 //
 // Auth like the model routes, plus the body: X-Soroka-Auth = hex HMAC-SHA256(NEST_HMAC_KEY,
-// `POST\n/t/v1\n${time}\n${hex SHA-256 of the body}`), User-Agent Soroka/<version>, X-Soroka-Time within ±300 s.
+// `POST\n/t/v1\n${time}\n${hex SHA-256 of the body}`), User-Agent Soroka/<version>, X-Soroka-Time within ±MAX_SKEW (src/headers.js).
 // The body (≤ 16 KB) must match the schema exactly: unknown fields, wrong types, free-form strings or too many entries
 // → 400. Nothing about the request itself is stored: no IP (CF-Connecting-IP is never read), no headers, no
 // User-Agent, no request time beyond what Analytics Engine stamps on each row; bodies are never logged.
@@ -22,6 +22,8 @@
 //   share:     double3 n, double4 hits
 //   count / error: double3 count
 //   placement: double3 loads, double4 longest on-device preparation, ms (-1: all loads from a cache), double5 CPU bridge 0/1
+
+import { checkHeaders } from "./headers.js";
 
 export const MAX_BODY = 16 * 1024;
 export const LIMITS = { latency: 140, shares: 30, counts: 40, errors: 20, placement: 16, packs: 3 };
@@ -198,10 +200,8 @@ export function dataPoints(p, reportID) {
 /** The whole route; `auth(message, signature)` is the Worker's HMAC check. Never logs the body or the client. */
 export async function handleTelemetry(request, env, url, auth) {
   const notFound = () => new Response("Not found", { status: 404 });
-  const ua = request.headers.get("User-Agent") || "";
-  if (!/^Soroka\/\d/.test(ua)) return notFound();
-  const time = Number(request.headers.get("X-Soroka-Time"));
-  if (!Number.isFinite(time) || Math.abs(Date.now() / 1000 - time) > 300) return notFound();
+  const time = checkHeaders(request);
+  if (time === null) return notFound();
   const declared = Number(request.headers.get("Content-Length") || "0");
   if (declared > MAX_BODY) return new Response(null, { status: 413 });
   const body = new Uint8Array(await request.arrayBuffer());

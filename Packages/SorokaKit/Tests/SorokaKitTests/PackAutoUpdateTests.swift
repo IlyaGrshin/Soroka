@@ -16,9 +16,9 @@ import Testing
 
     static func manifest(core: String = "v1", ru: String = "v1", en: String = "v1", ruMinApp: String = "0.1.0") -> PackManifest {
         PackManifest(created: "", packs: [
-            InstallPlanTests.pack("core", version: core, required: true),
-            InstallPlanTests.pack("ru", version: ru, languages: ["ru"], minApp: ruMinApp),
-            InstallPlanTests.pack("en", version: en, languages: ["en"]),
+            fixturePack("core", version: core, required: true),
+            fixturePack("ru", version: ru, languages: ["ru"], minApp: ruMinApp),
+            fixturePack("en", version: en, languages: ["en"]),
         ])
     }
 
@@ -88,7 +88,7 @@ import Testing
         manifest.packs[1].version = "legacy-v9"
         #expect(Self.plan(manifest).isEmpty)
         // A new variant is downloaded, as the variant.
-        manifest.packs[1] = InstallPlanTests.pack("ru", version: "v2", languages: ["ru"])
+        manifest.packs[1] = fixturePack("ru", version: "v2", languages: ["ru"])
         let plan = Self.plan(manifest)
         #expect(plan.steps.map(\.id) == ["ru"] && plan.steps.first?.pack.version == "v2")
         #expect(plan.steps.first?.pack.files.map(\.path) == ["ru.mlmodelc"] && plan.steps.first?.pack.archive.size == 110)

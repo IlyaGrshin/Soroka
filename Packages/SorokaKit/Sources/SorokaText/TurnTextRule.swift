@@ -1,4 +1,5 @@
 import Foundation
+import SorokaCore
 
 /// What the end of a recognizer hypothesis says about the phrase: finished, certainly unfinished, or no clue.
 public enum TurnTextCue: String, Sendable, Codable {
@@ -19,7 +20,7 @@ public enum TurnTextRule {
         guard let last = trimmed.last else { return .neutral }
         if ",;:-–—".contains(last) { return .incomplete }
         let word = trimmed.split(whereSeparator: { $0.isWhitespace }).last.map {
-            $0.lowercased().replacingOccurrences(of: "ё", with: "е").filter { $0.isLetter || $0 == "-" }
+            WordKey.folded($0).filter { $0.isLetter || $0 == "-" }
         } ?? ""
         // «Ну вот.»: the model adds a period to a hesitation; «Что?» is a whole question.
         if danglingWords.contains(word), !"?!".contains(last) { return .incomplete }

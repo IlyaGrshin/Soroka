@@ -21,14 +21,28 @@ for old in gigaam_v3_e2e_ctc parakeet_ultra pyannote ls_eend; do   # removed mod
   if [[ -L "$DEST/$old" ]]; then rm "$DEST/$old" && echo "unlinked $old"; fi
 done
 
-# model <name> <coreml out dir> <files…> -- <fallback dirs for side files…>
+# The files of each model directory come from packs.json (paths <name>/<file>; exact names, globs are not expanded
+# here); the export directories they are taken from are listed below.
+CATALOG="$ROOT/Packages/SorokaKit/Sources/SorokaDelivery/Resources/packs.json"
+catalog_files() { # name → its files in packs.json, one per line
+  /usr/bin/python3 -c 'import json, sys
+for pack in json.load(open(sys.argv[1]))["packs"]:
+    for path in pack["files"]:
+        directory, _, file = path.partition("/")
+        if directory == sys.argv[2]: print(file)' "$CATALOG" "$1"
+}
+catalog_dirs() { /usr/bin/python3 -c 'import json, sys
+print("\n".join(sorted({f.split("/")[0] for p in json.load(open(sys.argv[1]))["packs"] for f in p["files"]})))' "$CATALOG"; }
+
+# model <name> <coreml out dir> [-- <fallback dirs for side files…>]
 # Each file is taken from the first directory that has it; a missing file leaves the model unlinked.
+handled=()
 model() {
   local name=$1 out=$2; shift 2
-  local files=() dirs=("$out")
-  while (( $# )) && [[ $1 != -- ]]; do files+=("$1"); shift; done
   (( $# )) && shift
-  dirs+=("$@")
+  local dirs=("$out" "$@") files=(${(f)"$(catalog_files "$name")"})
+  handled+=("$name")
+  if (( ${#files} == 0 )); then echo "skip $name: not in packs.json"; return; fi
   local stage="$STAGE/$name" file dir found
   mkdir -p "$stage"
   find "$stage" -maxdepth 1 -type l -delete
@@ -47,17 +61,15 @@ model() {
 }
 
 G="$CONVERT/gigaam"
-model gigaam_v3_e2e_rnnt "$G/coreml/out" \
-  gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc gigaam_v3_e2e_rnnt_step_fp16.mlmodelc frontend.json mel_filters.f32 window.f32 vocab.json \
-  -- "$G/out/e2e_rnnt_pal6_v2" "$G/out/e2e_rnnt"
-model gigaam_v3_e2e_rnnt_fused "$G/coreml/out/fused" \
-  rnnt_step_weights.f16 rnnt_step_weights.json vocab_scores.json -- "$G/out/e2e_rnnt_fused"
+model gigaam_v3_e2e_rnnt "$G/coreml/out" -- "$G/out/e2e_rnnt_pal6_v2" "$G/out/e2e_rnnt"
+model gigaam_v3_e2e_rnnt_fused "$G/coreml/out/fused" -- "$G/out/e2e_rnnt_fused"
 P="$CONVERT/parakeet"
-model parakeet_unified_en "$P/coreml/out" \
-  parakeet_unified_en_ane_pal6.mlmodelc parakeet_unified_en_step_fp16.mlmodelc mel_filters.f32 window.f32 vocab.json \
-  -- "$P/out/parakeet_unified_en_v3" "$P/out/parakeet_unified_en"
+model parakeet_unified_en "$P/coreml/out" -- "$P/out/parakeet_unified_en_v3" "$P/out/parakeet_unified_en"
 N="$CONVERT/nemotron_diar"
-model nemotron_diar "$N/coreml/out" \
-  nemotron_diar_very_low_pal6.mlmodelc mel_filters.f32 window.f32 pre_encode.f32 silence.f32 -- "$N/out/coreai"
-model silero_vad "$CONVERT/silero_vad/coreml/out" silero_vad_v6_fp32_explicit.mlmodelc
-model smart_turn "$CONVERT/smart_turn/coreml/out" smart_turn_v3_2_fp16.mlmodelc mel_filters.f32 -- "$CONVERT/smart_turn/out"
+model nemotron_diar "$N/coreml/out" -- "$N/out/coreai"
+model silero_vad "$CONVERT/silero_vad/coreml/out"
+model smart_turn "$CONVERT/smart_turn/coreml/out" -- "$CONVERT/smart_turn/out"
+
+for name in ${(f)"$(catalog_dirs)"}; do
+  (( ${handled[(Ie)$name]} )) || echo "skip $name: in packs.json, but no export directory here (add a model line)"
+done

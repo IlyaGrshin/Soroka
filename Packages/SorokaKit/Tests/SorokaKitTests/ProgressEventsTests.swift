@@ -5,6 +5,8 @@ import Testing
 @testable import SorokaInference
 
 @Suite struct ProgressEventsTests {
+    let tmp = TemporaryDirectory("prewarm")
+
     @Test func modelLoadEventsReplayUnfinishedLoads() async {
         let url = URL(filePath: "/tmp/progress-test-\(UUID().uuidString).mlmodelc")
         let load = ModelLoadEvents.makeLoad(url: url, unit: "neuralEngine")
@@ -28,8 +30,7 @@ import Testing
     }
 
     @Test func prewarmQueuesOnlyExistingFilesAndReportsFailure() async throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "prewarm-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = tmp.url
         let bogus = dir.appending(path: "bogus.mlmodelc")
         try FileManager.default.createDirectory(at: bogus, withIntermediateDirectories: true)
         let missing = dir.appending(path: "missing.mlmodelc")

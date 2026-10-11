@@ -4,6 +4,8 @@ import Testing
 @testable import SorokaCalls
 
 @Suite struct CallTests {
+    let tmp = TemporaryDirectory("soroka-calls")
+
     let transcript = CallTranscript(
         startedAt: Date(timeIntervalSince1970: 0), duration: 75, app: "Zoom", language: .ru, engine: "test",
         segments: [
@@ -29,8 +31,7 @@ import Testing
     }
 
     @Test func storeRoundTrip() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-\(UUID().uuidString)")
-        let store = CallStore(directory: dir)
+        let store = CallStore(directory: tmp.url)
         _ = try store.save(transcript)
         let back = try store.load(transcript.id)
         #expect(back.segments == transcript.segments)
@@ -40,7 +41,6 @@ import Testing
         #expect(store.list().isEmpty)
         #expect(store.usage().bytes == 0)
         try store.delete(transcript.id) // already gone: no error
-        try? FileManager.default.removeItem(at: dir)
     }
 
     @Test func diarizationSplitsOthers() {
@@ -57,8 +57,7 @@ import Testing
     }
 
     @Test func fullTextSearchFindsTurnsByWordPrefix() throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "soroka-index-\(UUID().uuidString).sqlite")
-        let index = try CallIndex(url: url)
+        let index = try CallIndex(url: tmp.appending(path: "index.sqlite"))
         let t = CallTranscript(startedAt: Date(), duration: 60, app: "Zoom", language: .ru, engine: "test", segments: [
             TranscriptSegment(speaker: .me, start: 1, end: 3, text: "Нужно отправить отчёт до пятницы."),
             TranscriptSegment(speaker: .remote(0), start: 10, end: 12, text: "Let's discuss the release plan."),
@@ -74,13 +73,10 @@ import Testing
         #expect(try index.search("отчёт").count == 1)
         try index.removeAll()
         #expect(try index.search("отчёт").isEmpty)
-        try? FileManager.default.removeItem(at: url)
     }
 
     @Test func renameSpeakerAndTitlePersist() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let store = CallStore(directory: dir)
+        let store = CallStore(directory: tmp.url)
         var t = transcript
         #expect(t.speakers == [.me, .others])
         #expect(t.displayTitle == "Zoom")
@@ -117,9 +113,7 @@ import Testing
     }
 
     @Test func filesWithoutNewFieldsStayReadable() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = tmp.url
         let id = UUID()
         let legacy = """
             {"app":"Zoom","duration":75,"engine":"test","id":"\(id.uuidString)","language":"ru",
@@ -133,8 +127,7 @@ import Testing
     }
 
     @Test func deleteRemovesFile() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = tmp.url
         let store = CallStore(directory: dir)
         try store.save(transcript)
         try store.delete(transcript.id)
@@ -162,8 +155,7 @@ import Testing
     }
 
     @Test func listMetadataMigratesAndStaysInSync() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "soroka-calls-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = tmp.url
         let store = CallStore(directory: dir)
         // Files written before the index kept metadata.
         var old = transcript
@@ -200,8 +192,7 @@ import Testing
     /// Another process (Release / Dev / soroka-bench) holding the write lock briefly: indexing waits for it
     /// (`sqlite3_busy_timeout`) instead of failing with SQLITE_BUSY.
     @Test func indexWaitsForAnotherWriter() throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "soroka-index-\(UUID().uuidString).sqlite")
-        defer { for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + suffix) } }
+        let url = tmp.appending(path: "index.sqlite")
         let index = try CallIndex(url: url)
         var other: OpaquePointer?
         #expect(sqlite3_open(url.path, &other) == SQLITE_OK)
@@ -218,9 +209,7 @@ import Testing
     }
 
     @Test func indexUsesRenamedSpeakers() throws {
-        let url = FileManager.default.temporaryDirectory.appending(path: "soroka-index-\(UUID().uuidString).sqlite")
-        defer { try? FileManager.default.removeItem(at: url) }
-        let index = try CallIndex(url: url)
+        let index = try CallIndex(url: tmp.appending(path: "index.sqlite"))
         var t = transcript
         t.rename(.others, to: "Анна")
         try index.index(t)

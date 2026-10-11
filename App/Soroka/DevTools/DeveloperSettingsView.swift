@@ -73,12 +73,11 @@ struct DeveloperSettingsView: View {
 
 struct DictationSettings: View {
     @Environment(AppModel.self) private var model
-    @AppStorage(SettingsKey.dictationEngine) private var engine = DictationEngineChoice.auto.rawValue
-    @AppStorage(SettingsKey.turnDetection) private var turnDetection = false
-    @AppStorage(SettingsKey.liveInsertion) private var liveInsertion = true
-    @AppStorage(SettingsKey.turnThreshold) private var turnThreshold = 0.7
-    @AppStorage(SettingsKey.micKeepWarm) private var micKeepWarm = MicKeepWarm.off.rawValue
-    @AppStorage(SettingsKey.fnKeyConfirmed) private var fnKeyConfirmed = false
+    @AppStorage(SettingsKey.dictationEngine) private var engine = SettingsKey.Default.dictationEngine
+    @AppStorage(SettingsKey.turnDetection) private var turnDetection = SettingsKey.Default.turnDetection
+    @AppStorage(SettingsKey.liveInsertion) private var liveInsertion = SettingsKey.Default.liveInsertion
+    @AppStorage(SettingsKey.turnThreshold) private var turnThreshold = SettingsKey.Default.turnThreshold
+    @AppStorage(SettingsKey.micKeepWarm) private var micKeepWarm = SettingsKey.Default.micKeepWarm
     private let smartTurnInstalled = ModelLocator.smartTurn() != nil
 
     var body: some View {
@@ -150,7 +149,7 @@ struct DictationSettings: View {
                      : "Модель Smart Turn не установлена. Скачайте модели в разделе «Модели».")
             }
 
-            DictationKeySections(fnKeyConfirmed: $fnKeyConfirmed)
+            DictationKeySections()
 
             Section {
                 LabeledContent {
@@ -178,20 +177,14 @@ struct DictationSettings: View {
             }
         }
         .formStyle(.grouped)
-        .task {
-            // Grants made in System Settings show up while this tab is open.
-            while !Task.isCancelled {
-                model.refreshSetup()
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
+        // Grants made in System Settings show up while this tab is open.
+        .task { await model.pollSetup() }
     }
 }
 
 /// The dictation key picker and, for Fn, its Input Monitoring permission and the 🌐 key setting.
 struct DictationKeySections: View {
     @Environment(AppModel.self) private var model
-    @Binding var fnKeyConfirmed: Bool
 
     var body: some View {
         @Bindable var model = model
@@ -238,7 +231,7 @@ struct DictationKeySections: View {
                     Button("Открыть настройки клавиатуры" as String) { SystemSettingsPane.keyboard.open() }
                     // macOS 27 drops the preference key for "Do Nothing", so it can't always be read back.
                     if Permissions.fnKeyUsage == nil {
-                        Button("«Действие не требуется» уже выбрано" as String) { fnKeyConfirmed = true; model.refreshSetup() }
+                        Button("«Действие не требуется» уже выбрано" as String) { model.confirmFnKeyDoesNothing() }
                     }
                 }
             } footer: {
@@ -291,9 +284,9 @@ extension PermissionCopy {
 
 struct CallSettings: View {
     @Environment(CallController.self) private var calls
-    @AppStorage(SettingsKey.captionsLanguage) private var captionsLanguage = "auto"
-    @AppStorage(SettingsKey.captionsClickThrough) private var captionsClickThrough = true
-    @AppStorage(SettingsKey.captionsTextSize) private var captionsTextSize = CaptionsTextSize.medium.rawValue
+    @AppStorage(SettingsKey.captionsLanguage) private var captionsLanguage = SettingsKey.Default.captionsLanguage
+    @AppStorage(SettingsKey.captionsClickThrough) private var captionsClickThrough = SettingsKey.Default.captionsClickThrough
+    @AppStorage(SettingsKey.captionsTextSize) private var captionsTextSize = SettingsKey.Default.captionsTextSize
     private var delivery = ModelDelivery.shared
 
     /// English captions without the English pack: macOS 26+ falls back to the system recognizer, macOS 15 has none.
@@ -432,14 +425,14 @@ struct StorageSettings: View {
         Form {
             Section {
                 LabeledContent("Папка" as String) {
-                    Text(calls.store.directory.path(percentEncoded: false))
+                    Text(calls.archive.directory.path(percentEncoded: false))
                         .lineLimit(1).truncationMode(.middle)
                         .textSelection(.enabled)
                         .foregroundStyle(.secondary)
                 }
                 LabeledContent("Звонков" as String) { Text(verbatim: usage.map { "\($0.count)" } ?? "—").numericValue(usage?.count) }
                 LabeledContent("Занимают" as String) { Text(verbatim: usage.map { $0.bytes.fileSize } ?? "—").numericValue(usage?.bytes.fileSize) }
-                Button("Показать в Finder" as String, systemImage: "folder") { Finder.reveal(calls.store.directory) }
+                Button("Показать в Finder" as String, systemImage: "folder") { Finder.reveal(calls.archive.directory) }
             } header: {
                 Text(verbatim: "Расшифровки звонков")
             } footer: {
@@ -463,19 +456,16 @@ struct StorageSettings: View {
     }
 
     private func refresh() {
-        usage = calls.store.usage()
+        usage = calls.archive.usage()
     }
 
     private func deleteAll() {
         do {
-            try calls.store.deleteAll()
-            try calls.index?.removeAll()
+            try calls.deleteAll()
             deleteError = nil
         } catch {
             deleteError = "Не удалось удалить звонки. \(error.localizedDescription)"
         }
-        calls.reload()
-        calls.search("")
         refresh()
     }
 }

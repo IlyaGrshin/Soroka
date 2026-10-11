@@ -85,4 +85,11 @@ struct HypothesisRecord: Codable {
     enum CodingKeys: String, CodingKey {
         case id, engine, lang, domain, hyp, ref, refPunct = "ref_punct", audioSeconds = "audio_s", computeMs = "compute_ms"
     }
+
+    /// One line of hypotheses.jsonl (sorted keys, slashes unescaped).
+    func jsonLine() throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return String(decoding: try encoder.encode(self), as: UTF8.self)
+    }
 }

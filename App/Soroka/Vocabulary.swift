@@ -13,42 +13,41 @@ import SorokaText
 @MainActor @Observable
 final class Vocabulary {
     /// One phrase per line.
-    var terms: String { didSet { save(terms, "vocabularyTerms"); rebuildReplacements() } }
+    var terms: String { didSet { save(terms, SettingsKey.vocabularyTerms); rebuildReplacements() } }
     /// One "from → to" per line.
-    var replacementsText: String { didSet { save(replacementsText, "vocabularyReplacements"); rebuildReplacements() } }
+    var replacementsText: String { didSet { save(replacementsText, SettingsKey.vocabularyReplacements); rebuildReplacements() } }
     /// Settings → Словарь → «Словарь для дизайна и разработки».
     var usesBuiltin: Bool {
-        didSet { UserDefaults.standard.set(usesBuiltin, forKey: Self.builtinKey); rebuildReplacements() }
+        didSet { UserDefaults.standard.set(usesBuiltin, forKey: SettingsKey.vocabularyBuiltin); rebuildReplacements() }
     }
     /// Built-in entries (`BuiltinVocabulary.Entry.id`) and terms the user switched off.
     private(set) var builtinDisabled: Set<String>
-    var useFieldText: Bool { didSet { UserDefaults.standard.set(useFieldText, forKey: "vocabularyFieldText") } }
+    var useFieldText: Bool { didSet { UserDefaults.standard.set(useFieldText, forKey: SettingsKey.vocabularyFieldText) } }
     /// Settings → Словарь → «Учиться на ваших исправлениях».
     var learnsFromCorrections: Bool {
-        didSet { UserDefaults.standard.set(learnsFromCorrections, forKey: Self.learnKey) }
+        didSet { UserDefaults.standard.set(learnsFromCorrections, forKey: SettingsKey.vocabularyLearnFromCorrections) }
     }
 
     private(set) var replacements: ReplacementMap
+    /// Words whose case dictation keeps when «Начинать с заглавной буквы» is off (`TextStyle.keepCase`, as that type
+    /// normalizes them): the own and learned terms and every replacement target («YouTube», «Мкртчян»). Rebuilt with
+    /// `replacements`, not per dictation.
+    private(set) var keepCase: Set<String> = []
     /// Pairs from the user's corrections: candidates, added and removed (blocked) ones. Words only.
     private(set) var learned: CorrectionMemory
     /// Phrases the recognizer could not encode (e.g. Latin words for the Russian model) — add a replacement instead.
     var rejected: [String] = []
     var activeCount = 0
 
-    private static let learnKey = "vocabularyLearnFromCorrections"
-    private static let learnedKey = "vocabularyLearned"
-    private static let builtinKey = "vocabularyBuiltin"
-    private static let builtinOffKey = "vocabularyBuiltinOff"
-
     init() {
         let defaults = UserDefaults.standard
-        terms = defaults.string(forKey: "vocabularyTerms") ?? ""
-        replacementsText = defaults.string(forKey: "vocabularyReplacements") ?? ""
-        useFieldText = defaults.object(forKey: "vocabularyFieldText") as? Bool ?? true
-        learnsFromCorrections = defaults.object(forKey: Self.learnKey) as? Bool ?? true
-        usesBuiltin = defaults.object(forKey: Self.builtinKey) as? Bool ?? true
-        builtinDisabled = Set(defaults.stringArray(forKey: Self.builtinOffKey) ?? [])
-        learned = CorrectionMemory.load(from: defaults, key: Self.learnedKey)
+        terms = defaults.string(forKey: SettingsKey.vocabularyTerms) ?? ""
+        replacementsText = defaults.string(forKey: SettingsKey.vocabularyReplacements) ?? ""
+        useFieldText = defaults.object(forKey: SettingsKey.vocabularyFieldText) as? Bool ?? true
+        learnsFromCorrections = defaults.object(forKey: SettingsKey.vocabularyLearnFromCorrections) as? Bool ?? true
+        usesBuiltin = defaults.object(forKey: SettingsKey.vocabularyBuiltin) as? Bool ?? true
+        builtinDisabled = Set(defaults.stringArray(forKey: SettingsKey.vocabularyBuiltinOff) ?? [])
+        learned = CorrectionMemory.load(from: defaults, key: SettingsKey.vocabularyLearned)
         replacements = ReplacementMap([String: String]())
         rebuildReplacements()
     }
@@ -61,12 +60,6 @@ final class Vocabulary {
         return (ownTerms + learned.terms + sources + context).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
 
-    /// Words whose case dictation keeps when «Начинать с заглавной буквы» is off (`TextStyle.keepCase`): the own and
-    /// learned terms and every replacement target («YouTube», «Мкртчян»); `TextStyle` keeps those with a capital.
-    var caseKeepingWords: [String] {
-        ownTerms + learned.terms + replacements.entries.map(\.to)
-    }
-
     /// Phrases of the built-in design/development vocabulary (empty when it is off), for a lighter bias weight.
     var builtinPhrases: [String] {
         usesBuiltin ? BuiltinVocabulary.biasPhrases(disabled: builtinDisabled) : []
@@ -77,7 +70,7 @@ final class Vocabulary {
     /// Switches one built-in entry or term on or off (Settings → Словарь → the built-in list).
     func setBuiltin(_ id: String, enabled: Bool) {
         if enabled { builtinDisabled.remove(id) } else { builtinDisabled.insert(id) }
-        UserDefaults.standard.set(builtinDisabled.sorted(), forKey: Self.builtinOffKey)
+        UserDefaults.standard.set(builtinDisabled.sorted(), forKey: SettingsKey.vocabularyBuiltinOff)
         rebuildReplacements()
     }
 
@@ -133,6 +126,7 @@ final class Vocabulary {
 
     /// The user's replacements first (they win on the same key), then the learned ones, then the built-in ones whose
     /// key is not one of the user's own or learned terms (a term «Котлин» keeps the built-in «котлин → Kotlin» away).
+    /// Also rebuilds `keepCase` (every change of the terms, replacements or learned pairs comes through here).
     private func rebuildReplacements() {
         let user = (ownReplacements + learned.replacements).map { ReplacementMap.Rule(from: $0.from, to: $0.to) }
         var builtin: [ReplacementMap.Rule] = []
@@ -141,10 +135,11 @@ final class Vocabulary {
             builtin = BuiltinVocabulary.rules(disabled: builtinDisabled).filter { !userTerms.contains(ReplacementMap.key($0.from)) }
         }
         replacements = ReplacementMap(rules: user + builtin)
+        keepCase = TextStyle(keepCase: ownTerms + learned.terms + replacements.entries.map(\.to)).keepCase
     }
 
     private func saveLearned() {
-        learned.save(to: .standard, key: Self.learnedKey)
+        learned.save(to: .standard, key: SettingsKey.vocabularyLearned)
     }
 
     private func save(_ value: String, _ key: String) { UserDefaults.standard.set(value, forKey: key) }

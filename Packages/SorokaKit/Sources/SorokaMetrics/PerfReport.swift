@@ -37,6 +37,8 @@ public struct PerfReport: Sendable, Codable {
     public var environment: RunEnvironment
     public var labels: [String: String]
     public var metrics: [String: LatencyHistogram.Summary]
+    /// `PerfBudgets` by metric key: the gate reads them from the report instead of keeping its own copy.
+    public var budgets: [String: Budget]
 
     public init(suite: String, environment: RunEnvironment, labels: [String: String] = [:],
                 metrics: [String: LatencyHistogram.Summary]) {
@@ -45,6 +47,7 @@ public struct PerfReport: Sendable, Codable {
         self.environment = environment
         self.labels = labels
         self.metrics = metrics
+        budgets = Dictionary(uniqueKeysWithValues: PerfBudgets.all.map { ($0.key.rawValue, $0.value) })
     }
 
     public func write(to url: URL) throws {

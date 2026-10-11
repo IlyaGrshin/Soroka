@@ -7,6 +7,7 @@ import Testing
 @Suite struct CoreMLProgramCacheTests {
     /// A temporary directory with a model (`gigaam.mlmodelc`), a symlink to its folder and an empty cache root.
     final class Fixture {
+        let tmp: TemporaryDirectory
         let base: URL
         let model: URL
         let linkedModel: URL
@@ -15,7 +16,9 @@ import Testing
 
         init() throws {
             let fm = FileManager.default
-            base = fm.temporaryDirectory.appending(path: "e5cache-\(UUID().uuidString)")
+            let tmp = TemporaryDirectory("e5cache")
+            self.tmp = tmp
+            base = tmp.url
             let models = base.appending(path: "models")
             model = models.appending(path: "gigaam.mlmodelc")
             step = models.appending(path: "gigaam_step.mlmodelc")
@@ -26,8 +29,6 @@ import Testing
             root = base.appending(path: "Caches/app/com.apple.e5rt.e5bundlecache")
             try fm.createDirectory(at: root, withIntermediateDirectories: true)
         }
-
-        deinit { try? FileManager.default.removeItem(at: base) }
 
         /// The path Core ML records for a CPU program (`realpath`: `/private/var/…`).
         func recorded(_ url: URL) -> String {
