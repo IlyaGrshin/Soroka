@@ -241,8 +241,9 @@ final class PackUpdater {
     }
 }
 
-// MARK: - Settings → Модели
+// MARK: - Developer settings → Модели (not localized)
 
+#if DEBUG
 /// One quiet line about background updates (nothing while there is nothing to say).
 struct PackUpdateStatusRow: View {
     var updater = PackUpdater.shared
@@ -250,23 +251,23 @@ struct PackUpdateStatusRow: View {
 
     var body: some View {
         if let minimum = updater.blocked.values.max(by: { !AppVersion.isAtLeast($0, $1) }) {
-            Label("Новые версии моделей работают с Soroka \(minimum) или новее. Обновите приложение.", systemImage: "info.circle")
+            Label("Новые версии моделей работают с Soroka \(minimum) или новее. Обновите приложение." as String, systemImage: "info.circle")
                 .foregroundStyle(.secondary)
         }
         switch updater.status {
         case .updating where delivery.isBackgroundRun:
-            Label("Модели обновляются в фоне…", systemImage: "arrow.down.circle").foregroundStyle(.secondary)
+            Label("Модели обновляются в фоне…" as String, systemImage: "arrow.down.circle").foregroundStyle(.secondary)
         case .updated(let date):
-            Label("Модели обновлены \(date.formatted(date: .abbreviated, time: .shortened))", systemImage: "checkmark.circle")
+            Label("Модели обновлены \(date.formatted(date: .abbreviated, time: .shortened))" as String, systemImage: "checkmark.circle")
                 .foregroundStyle(.secondary)
         case .deferred(.lowPower):
-            Label("Обновление моделей скачается, когда выключится режим энергосбережения.", systemImage: "clock")
+            Label("Обновление моделей скачается, когда выключится режим энергосбережения." as String, systemImage: "clock")
                 .foregroundStyle(.secondary)
         case .deferred(.restrictedNetwork):
-            Label("Эта сеть экономит трафик, поэтому обновление моделей скачается позже.", systemImage: "clock")
+            Label("Эта сеть экономит трафик, поэтому обновление моделей скачается позже." as String, systemImage: "clock")
                 .foregroundStyle(.secondary)
         case .deferred(.lowDisk):
-            Label("Для обновления моделей не хватает места. Освободите место на диске.", systemImage: "externaldrive.badge.exclamationmark")
+            Label("Для обновления моделей не хватает места. Освободите место на диске." as String, systemImage: "externaldrive.badge.exclamationmark")
                 .foregroundStyle(.secondary)
         default:
             EmptyView()
@@ -274,8 +275,7 @@ struct PackUpdateStatusRow: View {
     }
 }
 
-#if DEBUG
-/// Settings → Модели (Debug): run the background check now and see what it decided.
+/// Run the background check now and see what it decided.
 struct PackUpdateDevSection: View {
     var updater = PackUpdater.shared
 

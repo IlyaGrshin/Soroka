@@ -195,7 +195,7 @@ public struct HALAudioProcessSource: AudioProcessSource {
     public init() {}
 
     public func processObjects() -> [AudioObjectID] { CallDetector.processObjects() }
-    public func bundleID(_ object: AudioObjectID) -> String? { CallDetector.string(object, kAudioProcessPropertyBundleID) }
+    public func bundleID(_ object: AudioObjectID) -> String? { HAL.string(object, kAudioProcessPropertyBundleID) }
     public func pid(_ object: AudioObjectID) -> pid_t { CallDetector.pid(object) }
     public func isRunningInput(_ object: AudioObjectID) -> Bool { CallDetector.isRunningInput(object) }
 
@@ -206,36 +206,6 @@ public struct HALAudioProcessSource: AudioProcessSource {
         case .serviceRestarted: (AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyServiceRestarted)
         case .runningInput(let process): (process, kAudioProcessPropertyIsRunningInput)
         }
-        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        let block: AudioObjectPropertyListenerBlock = { _, _ in handler() }
-        guard AudioObjectAddPropertyListenerBlock(object, &address, queue, block) == noErr else { return nil }
-        return HALListenerToken(object: object, address: address, queue: queue, block: block)
+        return HALPropertyListener(object: object, selector: selector, queue: queue, handler: handler)
     }
-}
-
-/// Removal needs the very block and queue that were added.
-private final class HALListenerToken: AudioListenerToken, @unchecked Sendable {
-    private let object: AudioObjectID
-    private let address: AudioObjectPropertyAddress
-    private let queue: DispatchQueue
-    private let block: AudioObjectPropertyListenerBlock
-    private let removed = OSAllocatedUnfairLock(initialState: false)
-
-    init(object: AudioObjectID, address: AudioObjectPropertyAddress, queue: DispatchQueue,
-         block: @escaping AudioObjectPropertyListenerBlock) {
-        self.object = object
-        self.address = address
-        self.queue = queue
-        self.block = block
-    }
-
-    func cancel() {
-        guard removed.withLock({ removed in defer { removed = true }; return !removed }) else { return }
-        var address = address
-        // A process object that already went away returns an error: nothing left to remove.
-        _ = AudioObjectRemovePropertyListenerBlock(object, &address, queue, block)
-    }
-
-    deinit { cancel() }
 }

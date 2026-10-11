@@ -2,7 +2,7 @@
 //
 // A request must carry
 //   User-Agent:        Soroka/<version> …
-//   X-Soroka-Time:     unix seconds (±300 s of now)
+//   X-Soroka-Time:     unix seconds (±MAX_SKEW = 300 s of now, src/headers.js)
 //   X-Soroka-Auth:     hex HMAC-SHA256(NEST_HMAC_KEY, `${method}\n${path}\n${time}`)
 // Everything else gets a bare 404, as if nothing were here. This keeps the packs off casual scrapers and stale
 // links; it is not DRM — the key ships inside the app. Integrity is separate (signed manifest + per-pack hashes).
@@ -11,9 +11,8 @@
 // The one other route: POST /t/v1, opt-in anonymous technical metrics (src/telemetry.js: the HMAC also covers the
 // body hash, strict schema, Analytics Engine; no IP, headers or bodies are stored or logged).
 
+import { checkHeaders } from "./headers.js";
 import { handleTelemetry } from "./telemetry.js";
-
-const MAX_SKEW = 300;
 
 export default {
   async fetch(request, env) {
@@ -28,11 +27,8 @@ export default {
     const key = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
     if (!key || key.includes("..")) return notFound();
 
-    const ua = request.headers.get("User-Agent") || "";
-    if (!/^Soroka\/\d/.test(ua)) return notFound();
-
-    const time = Number(request.headers.get("X-Soroka-Time"));
-    if (!Number.isFinite(time) || Math.abs(Date.now() / 1000 - time) > MAX_SKEW) return notFound();
+    const time = checkHeaders(request);
+    if (time === null) return notFound();
 
     const expected = await hmacHex(env.NEST_HMAC_KEY, `${request.method}\n${url.pathname}\n${time}`);
     if (!timingSafeEqual(expected, (request.headers.get("X-Soroka-Auth") || "").toLowerCase())) return notFound();

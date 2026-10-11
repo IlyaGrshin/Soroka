@@ -69,7 +69,7 @@ final class AppModel {
     /// Some text of the current dictation went in with ⌘V (the field is not read back).
     private var insertedViaPasteboard = false
 
-    private let mic = MicSource(backend: .configured)
+    private let mic = MicSource()
     /// No App Nap / timer coalescing while a dictation runs (key down → text inserted); nothing while idle.
     private let activity = ActivityAssertion(options: ActivityAssertion.dictation, reason: "Dictation")
     /// The previous key press (or launch): a press after `idleGap` also records `dictation.hotkey_after_idle_ms`.
@@ -77,11 +77,8 @@ final class AppModel {
     private static let idleGap: Double = 300
     private let hotkey = FnKeyMonitor()
     private let inserter = TextInserter()
-    private let hud = PartialHUD()
-    /// Glowing caret that morphs into a bubble with the live text; `defaults write com.grshn.soroka caretOverlay -bool NO`
-    /// falls back to the plain hint under the caret.
+    /// Glowing caret that morphs into a bubble with the live text.
     private let overlay = CaretOverlay()
-    private var useOverlay: Bool { UserDefaults.standard.object(forKey: "caretOverlay") as? Bool ?? true }
     private var engine: (any ASREngine)?
     /// The RU dictation engine when it supports phrase boosting (GigaAM e2e_rnnt).
     private var biasEngine: GigaAMRNNTEngine?
@@ -104,10 +101,8 @@ final class AppModel {
     private(set) var dictationAsset: (file: String, unit: String)?
     /// Live insertion pacing per app (measured insertion cost; pasteboard apps get bigger, rarer chunks).
     private var livePacing = LiveInsertionPacing()
-    #if DEBUG
-    /// Developer tools: text inserted in the current dictation (dataset capture only; never logged).
+    /// Developer tools: text inserted in the current dictation (Debug dataset capture only; never logged).
     private var devInserted = ""
-    #endif
 
     var menuBarSymbol: String {
         switch phase {
@@ -121,10 +116,14 @@ final class AppModel {
     /// Dictation can be used now (possibly on the CPU bridge while the Neural Engine model is still being prepared).
     var dictationWorks: Bool { phase == .ready || phase == .listening || phase == .processing }
 
-    /// Required setup (permissions, a recognizer) is incomplete: dictation cannot start.
-    var setupMissing: Bool {
+    /// Required setup (permissions, a recognizer) is incomplete: dictation cannot start. Also decides at launch
+    /// whether onboarding opens (`SorokaApp`).
+    var setupMissing: Bool { permissionsMissing || !hasDictationModel }
+
+    /// A permission dictation needs is missing (Input Monitoring only for the Fn key; system audio is asked when
+    /// captions or a recording first start).
+    var permissionsMissing: Bool {
         !micGranted || (dictationKey.needsInputMonitoring && !inputMonitoringGranted) || !accessibilityGranted
-            || !hasDictationModel
     }
 
     /// `autoStart: false` for previews (no permission checks, no models).
@@ -167,6 +166,23 @@ final class AppModel {
         refreshPermissions()
         guard phase == .needsSetup, !setupMissing else { return }
         if pipeline != nil { resumeHotkey() } else { Task { await start() } }
+    }
+
+    /// A setup screen's `.task`: `refreshSetup()` (then `also`) every second until the view goes away, so grants made
+    /// in System Settings show up while it is open.
+    func pollSetup(also: () -> Void = {}) async {
+        while !Task.isCancelled {
+            refreshSetup()
+            also()
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    /// The user says «Нажатие клавиши 🌐» is already «действие не требуется»: macOS 27 drops the preference key for
+    /// it, so it can't always be read back (`Permissions.fnKeyDoesNothing`).
+    func confirmFnKeyDoesNothing() {
+        UserDefaults.standard.set(true, forKey: SettingsKey.fnKeyConfirmed)
+        refreshSetup()
     }
 
     /// The dictation key changed: listen to the new key, or wait for its permission (Fn: Input Monitoring).
@@ -262,7 +278,7 @@ final class AppModel {
             guard seen.insert(url).inserted else { return nil }
             return ModelPrewarmRequest(url: url, computeUnit: Routing.computeUnit(route.choice))
         }
-        _ = ModelRuntime.prewarm(requests)
+        _ = CoreMLRunner.prewarm(requests)
         attachTurnDetector(enabled: turnDetection)
         removeCPUBridgeLeftovers()
     }
@@ -391,15 +407,15 @@ final class AppModel {
     /// Shows the system prompt the first time; once macOS has recorded a decision it shows nothing,
     /// so the right System Settings pane is opened instead.
     func requestInputMonitoring() {
-        let firstTime = !UserDefaults.standard.bool(forKey: "inputMonitoringRequested")
-        UserDefaults.standard.set(true, forKey: "inputMonitoringRequested")
+        let firstTime = !UserDefaults.standard.bool(forKey: SettingsKey.inputMonitoringRequested)
+        UserDefaults.standard.set(true, forKey: SettingsKey.inputMonitoringRequested)
         if !FnKeyMonitor.requestPermission(), !firstTime { SystemSettingsPane.inputMonitoring.open() }
         refreshPermissions()
     }
 
     func requestAccessibility() {
-        let firstTime = !UserDefaults.standard.bool(forKey: "accessibilityRequested")
-        UserDefaults.standard.set(true, forKey: "accessibilityRequested")
+        let firstTime = !UserDefaults.standard.bool(forKey: SettingsKey.accessibilityRequested)
+        UserDefaults.standard.set(true, forKey: SettingsKey.accessibilityRequested)
         TextInserter.requestAccessibilityPermission()
         if !firstTime, !TextInserter.hasAccessibilityPermission { SystemSettingsPane.accessibility.open() }
         refreshPermissions()
@@ -428,18 +444,20 @@ final class AppModel {
             options.incompletePause = 0.7
         }
         // Live text every ~0.3 s (default); `defaults write com.grshn.soroka streamingPartials -bool NO` → 1 s partials.
-        options.streamingPartials = UserDefaults.standard.object(forKey: "streamingPartials") as? Bool
+        options.streamingPartials = UserDefaults.standard.object(forKey: SettingsKey.streamingPartials) as? Bool
             ?? dictationRoute?.choice.bool("streamingPartials") ?? true
         if let hop = dictationRoute?.choice.double("partialHop") { options.partialHop = hop }
         return options
     }
 
-    /// Settings → Диктовка: punctuation and capital letters; the user's vocabulary keeps its case.
+    /// Settings → Диктовка: punctuation and capital letters; the user's vocabulary keeps its case (the set is built
+    /// when the vocabulary changes, not per dictation).
     private func textStyle() -> TextStyle {
         let defaults = UserDefaults.standard
-        return TextStyle(punctuation: defaults.bool(forKey: SettingsKey.punctuation),
-                         capitalization: defaults.bool(forKey: SettingsKey.capitalization),
-                         keepCase: vocabulary.caseKeepingWords)
+        var style = TextStyle(punctuation: defaults.bool(forKey: SettingsKey.punctuation),
+                              capitalization: defaults.bool(forKey: SettingsKey.capitalization))
+        style.keepCase = vocabulary.keepCase
+        return style
     }
 
     private func handle(_ event: HotkeyEvent) async {
@@ -457,10 +475,8 @@ final class AppModel {
                 PerfRecorder.shared.record("dictation.hotkey_after_idle_ms", eventTime.milliseconds(to: handlerTime))
             }
             lastPress = eventTime
-            #if DEBUG
             DevTools.shared.dictationBegan(fnDown: eventTime)
             devInserted = ""
-            #endif
             var trace = TraceContext()
             trace.mark(.hotkeyDown, at: eventTime)
             trace.mark(.hotkeyCallback, at: callbackTime)
@@ -471,10 +487,8 @@ final class AppModel {
             do {
                 let events = try await pipeline.begin(trace: trace)
                 let inserter = inserter
-                let hud = hud
                 let overlay = overlay
-                let useOverlay = useOverlay
-                if useOverlay { overlay.begin() }
+                overlay.begin()
                 // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
                 // field while the key is held; each segment's commit inserts only the rest (same final text).
                 let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials
@@ -505,9 +519,7 @@ final class AppModel {
                         let result = await inserter.insert(text)
                         self.livePacing.record(app: result.bundleID, ms: start.milliseconds(to: result.completedAt))
                         if result.method == .pasteboard { self.insertedViaPasteboard = true }
-                        #if DEBUG
                         if DevTools.shared.captureEnabled { self.devInserted += text }
-                        #endif
                         return (result.method == .pasteboard ? 1 : 0, result.completedAt)
                     }
                     @MainActor func perform(_ steps: [LiveInsertionStep], segment: Int) async -> (method: Int, at: Timestamp)? {
@@ -526,12 +538,10 @@ final class AppModel {
                                 } else {
                                     fixed = inserter.replaceBeforeCaret(inserted, with: final)
                                 }
-                                #if DEBUG
                                 if fixed, DevTools.shared.captureEnabled, self.devInserted.hasSuffix(inserted) {
                                     self.devInserted = String(self.devInserted.dropLast(inserted.count)) + final
                                 }
                                 DevTools.shared.liveDivergence(segment, corrected: fixed)
-                                #endif
                                 PerfRecorder.shared.record("dictation.live_divergence_corrected", fixed ? 1 : 0)
                                 if fixed { last = (0, .now()) } else if !fallback.isEmpty { last = await put(fallback) }
                             }
@@ -542,28 +552,18 @@ final class AppModel {
                     @MainActor func insertChunk(_ text: String, before: Int, show: Bool = true) async {
                         let segment = cursor.segment, after = cursor.insertedWords
                         if show, let partial = lastPartial, partial.segment == segment {
-                            if useOverlay {
-                                overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before, pouring: after - before)
-                            } else {
-                                hud.show(partial.text.split(whereSeparator: \.isWhitespace).dropFirst(after).joined(separator: " "))
-                            }
+                            overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before, pouring: after - before)
                         }
-                        #if DEBUG
                         DevTools.shared.chunkStarted(segment)
-                        #endif
                         let (method, at) = await put(text)
-                        #if DEBUG
                         DevTools.shared.chunkEnded(segment, words: after, method: method, at: at)
-                        #endif
                         lastInserted = at
                     }
                     for await event in events {
                         switch event {
                         case .partial(let partial):
                             if !partial.isEmpty { lastPartial = partial }
-                            #if DEBUG
                             DevTools.shared.shown(event)
-                            #endif
                             if liveEnabled {
                                 cursor.policy = tryIt() ? .fine : self.livePacing.policy(
                                     app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
@@ -574,21 +574,16 @@ final class AppModel {
                                let chunk = cursor.partial(segment: partial.segment, words: partial.words, agreed: partial.agreed,
                                                           evidence: partial.evidence, now: Timestamp.now().seconds, preceding: preceding) {
                                 await insertChunk(chunk, before: before)
-                            } else if useOverlay {
-                                overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before)
                             } else {
-                                hud.show(partial.text.split(whereSeparator: \.isWhitespace).dropFirst(before).joined(separator: " "))
+                                overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before)
                             }
                         case .segment(let segment):
-                            if !useOverlay { hud.hide() }
-                            #if DEBUG
                             DevTools.shared.shown(event)
                             DevTools.shared.insertionStarted(segment.index)
-                            #endif
                             // Context left of the cursor already includes earlier segments (spacing, capitalization).
                             let before = segment.index == cursor.segment ? cursor.insertedWords : 0
                             let steps = cursor.final(segment: segment.index, text: segment.text, preceding: preceding)
-                            if useOverlay, !tryIt() {
+                            if !tryIt() {
                                 var shown = "", first = before
                                 for step in steps {
                                     switch step {
@@ -602,9 +597,7 @@ final class AppModel {
                             }
                             let result = await perform(steps, segment: segment.index)
                             let landed = result?.at ?? .now()
-                            #if DEBUG
                             DevTools.shared.insertionEnded(segment.index, method: result?.method ?? 3, at: landed)
-                            #endif
                             if result != nil {
                                 PerfRecorder.shared.record("dictation.segment_insert_ms", segment.cutAt.milliseconds(to: landed))
                                 lastInserted = landed
@@ -616,23 +609,17 @@ final class AppModel {
                         }
                     }
                     // Cancelled: the dictation failed. Nothing more goes into the field (not even into the next dictation's).
-                    if Task.isCancelled {
-                        hud.hide()
-                        return lastInserted
-                    }
+                    if Task.isCancelled { return lastInserted }
                     if let landed = await perform(cursor.finish(), segment: cursor.segment) { lastInserted = landed.at }
                     if liveEnabled {
                         PerfRecorder.shared.record("dictation.live_chunks", Double(cursor.chunks))
                         PerfRecorder.shared.record("dictation.live_divergences", Double(cursor.divergences))
                     }
-                    hud.hide()
                     return lastInserted
                 }
                 phase = .listening
                 corrections.began(inserter, enabled: vocabulary.learnsFromCorrections)
-                #if DEBUG
                 DevTools.shared.snapshotField(inserter)
-                #endif
                 // Names/terms from the field being edited (the first segment is ≥ 1.5 s away). Not awaited: the key
                 // release must not queue behind it, and the Accessibility read + extraction run off the main thread.
                 let useFieldText = vocabulary.useFieldText
@@ -642,9 +629,7 @@ final class AppModel {
                 }
             } catch {
                 overlay.cancel()
-                #if DEBUG
                 DevTools.shared.dictationCancelled()
-                #endif
                 PerfRecorder.shared.recordError(error, area: "dictation")
                 phase = .failed(error.localizedDescription)
             }
@@ -653,9 +638,7 @@ final class AppModel {
             phase = .processing
             var release = TraceContext()
             release.mark(.hotkeyUp, at: eventTime)
-            #if DEBUG
             DevTools.shared.fnReleased(at: eventTime)
-            #endif
             do {
                 let result = try await pipeline.end(trace: release)
                 var trace = result.trace
@@ -663,7 +646,7 @@ final class AppModel {
                 // (the overlay collapses into the caret meanwhile).
                 var last: Timestamp?
                 let pending = insertionTask
-                if useOverlay { await overlay.finish { last = await pending?.value } } else { last = await pending?.value }
+                await overlay.finish { last = await pending?.value }
                 if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) } else { trace.mark(.inserted) }
                 insertionTask = nil
                 if last != nil { corrections.inserted(viaPasteboard: insertedViaPasteboard) } else { corrections.discard() }
@@ -672,20 +655,15 @@ final class AppModel {
                 lastText = textStyle().apply(vocabulary.replacements.apply(result.text))
                 lastLatencyMs = trace.milliseconds(.endToEnd)
                 metrics = PerfRecorder.shared.snapshot()
-                #if DEBUG
-                PerfSnapshotSharing.persist()
                 DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,
                                                   labels: devLabels())
-                #endif
             } catch {
                 // The segment stream is finished; stop the insertion task so it inserts nothing more.
                 insertionTask?.cancel()
                 insertionTask = nil
                 overlay.cancel()
                 corrections.discard()
-                #if DEBUG
                 DevTools.shared.dictationCancelled()
-                #endif
                 PerfRecorder.shared.recordError(error, area: "dictation")
                 lastText = String(localized: "Ошибка: \(error.localizedDescription)", comment: "Dictation status")
             }
@@ -702,32 +680,28 @@ final class AppModel {
             }
             overlay.cancel()
             corrections.discard()
-            #if DEBUG
             DevTools.shared.dictationCancelled()
-            #endif
             insertionTask = nil
             phase = .ready
             if restartPending { await restartEngine() }
         }
     }
 
-    #if DEBUG
-    /// Journal labels of a dictation (settings that change latency; no text).
+    /// Journal labels of a dictation for the developer tools (settings that change latency; no text). Release never
+    /// calls it (`DevTools.dictationFinished` takes it as an autoclosure).
     private func devLabels() -> [String: String] {
         let defaults = UserDefaults.standard
         return [
             "engine": modelDescription,
             "lang": "ru",
-            "streaming_partials": String(defaults.object(forKey: "streamingPartials") as? Bool ?? true),
+            "streaming_partials": String(defaults.object(forKey: SettingsKey.streamingPartials) as? Bool ?? true),
             "turn_detection": String(defaults.bool(forKey: SettingsKey.turnDetection)),
             "mic_keep_warm": MicKeepWarm.current.rawValue,
-            "overlay": String(useOverlay),
             "remove_fillers": String(removeFillers),
             "live_insertion": String(defaults.bool(forKey: SettingsKey.liveInsertion)),
             "app": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "",
         ]
     }
-    #endif
 
     /// Names/terms in the focused field (Accessibility IPC to the app + extraction), off the main actor.
     @concurrent

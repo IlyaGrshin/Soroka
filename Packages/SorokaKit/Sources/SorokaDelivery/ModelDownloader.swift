@@ -1,8 +1,9 @@
 import CryptoKit
 import Foundation
+import SorokaNest
 import Synchronization
 
-/// Download progress of one pack (its base archive plus add-on).
+/// Download progress of one pack (its archive).
 public struct DownloadProgress: Sendable, Hashable {
     public var packID: String
     public var receivedBytes: Int64
@@ -147,7 +148,7 @@ public actor ModelDownloader {
 
     /// Removes unwanted packs, then downloads and installs the plan's steps in order. Throws `.paused` /
     /// `.cancelled` when stopped; calling again resumes.
-    /// - Parameter canSwap: asked before an installed pack's files are replaced (an update or add-on, once its archive
+    /// - Parameter canSwap: asked before an installed pack's files are replaced (an update, once its archive
     ///   is downloaded, verified and extracted); the swap waits, asking every second, until it answers true, so files
     ///   that engines have open are never replaced under them. nil = swap at once.
     public func apply(_ plan: InstallPlan, events: @escaping @Sendable (DeliveryEvent) -> Void = { _ in },
@@ -224,32 +225,25 @@ public actor ModelDownloader {
         let pack = step.pack
         let fm = FileManager.default
         try fm.createDirectory(at: downloads, withIntermediateDirectories: true)
-        let archives = [(archive: pack.archive, file: downloads.appending(path: "\(pack.id)-\(pack.version).aea"))]
+        let file = downloads.appending(path: "\(pack.id)-\(pack.version).aea")
         // Partial downloads of other versions of this pack are useless now.
-        let keep = Set(archives.map(\.file.lastPathComponent))
         for stale in (try? fm.contentsOfDirectory(atPath: downloads.path)) ?? []
-        where stale.hasPrefix("\(pack.id)-") && !keep.contains(stale) {
+        where stale.hasPrefix("\(pack.id)-") && stale != file.lastPathComponent {
             try? fm.removeItem(at: downloads.appending(path: stale))
         }
 
-        let total = archives.map(\.archive.size).reduce(0, +)
+        let total = pack.archive.size
         let meter = ProgressMeter(packID: pack.id, total: total, events: events)
         events(.started(pack: pack.id, totalBytes: total))
-        var offset: Int64 = 0
-        for item in archives {
-            meter.base = offset
-            try await download(item.archive, to: item.file, packID: pack.id, meter: meter, events: events)
-            offset += item.archive.size
-        }
+        try await download(pack.archive, to: file, packID: pack.id, meter: meter, events: events)
         meter.finish()
         try checkStop()
 
         events(.extracting(pack: pack.id))
         let key = configuration.packKey
         let models = models, staging = staging
-        let files = archives.map(\.file)
         let stage = try await Task.detached(priority: .userInitiated) {
-            try Self.extract(step, archives: files, key: key, staging: staging)
+            try Self.extract(step, archive: file, key: key, staging: staging)
         }.value
         defer { try? fm.removeItem(at: stage) }
         // A new pack touches nothing in use; an update waits until no session has the old files open.
@@ -261,7 +255,7 @@ public actor ModelDownloader {
         record.packs[pack.id] = InstalledPacks.Entry(id: pack.id, version: pack.version, installedBytes: pack.installedBytes,
                                                      files: pack.files.map(\.path))
         try record.save(to: self.models)
-        for file in files { try? fm.removeItem(at: file) }
+        try? fm.removeItem(at: file)
         events(.installed(pack: pack.id, version: pack.version))
     }
 
@@ -276,12 +270,12 @@ public actor ModelDownloader {
 
     /// Extracts into a fresh staging directory and checks every listed entry and its size. Returns the directory;
     /// the caller removes it once swapped (or not).
-    static func extract(_ step: InstallPlan.Step, archives: [URL], key: Data, staging: URL) throws -> URL {
+    static func extract(_ step: InstallPlan.Step, archive: URL, key: Data, staging: URL) throws -> URL {
         let fm = FileManager.default
         let symmetric = SymmetricKey(data: key)
         let stage = staging.appending(path: "\(step.pack.id)-\(UUID().uuidString)")
         do {
-            for archive in archives { try PackArchive.extract(archive, to: stage, key: symmetric) }
+            try PackArchive.extract(archive, to: stage, key: symmetric)
             for file in step.pack.files {
                 let url = stage.appending(path: file.path)
                 guard fm.fileExists(atPath: url.path) else { throw DeliveryError.missingFile(file.path) }
@@ -412,7 +406,6 @@ public actor ModelDownloader {
 /// Byte counter of one pack's download: smoothed rate, events at most ~5 per second (and on completion).
 final class ProgressMeter: Sendable {
     struct State {
-        var base: Int64 = 0
         var received: Int64 = 0
         var rate: Double = 0
         var sampleTime: Double = 0
@@ -433,19 +426,13 @@ final class ProgressMeter: Sendable {
 
     static var now: Double { ProcessInfo.processInfo.systemUptime }
 
-    /// Offset of the archive being downloaded within the pack total.
-    var base: Int64 {
-        get { state.withLock { $0.base } }
-        set { state.withLock { $0.base = newValue; $0.received = 0 } }
-    }
-
-    /// Bytes of the current archive on disk.
+    /// Bytes of the archive on disk.
     func set(_ received: Int64) {
         let snapshot = state.withLock { s -> DownloadProgress in
             s.received = received
-            s.sampleBytes = s.base + received
+            s.sampleBytes = received
             s.sampleTime = Self.now
-            return DownloadProgress(packID: packID, receivedBytes: s.base + received, totalBytes: total, bytesPerSecond: s.rate)
+            return DownloadProgress(packID: packID, receivedBytes: received, totalBytes: total, bytesPerSecond: s.rate)
         }
         events(.progress(snapshot))
     }
@@ -454,7 +441,7 @@ final class ProgressMeter: Sendable {
         let snapshot = state.withLock { s -> DownloadProgress? in
             s.received += delta
             let now = Self.now
-            let done = s.base + s.received
+            let done = s.received
             if s.sampleTime == 0 { s.sampleTime = now; s.sampleBytes = done }
             let elapsed = now - s.sampleTime
             if elapsed >= 0.5 {

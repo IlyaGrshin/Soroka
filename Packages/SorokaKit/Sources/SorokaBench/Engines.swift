@@ -11,12 +11,12 @@ enum EngineFactory {
             let model = URL(filePath: try args.require("model"))
             let engine = try ParakeetEngine(modelURL: model, quantization: args.string("quant") ?? quantization(from: model.lastPathComponent),
                                             encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine)
-            // Benchmarks measure the ANE: no CPU bridge unless asked (--cpu-bridge <ms>).
-            engine.cpuBridgeAfter = args.string("cpu-bridge").flatMap(Int.init).map { .milliseconds($0) }
+            // Benchmarks measure the ANE: no CPU bridge unless asked (--cpu-bridge).
+            engine.cpuBridge = args.string("cpu-bridge") != nil
             return engine
         case "gigaam-rnnt":
-            // --step-dir <dir with rnnt_step_weights.f16 / vocab_scores.json>  --rnnt-decode model|hybrid|swift
-            // --joint-block 8  --tie-margin 0.25  --bias <phrases.txt, one per line>  --bias-weight 3 --bias-slack 2 --bias-over-blank 1
+            // --step-dir <dir with rnnt_step_weights.f16 / vocab_scores.json>  --rnnt-decode model|hybrid
+            // --tie-margin 0.25  --bias <phrases.txt, one per line>  --bias-weight 3 --bias-slack 2 --bias-over-blank 1
             // --vocab builtin|bias|replace (built-in design/development vocabulary)  --builtin-weight 1.25
             let engine = try GigaAMRNNTEngine(directory: URL(filePath: try args.require("model")),
                                               encoderUnit: computeUnit(args.string("compute")) ?? .neuralEngine,
@@ -25,9 +25,8 @@ enum EngineFactory {
                 guard let m = GigaAMRNNTEngine.DecodeMode(rawValue: mode) else { throw BenchError.unknownEngine("rnnt-decode \(mode)") }
                 engine.decodeMode = m
             }
-            // Benchmarks measure the ANE: no CPU bridge unless asked (--cpu-bridge <ms>).
-            engine.cpuBridgeAfter = args.string("cpu-bridge").flatMap(Int.init).map { .milliseconds($0) }
-            engine.jointBlock = args.int("joint-block", default: engine.jointBlock)
+            // Benchmarks measure the ANE: no CPU bridge unless asked (--cpu-bridge).
+            engine.cpuBridge = args.string("cpu-bridge") != nil
             engine.tieMargin = Float(args.double("tie-margin", default: Double(engine.tieMargin)))
             engine.inflectionSlack = args.int("bias-slack", default: engine.inflectionSlack)
             if let v = args.string("bias-over-blank") { engine.biasOverBlank = v != "0" }

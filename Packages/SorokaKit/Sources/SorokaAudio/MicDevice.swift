@@ -54,14 +54,14 @@ public enum MicDevicePlan {
 public enum MicHAL {
     public static func defaultInputDevice() -> AudioDeviceID? {
         var device = AudioDeviceID(0)
-        guard get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, &device),
+        guard HAL.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice, &device),
               device != kAudioObjectUnknown else { return nil }
         return device
     }
 
     public static func nominalSampleRate(_ device: AudioDeviceID) -> Double? {
         var rate = Float64(0)
-        guard get(device, kAudioDevicePropertyNominalSampleRate, &rate), rate > 0 else { return nil }
+        guard HAL.get(device, kAudioDevicePropertyNominalSampleRate, &rate), rate > 0 else { return nil }
         return rate
     }
 
@@ -74,48 +74,13 @@ public enum MicHAL {
     /// IO running on `device` in any process (the menu-bar microphone indicator follows the input's).
     public static func isRunningSomewhere(_ device: AudioDeviceID) -> Bool {
         var running = UInt32(0)
-        return get(device, kAudioDevicePropertyDeviceIsRunningSomewhere, &running) && running != 0
+        return HAL.get(device, kAudioDevicePropertyDeviceIsRunningSomewhere, &running) && running != 0
     }
 
     public static func defaultOutputDevice() -> AudioDeviceID? {
         var device = AudioDeviceID(0)
-        guard get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &device),
+        guard HAL.get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, &device),
               device != kAudioObjectUnknown else { return nil }
         return device
     }
-
-    static func get<T: BitwiseCopyable>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ value: inout T) -> Bool {
-        var size = UInt32(MemoryLayout<T>.size)
-        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr
-    }
-}
-
-/// A HAL property listener (block form) on `object`, removed by `cancel()` (or deinit). The handler runs on a private
-/// serial queue, never on the real-time thread.
-final class HALPropertyListener: @unchecked Sendable {
-    private let object: AudioObjectID
-    private var address: AudioObjectPropertyAddress
-    private let queue: DispatchQueue
-    private let block: AudioObjectPropertyListenerBlock
-    private var active: Bool
-
-    init?(object: AudioObjectID, selector: AudioObjectPropertySelector, handler: @escaping @Sendable () -> Void) {
-        self.object = object
-        address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
-                                             mElement: kAudioObjectPropertyElementMain)
-        queue = DispatchQueue(label: "com.grshn.soroka.mic.device")
-        block = { _, _ in handler() }
-        active = AudioObjectAddPropertyListenerBlock(object, &address, queue, block) == noErr
-        if !active { return nil }
-    }
-
-    func cancel() {
-        guard active else { return }
-        active = false
-        AudioObjectRemovePropertyListenerBlock(object, &address, queue, block)
-    }
-
-    deinit { cancel() }
 }

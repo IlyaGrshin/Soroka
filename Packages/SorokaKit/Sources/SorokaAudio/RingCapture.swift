@@ -55,12 +55,7 @@ public final class RingCapture: Sendable {
     /// Delivers what is left and finishes the stream. Returns false if another `stop` already did (or is doing) it.
     @discardableResult
     public func stop() async -> Bool {
-        let poller = state.withLock { s -> Task<Void, Never>?? in
-            guard !s.stopping else { return nil }
-            s.stopping = true
-            return .some(s.poller)
-        }
-        guard let poller else { return false }
+        guard let poller = beginStopping() else { return false }
         poller?.cancel()
         await poller?.value
         finish()
@@ -71,15 +66,19 @@ public final class RingCapture: Sendable {
     /// left and finishes. Returns false if a `stop` already did (or is doing) it.
     @discardableResult
     func finishNow() -> Bool {
-        let poller = state.withLock { s -> Task<Void, Never>?? in
+        guard let poller = beginStopping() else { return false }
+        poller?.cancel()
+        finish()
+        return true
+    }
+
+    /// Marks the capture stopping and hands out its poller (`.some(nil)`: never started); nil if it already was.
+    private func beginStopping() -> Task<Void, Never>?? {
+        state.withLock { s -> Task<Void, Never>?? in
             guard !s.stopping else { return nil }
             s.stopping = true
             return .some(s.poller)
         }
-        guard let poller else { return false }
-        poller?.cancel()
-        finish()
-        return true
     }
 
     /// A device change: delivers what is left in the current ring, then continues the same stream (sample positions

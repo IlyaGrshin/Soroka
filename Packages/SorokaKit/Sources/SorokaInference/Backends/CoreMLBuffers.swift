@@ -22,19 +22,22 @@ enum CoreMLBuffers {
         }
     }
 
-    /// Writes Float values into the first `values.count` elements, converted to the array's element type.
+    /// Writes Float values into the first `values.count` elements, converted to the array's element type (step
+    /// inputs, and `CoreMLRunner`'s Float32 path through `IOBuffers.write`).
     static func write(_ values: ArraySlice<Float>, into array: MLMultiArray) {
-        array.withUnsafeMutableBytes { raw, _ in
-            switch array.dataType {
-            case .float16:
-                let out = raw.bindMemory(to: Float16.self)
-                for (i, v) in values.enumerated() { out[i] = Float16(v) }
-            case .int32:
-                let out = raw.bindMemory(to: Int32.self)
-                for (i, v) in values.enumerated() { out[i] = Int32(v) }
-            default:
-                let out = raw.bindMemory(to: Float.self)
-                for (i, v) in values.enumerated() { out[i] = v }
+        values.withUnsafeBufferPointer { source in
+            array.withUnsafeMutableBytes { raw, _ in
+                switch array.dataType {
+                case .float16:
+                    let out = raw.bindMemory(to: Float16.self)
+                    for i in source.indices { out[i] = Float16(source[i]) }
+                case .int32:
+                    let out = raw.bindMemory(to: Int32.self)
+                    for i in source.indices { out[i] = Int32(source[i]) }
+                default:
+                    let out = raw.bindMemory(to: Float.self)
+                    for i in source.indices { out[i] = source[i] }
+                }
             }
         }
     }

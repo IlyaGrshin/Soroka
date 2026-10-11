@@ -5,13 +5,28 @@ import SwiftUI
 
 // MARK: - Model preparation
 
-/// «Готовлю модели для этого Mac»: per-model rows and the overall bar (onboarding, Settings → Модели).
-/// Shows nothing when no model took noticeable time to prepare.
+/// «осталось ≈ 40 с» or «дольше обычного, продолжаю…». Animates only when the rounded text changes.
+struct PreparationETAText: View {
+    let remaining: Double
+    let overdue: Bool
+
+    var body: some View {
+        let text = overdue ? String(localized: "дольше обычного, продолжаю…", comment: "Time left for a slow preparation")
+            : String(localized: "осталось \(ApproxDuration.text(remaining))", comment: "Time left, e.g. «≈ 40 s left»")
+        Text(text)
+            .monospacedDigit()
+            .contentTransition(.numericText(countsDown: true))
+            .animation(.snappy, value: text)
+    }
+}
+
+#if DEBUG
+/// Per-model rows and the overall bar (developer settings → Модели, not localized). Shows nothing when no model
+/// took noticeable time to prepare.
 struct ModelPreparationSection: View {
     var preparation = ModelPreparation.shared
     /// Dictation already runs (CPU bridge) while the Neural Engine models are being prepared.
     var dictationWorks = false
-    var title: LocalizedStringKey = "Готовлю модели для этого Mac"
 
     var body: some View {
         let rows = preparation.rows
@@ -20,16 +35,16 @@ struct ModelPreparationSection: View {
                 if let summary = preparation.summary {
                     ModelPreparationOverall(summary: summary, dictationWorks: dictationWorks)
                 } else {
-                    SetupStatusLabel(state: .done, localized: rows.contains { if case .failed = $0.state { true } else { false } }
+                    SetupStatusLabel(state: .done, text: rows.contains { if case .failed = $0.state { true } else { false } }
                                      ? "Подготовка завершена с ошибками" : "Модели готовы")
                 }
                 ForEach(rows) { row in
                     ModelPreparationRowView(row: row, now: preparation.now)
                 }
             } header: {
-                Text(title)
+                Text(verbatim: "Подготовка для этого Mac")
             } footer: {
-                Text("Это происходит один раз после установки моделей или обновления macOS: Core ML и Neural Engine собирают модели под этот Mac. Время указано примерно. Потом модели загружаются за доли секунды.")
+                Text(verbatim: "Это происходит один раз после установки моделей или обновления macOS: Core ML и Neural Engine собирают модели под этот Mac. Время указано примерно. Потом модели загружаются за доли секунды.")
             }
         }
     }
@@ -46,7 +61,7 @@ struct ModelPreparationOverall: View {
                 .progressViewStyle(.linear)
                 .animation(.smooth, value: summary.fraction)
             HStack(alignment: .firstTextBaseline) {
-                Text("Готово \(summary.readyCount) из \(summary.total)")
+                Text(verbatim: "Готово \(summary.readyCount) из \(summary.total)")
                     .contentTransition(.numericText())
                 Spacer()
                 PreparationETAText(remaining: summary.remaining, overdue: summary.overdue)
@@ -56,26 +71,11 @@ struct ModelPreparationOverall: View {
             .monospacedDigit()
             .animation(.snappy, value: summary.readyCount)
             if dictationWorks {
-                SetupStatusLabel(state: .done, localized: "Диктовка уже работает: пока на CPU, потом быстрее")
+                SetupStatusLabel(state: .done, text: "Диктовка уже работает: пока на CPU, потом быстрее")
                     .font(.callout)
             }
         }
         .padding(.vertical, 2)
-    }
-}
-
-/// «осталось ≈ 40 с» or «дольше обычного, продолжаю…». Animates only when the rounded text changes.
-struct PreparationETAText: View {
-    let remaining: Double
-    let overdue: Bool
-
-    var body: some View {
-        let text = overdue ? String(localized: "дольше обычного, продолжаю…", comment: "Time left for a slow preparation")
-            : String(localized: "осталось \(ApproxDuration.text(remaining))", comment: "Time left, e.g. «≈ 40 s left»")
-        Text(text)
-            .monospacedDigit()
-            .contentTransition(.numericText(countsDown: true))
-            .animation(.snappy, value: text)
     }
 }
 
@@ -116,11 +116,11 @@ struct ModelPreparationRowView: View {
 
     private var subtitle: String {
         switch row.state {
-        case .waiting: String(localized: "В очереди", comment: "Model preparation state")
-        case .preparing: row.unit == "neuralEngine" ? String(localized: "Собираю для Neural Engine…") : String(localized: "Собираю для этого Mac…")
-        case .bridged: String(localized: "Уже работает на CPU, Neural Engine готовится")
-        case .ready: String(localized: "Готово", comment: "Model preparation state")
-        case .failed(let message): String(localized: "Не удалось: \(message)", comment: "Model preparation failed with an error message")
+        case .waiting: "В очереди"
+        case .preparing: row.unit == "neuralEngine" ? "Собираю для Neural Engine…" : "Собираю для этого Mac…"
+        case .bridged: "Уже работает на CPU, Neural Engine готовится"
+        case .ready: "Готово"
+        case .failed(let message): "Не удалось: \(message)"
         }
     }
 
@@ -130,15 +130,16 @@ struct ModelPreparationRowView: View {
             return ApproxDuration.text(row.estimate)
         case .preparing, .bridged:
             let elapsed = ApproxDuration.elapsed(row.elapsed(at: now) ?? 0)
-            if row.isOverdue(at: now) { return String(localized: "\(elapsed) · дольше обычного, продолжаю…") }
-            return String(localized: "\(elapsed) · осталось \(ApproxDuration.text(row.remaining(at: now) ?? 0))", comment: "Elapsed · time left")
+            if row.isOverdue(at: now) { return "\(elapsed) · дольше обычного, продолжаю…" }
+            return "\(elapsed) · осталось \(ApproxDuration.text(row.remaining(at: now) ?? 0))"
         case .ready(let seconds):
-            return String(localized: "за \(ApproxDuration.spent(seconds))", comment: "Model prepared in this time, e.g. «in 1 min 12 s»")
+            return "за \(ApproxDuration.spent(seconds))"
         case .failed:
             return ""
         }
     }
 }
+#endif
 
 // MARK: - Setup (first run)
 

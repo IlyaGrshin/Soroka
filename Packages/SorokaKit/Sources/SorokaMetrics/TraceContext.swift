@@ -1,6 +1,6 @@
 import SorokaCore
 
-/// Per-session record of stage timestamps (one dictation, one live chunk, one model load).
+/// Per-session record of stage timestamps (one dictation).
 /// A value type passed along the pipeline; cheap to copy, no locking.
 public struct TraceContext: Sendable {
     public let sessionID: UInt64

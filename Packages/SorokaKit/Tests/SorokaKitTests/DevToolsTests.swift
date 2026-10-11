@@ -8,6 +8,8 @@ import SorokaMetrics
 import SorokaText
 
 @Suite(.serialized) struct DevToolsTests {
+    let tmp = TemporaryDirectory("soroka-wav")
+
     private static func ticks(ms: Double, from base: UInt64) -> Timestamp {
         Timestamp(ticks: base + UInt64(ms * 1_000_000 / Timestamp.nanosPerTick))
     }
@@ -32,7 +34,8 @@ import SorokaText
         #expect(DevProbe.endSession() == nil)
     }
 
-    /// Cost of one hook: off (atomic load) and on (lock + slot write). Printed for the report.
+    /// Cost of one hook: off (atomic load, -Onone ~80 ns) and on (lock + slot write). Printed for the report, not
+    /// asserted: wall-clock timing fails at random on a loaded machine.
     @Test func probeOverhead() {
         let n = 200_000
         DevProbe.setEnabled(false)
@@ -51,8 +54,6 @@ import SorokaText
         }
         onNs /= Double(n / DevProbe.capacity * DevProbe.capacity)
         print("DevProbe.mark: off \(String(format: "%.1f", offNs)) ns, on \(String(format: "%.1f", onNs)) ns")
-        #expect(offNs < 1_000)  // -Onone: ~80 ns (one atomic load + call overhead)
-        #expect(onNs < 5_000)
     }
 
     @Test func probeDropsWhenFull() {
@@ -179,8 +180,7 @@ import SorokaText
 
     @Test func wavRoundTrip() throws {
         let samples = (0..<16_000).map { Float(sin(Double($0) * 0.05)) * 0.5 }
-        let url = FileManager.default.temporaryDirectory.appending(path: "soroka-wav-\(UUID().uuidString).wav")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = tmp.appending(path: "audio.wav")
         try WAVWriter.write(samples, to: url)
         let loaded = try AudioFileLoader.load(url)
         #expect(loaded.count == samples.count)

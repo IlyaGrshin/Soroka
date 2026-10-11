@@ -23,15 +23,20 @@ final class CallController {
         case captioning(app: String)
         case processing
         case failed(String)
+
+        /// Recording, captioning or processing: captures and engines are in use, nothing else may start.
+        var isActive: Bool {
+            switch self {
+            case .recording, .captioning, .processing: true
+            case .idle, .failed: false
+            }
+        }
     }
 
     var phase: Phase = .idle {
         didSet {
             guard phase != oldValue else { return }
-            switch phase {
-            case .recording, .captioning, .processing: activity.hold()
-            case .idle, .failed: activity.release()
-            }
+            if phase.isActive { activity.hold() } else { activity.release() }
             // A call that began during the previous call's post-call pass starts now.
             if phase == .idle { autoStartIfNeeded() }
         }
@@ -44,9 +49,9 @@ final class CallController {
     private(set) var startingSince: Date?
     /// A call app currently using the microphone (offered in the menu when not recording).
     var detected: CallDetector.ActiveCall?
-    /// Persisted in `SettingsKey.captionsEnabled` (default on). Setting it from outside (SorokaApp still injects
-    /// the stored value at launch) just rewrites the same value.
-    var captionsEnabled = UserDefaults.standard.object(forKey: SettingsKey.captionsEnabled) as? Bool ?? true {
+    /// Persisted in `SettingsKey.captionsEnabled` (default on): read at launch, written on every change (the menu's
+    /// switch binds to it directly).
+    var captionsEnabled = UserDefaults.standard.object(forKey: SettingsKey.captionsEnabled) as? Bool ?? SettingsKey.Default.captionsEnabled {
         didSet { UserDefaults.standard.set(captionsEnabled, forKey: SettingsKey.captionsEnabled) }
     }
     var autoStart = UserDefaults.standard.bool(forKey: SettingsKey.autoStartCallRecording) {
@@ -61,7 +66,7 @@ final class CallController {
     var captionsLanguage: String {
         get {
             access(keyPath: \.captionsLanguage)
-            return UserDefaults.standard.string(forKey: SettingsKey.captionsLanguage) ?? "auto"
+            return UserDefaults.standard.string(forKey: SettingsKey.captionsLanguage) ?? SettingsKey.Default.captionsLanguage
         }
         set {
             withMutation(keyPath: \.captionsLanguage) {
@@ -71,7 +76,7 @@ final class CallController {
     }
     /// Calls list, newest first: placeholders built from `CallMetadata` (no segments, `isPlaceholder`), plus full
     /// transcripts the browser saved back after an edit. Load the full transcript with `loadTranscript(_:)`.
-    var transcripts: [CallTranscript] = []
+    private(set) var transcripts: [CallTranscript] = []
     /// True while the list is being (re)loaded off the main thread.
     private(set) var isLoadingList = false
     private var listGeneration = 0
@@ -91,9 +96,9 @@ final class CallController {
     /// An auto-start is on its way (`start` has not set `startingSince` yet): a second event must not start another.
     private var autoStartPending = false
 
-    let store = CallStore()
-    let index = try? CallIndex()
-    var searchResults: [CallIndex.Hit] = []
+    /// Stored transcripts and their search index.
+    let archive = CallArchive()
+    private(set) var searchResults: [CallIndex.Hit] = []
     private let captions = CaptionsPanel()
     private var mic: MicSource?
     private var tap: ProcessTapCapture?
@@ -108,23 +113,32 @@ final class CallController {
     private let monitor = CallMonitor()
     /// Auto-stop grace: the call app has not used the microphone since this task started.
     private var missingTask: Task<Void, Never>?
-    /// Per-language recognizers of calls (RU: GigaAM e2e_rnnt, EN: Parakeet Unified).
-    private var recognizers: CallRecognizers?
-    /// RU engine (captions + calls), kept loaded between calls.
-    private var captionEngine: GigaAMRNNTEngine?
-    /// EN engine (captions + calls), kept loaded between calls.
-    private var englishEngine: ParakeetEngine?
+    /// Engines kept loaded between calls and captions; dropped when packs change (`releaseEngines`).
+    private struct Engines {
+        /// Per-language recognizers of calls (RU: GigaAM e2e_rnnt, EN: Parakeet Unified).
+        var recognizers: CallRecognizers?
+        /// RU engine (captions + calls).
+        var russian: GigaAMRNNTEngine?
+        /// The phrase groups last set on `russian` (`setBiasPhrases` is skipped while the vocabulary is unchanged).
+        var russianBias: [[String]] = []
+        /// EN engine (captions + calls).
+        var english: ParakeetEngine?
+        var nemotron: NemotronDiarizer?
+        /// Asset file of the loaded `nemotron` (the route can switch it, e.g. under memory pressure).
+        var nemotronFile: String?
+    }
+    private var engines = Engines()
+    /// Dictation's vocabulary (`AppModel.vocabulary`): calls and captions boost the same terms.
+    private let vocabulary: Vocabulary
     /// The running captions (auto mode receives speaker labels).
     private var liveCaptions: LiveCaptions?
-    private var nemotron: NemotronDiarizer?
-    /// Asset file of the loaded `nemotron` (the route can switch it, e.g. under memory pressure).
-    private var nemotronFile: String?
     #if DEBUG
     /// Developer tools session of the running captions / call (nil when the tools are off).
     private var dev: DevCallCapture?
     #endif
 
-    init() {
+    init(vocabulary: Vocabulary = Vocabulary()) {
+        self.vocabulary = vocabulary
         reload()
         // Packs changed: drop cached engines so the next call / captions load what is installed now.
         NotificationCenter.default.addObserver(forName: .modelPacksChanged, object: nil, queue: .main) { [weak self] _ in
@@ -152,8 +166,8 @@ final class CallController {
         listGeneration += 1
         let generation = listGeneration
         isLoadingList = true
-        let store = store, index = index
-        let list = await Task.detached(priority: .userInitiated) { store.listMetadata(index: index).map(\.placeholder) }.value
+        let archive = archive
+        let list = await Task.detached(priority: .userInitiated) { archive.list() }.value
         guard generation == listGeneration else { return }
         transcripts = list
         isLoadingList = false
@@ -194,15 +208,8 @@ final class CallController {
 
     /// Forgets loaded recognizers and speaker models when idle (a running call keeps its own).
     private func releaseEngines() {
-        switch phase {
-        case .idle, .failed: break
-        case .recording, .captioning, .processing: return
-        }
-        recognizers = nil
-        captionEngine = nil
-        englishEngine = nil
-        nemotron = nil
-        nemotronFile = nil
+        guard !phase.isActive else { return }
+        engines = Engines()
     }
 
     /// Apple's SpeechTranscriber for English (system model, downloaded by macOS on first use): captions and calls
@@ -222,29 +229,32 @@ final class CallController {
 
     /// GigaAM e2e_rnnt (Russian: captions and calls, routed `captions/ru`), loaded once; nil if not installed.
     private func russianEngine() async throws -> GigaAMRNNTEngine? {
-        if captionEngine == nil, let route = Routing.route(.captions, .ru), route.choice.engine == "gigaam_v3_e2e_rnnt" {
+        if engines.russian == nil, let route = Routing.route(.captions, .ru), route.choice.engine == "gigaam_v3_e2e_rnnt" {
             let engine = try Routing.makeRNNT(route.choice)
             try await engine.prepare()
-            captionEngine = engine
+            engines.russian = engine
+            engines.russianBias = []
         }
-        guard let engine = captionEngine else { return nil }
+        guard let engine = engines.russian else { return nil }
         // Same vocabulary as dictation (own terms + replacement sources, the built-in list at its lighter weight).
-        let vocabulary = Vocabulary()
-        let groups: [(phrases: [String], weight: Float)] = [(vocabulary.phrases(), GigaAMRNNTEngine.defaultBiasWeight),
-                      (vocabulary.builtinPhrases, GigaAMRNNTEngine.builtinBiasWeight)]
-        _ = await Task.detached(priority: .userInitiated) { engine.setBiasPhrases(groups) }.value
+        let phrases = vocabulary.phrases(), builtin = vocabulary.builtinPhrases
+        if [phrases, builtin] != engines.russianBias {
+            engines.russianBias = [phrases, builtin]
+            let groups: [(phrases: [String], weight: Float)] = [(phrases, GigaAMRNNTEngine.defaultBiasWeight),
+                                                                (builtin, GigaAMRNNTEngine.builtinBiasWeight)]
+            _ = await Task.detached(priority: .userInitiated) { engine.setBiasPhrases(groups) }.value
+        }
         return engine
     }
 
     /// Parakeet Unified (English: captions and calls, routed `captions/en`), loaded once; nil if not installed.
     private func englishRecognizer() async throws -> ParakeetEngine? {
-        if englishEngine == nil, let route = Routing.route(.captions, .en), route.choice.engine == "parakeet_unified_en" {
-            let engine = try ParakeetEngine(modelURL: Routing.url(route.choice), quantization: route.choice.variant,
-                                            encoderUnit: Routing.computeUnit(route.choice))
+        if engines.english == nil, let route = Routing.route(.captions, .en), route.choice.engine == "parakeet_unified_en" {
+            let engine = try Routing.makeParakeet(route.choice)
             try await engine.prepare()
-            englishEngine = engine
+            engines.english = engine
         }
-        return englishEngine
+        return engines.english
     }
 
     /// Calls: GigaAM e2e_rnnt for Russian, Parakeet Unified for English, the language decided per channel / speaker
@@ -277,20 +287,21 @@ final class CallController {
         let en = language == "ru" && ru != nil ? nil : try await englishRecognizer()
         if ru == nil, en == nil, let apple = await appleEnglish() { return LiveCaptions(apple: apple) }
         if let ru, let en {
-            var auto = LiveCaptions.AutoLanguage(ru: ru, en: en, streamVAD: try await makeVAD(), speechVAD: try await makeVAD())
+            var auto = LiveCaptions.AutoLanguage(ru: ru, en: en, streamVAD: try await Routing.makeVAD(),
+                                                 speechVAD: try await Routing.makeVAD())
             auto.hop = hop
             auto.latency = latency
             return LiveCaptions(auto: auto)
         }
-        if let ru { return LiveCaptions(engine: ru, hop: hop, vad: try await makeVAD()) }
+        if let ru { return LiveCaptions(engine: ru, hop: hop, vad: try await Routing.makeVAD()) }
         if let en { return LiveCaptions(engine: en, latency: latency) }
         return nil
     }
 
     /// RU captions hop: the `captions/ru` route under the current conditions (`captionsHop` user default overrides).
     private var captionsHop: Double {
-        UserDefaults.standard.object(forKey: "captionsHop") != nil
-            ? UserDefaults.standard.double(forKey: "captionsHop") : Routing.route(.captions, .ru)?.choice.double("hop") ?? 0.32
+        UserDefaults.standard.object(forKey: SettingsKey.captionsHop) != nil
+            ? UserDefaults.standard.double(forKey: SettingsKey.captionsHop) : Routing.route(.captions, .ru)?.choice.double("hop") ?? 0.32
     }
 
     /// Live speaker labels: the `speakers.live` route — Nemotron 3 Diarization (streaming, 0.64 s labels, ~20 ms per 0.48 s step on
@@ -299,12 +310,12 @@ final class CallController {
         guard let route = Routing.route(.speakersLive), route.choice.engine == "nemotron_diar" else { return nil }
         do {
             let file = route.choice.string("file") ?? ModelLocator.nemotronStepFiles[0]
-            if nemotron == nil || nemotronFile != file {
-                nemotron = try await NemotronDiarizer(directory: Routing.directory(route.choice), file: file,
-                                                      computeUnit: Routing.computeUnit(route.choice))
-                nemotronFile = file
+            if engines.nemotron == nil || engines.nemotronFile != file {
+                engines.nemotron = try await NemotronDiarizer(directory: Routing.directory(route.choice), file: file,
+                                                              computeUnit: Routing.computeUnit(route.choice))
+                engines.nemotronFile = file
             }
-            guard let nemotron else { return nil }
+            guard let nemotron = engines.nemotron else { return nil }
             callLog.info("live speakers: Nemotron (\(nemotron.config.latencySeconds, format: .fixed(precision: 2)) s latency)")
             return try NemotronLabeller(diarizer: nemotron)
         } catch {
@@ -325,10 +336,6 @@ final class CallController {
                 await MainActor.run { panel.addSpeakerLabels(labels) }
             }
         }
-    }
-
-    private func makeVAD() async throws -> any VoiceActivityDetector {
-        try await Routing.makeVAD()
     }
 
     // MARK: Developer tools (Debug only)
@@ -403,15 +410,7 @@ final class CallController {
     }
 
     func start(_ call: CallDetector.ActiveCall) async {
-        switch phase {
-        case .idle, .failed: break
-        case .recording, .captioning, .processing: return
-        }
-        guard await allowSystemAudio(.recording, pid: call.pid) else { return }
-        switch phase {
-        case .idle, .failed: break
-        case .recording, .captioning, .processing: return
-        }
+        guard !phase.isActive, await allowSystemAudio(.recording, pid: call.pid), !phase.isActive else { return }
         startingSince = .now
         defer { startingSince = nil }
         // Captures started so far: a failure later in the setup must stop them (microphone / system audio indicator).
@@ -420,20 +419,12 @@ final class CallController {
         var startedSpool: TemporaryAudioSpool?
         do {
             let recognizers: CallRecognizers
-            if let loaded = self.recognizers { recognizers = loaded } else { recognizers = try await makeRecognizers() }
-            self.recognizers = recognizers
-            appName = NSRunningApplication(processIdentifier: call.pid)?.localizedName ?? call.bundleID
+            if let loaded = engines.recognizers { recognizers = loaded } else { recognizers = try await makeRecognizers() }
+            engines.recognizers = recognizers
+            appName = call.displayName
             startedAt = Date()
-            let mic = MicSource(preRollSeconds: 0, backend: .configured)
-            // Browsers: tap the browser's audio processes by bundle ID (helpers/WebKit play the call audio);
-            // if none are found, fall back to all system audio except Soroka.
-            // Browsers: all system audio except Soroka — the bundle-ID tap (helpers/WebKit) delivers no audio on
-            // macOS 27 (Bench/README findings); `captionsBundleTap` re-enables it for experiments.
-            let tap = CallDetector.isBrowser(call.bundleID)
-                ? (UserDefaults.standard.bool(forKey: "captionsBundleTap")
-                    ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: call.bundleID))
-                    : ProcessTapCapture(processIDs: []))
-                : ProcessTapCapture(processIDs: [call.pid])
+            let mic = MicSource(preRollSeconds: 0)
+            let tap = Self.makeTap(for: call)
             if captionsEnabled { captions.showPreparing() }
             startDevSession(kind: "call")
             startedMic = mic
@@ -444,9 +435,10 @@ final class CallController {
             let spool = try TemporaryAudioSpool()
             startedSpool = spool
             // Each channel decides its language from its own speech (the mic "Я" separately from the app).
-            let me = CallTranscriber(speaker: .me, engine: LanguageRoutedEngine(recognizers), vad: try await makeVAD(), language: nil)
-            let others = CallTranscriber(speaker: .others, engine: LanguageRoutedEngine(recognizers), vad: try await makeVAD(),
-                                         language: nil)
+            let me = CallTranscriber(speaker: .me, engine: LanguageRoutedEngine(recognizers), vad: try await Routing.makeVAD(),
+                                     language: nil)
+            let others = CallTranscriber(speaker: .others, engine: LanguageRoutedEngine(recognizers),
+                                         vad: try await Routing.makeVAD(), language: nil)
             tasks = [Task { try await me.run(micStream) }, Task { try await others.run(tapStreams[0]) }]
             spoolTask = Task { await spool.consume(tapStreams[1]) }
             if captionsEnabled, let live = try await makeCaptions() {
@@ -492,15 +484,7 @@ final class CallController {
     /// Live captions for whatever `app` plays (a video, a stream): only the app's audio is tapped, the microphone
     /// stays off, and no audio or text is kept after `stopCaptions()`.
     func startCaptions(_ app: CallDetector.ActiveCall) async {
-        switch phase {
-        case .idle, .failed: break
-        case .recording, .captioning, .processing: return
-        }
-        guard await allowSystemAudio(.captions, pid: app.pid) else { return }
-        switch phase {
-        case .idle, .failed: break
-        case .recording, .captioning, .processing: return
-        }
+        guard !phase.isActive, await allowSystemAudio(.captions, pid: app.pid), !phase.isActive else { return }
         startingSince = .now
         defer { startingSince = nil }
         captions.showPreparing()
@@ -509,17 +493,17 @@ final class CallController {
             liveCaptions = live
             startDevSession(kind: "captions")
             await live.setProbe(devProbe)
-            let name = NSRunningApplication(processIdentifier: app.pid)?.localizedName ?? app.bundleID
-            // Diagnostic: all system audio except Soroka (the bundle-ID tap on Safari delivered no IO callbacks).
-            let tap = UserDefaults.standard.bool(forKey: "captionsBundleTap") && CallDetector.isBrowser(app.bundleID)
-                ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: app.bundleID))
-                : CallDetector.isBrowser(app.bundleID) ? ProcessTapCapture(processIDs: []) : ProcessTapCapture(processIDs: [app.pid])
+            let name = app.displayName
+            let tap = Self.makeTap(for: app)
             callLog.info("captions: tapping \(app.bundleID, privacy: .public) → \(tap.bundleIDs.joined(separator: ","), privacy: .public) pids \(tap.processIDs, privacy: .public)")
             let streams = AudioTee.split(devRecording(try await tap.startCapture(), source: "remote"), into: 3)
+            #if DEBUG
+            // Diagnostic: does the tap deliver at all (a bundle-ID tap on Safari delivered no IO callbacks)?
             Task {
                 try? await Task.sleep(for: .seconds(2))
                 callLog.info("captions: IO callbacks after 2 s: \(tap.ioCallbacks.count)")
             }
+            #endif
             // Silence here means the tap gets no audio (e.g. system audio access denied).
             watchSilence(streams[2])
             let panel = captions
@@ -588,7 +572,7 @@ final class CallController {
             let duration = Date().timeIntervalSince(startedAt)
             PerfRecorder.shared.record("calls.duration_s", duration) // telemetry: count + bucketed total
             var transcript = CallTranscript(startedAt: startedAt, duration: duration, app: appName, language: nil,
-                                            engine: recognizers?.variantKey ?? "unknown", segments: segments)
+                                            engine: engines.recognizers?.variantKey ?? "unknown", segments: segments)
             // Final pass: speaker turns of the app channel (Nemotron offline), each speaker's language,
             // per-turn recognition (falls back to the live "Собеседники" segments).
             captions.flush()
@@ -599,7 +583,7 @@ final class CallController {
             let passStarted = Date()
             postCall = PostCallStatus(stage: .diarizing, audioSeconds: audioSeconds, startedAt: passStarted, fraction: 0,
                                       expectedTotal: PostCallSpeed.expected(audioSeconds: audioSeconds))
-            if let recognizers, !audio.isEmpty, let turns = try await finalPassTurns(audio) {
+            if let recognizers = engines.recognizers, !audio.isEmpty, let turns = try await finalPassTurns(audio) {
                 probe?.metric("post.diarize_ms", postStarted.milliseconds(to: .now()))
                 var stats = CallFinalPass.Stats()
                 let box = PostCallProgressBox()
@@ -631,7 +615,7 @@ final class CallController {
             finishDevSession()
             postCall?.stage = .saving
             postCall?.fraction = 1
-            try await Self.persist(transcript, store: store, index: index)
+            try await Self.persist(transcript, archive: archive)
             transcripts.insert(CallMetadata(transcript).placeholder, at: 0)
             reload()
             phase = .idle
@@ -657,9 +641,18 @@ final class CallController {
 
     /// Writes the transcript and indexes it for search (file and SQLite I/O), off the main actor.
     @concurrent
-    private nonisolated static func persist(_ transcript: CallTranscript, store: CallStore, index: CallIndex?) async throws {
-        _ = try store.save(transcript)
-        try? index?.index(transcript, fileDate: store.fileDate(transcript.id))
+    private nonisolated static func persist(_ transcript: CallTranscript, archive: CallArchive) async throws {
+        try archive.save(transcript)
+    }
+
+    /// The audio of `app`: its process, or for a browser all system audio except Soroka — the bundle-ID tap
+    /// (helpers/WebKit) delivers no audio on macOS 27 (Bench/README findings); `captionsBundleTap` re-enables it for
+    /// experiments.
+    private static func makeTap(for app: CallDetector.ActiveCall) -> ProcessTapCapture {
+        guard CallDetector.isBrowser(app.bundleID) else { return ProcessTapCapture(processIDs: [app.pid]) }
+        return UserDefaults.standard.bool(forKey: SettingsKey.captionsBundleTap)
+            ? ProcessTapCapture(processIDs: [], bundleIDs: CallDetector.browserAudioBundleIDs(for: app.bundleID))
+            : ProcessTapCapture(processIDs: [])
     }
 
     /// Copies the turns pass progress from `box` into `postCall` every 0.25 s (calm UI, ≤ 4 Hz) until cancelled.
@@ -696,7 +689,39 @@ final class CallController {
     }
 
     func search(_ query: String) {
-        searchResults = query.trimmingCharacters(in: .whitespaces).isEmpty ? [] : ((try? index?.search(query)) ?? [])
+        searchResults = archive.search(query)
     }
 
+    /// Saves an edited transcript (title, speaker names) and shows it in the list.
+    func save(_ transcript: CallTranscript) throws {
+        try archive.save(transcript)
+        if let i = transcripts.firstIndex(where: { $0.id == transcript.id }) { transcripts[i] = transcript }
+    }
+
+    /// Deletes a stored call and drops it from the list and the search results.
+    func delete(_ id: UUID) throws {
+        try archive.delete(id)
+        transcripts.removeAll { $0.id == id }
+        searchResults.removeAll { $0.callID == id }
+    }
+
+    /// Deletes every stored call (developer settings), then reloads the list and clears the search.
+    func deleteAll() throws {
+        defer {
+            reload()
+            search("")
+        }
+        try archive.deleteAll()
+    }
+
+}
+
+extension CallDetector.ActiveCall {
+    /// The app's name as the user sees it (menu items, the recorded call's app): the running app's name, else the
+    /// installed app's, else the bundle ID.
+    @MainActor var displayName: String {
+        NSRunningApplication(processIdentifier: pid)?.localizedName
+            ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID).map { FileManager.default.displayName(atPath: $0.path) }
+            ?? bundleID
+    }
 }

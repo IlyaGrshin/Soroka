@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 import os
 import SorokaAudio
 import SorokaCore
@@ -49,7 +48,7 @@ enum Routing {
         case "gigaam_v3_e2e_rnnt":
             return try makeRNNT(choice)
         case "parakeet_unified_en":
-            return try ParakeetEngine(modelURL: url(choice), quantization: choice.variant, encoderUnit: computeUnit(choice))
+            return try makeParakeet(choice)
         default:
             throw SorokaError.modelNotFound(String(localized: "движок \(choice.engine)", comment: "Detail in «Soroka can't find a model (…)»"))
         }
@@ -59,6 +58,11 @@ enum Routing {
     static func makeRNNT(_ choice: ModelChoice) throws -> GigaAMRNNTEngine {
         try GigaAMRNNTEngine(directory: directory(choice), encoderUnit: computeUnit(choice),
                              stepDirectory: choice.string("stepDirectory").map { ModelLocator.resolve($0) ?? ModelLocator.modelsDirectory.appending(path: $0) })
+    }
+
+    /// Parakeet Unified EN (offline and streaming from one asset).
+    static func makeParakeet(_ choice: ModelChoice) throws -> ParakeetEngine {
+        try ParakeetEngine(modelURL: url(choice), quantization: choice.variant, encoderUnit: computeUnit(choice))
     }
 
     /// Silero (routed and installed: its `.mlmodelc`) or the
@@ -80,38 +84,4 @@ enum Routing {
 /// Installed = every file of the choice resolves in the models layout (development link or downloaded pack).
 struct PackModelAvailability: ModelAvailability {
     func isInstalled(_ choice: ModelChoice) -> Bool { choice.files.allSatisfy { ModelLocator.resolve($0) != nil } }
-}
-
-/// Conditions and active routes for Settings → Диагностика (updated as the conditions change).
-@MainActor @Observable
-final class RoutingStatus {
-    static let shared = RoutingStatus()
-
-    private(set) var conditions: Set<RouteCondition> = []
-    private(set) var machine = RuntimeConditions()
-
-    private init() {
-        Task { [weak self] in
-            for await conditions in Routing.monitor.updates() {
-                self?.conditions = conditions
-                self?.machine = Routing.monitor.snapshot
-            }
-        }
-    }
-
-    var conditionsText: String {
-        let active = RouteCondition.priority.filter(conditions.contains)
-        return active.isEmpty ? RouteCondition.normal.title : active.map(\.title).joined(separator: ", ")
-    }
-
-    struct Row: Identifiable {
-        let task: RouteTask
-        let language: RouteLanguage
-        let route: Route?
-        var id: String { "\(task.rawValue)/\(language.rawValue)" }
-    }
-
-    var routes: [Row] {
-        Routing.router.activeRoutes(conditions: conditions).map { Row(task: $0.task, language: $0.language, route: $0.route) }
-    }
 }

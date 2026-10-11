@@ -123,10 +123,12 @@ final class DevTools {
         DevProbe.mark(.liveDivergence, a: index, b: corrected ? 1 : 0)
     }
 
-    /// After the last insertion: builds the waterfall (word alignment runs at utility priority off the main thread),
-    /// appends the journal line and, if enabled, saves audio + text for the bench.
+    /// After the last insertion: saves this launch's metrics snapshot (`PerfSnapshotSharing`, tools on or off), then
+    /// builds the waterfall (word alignment runs at utility priority off the main thread), appends the journal line
+    /// and, if enabled, saves audio + text for the bench.
     func dictationFinished(pipeline: DictationPipeline, engine: (any ASREngine)?, result: DictationResult?,
                            insertedText: String, labels: [String: String]) {
+        PerfSnapshotSharing.persist()
         guard enabled, let log = DevProbe.endSession() else { return }
         let timeline = timeline
         let startedAt = startedAt
@@ -137,7 +139,7 @@ final class DevTools {
         var labels = labels
         labels["thermal"] = ProcessInfo.processInfo.thermalState.name
         labels["power"] = ProcessSampler.powerSource()
-        labels["app_version"] = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+        labels["app_version"] = AppInfo.shortVersion ?? "dev"
         let load = resources.summary(since: startedAt)
         Task {
             let audio = await pipeline.recordedAudio()
@@ -187,4 +189,33 @@ final class DevTools {
     func clearSessions() { sessions.removeAll() }
 }
 
+#else
+import SorokaCore
+import SorokaInference
+import SorokaInput
+import SorokaPipelines
+
+// periphery:ignore - Release stub: its members and parameters are unused by design
+/// Release: the dictation hooks of the developer tools do nothing, so `AppModel` calls them without `#if DEBUG`.
+/// The inserted text and the journal labels are autoclosures: Release never builds them.
+@MainActor
+final class DevTools {
+    static let shared = DevTools()
+    let captureEnabled = false
+
+    private init() {}
+
+    func dictationBegan(fnDown: Timestamp) {}
+    func snapshotField(_ inserter: TextInserter) {}
+    func fnReleased(at time: Timestamp) {}
+    func shown(_ event: DictationEvent) {}
+    func insertionStarted(_ index: Int) {}
+    func insertionEnded(_ index: Int, method: Int, at time: Timestamp) {}
+    func chunkStarted(_ index: Int) {}
+    func chunkEnded(_ index: Int, words: Int, method: Int, at time: Timestamp) {}
+    func liveDivergence(_ index: Int, corrected: Bool) {}
+    func dictationFinished(pipeline: DictationPipeline, engine: (any ASREngine)?, result: DictationResult?,
+                           insertedText: @autoclosure () -> String, labels: @autoclosure () -> [String: String]) {}
+    func dictationCancelled() {}
+}
 #endif

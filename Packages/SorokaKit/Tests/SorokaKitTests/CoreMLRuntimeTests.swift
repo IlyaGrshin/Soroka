@@ -6,11 +6,12 @@ import Testing
 
 /// Runtime selection, Core ML asset resolution, `CoreMLRunner` IO handling and per-runtime pack variants (no models).
 @Suite struct CoreMLRuntimeTests {
+    let tmp = TemporaryDirectory("soroka-runtime")
+
     /// A pack an app up to 0.2.3 installed for Core AI holds only `.aimodel` files: the models layout finds none of the
     /// `.mlmodelc` paths routing names, so the pack counts as not installed until its Core ML variant replaces it.
     @Test func legacyCoreAIPackIsNotInstalledForRouting() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "soroka-runtime-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = tmp.url
         let relative = "gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"
         let old = root.appending(path: "ru/gigaam_v3_e2e_rnnt/gigaam_v3_e2e_rnnt_fp16_ane.aimodel")
         try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
@@ -32,22 +33,14 @@ import Testing
     }
 
     @Test func specializationPolicy() {
-        let ane = MLComputeUnits.cpuAndNeuralEngine
-        func policy(_ function: String, _ units: MLComputeUnits = .cpuAndNeuralEngine) -> CoreMLSpecialization {
-            CoreMLSpecialization.policy(function: function, units: units, override: nil)
-        }
         // Every Neural Engine load: the default strategy (a third to a half of the cold compile, same latency).
-        for function in ["encoder_stream_560ms", "encoder_5s", "encoder_10s", "encoder_15s", "encoder_20s", "encoder_30s", "main"] {
-            #expect(policy(function) == .standard, "\(function)")
-            #expect(policy(function, .cpuAndGPU) == .standard, "\(function) on the GPU")
-        }
+        #expect(CoreMLSpecialization.policy(units: .cpuAndNeuralEngine, override: nil) == .standard)
+        #expect(CoreMLSpecialization.policy(units: .cpuAndGPU, override: nil) == .standard)
         // CPU-only loads (steps, Silero, the CPU bridge): fast.
-        for function in ["decoder", "joint", "encoder_5s", "encoder_30s", "main"] {
-            #expect(policy(function, .cpuOnly) == .fastPrediction, "\(function) on the CPU")
-        }
+        #expect(CoreMLSpecialization.policy(units: .cpuOnly, override: nil) == .fastPrediction)
         // SOROKA_COREML_SPECIALIZATION overrides everything (A/B).
-        #expect(CoreMLSpecialization.policy(function: "encoder_30s", units: ane, override: .fastPrediction) == .fastPrediction)
-        #expect(CoreMLSpecialization.policy(function: "decoder", units: .cpuOnly, override: .standard) == .standard)
+        #expect(CoreMLSpecialization.policy(units: .cpuAndNeuralEngine, override: .fastPrediction) == .fastPrediction)
+        #expect(CoreMLSpecialization.policy(units: .cpuOnly, override: .standard) == .standard)
         #expect(CoreMLSpecialization(rawValue: "default") == .standard && CoreMLSpecialization(rawValue: "fast") == .fastPrediction)
     }
 
@@ -119,7 +112,7 @@ import Testing
     // MARK: - Pack variants
 
     static func variantPack() -> PackManifest.Pack {
-        InstallPlanTests.pack("ru", version: "m1", languages: ["ru"], minApp: "0.2.1")
+        fixturePack("ru", version: "m1", languages: ["ru"], minApp: "0.2.1")
     }
 
     @Test func installablePackIsTheCoreMLVariant() throws {
@@ -135,7 +128,7 @@ import Testing
     }
 
     @Test func manifestsWithAndWithoutVariantsDecode() throws {
-        var legacyOnly = InstallPlanTests.pack("en")
+        var legacyOnly = fixturePack("en")
         legacyOnly.runtimes = nil
         let manifest = PackManifest(created: "x", packs: [Self.variantPack(), legacyOnly])
         let data = try JSONEncoder().encode(manifest)

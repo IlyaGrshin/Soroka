@@ -32,7 +32,7 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
 - Network tools (wrangler, notarytool, `soroka-pack install`) fail inside the sandbox («fetch failed»): run them
   unsandboxed. Cloudflare API uploads are capped at 100 MB, hence 95 MiB pack parts and upload retries.
 - Workers: `Tools/cloudflare/nest-worker` (soroka-nest: HMAC + custom UA, models; POST /t/v1 opt-in technical metrics →
-  Analytics Engine, `node --test test/`) and `Tools/cloudflare/site-worker`
+  Analytics Engine, `node --test test/*.test.mjs`) and `Tools/cloudflare/site-worker`
   (soroka.ilyagrshn.com/download: latest DMG by appcast). Deploy with `npx wrangler@latest deploy` from the directory.
 
 ## Architecture (big picture)
@@ -52,8 +52,8 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
   (uv, coremltools → `<name>.mlmodelc`, `--only aux` writes the side files), parity probes against PyTorch in
   `coreml_probe/` (Tools/convert/README.md). The Core AI-only reference models (Whisper, pyannote, LS-EEND, GigaAM CTC)
   went with Core AI in 0.2.5; their results stay in plan.md and `Tools/convert/*/RESULTS.md`.
-- **Inference.** Core ML only (Core AI removed in 0.2.5, plan.md «Core AI удалён (0.2.5)»): `ModelRuntime` hands out
-  `CoreMLRunner`s (`.mlmodelc`; routing and engines name the `.mlmodelc` directly). Specialization: `.standard` on the
+- **Inference.** Core ML only (Core AI removed in 0.2.5, plan.md «Core AI удалён (0.2.5)»): `CoreMLRunner.shared`
+  hands out runners (`.mlmodelc`; routing and engines name the `.mlmodelc` directly). Specialization: `.standard` on the
   Neural Engine, `.fastPrediction` on CPU-only loads (`CoreMLSpecialization`). Shared runner per asset, serialized
   `run`, preallocated IO buffers, `ModelLoadEvents`; engines go through a priority-aware, cancellable `AsyncGate` so
   stale live passes never delay the dictation tail. A CPU bridge serves dictation while the ANE model compiles

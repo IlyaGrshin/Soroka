@@ -21,7 +21,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaCore             timestamps, languages, transcription types, App Nap activity holder
   SorokaMetrics          TraceContext, latency histograms, signposts, budgets, perf reports
   SorokaAudio            warm mic with pre-roll, process-tap capture, event-driven call monitor, VAD, ring buffer, tee
-  SorokaInference        Core ML runners behind `ModelRuntime` (`.mlmodelc`, shared per asset, CPU bridge while the
+  SorokaInference        `CoreMLRunner`s (`.mlmodelc`, shared per asset, CPU bridge while the
                          ANE compiles, step sessions on preallocated MLMultiArrays), log-mel frontend,
                          engines: GigaAM e2e_rnnt, Parakeet Unified EN (offline + streaming), Apple SpeechTranscriber (26+),
                          Silero VAD, Smart Turn, Nemotron 3 Diarization, RU/EN language ID from decoder confidence
@@ -34,6 +34,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaDelivery         model packs: packs.json, signed manifest, install plan, AEA archives, ModelDownloader,
                          migration of packs an app up to 0.2.3 installed for Core AI → their `coreml` variant
   SorokaTelemetry        opt-in technical metrics: daily aggregate of PerfRecorder values, schema 1, consent-gated send
+  SorokaNest             model host requests shared by delivery and telemetry: HMAC signer, session configuration, hex
   SorokaPack             soroka-pack CLI: builds / verifies / test-installs packs (Tools/pack_models.sh)
   SorokaBench            soroka-bench CLI
 Tools/release.sh         signed + notarized DMG and appcast (Tools/RELEASE.md); Tools/publish.sh uploads it

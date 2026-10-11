@@ -1,4 +1,3 @@
-import Compression
 import Foundation
 
 /// Compact on-disk storage of call transcripts: one LZFSE-compressed JSON per call (text only).
@@ -27,13 +26,13 @@ public final class CallStore: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
-        let url = fileURL(t.id)
+        let url = url(for: t.id)
         try Self.compress(encoder.encode(t)).write(to: url, options: .atomic)
         return url
     }
 
     public func load(_ id: UUID) throws -> CallTranscript {
-        let data = try Self.decompress(Data(contentsOf: fileURL(id)))
+        let data = try Self.decompress(Data(contentsOf: url(for: id)))
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(CallTranscript.self, from: data)
@@ -110,8 +109,6 @@ public final class CallStore: Sendable {
         }
         return (ids.count, bytes)
     }
-
-    private func fileURL(_ id: UUID) -> URL { url(for: id) }
 
     static func compress(_ data: Data) throws -> Data { try (data as NSData).compressed(using: .lzfse) as Data }
     static func decompress(_ data: Data) throws -> Data { try (data as NSData).decompressed(using: .lzfse) as Data }

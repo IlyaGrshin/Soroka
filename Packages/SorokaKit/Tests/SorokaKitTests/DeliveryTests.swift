@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import SorokaDelivery
+import SorokaNest
 
 // MARK: - Mock host
 
@@ -84,6 +85,7 @@ final class MockNestProtocol: URLProtocol, @unchecked Sendable {
 
 struct Fixture {
     let host: String
+    let tmp: TemporaryDirectory
     let root: URL
     let models: URL
     let packKey = SymmetricKey(size: .bits256)
@@ -92,14 +94,15 @@ struct Fixture {
 
     init(_ name: String) throws {
         host = "\(name)-\(UUID().uuidString.prefix(8).lowercased()).test"
-        root = FileManager.default.temporaryDirectory.appending(path: "soroka-delivery-\(UUID().uuidString)")
+        let tmp = TemporaryDirectory("soroka-delivery")
+        self.tmp = tmp
+        root = tmp.url
         models = root.appending(path: "models")
         try FileManager.default.createDirectory(at: models, withIntermediateDirectories: true)
         mockHosts.withLock { $0[host] = MockHost() }
     }
 
     func cleanup() {
-        try? FileManager.default.removeItem(at: root)
         _ = mockHosts.withLock { $0.removeValue(forKey: host) }
     }
 
@@ -171,6 +174,8 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
 // MARK: - Tests
 
 @Suite struct ManifestTests {
+    let tmp = TemporaryDirectory("soroka-manifest")
+
     func signed() throws -> (Data, Data, Curve25519.Signing.PrivateKey) {
         let key = Curve25519.Signing.PrivateKey()
         let manifest = PackManifest(created: "now", packs: [
@@ -260,8 +265,7 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
     }
 
     @Test func catalogGlobs() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "soroka-catalog-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = tmp.url
         for name in ["m_stream_pal6.mlmodelc", "m_step_fp16.mlmodelc", "m_offline_pal6_104602.mlmodelc"] {
             try FileManager.default.createDirectory(at: root.appending(path: "en/\(name)"), withIntermediateDirectories: true)
         }
@@ -274,8 +278,7 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
     }
 
     @Test func layoutPrefersDevelopmentLinks() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "soroka-layout-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = tmp.url
         try FileManager.default.createDirectory(at: root.appending(path: "ru/gigaam"), withIntermediateDirectories: true)
         #expect(ModelLayout.resolve("gigaam", root: root, packIDs: ["core", "ru"])?.path == root.appending(path: "ru/gigaam").path)
         try FileManager.default.createDirectory(at: root.appending(path: "gigaam"), withIntermediateDirectories: true)
@@ -285,25 +288,11 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
 }
 
 @Suite struct InstallPlanTests {
-    /// A manifest pack: its `coreml` variant (what this app installs) has `version`, one file and an archive of 110 bytes;
-    /// the legacy base (Core AI, for apps up to 0.2.3) has another version and an `.aimodel`.
-    static func pack(_ id: String, version: String = "v1", languages: [String] = [], required: Bool = false,
-                     minApp: String = "0.1.0") -> PackManifest.Pack {
-        let variant = PackManifest.Variant(
-            version: version, installedBytes: 100, files: [.init(path: "\(id).mlmodelc", size: 100)],
-            archive: .init(size: 110, parts: [.init(path: "packs/\(version)/\(id).coreml.aea.000", size: 110, sha256: "")]),
-            minAppVersion: minApp)
-        return PackManifest.Pack(id: id, title: id, languages: languages, required: required, version: "legacy-\(version)",
-                                 minAppVersion: "0.1.0", installedBytes: 90, files: [.init(path: "\(id).aimodel", size: 90)],
-                                 archive: .init(size: 95, parts: [.init(path: "packs/legacy/\(id).aea.000", size: 95, sha256: "")]),
-                                 runtimes: [PackManifest.runtime: variant])
-    }
-
     let manifest = PackManifest(created: "", packs: [
-        pack("core", required: true),
-        pack("ru", languages: ["ru"]),
-        pack("en", version: "v2", languages: ["en"]),
-        pack("future", languages: ["de"], minApp: "9.0.0"),
+        fixturePack("core", required: true),
+        fixturePack("ru", languages: ["ru"]),
+        fixturePack("en", version: "v2", languages: ["en"]),
+        fixturePack("future", languages: ["de"], minApp: "9.0.0"),
     ])
 
     @Test func freshInstallAddsRequiredPacksAsTheirCoreMLVariant() {
@@ -360,9 +349,10 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
 }
 
 @Suite struct PackArchiveTests {
+    let tmp = TemporaryDirectory("soroka-aea")
+
     @Test func roundTripThroughPartsAndRejectsWrongKey() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "soroka-aea-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = tmp.url
         let source = root.appending(path: "src")
         let files = ["m/model.mlmodelc/main.mlir": bytes(5000, seed: 1), "m/model.mlmodelc/weights/0.bin": bytes(12_345, seed: 2),
                      "m/vocab.json": Data("{}".utf8)]
@@ -405,6 +395,8 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
 }
 
 @Suite struct DownloaderTests {
+    let tmp = TemporaryDirectory("soroka-downloader")
+
     @Test func installsVerifiesAndRemoves() async throws {
         var fixture = try Fixture("install")
         defer { fixture.cleanup() }
@@ -545,8 +537,7 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
     }
 
     @Test func olderSignedManifestIsRejected() throws {
-        let dir = FileManager.default.temporaryDirectory.appending(path: "manifest-seen-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = tmp.url
         let newer = PackManifest(created: "2026-10-06T12:00:00Z", packs: [])
         let older = PackManifest(created: "2026-10-01T12:00:00Z", packs: [])
         try ManifestFreshness.accept(newer, in: dir)

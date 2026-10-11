@@ -108,7 +108,7 @@ public enum ModelLoadSource: String, Sendable {
     case jit
 }
 
-/// One model to load ahead of use (`ModelRuntime.prewarm`), so Core ML compiles and caches it.
+/// One model to load ahead of use (`CoreMLRunner.prewarm`), so Core ML compiles and caches it.
 public struct ModelPrewarmRequest: Sendable, Hashable {
     public var url: URL
     public var computeUnit: ComputeUnit?

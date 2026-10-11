@@ -10,7 +10,7 @@ import SwiftUI
 private let telemetryLog = Logger(subsystem: "com.grshn.soroka", category: "telemetry")
 
 /// Opt-in anonymous technical metrics: off until the user agrees (onboarding step «Технические метрики», or a one-time
-/// prompt for people who finished onboarding before it existed), switchable in Settings → Конфиденциальность.
+/// prompt for people who finished onboarding before it existed), switchable in Settings → Ещё.
 ///
 /// What may leave the Mac is fixed by `SorokaTelemetry` (privacy contract in `TelemetryPayload.swift` and plan.md):
 /// latency percentiles, counts, compute placement and the Mac/OS/app class, never text, audio, keystrokes, app or
@@ -72,10 +72,8 @@ private let telemetryLog = Logger(subsystem: "com.grshn.soroka", category: "tele
         #else
         let enabled = true
         #endif
-        let info = Bundle.main.infoDictionary ?? [:]
-        let base = (info["SorokaModelsURL"] as? String).flatMap(URL.init(string:)) ?? URL(string: "about:blank")!
-        let transport = NestTelemetryTransport(baseURL: base, hmacKey: enabled ? NestCredentials.hmacKey : Data(),
-                                               appVersion: info["CFBundleShortVersionString"] as? String ?? "0")
+        let transport = NestTelemetryTransport(baseURL: AppInfo.modelsURL, hmacKey: enabled ? NestCredentials.hmacKey : Data(),
+                                               appVersion: AppInfo.shortVersion ?? "0")
         // Both texts exist in every configuration, so Debug and Release extract the same String Catalog keys.
         let debugReason = String(localized: "Отладочная сборка не отправляет метрики.")
         let hostReason = String(localized: "В этой сборке не задан сервер метрик.")
@@ -174,17 +172,14 @@ private let telemetryLog = Logger(subsystem: "com.grshn.soroka", category: "tele
         #if DEBUG
         "dev"
         #else
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        return Updates.shared.beta || version.contains("beta") ? "beta" : "release"
+        return Updates.shared.beta || (AppInfo.shortVersion ?? "").contains("beta") ? "beta" : "release"
         #endif
     }
 
     /// Mac class, versions and installed packs (no identifiers). Reads a small file: call it off the main actor.
     nonisolated static func environment(channel: String) -> TelemetryEnvironment {
-        let info = Bundle.main.infoDictionary ?? [:]
         let packs = InstalledPacks.load(from: ModelLocator.modelsDirectory).packs.mapValues(\.version)
-        return .current(appVersion: info["CFBundleShortVersionString"] as? String ?? "0",
-                        appBuild: info["CFBundleVersion"] as? String ?? "0", channel: channel,
+        return .current(appVersion: AppInfo.shortVersion ?? "0", appBuild: AppInfo.build ?? "0", channel: channel,
                         packs: packs, uiLanguage: Bundle.main.preferredLocalizations.first ?? "ru")
     }
 
@@ -285,54 +280,12 @@ struct TelemetryPromptView: View {
             Button("Что отправляется…") { showsPayload = true }
                 .buttonStyle(.link)
             TelemetryChoiceButtons(onChoice: close)
-            Text("Изменить решение можно в Настройках, в разделе «Конфиденциальность».")
+            Text("Изменить решение можно в Настройках, в группе «Ещё».")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }
         .padding(20)
         .frame(width: 440)
-        .sheet(isPresented: $showsPayload) { TelemetryPayloadView() }
-    }
-}
-
-/// Developer settings → О программе (the simple Settings page has its own switch).
-struct TelemetrySection: View {
-    @Bindable private var telemetry = Telemetry.shared
-    @State private var showsPayload = false
-
-    var body: some View {
-        Section {
-            Toggle("Отправлять технические метрики", isOn: Binding(
-                get: { telemetry.consent == .granted },
-                set: { telemetry.choose($0) }))
-                .disabled(!telemetry.isAvailable && telemetry.consent != .granted)
-            if telemetry.consent == .granted {
-                LabeledContent("Последняя отправка") {
-                    if let date = telemetry.lastSent {
-                        Text(date, format: .dateTime.day().month().hour().minute())
-                    } else {
-                        Text("Ещё не было")
-                    }
-                }
-            }
-            Button("Что отправляется…") { showsPayload = true }
-            #if DEBUG
-            if telemetry.isAvailable {
-                HStack {
-                    Button(String("Отправить сейчас")) { Task { await telemetry.sendNow() } }
-                    if let status = telemetry.devStatus { Text(verbatim: status).foregroundStyle(.secondary) }
-                }
-            }
-            #endif
-        } header: {
-            Text("Технические метрики")
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(TelemetryCopy.explanation)
-                Text(TelemetryCopy.neverSent)
-                if let reason = telemetry.unavailableReason { Text(reason) }
-            }
-        }
         .sheet(isPresented: $showsPayload) { TelemetryPayloadView() }
     }
 }

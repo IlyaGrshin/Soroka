@@ -18,7 +18,7 @@ uv run scripts/summarize_duel.py results/duel_ru --out results/summary_ru.md
 #   CTC, Parakeet Ultra, Parakeet Unified fp16/int8, Whisper, pyannote, LS-EEND, embedding labeller) were removed in
 #   0.2.5 together with their duel scripts and suites (runtime-parity, step-profile --ab, leak); their results stay in
 #   plan.md (plan.md «Core AI удалён (0.2.5)»)
-# GigaAM rnnt: --engine gigaam-rnnt --model …/gigaam_v3_e2e_rnnt --step-dir …/gigaam_v3_e2e_rnnt_fused [--rnnt-decode model|hybrid|swift]
+# GigaAM rnnt: --engine gigaam-rnnt --model …/gigaam_v3_e2e_rnnt --step-dir …/gigaam_v3_e2e_rnnt_fused [--rnnt-decode model|hybrid]
 #   contextual biasing: --bias manifests/bias_terms_ru.txt [--bias-weight 3 --bias-slack 2 --bias-over-blank 1]
 python3 scripts/make_bias_set.py                     # rare-term TTS set → manifests/tts_bias_ru.jsonl
 uv run --with jiwer --with num2words scripts/score_bias.py results/<run> …   # term recall + WER
@@ -44,9 +44,8 @@ soroka-bench perf-dictation --engine … --manifest … [--no-incremental] [--no
                             #   live insertion into a simulated field: word_inserted_ms, insert_calls_per_item,
                             #   live_chunks/divergences_per_item, live_identical (vs a shadow field with segment-wise insertion)
 # microphone cold start (on-demand input): AVAudioEngine start, speech lost before the first captured sample, device idle
-soroka-bench mic-start [--backend avengine|avengine-input|auhal|all] [--idle stop|stop-prepared|pause|all] [--cycles 20] [--io 256]
+soroka-bench mic-start [--cycles 20] [--io 256] [--gap 1.0] [--level-seconds 3]
                             #   needs mic permission; also mic.output_running (output device woken), level of a 3 s capture
-soroka-bench mic-start --compare avengine,auhal   # same audio through two backends at once: correlation, RMS
                             #   (score with `uv run --project coreml analyze.py` in Tools/convert/smart_turn; sets: manifests/turn_*_ru.jsonl)
 uv run scripts/perf_gate.py results/<run>/perf.json  # budgets + regression vs baselines/<suite>.json
 # calls: quiet speakers through the live path (CallTranscriber: Silero → ASR) and the post-call pass (Nemotron → per turn)
@@ -67,7 +66,7 @@ soroka-bench calls-list [--calls 1000] [--segments 300]
 soroka-bench call-watch [--mode events|poll] [--seconds 600]   # idle wake-ups: top -l 1 -stats pid,command,idlew -pid <pid>
 # model load path as the app does it (CoreMLRunner): compile/load per function, Core ML cache size; run under a fresh
 # binary name for a cold cache (Core ML caches per process name), one cold ANE compile at a time
-soroka-bench runner-load --model <x.mlmodelc> --compute ane [--per-function 0 --cpu-bridge 2000]   # compile per function, bridge
+soroka-bench runner-load --model <x.mlmodelc> --compute ane [--per-function 0 --cpu-bridge]   # compile per function, bridge
                         [--calls 40 --gap-ms 300 --priority utility]   # + warm latency of every function (idle gap = dictation/captions pattern)
 # Core ML specialization (CoreMLSpecialization.policy): default on the ANE, fast on CPU-only loads (plan.md «Core ML везде»);
 # SOROKA_COREML_SPECIALIZATION=fast|default applies one to every load (A/B); a fresh binary name per cold run

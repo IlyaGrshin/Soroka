@@ -81,12 +81,12 @@
         }
       }
     },
-    "Разрешите Soroka в объектах входа" : {
+    "Разрешите Soroka в разделе «Объекты входа и расширения»" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow Soroka in Login Items"
+            "value" : "Allow Soroka in Login Items & Extensions"
           }
         }
       }
@@ -273,12 +273,12 @@
         }
       }
     },
-    "Изменить решение можно в Настройках, в разделе «Конфиденциальность»." : {
+    "Изменить решение можно в Настройках, в группе «Ещё»." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can change this in Settings → Privacy."
+            "value" : "You can change this in Settings → More."
           }
         }
       }
@@ -329,16 +329,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sentences start with a lowercase letter. Names from the vocabulary and abbreviations like API keep their case."
-          }
-        }
-      }
-    },
-    "Разрешите Soroka в Системных настройках → Основные → Объекты входа и расширения." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow Soroka in System Settings → General → Login Items & Extensions."
           }
         }
       }
@@ -559,61 +549,12 @@
     "" : {
       "shouldTranslate" : false
     },
-    "%@ (не установлена)" : {
-      "comment" : "Model picker item that is not installed",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ (not installed)"
-          }
-        }
-      }
-    },
-    "%@ + другая клавиша" : {
-      "comment" : "Dictation key chord, e.g. «Fn + another key»",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ + another key"
-          }
-        }
-      }
-    },
     "%@ · без записи" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · not recording"
-          }
-        }
-      }
-    },
-    "%@ · дольше обычного, продолжаю…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · taking longer than usual, still working…"
-          }
-        }
-      }
-    },
-    "%@ · осталось %@" : {
-      "comment" : "Elapsed · time left",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · %2$@ left"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · осталось %2$@"
           }
         }
       }
@@ -664,37 +605,6 @@
     },
     "%@%@%@%@" : {
       "shouldTranslate" : false
-    },
-    "%@. После смены модели распознавание перезапускается за несколько секунд." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@. After you change the model, recognition restarts in a few seconds."
-          }
-        }
-      }
-    },
-    "%@. Устанавливается всегда" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@. Always installed"
-          }
-        }
-      }
-    },
-    "%@/с" : {
-      "comment" : "Download speed, e.g. «5 MB/s»",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@/s"
-          }
-        }
-      }
     },
     "%@: %@" : {
       "shouldTranslate" : false
@@ -772,34 +682,6 @@
         }
       }
     },
-    "%lld из %lld · %@" : {
-      "comment" : "Share metric, e.g. «4 из 4 · 100 %»",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld of %2$lld · %3$@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld из %2$lld · %3$@"
-          }
-        }
-      }
-    },
-    "Neural Engine не подготовился" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neural Engine preparation failed"
-          }
-        }
-      }
-    },
     "P50: медиана, P95: 95-й перцентиль, в миллисекундах. Красным отмечены значения выше бюджета. Замеры остаются на этом Mac." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -811,42 +693,12 @@
         }
       }
     },
-    "P50: медиана, P95: 95-й перцентиль. Красным отмечены значения выше бюджета. Замеры остаются на этом Mac: экспорт сохраняет только числа, без текста и звука." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "P50 is the median, P95 the 95th percentile. Values over budget are red. Measurements stay on this Mac: an export saves only numbers, no text or audio."
-          }
-        }
-      }
-    },
     "Soroka будет составлять краткое содержание, решения и задачи из расшифровки прямо на этом Mac." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Soroka will write a summary, decisions and action items from the transcript, right on this Mac."
-          }
-        }
-      }
-    },
-    "Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Soroka turns on the microphone only while you hold the dictation key or record a call, and never saves the audio."
-          }
-        }
-      }
-    },
-    "Soroka вставляет текст туда, где стоит курсор, и читает только поле, в которое вы диктуете." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Soroka types text where your cursor is and reads only the field you dictate into."
           }
         }
       }
@@ -881,32 +733,12 @@
         }
       }
     },
-    "Soroka никуда не отправляет ни звук, ни текст. В сеть она выходит за моделями и обновлениями, а технические метрики отправляет, только если вы это разрешили." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Soroka never sends your audio or text anywhere. It goes online to download models and updates, and sends technical metrics only if you allow it."
-          }
-        }
-      }
-    },
     "Soroka нужен доступ к микрофону, чтобы слышать вас, и Универсальный доступ, чтобы вставлять текст в поля." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Soroka needs access to the microphone to hear you, and Accessibility to type text into fields."
-          }
-        }
-      }
-    },
-    "Soroka реагирует только на клавишу Fn и не видит, что вы печатаете." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Soroka responds only to the Fn key and can’t see what you type."
           }
         }
       }
@@ -921,70 +753,12 @@
         }
       }
     },
-    "Soroka спросит при первой записи" : {
-      "comment" : "System audio permission status",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Soroka asks on the first recording"
-          }
-        }
-      }
-    },
-    "macOS не сообщает приложениям, выдан ли этот доступ. Soroka узнаёт это по первой записи: если звука нет, здесь появится подсказка." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS doesn’t tell apps whether this access is granted. Soroka learns it from the first recording: if there’s no sound, a tip appears here."
-          }
-        }
-      }
-    },
-    "n = %lld · бюджет P95 %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "n = %1$lld · P95 budget %2$@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "n = %1$lld · бюджет P95 %2$@"
-          }
-        }
-      }
-    },
-    "«Авто» определяет язык по первым секундам речи и заново для каждого нового собеседника. Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики сквозь субтитры». Положение и размер панели сохранятся." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“Auto” detects the language from the first seconds of speech, and again for each new speaker. The language applies from the next call. To move or resize the captions panel, turn off “Let clicks pass through captions”. The panel keeps its position and size."
-          }
-        }
-      }
-    },
     "«Действие не требуется» уже выбрано" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "“Do Nothing” is already selected"
-          }
-        }
-      }
-    },
-    "Авто" : {
-      "comment" : "Automatic choice (model, language)",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auto"
           }
         }
       }
@@ -1009,16 +783,6 @@
         }
       }
     },
-    "Английский" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "English"
-          }
-        }
-      }
-    },
     "Английский · Parakeet" : {
       "comment" : "Model being prepared: purpose · model name",
       "localizations" : {
@@ -1030,43 +794,12 @@
         }
       }
     },
-    "Английский: диктовка, субтитры, звонки" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "English: dictation, captions, calls"
-          }
-        }
-      }
-    },
-    "Бета-версии" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beta versions"
-          }
-        }
-      }
-    },
     "Больше не спрашивать" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Don’t ask again"
-          }
-        }
-      }
-    },
-    "В очереди" : {
-      "comment" : "Model preparation state",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting"
           }
         }
       }
@@ -1121,130 +854,12 @@
         }
       }
     },
-    "Версия %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version %@"
-          }
-        }
-      }
-    },
     "Во время звонка в Zoom, Телемосте или браузере начните запись из меню Soroka. Здесь появится расшифровка. Soroka хранит только текст, без звука." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "During a call in Zoom, Telemost or a browser, start recording from the Soroka menu. The transcript appears here. Soroka keeps only the text, never the audio."
-          }
-        }
-      }
-    },
-    "Временная модель на процессоре" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Temporary CPU model"
-          }
-        }
-      }
-    },
-    "Все модели распознавания работают на этом Mac: на Neural Engine, CPU и GPU." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All recognition models run on this Mac: on the Neural Engine, CPU and GPU."
-          }
-        }
-      }
-    },
-    "Всегда включён" : {
-      "comment" : "Microphone between dictations",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Always on"
-          }
-        }
-      }
-    },
-    "Вставка не удалась" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Insertion failed"
-          }
-        }
-      }
-    },
-    "Вставка текста" : {
-      "comment" : "Latency metric\nOnboarding step",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text insertion"
-          }
-        }
-      }
-    },
-    "Вставка фрагмента при диктовке" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inserting a dictation fragment"
-          }
-        }
-      }
-    },
-    "Вставка через Универсальный доступ" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Insertion via Accessibility"
-          }
-        }
-      }
-    },
-    "Вставка через буфер обмена" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Insertion via the clipboard"
-          }
-        }
-      }
-    },
-    "Вставка через буфер обмена: ожидание" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Insertion via the clipboard: wait"
-          }
-        }
-      }
-    },
-    "Вставлять текст во время речи" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Insert text while you speak"
           }
         }
       }
@@ -1309,16 +924,6 @@
         }
       }
     },
-    "Выберите языки выше и нажмите «Скачать». Для разработки установите модели из Tools/convert командой `zsh Tools/install_dev_models.sh`." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select languages above and click “Download”. For development, install models from Tools/convert with `zsh Tools/install_dev_models.sh`."
-          }
-        }
-      }
-    },
     "Выберите языки диктовки и звонков. Модели скачаются один раз и дальше работают без сети." : {
       "localizations" : {
         "en" : {
@@ -1359,33 +964,12 @@
         }
       }
     },
-    "Выключать сразу" : {
-      "comment" : "Microphone between dictations",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn off right away"
-          }
-        }
-      }
-    },
     "Готовлю диктовку…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Getting dictation ready…"
-          }
-        }
-      }
-    },
-    "Готовлю модели для этого Mac" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparing models for this Mac"
           }
         }
       }
@@ -1433,22 +1017,6 @@
         }
       }
     },
-    "Готово %lld из %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld of %2$lld ready"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Готово %1$lld из %2$lld"
-          }
-        }
-      }
-    },
     "Готово, удерживайте %@" : {
       "localizations" : {
         "en" : {
@@ -1465,38 +1033,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Do Nothing is set"
-          }
-        }
-      }
-    },
-    "Декодер" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decoder"
-          }
-        }
-      }
-    },
-    "Держать включённым 1 минуту" : {
-      "comment" : "Microphone between dictations",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep on for 1 minute"
-          }
-        }
-      }
-    },
-    "Диагностика" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagnostics"
           }
         }
       }
@@ -1518,16 +1054,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dictation is ready"
-          }
-        }
-      }
-    },
-    "Диктовка и расшифровка звонков на этом Mac" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dictation and call transcripts on this Mac"
           }
         }
       }
@@ -1554,16 +1080,6 @@
         }
       }
     },
-    "Диктовка уже работает: пока на CPU, потом быстрее" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dictation already works: on the CPU for now, faster soon"
-          }
-        }
-      }
-    },
     "Диктовка ускорится через %@" : {
       "comment" : "Background preparation, e.g. «≈ 1 min»",
       "localizations" : {
@@ -1586,75 +1102,12 @@
         }
       }
     },
-    "Длительность диктовки" : {
-      "comment" : "Duration metric, seconds",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dictation length"
-          }
-        }
-      }
-    },
-    "Длительность звонка" : {
-      "comment" : "Duration metric, seconds",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Call length"
-          }
-        }
-      }
-    },
-    "Для английских субтитров скачайте английский язык в разделе «Модели»." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For English captions, download English in Models."
-          }
-        }
-      }
-    },
     "Для диктовки нужны микрофон и Универсальный доступ, для клавиши Fn ещё «Мониторинг ввода». Доступ к звуку звонков Soroka запросит при первой записи." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dictation needs the microphone and Accessibility, plus Input Monitoring for the Fn key. Soroka asks for call audio on the first recording."
-          }
-        }
-      }
-    },
-    "Для каждой задачи Soroka берёт модель из таблицы замеров (routing.json): самую быструю из тех, чей WER хуже лучшего не более чем на 0,5 п. п. На батарее, при перегреве или нехватке памяти действует отдельный столбец таблицы. Модель диктовки меняется только между диктовками." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For each task Soroka picks a model from the benchmark table (routing.json): the fastest one whose WER is within 0.5 points of the best. On battery, when hot or low on memory, a separate column applies. The dictation model changes only between dictations."
-          }
-        }
-      }
-    },
-    "Для обновления моделей не хватает места. Освободите место на диске." : {
-      "comment" : "Settings → Models: a background model update waits for disk space",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "There isn’t enough space for the model update. Free up disk space."
-          }
-        }
-      }
-    },
-    "Для разработки путь можно переопределить переменной окружения SOROKA_MODELS." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For development, override the path with the SOROKA_MODELS environment variable."
           }
         }
       }
@@ -1677,16 +1130,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Welcome"
-          }
-        }
-      }
-    },
-    "Дождитесь окончания записи звонка." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wait for the call recording to finish."
           }
         }
       }
@@ -1733,16 +1176,6 @@
         }
       }
     },
-    "Если вы включили Soroka в списке, а статус не изменился, перезапустите Soroka." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "If you turned on Soroka in the list and the status didn’t change, restart Soroka."
-          }
-        }
-      }
-    },
     "Если вы дважды исправите одно и то же слово после диктовки, оно появится здесь." : {
       "localizations" : {
         "en" : {
@@ -1773,16 +1206,6 @@
         }
       }
     },
-    "Ещё не было" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not yet"
-          }
-        }
-      }
-    },
     "Завершаю запись…" : {
       "comment" : "Post-call stage",
       "localizations" : {
@@ -1804,17 +1227,6 @@
         }
       }
     },
-    "Загрузка модели" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Model load"
-          }
-        }
-      }
-    },
     "Задачи" : {
       "localizations" : {
         "en" : {
@@ -1825,32 +1237,12 @@
         }
       }
     },
-    "Задержки за этот запуск" : {
+    "Закрепить субтитры: клики пойдут сквозь них. Отменить можно в меню Soroka, пункт «Перемещать субтитры»." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Latency since launch"
-          }
-        }
-      }
-    },
-    "Займёт на диске" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Size on disk"
-          }
-        }
-      }
-    },
-    "Закрепить субтитры: клики пойдут сквозь них. Отменить можно в Настройках → Звонки." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pin captions: clicks pass through them. To undo, go to Settings → Calls."
+            "value" : "Pin captions: clicks pass through them. To undo, turn on Move captions in the Soroka menu."
           }
         }
       }
@@ -1925,26 +1317,6 @@
         }
       }
     },
-    "Замеров пока нет" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No measurements yet"
-          }
-        }
-      }
-    },
-    "Занимают" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Size"
-          }
-        }
-      }
-    },
     "Записать звонок · %@" : {
       "localizations" : {
         "en" : {
@@ -1985,26 +1357,6 @@
         }
       }
     },
-    "Запись начинается, когда приложение звонка (Zoom, Телемост, Meet в браузере и другие) включает микрофон, и заканчивается через 15 секунд после звонка. Сохраняется только текст." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recording starts when a call app (Zoom, Telemost, Meet in a browser and others) turns on the microphone, and stops 15 seconds after the call. Only the text is saved."
-          }
-        }
-      }
-    },
-    "Запись системного звука" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "System Audio Recording"
-          }
-        }
-      }
-    },
     "Запрещено" : {
       "comment" : "Permission status",
       "localizations" : {
@@ -2016,49 +1368,7 @@
         }
       }
     },
-    "Запросить доступ" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Request Access"
-          }
-        }
-      }
-    },
-    "Запрошено" : {
-      "comment" : "Permission status",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Requested"
-          }
-        }
-      }
-    },
-    "Запуск микрофона" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Microphone start"
-          }
-        }
-      }
-    },
     "Звонки" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calls"
-          }
-        }
-      }
-    },
-    "Звонков" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -2095,38 +1405,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No call detected"
-          }
-        }
-      }
-    },
-    "Звук до первого сэмпла (не записан)" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio before the first sample (not recorded)"
-          }
-        }
-      }
-    },
-    "Звук не поступает" : {
-      "comment" : "System audio permission status",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No audio coming in"
-          }
-        }
-      }
-    },
-    "Звук не сохраняется. От звонков остаётся только текст расшифровки. Удалить его можно в разделе «Хранилище»." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audio is never saved. Calls leave only the transcript text. You can delete it in Storage."
           }
         }
       }
@@ -2221,16 +1499,6 @@
         }
       }
     },
-    "Иначе при удержании Fn macOS откроет эмодзи, сменит язык или включит свою диктовку. Откройте **Клавиатура** и в пункте «Нажатие клавиши 🌐» (или «Нажатие клавиши Fn») выберите «действие не требуется»." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Otherwise holding Fn makes macOS open emoji, switch the input source or start its own dictation. Open **Keyboard** and set “Press 🌐 key to” (or “Press fn key to”) to “Do Nothing”."
-          }
-        }
-      }
-    },
     "Клавиша" : {
       "localizations" : {
         "en" : {
@@ -2252,27 +1520,6 @@
         }
       }
     },
-    "Клавиша → главный поток" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Key → main thread"
-          }
-        }
-      }
-    },
-    "Конец фразы" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "End of phrase"
-          }
-        }
-      }
-    },
     "Конец фразы · Smart Turn" : {
       "comment" : "Model being prepared: purpose · model name",
       "localizations" : {
@@ -2280,60 +1527,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "End of phrase · Smart Turn"
-          }
-        }
-      }
-    },
-    "Конец фразы распознан" : {
-      "comment" : "Share metric (Smart Turn)",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "End of phrase detected"
-          }
-        }
-      }
-    },
-    "Конец фразы: модель" : {
-      "comment" : "Latency metric (Smart Turn)",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "End of phrase: model"
-          }
-        }
-      }
-    },
-    "Конец фразы: признаки звука" : {
-      "comment" : "Latency metric (Smart Turn)",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "End of phrase: audio features"
-          }
-        }
-      }
-    },
-    "Конец фразы: решение" : {
-      "comment" : "Latency metric (Smart Turn)",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "End of phrase: decision"
-          }
-        }
-      }
-    },
-    "Конфиденциальность" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Privacy"
           }
         }
       }
@@ -2348,48 +1541,6 @@
         }
       }
     },
-    "Крупный" : {
-      "comment" : "Captions text size",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Large"
-          }
-        }
-      }
-    },
-    "Маршрутизация моделей" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Model routing"
-          }
-        }
-      }
-    },
-    "Между диктовками" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Between dictations"
-          }
-        }
-      }
-    },
-    "Мелкий" : {
-      "comment" : "Captions text size",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Small"
-          }
-        }
-      }
-    },
     "Микрофон" : {
       "comment" : "Onboarding step",
       "localizations" : {
@@ -2397,26 +1548,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Microphone"
-          }
-        }
-      }
-    },
-    "Модели" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Models"
-          }
-        }
-      }
-    },
-    "Модели готовы" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Models are ready"
           }
         }
       }
@@ -2453,38 +1584,6 @@
         }
       }
     },
-    "Модели обновлены %@" : {
-      "comment" : "Settings → Models: the date and time of the last background model update",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Models updated %@"
-          }
-        }
-      }
-    },
-    "Модели обновляются в фоне…" : {
-      "comment" : "Settings → Models: a background model update is downloading",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Updating models in the background…"
-          }
-        }
-      }
-    },
-    "Модели пауз в речи, конца фразы и собеседников устанавливаются всегда. Без английского пакета английские субтитры и звонки распознаёт встроенная модель macOS: качество ниже, зато ничего не нужно скачивать." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Models for speech pauses, end of phrase and speakers are always installed. Without the English pack, the built-in macOS model recognizes English captions and calls: lower quality, but nothing to download."
-          }
-        }
-      }
-    },
     "Модели установлены. Диктовке нужны разрешения из предыдущих шагов." : {
       "comment" : "Setup stage",
       "localizations" : {
@@ -2503,26 +1602,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Model"
-          }
-        }
-      }
-    },
-    "Модель Smart Turn не установлена. Скачайте модели в разделе «Модели»." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Smart Turn model isn’t installed. Download models in Models."
-          }
-        }
-      }
-    },
-    "Модель диктовки" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dictation model"
           }
         }
       }
@@ -2585,17 +1664,6 @@
         }
       }
     },
-    "Нажатие клавиши → обработчик" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Key press → handler"
-          }
-        }
-      }
-    },
     "Нажатие клавиши %@" : {
       "comment" : "System Settings → Keyboard row; the image is the globe key",
       "localizations" : {
@@ -2603,38 +1671,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Press %@ key to"
-          }
-        }
-      }
-    },
-    "Нажатие клавиши 🌐" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Press 🌐 key to"
-          }
-        }
-      }
-    },
-    "Нажатие после простоя → обработчик" : {
-      "comment" : "Latency metric, first key press after 5 min idle",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Key press after idle → handler"
-          }
-        }
-      }
-    },
-    "Нажатие → первый звук (микрофон был выключен)" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Key press → first audio (microphone was off)"
           }
         }
       }
@@ -2817,16 +1853,6 @@
         }
       }
     },
-    "Не разрешено" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not allowed"
-          }
-        }
-      }
-    },
     "Не сейчас" : {
       "localizations" : {
         "en" : {
@@ -2868,16 +1894,6 @@
         }
       }
     },
-    "Не удалось удалить звонки. %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn’t delete calls. %@"
-          }
-        }
-      }
-    },
     "Не удалось удалить звонок" : {
       "localizations" : {
         "en" : {
@@ -2894,17 +1910,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn’t export the transcript"
-          }
-        }
-      }
-    },
-    "Не удалось: %@" : {
-      "comment" : "Model preparation failed with an error message",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed: %@"
           }
         }
       }
@@ -2935,28 +1940,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Never sent: text, audio, keystrokes, app, window and document names, exact event times, names, the serial number or any persistent identifier."
-          }
-        }
-      }
-    },
-    "Новые версии моделей работают с Soroka %@ или новее. Обновите приложение." : {
-      "comment" : "Settings → Models: an installed pack has a newer version for a newer app. The argument is an app version",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Newer models need Soroka %@ or later. Update the app."
-          }
-        }
-      }
-    },
-    "Новый микрофон не запустился" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New microphone failed to start"
           }
         }
       }
@@ -2992,106 +1975,12 @@
         }
       }
     },
-    "О программе" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "About"
-          }
-        }
-      }
-    },
-    "Обнаружение звонка" : {
-      "comment" : "Latency metric: Core Audio event → call detected",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Call detection"
-          }
-        }
-      }
-    },
-    "Обновить" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Update"
-          }
-        }
-      }
-    },
-    "Обновление моделей скачается, когда выключится режим энергосбережения." : {
-      "comment" : "Settings → Models: a background model update waits; «режим энергосбережения» is macOS Low Power Mode",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The model update will download when Low Power Mode is off."
-          }
-        }
-      }
-    },
-    "Обновления" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Updates"
-          }
-        }
-      }
-    },
     "Обрабатываю звонок…" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Processing the call…"
-          }
-        }
-      }
-    },
-    "Обработка текста" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text processing"
-          }
-        }
-      }
-    },
-    "Определение речи и пауз" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speech and pause detection"
-          }
-        }
-      }
-    },
-    "Определение языка" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Language detection"
-          }
-        }
-      }
-    },
-    "Определять конец фразы по смыслу (Smart Turn)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detect the end of a phrase by meaning (Smart Turn)"
           }
         }
       }
@@ -3109,17 +1998,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Определяю язык реплик · %1$lld из %2$lld"
-          }
-        }
-      }
-    },
-    "Освобождено после временной модели, МБ" : {
-      "comment" : "Count metric, megabytes",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Freed after the temporary CPU model, MB"
           }
         }
       }
@@ -3204,27 +2082,6 @@
         }
       }
     },
-    "Отложенные шаги декодера" : {
-      "comment" : "Count metric, per segment",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deferred decoder steps"
-          }
-        }
-      }
-    },
-    "Отменить" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancel"
-          }
-        }
-      }
-    },
     "Отправлять" : {
       "localizations" : {
         "en" : {
@@ -3241,39 +2098,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send technical metrics"
-          }
-        }
-      }
-    },
-    "Отпускание клавиши → распознано" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Key release → recognized"
-          }
-        }
-      }
-    },
-    "Отпускание клавиши → текст" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Key release → text"
-          }
-        }
-      }
-    },
-    "Отпускание клавиши → текст на экране" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Key release → text on screen"
           }
         }
       }
@@ -3319,37 +2143,6 @@
         }
       }
     },
-    "Папка" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Folder"
-          }
-        }
-      }
-    },
-    "Пары добавлены в словарь по исправлениям" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pairs added to the vocabulary from corrections"
-          }
-        }
-      }
-    },
-    "Пауза" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pause"
-          }
-        }
-      }
-    },
     "Паузы в речи · Silero" : {
       "comment" : "Model being prepared: purpose · model name",
       "localizations" : {
@@ -3377,27 +2170,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "First run on this Mac ·"
-          }
-        }
-      }
-    },
-    "Первый звук после нажатия" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "First audio after key press"
-          }
-        }
-      }
-    },
-    "Перезапустить" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restart"
           }
         }
       }
@@ -3484,26 +2256,6 @@
         }
       }
     },
-    "По таблице маршрутизации: лучшая установленная модель с учётом питания, нагрева и памяти" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "From the routing table: the best installed model for the current power, heat and memory"
-          }
-        }
-      }
-    },
-    "По умолчанию микрофон выключается сразу после диктовки. Если оставить его включённым, запись начинается мгновенно и не теряет слово, сказанное чуть раньше нажатия клавиши. Всё это время macOS показывает индикатор записи." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "By default the microphone turns off right after dictation. If you keep it on, recording starts instantly and doesn’t lose a word said just before the key press. macOS shows the recording indicator the whole time."
-          }
-        }
-      }
-    },
     "По-русски и по-английски, в любом приложении" : {
       "localizations" : {
         "en" : {
@@ -3541,48 +2293,6 @@
         }
       }
     },
-    "Подготовка для Neural Engine" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neural Engine preparation"
-          }
-        }
-      }
-    },
-    "Подготовка для этого Mac" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparation for this Mac"
-          }
-        }
-      }
-    },
-    "Подготовка завершена с ошибками" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparation finished with errors"
-          }
-        }
-      }
-    },
-    "Подключение…" : {
-      "comment" : "Download state",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connecting…"
-          }
-        }
-      }
-    },
     "Подробнее" : {
       "comment" : "Opens the full error text",
       "localizations" : {
@@ -3590,16 +2300,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Details"
-          }
-        }
-      }
-    },
-    "Позже" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Later"
           }
         }
       }
@@ -3620,16 +2320,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nothing added yet."
-          }
-        }
-      }
-    },
-    "Показать в Finder" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show in Finder"
           }
         }
       }
@@ -3665,16 +2355,6 @@
         }
       }
     },
-    "Порог" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Threshold"
-          }
-        }
-      }
-    },
     "Последний отчёт в том виде, в каком он ушёл." : {
       "localizations" : {
         "en" : {
@@ -3691,26 +2371,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Last dictation"
-          }
-        }
-      }
-    },
-    "Последняя запись получила звук приложения." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The last recording received the app’s audio."
-          }
-        }
-      }
-    },
-    "Последняя запись прошла без звука приложения. Откройте **Системные настройки** → **Конфиденциальность и безопасность** → **Запись экрана и системного звука** и включите Soroka в списке «Только запись системного звука»." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The last recording got no audio from the app. Open **System Settings** → **Privacy & Security** → **Screen & System Audio Recording** and turn on Soroka in the “System Audio Recording Only” list."
           }
         }
       }
@@ -3745,28 +2405,6 @@
         }
       }
     },
-    "Правый ⌘ (Command)" : {
-      "comment" : "Dictation key picker item",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right ⌘ (Command)"
-          }
-        }
-      }
-    },
-    "Правый ⌥ (Option)" : {
-      "comment" : "Dictation key picker item",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Right ⌥ (Option)"
-          }
-        }
-      }
-    },
     "Предыдущее" : {
       "localizations" : {
         "en" : {
@@ -3783,16 +2421,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previous match (⇧⌘G)"
-          }
-        }
-      }
-    },
-    "Применить" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apply"
           }
         }
       }
@@ -3827,26 +2455,6 @@
         }
       }
     },
-    "Проверить снова" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check Again"
-          }
-        }
-      }
-    },
-    "Проверять обновления автоматически" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check for updates automatically"
-          }
-        }
-      }
-    },
     "Проверяю и распаковываю · %lld из %lld" : {
       "comment" : "Setup stage: pack number of the total",
       "localizations" : {
@@ -3871,27 +2479,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verifying and unpacking…"
-          }
-        }
-      }
-    },
-    "Прогрев модели" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Model warm-up"
-          }
-        }
-      }
-    },
-    "Продиктуйте что-нибудь, и здесь появятся задержки каждого этапа." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dictate something to see the latency of each stage here."
           }
         }
       }
@@ -3926,32 +2513,12 @@
         }
       }
     },
-    "Пропускать клики сквозь субтитры" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let clicks pass through captions"
-          }
-        }
-      }
-    },
     "Раз в день Soroka может отправлять обезличенные замеры скорости. Так мы узнаем, где её ускорить." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Once a day, Soroka can send anonymous speed measurements. They show us where to make it faster."
-          }
-        }
-      }
-    },
-    "Раз в день Soroka проверяет, есть ли новая версия, и предлагает установить её. Бета-версии выходят раньше, но могут работать нестабильно." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Once a day Soroka checks for a new version and offers to install it. Beta versions come out earlier but may be unstable."
           }
         }
       }
@@ -3963,16 +2530,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Separating speakers…"
-          }
-        }
-      }
-    },
-    "Размер текста" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text size"
           }
         }
       }
@@ -4029,63 +2586,12 @@
         }
       }
     },
-    "Разрешить…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow…"
-          }
-        }
-      }
-    },
-    "Раньше" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Earlier"
-          }
-        }
-      }
-    },
-    "Распаковка и проверка…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unpacking and verifying…"
-          }
-        }
-      }
-    },
-    "Распознавание" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recognition"
-          }
-        }
-      }
-    },
     "Распознавание работает без сети. Звук не сохраняется." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recognition works offline. Audio is never saved."
-          }
-        }
-      }
-    },
-    "Распознавание фрагмента" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fragment recognition"
           }
         }
       }
@@ -4135,38 +2641,6 @@
         }
       }
     },
-    "Расположение" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Location"
-          }
-        }
-      }
-    },
-    "Расхождения вставки во время речи" : {
-      "comment" : "Count metric, per dictation",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Live insertion mismatches"
-          }
-        }
-      }
-    },
-    "Расхождения исправлены на месте" : {
-      "comment" : "Share metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mismatches fixed in place"
-          }
-        }
-      }
-    },
     "Расшифровка" : {
       "localizations" : {
         "en" : {
@@ -4197,53 +2671,12 @@
         }
       }
     },
-    "Расшифровка после звонка на час звука" : {
-      "comment" : "Duration metric: post-call pass, s per audio hour",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Post-call transcript per hour of audio"
-          }
-        }
-      }
-    },
-    "Расшифровки звонков" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Call transcripts"
-          }
-        }
-      }
-    },
     "Решения" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Decisions"
-          }
-        }
-      }
-    },
-    "Русская модель без маршрутизации, поддерживает словарь" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Russian model without routing, supports the vocabulary"
-          }
-        }
-      }
-    },
-    "Русский" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Russian"
           }
         }
       }
@@ -4255,26 +2688,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Russian · GigaAM"
-          }
-        }
-      }
-    },
-    "Русский: диктовка, субтитры, звонки" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Russian: dictation, captions, calls"
-          }
-        }
-      }
-    },
-    "Свободно" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Available"
           }
         }
       }
@@ -4306,16 +2719,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ will download, including the speech pause and speaker models."
-          }
-        }
-      }
-    },
-    "Скачать" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download"
           }
         }
       }
@@ -4359,16 +2762,6 @@
         }
       }
     },
-    "Скопировать" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy"
-          }
-        }
-      }
-    },
     "Скопировать реплику" : {
       "localizations" : {
         "en" : {
@@ -4405,17 +2798,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copy Error Text"
-          }
-        }
-      }
-    },
-    "Скорость распознавания" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recognition speed"
           }
         }
       }
@@ -4470,16 +2852,6 @@
         }
       }
     },
-    "Словарь и настройки хранятся только на этом Mac." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your vocabulary and settings stay on this Mac."
-          }
-        }
-      }
-    },
     "Слушаю собеседников…" : {
       "localizations" : {
         "en" : {
@@ -4497,27 +2869,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Listening…"
-          }
-        }
-      }
-    },
-    "Смена микрофона" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Microphone changes"
-          }
-        }
-      }
-    },
-    "Смысловой конец фразы" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "End of phrase by meaning"
           }
         }
       }
@@ -4543,57 +2894,6 @@
         }
       }
     },
-    "Собеседники в субтитрах и после звонка" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speakers in captions and after the call"
-          }
-        }
-      }
-    },
-    "Собеседники: шаг разметки" : {
-      "comment" : "Latency metric (diarization)",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speakers: labeling step"
-          }
-        }
-      }
-    },
-    "Собираю для Neural Engine…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Building for the Neural Engine…"
-          }
-        }
-      }
-    },
-    "Собираю для этого Mac…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Building for this Mac…"
-          }
-        }
-      }
-    },
-    "Состояние" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Status"
-          }
-        }
-      }
-    },
     "Сохраняю расшифровку…" : {
       "comment" : "Post-call stage",
       "localizations" : {
@@ -4601,17 +2901,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saving the transcript…"
-          }
-        }
-      }
-    },
-    "Средний" : {
-      "comment" : "Captions text size",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Medium"
           }
         }
       }
@@ -4646,116 +2935,6 @@
         }
       }
     },
-    "Субтитры: декодер" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions: decoder"
-          }
-        }
-      }
-    },
-    "Субтитры: задержка" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions: latency"
-          }
-        }
-      }
-    },
-    "Субтитры: звук → на экране" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions: audio → on screen"
-          }
-        }
-      }
-    },
-    "Субтитры: окно" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions: window"
-          }
-        }
-      }
-    },
-    "Субтитры: определение языка" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions: language detection"
-          }
-        }
-      }
-    },
-    "Субтитры: расчёт фрагмента" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions: fragment compute"
-          }
-        }
-      }
-    },
-    "Субтитры: речь до выбора языка" : {
-      "comment" : "Duration metric, seconds",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions: speech before the language is chosen"
-          }
-        }
-      }
-    },
-    "Субтитры: смена языка" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions: language switches"
-          }
-        }
-      }
-    },
-    "Субтитры: шаг" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions: step"
-          }
-        }
-      }
-    },
-    "Субтитры: энкодер" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions: encoder"
-          }
-        }
-      }
-    },
     "Так уже зовут участника «%@». Введите другое имя." : {
       "comment" : "Rename form: the name is taken by another participant",
       "localizations" : {
@@ -4763,27 +2942,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%@” is already another participant’s name. Enter a different name."
-          }
-        }
-      }
-    },
-    "Текст" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text"
-          }
-        }
-      }
-    },
-    "Текст исправлен после диктовки" : {
-      "comment" : "Share metric: dictations the user edited afterwards",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text corrected after dictation"
           }
         }
       }
@@ -4860,78 +3018,6 @@
         }
       }
     },
-    "Удалить %lld звонков" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Delete %lld Call"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Delete %lld Calls"
-                }
-              }
-            }
-          }
-        },
-        "ru" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Удалить %lld звонка"
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Удалить %lld звонков"
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Удалить %lld звонок"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Удалить %lld звонка"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Удалить все звонки…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete All Calls…"
-          }
-        }
-      }
-    },
-    "Удалить все расшифровки звонков?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete all call transcripts?"
-          }
-        }
-      }
-    },
     "Удалить звонок" : {
       "localizations" : {
         "en" : {
@@ -4983,16 +3069,6 @@
         }
       }
     },
-    "Удерживайте %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hold %@"
-          }
-        }
-      }
-    },
     "Удерживайте %@ и говорите" : {
       "comment" : "Dictation status; the argument is the dictation key",
       "localizations" : {
@@ -5034,54 +3110,12 @@
         }
       }
     },
-    "Уже работает на CPU, Neural Engine готовится" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Already running on the CPU, Neural Engine is getting ready"
-          }
-        }
-      }
-    },
     "Универсальный доступ" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Accessibility"
-          }
-        }
-      }
-    },
-    "Упреждающее распознавание хвоста" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Early tail recognition"
-          }
-        }
-      }
-    },
-    "Упреждающий хвост пригодился" : {
-      "comment" : "Share metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Early tail recognition used"
-          }
-        }
-      }
-    },
-    "Условия" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conditions"
           }
         }
       }
@@ -5096,48 +3130,6 @@
         }
       }
     },
-    "Установлено %lld из %lld, всего %@." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld of %2$lld installed, %3$@ in total."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Установлено %1$lld из %2$lld, всего %3$@."
-          }
-        }
-      }
-    },
-    "Установлено %lld из %lld." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld of %2$lld installed."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Установлено %1$lld из %2$lld."
-          }
-        }
-      }
-    },
-    "Устоявшиеся слова попадают в поле примерно через 0,5 с, не дожидаясь паузы. Итоговый текст не меняется. В приложениях без поддержки Универсального доступа (например, на Electron) текст вставляется реже и крупными кусками." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Settled words reach the field in about 0.5 s, without waiting for a pause. The final text stays the same. In apps without Accessibility support (Electron apps, for example), text arrives less often and in larger chunks."
-          }
-        }
-      }
-    },
     "Учиться на ваших исправлениях" : {
       "localizations" : {
         "en" : {
@@ -5148,129 +3140,12 @@
         }
       }
     },
-    "Файлы моделей" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Model files"
-          }
-        }
-      }
-    },
-    "Фоновая подготовка модели" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Background model preparation"
-          }
-        }
-      }
-    },
-    "Фоновая подготовка не удалась" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Background preparation failed"
-          }
-        }
-      }
-    },
-    "Фрагментов вставлено во время речи" : {
-      "comment" : "Count metric, per dictation",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chunks inserted while speaking"
-          }
-        }
-      }
-    },
-    "Фраза вставляется сразу, как только по интонации понятно, что она закончена, а не после паузы. Чем выше порог, тем реже фраза обрывается раньше времени." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A phrase is inserted as soon as your intonation shows it’s finished, not after a pause. The higher the threshold, the less often a phrase gets cut off early."
-          }
-        }
-      }
-    },
     "Хватает Универсального доступа, «Мониторинг ввода» не нужен." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Accessibility is enough, no Input Monitoring needed."
-          }
-        }
-      }
-    },
-    "Хвост записи" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recording tail"
-          }
-        }
-      }
-    },
-    "Хранилище" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Storage"
-          }
-        }
-      }
-    },
-    "Хранится только текст расшифровок (сжатый), без звука. Поисковый индекс лежит в той же папке." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only transcript text is stored (compressed), never audio. The search index is in the same folder."
-          }
-        }
-      }
-    },
-    "Цикл декодера" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decoder loop"
-          }
-        }
-      }
-    },
-    "Частичная гипотеза: расчёт" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partial result: compute"
-          }
-        }
-      }
-    },
-    "Через этот же доступ Soroka замечает нажатие клавиши %@ и не видит, что вы печатаете." : {
-      "comment" : "The argument is the dictation key, e.g. «right ⌥»",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "With the same access Soroka notices when you press %@ and can’t see what you type."
           }
         }
       }
@@ -5335,85 +3210,12 @@
         }
       }
     },
-    "Экспортировать…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Export…"
-          }
-        }
-      }
-    },
-    "Энкодер" : {
-      "comment" : "Latency metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encoder"
-          }
-        }
-      }
-    },
-    "Эта сеть экономит трафик, поэтому обновление моделей скачается позже." : {
-      "comment" : "Settings → Models: a background model update waits for a network that is not expensive or in Low Data Mode",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This network limits data use, so the model update will download later."
-          }
-        }
-      }
-    },
-    "Это действие нельзя отменить." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You can’t undo this."
-          }
-        }
-      }
-    },
     "Это происходит один раз после установки моделей или обновления macOS. Потом диктовка запускается за доли секунды." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This happens once after models are installed or macOS is updated. After that, dictation starts in a fraction of a second."
-          }
-        }
-      }
-    },
-    "Это происходит один раз после установки моделей или обновления macOS: Core ML и Neural Engine собирают модели под этот Mac. Время указано примерно. Потом модели загружаются за доли секунды." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This happens once after installing models or updating macOS: Core ML and the Neural Engine build the models for this Mac. Times are approximate. After that, models load in a fraction of a second."
-          }
-        }
-      }
-    },
-    "Язык определён по короткому отрывку" : {
-      "comment" : "Event count metric",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Language detected from a short clip"
-          }
-        }
-      }
-    },
-    "Язык субтитров" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions language"
           }
         }
       }
@@ -5425,16 +3227,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Languages"
-          }
-        }
-      }
-    },
-    "Языки распознавания" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recognition languages"
           }
         }
       }
@@ -5471,17 +3263,6 @@
         }
       }
     },
-    "диктовка" : {
-      "comment" : "What holding the dictation key does",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dictation"
-          }
-        }
-      }
-    },
     "дольше обычного, продолжаю…" : {
       "comment" : "Time left for a slow preparation",
       "localizations" : {
@@ -5489,17 +3270,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "taking longer than usual, still working…"
-          }
-        }
-      }
-    },
-    "за %@" : {
-      "comment" : "Model prepared in this time, e.g. «in 1 min 12 s»",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "in %@"
           }
         }
       }
@@ -5526,28 +3296,6 @@
         }
       }
     },
-    "не установлена" : {
-      "comment" : "Model status",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "not installed"
-          }
-        }
-      }
-    },
-    "ничего" : {
-      "comment" : "Nothing to download",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nothing"
-          }
-        }
-      }
-    },
     "осталось %@" : {
       "comment" : "Time left, e.g. «≈ 40 s left»",
       "localizations" : {
@@ -5555,28 +3303,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ left"
-          }
-        }
-      }
-    },
-    "отмена" : {
-      "comment" : "What the dictation key chord does",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "cancel"
-          }
-        }
-      }
-    },
-    "пауза" : {
-      "comment" : "Download state",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "paused"
           }
         }
       }

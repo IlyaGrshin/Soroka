@@ -2,8 +2,8 @@ import Foundation
 import SorokaCore
 import SorokaMetrics
 
-/// What the user saw while dictating, word by word (developer tools; mirrors the bench's `WordTiming.Display`):
-/// inserted segments followed by the live partial. A word counts as visible from the first moment it appeared at its
+/// What the user saw while dictating, word by word (developer tools; the bench's `WordTiming.Display` mirrors it and
+/// shares its word keys and LCS): inserted segments followed by the live partial. A word counts as visible from the first moment it appeared at its
 /// position with its final spelling (case and punctuation ignored), and as inserted when the chunk (live insertion)
 /// or the segment holding it landed.
 public struct DictationWordTimeline: Sendable {
@@ -20,11 +20,9 @@ public struct DictationWordTimeline: Sendable {
 
     public init() {}
 
-    /// Word without case and punctuation ("Здесь." ≈ "здесь").
-    public static func key<S: StringProtocol>(_ word: S) -> String { word.lowercased().filter { $0.isLetter || $0.isNumber } }
-
-    static func words(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isWhitespace).map(key).filter { !$0.isEmpty }
+    /// Words of `text` as `WordKey`s (case and punctuation ignored), empty ones dropped.
+    public static func words(_ text: String) -> [String] {
+        text.split(whereSeparator: \.isWhitespace).map { WordKey.make($0) }.filter { !$0.isEmpty }
     }
 
     public mutating func apply(_ event: DictationEvent, at time: Timestamp = .now()) {
@@ -70,7 +68,7 @@ public struct DictationWordTimeline: Sendable {
     public func latencies(alignment: [(word: String, end: Double)], origin: Timestamp) -> (visible: [Double], inserted: [Double]) {
         guard !alignment.isEmpty else { return ([], []) }
         let final = segmentWords
-        let reference = alignment.map { Self.key($0.word) }
+        let reference = alignment.map { WordKey.make($0.word) }
         var insertedByPosition: [Int: Timestamp] = [:]
         for (index, range) in segmentPositions {
             if let t = insertedAt[index] { for i in range { insertedByPosition[i] = t } }
@@ -90,7 +88,7 @@ public struct DictationWordTimeline: Sendable {
     }
 
     /// Index pairs of a longest common subsequence.
-    static func lcs(_ a: [String], _ b: [String]) -> [(Int, Int)] {
+    public static func lcs(_ a: [String], _ b: [String]) -> [(Int, Int)] {
         guard !a.isEmpty, !b.isEmpty else { return [] }
         var table = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
         for i in stride(from: a.count - 1, through: 0, by: -1) {

@@ -7,7 +7,7 @@ import Foundation
 ///   soroka-bench model-load --model … [--repeat 10] --out dir
 ///   soroka-bench runner-load --model x.mlmodelc --compute ane|cpu [--only f1,f2]
 ///       one `CoreMLRunner` load: per-function compile/load times, the Core ML cache size; run under a fresh binary
-///       name for a cold cache (`--cpu-bridge <ms>` the app's bridge, `--leftovers 1` its launch cleanup first,
+///       name for a cold cache (`--cpu-bridge` the app's bridge, `--leftovers 1` its launch cleanup first,
 ///       `--linger <s>` ≥ 30 to see the bridge's CPU programs removed; `SOROKA_KEEP_CPU_BRIDGE_CACHE=1` keeps them)
 ///   --manifest dev (asr, perf-dictation, asr-stream, call-vad): the dataset the Debug app captured on this Mac
 ///       (~/Library/Application Support/Soroka-Dev/dataset/dictation/*/manifest.jsonl); a directory works too

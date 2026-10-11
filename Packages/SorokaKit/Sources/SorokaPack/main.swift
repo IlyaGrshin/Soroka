@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import SorokaDelivery
+import SorokaNest
 
 // soroka-pack: builds the downloadable model packs (Tools/pack_models.sh wraps it with the keychain and wrangler).
 //
@@ -14,14 +15,15 @@ import SorokaDelivery
 //   soroka-pack keygen  pack|signing              new key on stdout (pipe it into `security add-generic-password`)
 //   soroka-pack public-key                        public key of SOROKA_MANIFEST_SIGNING_KEY (base64, for project.yml)
 //   soroka-pack verify  --manifest F [--sig F] --public-key B64
-//   soroka-pack missing --base URL --manifest F [--local DIR]   parts not on the host yet (env SOROKA_NEST_HMAC)
+//   soroka-pack missing --base URL --manifest F   parts not on the host yet (env SOROKA_NEST_HMAC)
 //   soroka-pack get     --base URL --path P [--offset N]   one signed request (env SOROKA_NEST_HMAC)
 //   soroka-pack install --base URL --models DIR --languages ru,en --public-key B64 [--manifest-path P]
 //                       [--app-version V]     real download through ModelDownloader (env SOROKA_NEST_HMAC, SOROKA_PACK_KEY)
 //   soroka-pack probe   --base URL [--path P] [--slices 2,4,8] [--repeats 3]   download throughput: one request vs N
 //                       concurrent ranges of one part (read-only GETs; env SOROKA_NEST_HMAC)
 //
-// Secrets come only from the environment and are never printed (except by `keygen`, whose output is meant for a pipe).
+// Unknown options and an option without a value are errors. Secrets come only from the environment and are never
+// printed (except by `keygen`, whose output is meant for a pipe).
 
 struct Failure: Error, CustomStringConvertible {
     let description: String
@@ -29,14 +31,79 @@ struct Failure: Error, CustomStringConvertible {
 }
 
 let command = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "help"
-let arguments = Array(CommandLine.arguments.dropFirst(2))
 
-func option(_ name: String) -> String? {
-    guard let i = arguments.firstIndex(of: "--\(name)"), i + 1 < arguments.count else { return nil }
-    return arguments[i + 1]
+/// What a command accepts: `--name value` options, `--name` flags, and whether it takes plain arguments.
+struct CommandSpec {
+    var options: Set<String> = []
+    var flags: Set<String> = []
+    var positional = false
 }
 
-func flag(_ name: String) -> Bool { arguments.contains("--\(name)") }
+let commands: [String: CommandSpec] = [
+    "files": CommandSpec(options: ["models", "catalog"]),
+    "build": CommandSpec(options: ["models", "out", "catalog", "prefix", "compression", "part-mib", "previous"],
+                         flags: ["force", "no-legacy"]),
+    "keygen": CommandSpec(positional: true),
+    "public-key": CommandSpec(),
+    "verify": CommandSpec(options: ["manifest", "sig", "public-key"]),
+    "missing": CommandSpec(options: ["base", "manifest"]),
+    "get": CommandSpec(options: ["base", "path", "offset"]),
+    "install": CommandSpec(options: ["base", "models", "languages", "public-key", "manifest-path", "app-version"]),
+    "probe": CommandSpec(options: ["base", "path", "slices", "repeats"]),
+]
+
+struct ParsedArguments {
+    var options: [String: String] = [:]
+    var flags: Set<String> = []
+    var positional: [String] = []
+}
+
+/// Parses `tokens` against `spec`: an unknown `--name`, an option whose value is missing (or is another `--name`),
+/// and a plain argument the command does not take are errors.
+func parse(_ tokens: [String], spec: CommandSpec) throws -> ParsedArguments {
+    var parsed = ParsedArguments()
+    var i = 0
+    while i < tokens.count {
+        let token = tokens[i]
+        i += 1
+        guard token.hasPrefix("--") else {
+            guard spec.positional else { throw Failure("unexpected argument \(token)") }
+            parsed.positional.append(token)
+            continue
+        }
+        let name = String(token.dropFirst(2))
+        if spec.flags.contains(name) {
+            parsed.flags.insert(name)
+        } else if spec.options.contains(name) {
+            guard i < tokens.count, !tokens[i].hasPrefix("--") else { throw Failure("\(token) needs a value") }
+            parsed.options[name] = tokens[i]
+            i += 1
+        } else {
+            throw Failure("unknown option \(token) for \(command)")
+        }
+    }
+    return parsed
+}
+
+let arguments: ParsedArguments = {
+    guard let spec = commands[command] else { return ParsedArguments() } // help
+    do {
+        return try parse(Array(CommandLine.arguments.dropFirst(2)), spec: spec)
+    } catch {
+        FileHandle.standardError.write(Data("error: \(error)\n".utf8))
+        exit(1)
+    }
+}()
+
+func option(_ name: String) -> String? {
+    assert(commands[command]?.options.contains(name) ?? false, "--\(name) is not declared for \(command)")
+    return arguments.options[name]
+}
+
+func flag(_ name: String) -> Bool {
+    assert(commands[command]?.flags.contains(name) ?? false, "--\(name) is not declared for \(command)")
+    return arguments.flags.contains(name)
+}
 
 func required(_ name: String) throws -> String {
     guard let value = option(name) else { throw Failure("missing --\(name)") }
@@ -102,7 +169,7 @@ func contentHash(_ url: URL) throws -> String {
         }
     }
     try visit(url, url.lastPathComponent)
-    return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    return hasher.finalize().hex
 }
 
 /// Copies `source` to `destination` dereferencing every symlink (APFS clones for files: no extra disk).
@@ -141,7 +208,7 @@ func files() throws {
 /// shared a version with a legacy base; unchanged files keep the version they were published with).
 func filesVersion(of list: [String], in models: URL, runtime: String) throws -> String {
     let listing = ["runtime \(runtime)"] + (try list.map { "\($0) \(try contentHash(models.appending(path: $0)))" })
-    return String(SHA256.hash(data: Data(listing.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined().prefix(16))
+    return String(SHA256.hash(data: Data(listing.joined(separator: "\n").utf8)).hex.prefix(16))
 }
 
 // swiftlint:disable:next function_parameter_count - one call site; a CLI step, every argument is a flag
@@ -260,7 +327,7 @@ func build() throws {
 }
 
 func keygen() throws {
-    switch arguments.first {
+    switch arguments.positional.first {
     case "pack":
         print(SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }.hex)
     case "signing":
@@ -281,11 +348,21 @@ func verify() throws {
     print("OK: signature valid, \(manifest.packs.count) pack(s)\(extra), created \(manifest.created)")
 }
 
-func missing() async throws {
+/// `--base` and the host's HMAC key (env SOROKA_NEST_HMAC).
+func nestAccess() throws -> (base: URL, hmac: Data) {
     guard let base = URL(string: try required("base")) else { throw Failure("bad --base") }
     guard let hmac = Data(hex: try env("SOROKA_NEST_HMAC")) else { throw Failure("SOROKA_NEST_HMAC must be hex") }
+    return (base, hmac)
+}
+
+func nestSigner() throws -> NestSigner {
+    let access = try nestAccess()
+    return NestSigner(baseURL: access.base, hmacKey: access.hmac, appVersion: "0-pack")
+}
+
+func missing() async throws {
+    let signer = try nestSigner()
     let manifest = try JSONDecoder().decode(PackManifest.self, from: Data(contentsOf: expand(try required("manifest"))))
-    let signer = NestSigner(baseURL: base, hmacKey: hmac, appVersion: "0-pack")
     let session = URLSession(configuration: .ephemeral)
     let parts = manifest.packs.flatMap { [$0.archive] + $0.addOns.map(\.archive) + ($0.runtimes ?? [:]).values.map(\.archive) }
         .flatMap(\.parts)
@@ -298,18 +375,15 @@ func missing() async throws {
 
 /// One signed GET (optionally from `--offset`): prints status, Content-Range and body length — checks the Worker.
 func get() async throws {
-    guard let base = URL(string: try required("base")) else { throw Failure("bad --base") }
-    guard let hmac = Data(hex: try env("SOROKA_NEST_HMAC")) else { throw Failure("SOROKA_NEST_HMAC must be hex") }
-    let signer = NestSigner(baseURL: base, hmacKey: hmac, appVersion: "0-pack")
+    let signer = try nestSigner()
     let request = try signer.request(try required("path"), offset: Int64(option("offset") ?? "0") ?? 0)
     let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
     let http = response as? HTTPURLResponse
-    print("status \(http?.statusCode ?? 0) content-range \(http?.value(forHTTPHeaderField: "Content-Range") ?? "-") bytes \(data.count) sha256 \(Data(SHA256.hash(data: data)).hex)")
+    print("status \(http?.statusCode ?? 0) content-range \(http?.value(forHTTPHeaderField: "Content-Range") ?? "-") bytes \(data.count) sha256 \(SHA256.hash(data: data).hex)")
 }
 
 func install() async throws {
-    guard let base = URL(string: try required("base")) else { throw Failure("bad --base") }
-    guard let hmac = Data(hex: try env("SOROKA_NEST_HMAC")) else { throw Failure("SOROKA_NEST_HMAC must be hex") }
+    let (base, hmac) = try nestAccess()
     guard let pack = Data(hex: try env("SOROKA_PACK_KEY")) else { throw Failure("SOROKA_PACK_KEY must be hex") }
     guard let publicKey = Data(base64Encoded: try required("public-key")) else { throw Failure("bad --public-key") }
     var configuration = ModelDownloader.Configuration(
@@ -355,18 +429,10 @@ final class ProtocolProbe: NSObject, URLSessionTaskDelegate, @unchecked Sendable
 /// URLSession per slice; `--repeats` rounds, configurations interleaved within a round. Prints MB/s and protocol.
 ///   soroka-pack probe --base URL [--path P] [--slices 2,4,8] [--repeats 3]      env SOROKA_NEST_HMAC
 func probe() async throws {
-    guard let base = URL(string: try required("base")) else { throw Failure("bad --base") }
-    guard let hmac = Data(hex: try env("SOROKA_NEST_HMAC")) else { throw Failure("SOROKA_NEST_HMAC must be hex") }
-    let signer = NestSigner(baseURL: base, hmacKey: hmac, appVersion: "0-pack")
+    let signer = try nestSigner()
     func makeSession(_ delegate: ProtocolProbe) -> URLSession {
-        // Same configuration as the app's NestSession: ephemeral, no cache or cookies.
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        configuration.timeoutIntervalForRequest = 60
-        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        // Same configuration as the app's downloads: ephemeral, no cache or cookies.
+        URLSession(configuration: .nest(timeout: 60), delegate: delegate, delegateQueue: nil)
     }
     let path: String, size: Int64
     if let given = option("path") {

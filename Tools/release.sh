@@ -24,6 +24,7 @@ done
 
 root=${0:A:h:h}
 cd "$root"
+source Tools/lib.sh
 IDENTITY="Developer ID Application: Ilya Grishin (S4E25ZD72L)"
 TEAM=S4E25ZD72L
 NOTARY_PROFILE=soroka-notary
@@ -192,7 +193,7 @@ dmg_bytes=$(stat -f %z "$dmg")
 
 # 8. Appcast (needs the Sparkle private key in the keychain; generate_appcast signs the DMG with it) ----------------
 if [[ -n $sparkle_key && $key_in_keychain == 1 ]]; then
-  domain=$(sed -n 's/^ *SOROKA_HOST_DOMAIN: *\(.*\)$/\1/p' project.yml)
+  domain=$(host_domain)
   step "appcast (https://soroka-tail.$domain/)"
   # The appcast keeps earlier items; start from the published one when this machine has no local copy.
   if [[ ! -f $updates/appcast.xml ]]; then

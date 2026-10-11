@@ -27,6 +27,8 @@ import Testing
         #expect(InsertionFormatter.format("Привет.", precedingText: "Готово. ") == "Привет.")
         #expect(InsertionFormatter.format("API готов.", precedingText: "и") == " API готов.")
         #expect(InsertionFormatter.format("Да.", precedingText: "(") == "да.")
+        #expect(InsertionFormatter.format("I went home.", precedingText: "So yesterday,") == " I went home.")
+        #expect(InsertionFormatter.format("I'm here.", precedingText: "and") == " I'm here.")
     }
 
     @Test func replacementMap() {

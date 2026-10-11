@@ -19,54 +19,18 @@ import SorokaMetrics
 /// inserts what it heard; a call keeps the other side). That is the safer choice than stopping silently: a call keeps
 /// «Я» on the new device, and no failure leaves a stopped input behind a capture that never ends.
 ///
-/// Thread safety: input control (graph setup, start/stop, the idle stop, device changes, `keepWarm`, `idleMode`)
+/// Thread safety: input control (graph setup, start/stop, the idle stop, device changes, `keepWarm`)
 /// happens under one lock (`control`), so "no capture → stop the input" is atomic against a capture starting on
 /// another thread. The capture state has its own lock (taken inside `control` when both are needed, never the other
 /// way round). Only the IO callback runs on the real-time thread, and it touches nothing but the ring and an atomic.
 public final class MicSource: AudioSource, @unchecked Sendable {
     public let preRollSeconds: Double
     public let pollInterval: Duration
-    public let backend: Backend
-
-    /// How the microphone is opened.
-    public enum Backend: String, Sendable, CaseIterable {
-        /// `AVAudioEngine` input node as macOS configures it: a private aggregate of the default input and the default
-        /// output device, so the output device runs during every capture too.
-        case engine = "avengine"
-        /// `AVAudioEngine` with its input unit bound to the default input device only (no aggregate, output idle).
-        case engineInput = "avengine-input"
-        /// An input-only AUHAL unit (`kAudioUnitSubType_HALOutput`, output IO off) feeding the ring directly.
-        case hal = "auhal"
-
-        /// The app's choice. `soroka-bench mic-start --backend all`, 3 interleaved rounds × 20 cycles (MacBook Air,
-        /// 2026-10-07): speech lost at a cold start, stop-prepared, P50/P95 `.engine` 53.1/58.1 ms, `.engineInput`
-        /// 30.4/31.3, `.hal` 31.6/50.5 (noisier). Same samples in all three (correlation 0.9995).
-        public static let `default`: Backend = .engineInput
-    }
 
     /// How long the input stays on after a capture; `nil` keeps it on permanently.
     public var keepWarm: Duration? {
         get { control.withLock { $0.keepWarm } }
         set { control.withLock { $0.keepWarm = newValue } }
-    }
-
-    /// What "off" means between captures. The input device stops (microphone indicator off) in every mode; they
-    /// differ in what stays allocated, i.e. how fast the next capture starts (`soroka-bench mic-start`).
-    public enum IdleMode: String, Sendable, CaseIterable {
-        /// `AVAudioEngine.stop()`: releases the prepared IO unit; the next start re-initializes it.
-        case stop
-        /// `stop()` then `prepare()`: the IO unit is initialized again right away, only its IO is stopped.
-        case stopPrepared = "stop-prepared"
-        /// `AVAudioEngine.pause()`: stops IO, keeps everything allocated (AUHAL: same as `.stopPrepared`).
-        case pause
-    }
-    /// Built-in mic (`soroka-bench mic-start`, 20 cycles), `.engine` backend: speech lost at a cold start P50/P95
-    /// 59/65 ms with `.stop`, 45/49 ms with `.stopPrepared` (≈ `.pause`); 2026-10-07: 73/76, 59/60, 60/65 ms. The IO
-    /// buffer size (64…1024 frames) does not matter. With `.engineInput` (no aggregate with the output device) all
-    /// three modes give ≈ 31/31 ms (2026-10-07).
-    public var idleMode: IdleMode {
-        get { control.withLock { $0.idleMode } }
-        set { control.withLock { $0.idleMode = newValue } }
     }
 
     private let hardware: MicHardware
@@ -81,7 +45,6 @@ public final class MicSource: AudioSource, @unchecked Sendable {
 
     private struct Control {
         var keepWarm: Duration? = .seconds(0)
-        var idleMode: IdleMode = .stopPrepared
         var ioBufferFrames: UInt32 = 256
         var graph: Graph?
         /// Bumped by every capture start and keep-warm change: an idle stop scheduled before is void.
@@ -103,15 +66,13 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         var signature: MicDeviceSignature?
     }
 
-    public convenience init(preRollSeconds: Double = 0.3, pollInterval: Duration = .milliseconds(5),
-                            backend: Backend = .default) {
-        self.init(preRollSeconds: preRollSeconds, pollInterval: pollInterval, backend: backend, hardware: .system)
+    public convenience init(preRollSeconds: Double = 0.3, pollInterval: Duration = .milliseconds(5)) {
+        self.init(preRollSeconds: preRollSeconds, pollInterval: pollInterval, hardware: .system)
     }
 
-    init(preRollSeconds: Double, pollInterval: Duration, backend: Backend, hardware: MicHardware) {
+    init(preRollSeconds: Double, pollInterval: Duration, hardware: MicHardware) {
         self.preRollSeconds = preRollSeconds
         self.pollInterval = pollInterval
-        self.backend = backend
         self.hardware = hardware
         let cancel = hardware.watchDefaultInput { [weak self] in self?.deviceChanged(build: nil) }
         stopWatching.withLock { $0 = cancel }
@@ -142,7 +103,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
             if c.keepWarm == nil {
                 if let graph = c.graph { try startInput(graph) }
             } else if capture.withLock({ $0 == nil }), let graph = c.graph, graph.input.isRunning {
-                graph.input.stop(c.idleMode)
+                graph.input.stop()
             }
         }
     }
@@ -175,7 +136,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         let context = MicInputContext(ioBufferFrames: c.ioBufferFrames, firstBuffer: firstBuffer,
                                       onReconfigure: { [weak self] in self?.deviceChanged(build: build) },
                                       device: signature?.device)
-        let input = try hardware.makeInput(backend, context)
+        let input = try hardware.makeInput(context)
         let graph = Graph(input: input, resampler: try StreamingResampler(inputRate: input.sampleRate), signature: signature)
         c.graph = graph
         c.stale = false
@@ -254,7 +215,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
             self.control.withLock { c in
                 guard c.generation == generation, c.keepWarm != nil, self.capture.withLock({ $0 == nil }),
                       let graph = c.graph, graph.input.isRunning else { return }
-                graph.input.stop(c.idleMode)
+                graph.input.stop()
             }
         }
         idleStop.withLock { $0?.cancel(); $0 = task }
@@ -353,7 +314,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
 
 /// What `MicSource` needs from the system (tests substitute a fake input and device).
 struct MicHardware: Sendable {
-    var makeInput: @Sendable (MicSource.Backend, MicInputContext) throws -> any MicInput
+    var makeInput: @Sendable (MicInputContext) throws -> any MicInput
     /// The default input now.
     var currentDevice: @Sendable () -> MicDeviceSignature?
     /// Starts listening for default-input changes; returns the cancel.
@@ -362,17 +323,12 @@ struct MicHardware: Sendable {
     var debounce: Duration
 
     static let system = Self(
-        makeInput: { backend, context in
-            switch backend {
-            case .engine: try EngineMicInput(context, pinDevice: false)
-            case .engineInput: try EngineMicInput(context, pinDevice: true)
-            case .hal: try HALMicInput(context)
-            }
-        },
+        makeInput: { try EngineMicInput($0) },
         currentDevice: { MicHAL.currentSignature() },
         watchDefaultInput: { handler in
             guard let listener = HALPropertyListener(object: AudioObjectID(kAudioObjectSystemObject),
-                                                     selector: kAudioHardwarePropertyDefaultInputDevice, handler: handler)
+                                                     selector: kAudioHardwarePropertyDefaultInputDevice,
+                                                     queue: DispatchQueue(label: "com.grshn.soroka.mic.device"), handler: handler)
             else { return nil }
             return { listener.cancel() }
         },

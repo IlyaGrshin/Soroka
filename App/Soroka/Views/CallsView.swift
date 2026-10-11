@@ -39,23 +39,14 @@ struct CallLibrary {
     var delete: (UUID) throws -> Void
 
     static func live(_ calls: CallController) -> Self {
-        let store = calls.store
+        let archive = calls.archive
         return Self(
             transcripts: calls.transcripts,
             hits: calls.searchResults,
             search: { calls.search($0) },
-            load: { try store.load($0) },
-            save: { t in
-                try store.save(t)
-                try calls.index?.index(t)
-                if let i = calls.transcripts.firstIndex(where: { $0.id == t.id }) { calls.transcripts[i] = t }
-            },
-            delete: { id in
-                try store.delete(id)
-                try calls.index?.remove(id)
-                calls.transcripts.removeAll { $0.id == id }
-                calls.searchResults.removeAll { $0.callID == id }
-            })
+            load: { try archive.load($0) },
+            save: { try calls.save($0) },
+            delete: { try calls.delete($0) })
     }
 }
 

@@ -2,36 +2,14 @@ import CoreML
 import Foundation
 import SorokaCore
 
-/// Parakeet's prediction network + joint on the step asset (`decoder` + `joint`, CPU): `CoreMLTransducerStep`
-/// (preallocated `MLMultiArray`s). The state is a value: the streaming lookahead decodes from a copy that is thrown
-/// away. `ParakeetEngine`'s greedy loop is generic over it.
-protocol TransducerStepSession {
-    associatedtype State
-    /// Runs `decoder` on `token` from `state`.
-    func predict(_ token: Int, _ state: State) async throws -> State
-    /// `joint` for one encoder frame (fp16 row, `hidden` values) against the state's decoder output: argmax token,
-    /// argmax duration index (TDT; nil without `duration_logits`) and the token logits when `logits` is set.
-    func joint(_ frame: ArraySlice<Float16>, _ state: State, logits: Bool) async throws -> (token: Int, duration: Int?, logits: [Float]?)
-}
-
-extension TransducerStepSession {
-    /// Index of the largest of `count` fp16 values.
-    static func argmax(_ p: UnsafePointer<Float16>, count: Int) -> Int {
-        var best = 0
-        var bestValue = p[0]
-        for i in 1..<count where p[i] > bestValue {
-            bestValue = p[i]
-            best = i
-        }
-        return best
-    }
-}
-
-/// Core ML: one set of preallocated fp16 `MLMultiArray`s per session (inputs written in place, outputs via
+/// Parakeet's prediction network + joint on the step asset (`decoder` + `joint`, CPU). The state is a value: the
+/// streaming lookahead decodes from a copy that is thrown away.
+///
+/// One set of preallocated fp16 `MLMultiArray`s per session (inputs written in place, outputs via
 /// `outputBackings`), synchronous `prediction`s (~0.1 ms decoder, ~0.02 ms joint on the CPU) serialized per step model
 /// by the runner's `stepLock` (dictation and captions decode concurrently on one shared step runner). The state is
 /// plain fp16 arrays, copied in and out per decoder call (2 × 2 × 640 values).
-final class CoreMLTransducerStep: TransducerStepSession, @unchecked Sendable {
+final class CoreMLTransducerStep: @unchecked Sendable {
     struct State {
         var decoderOut: [Float16]
         var h: [Float16]
@@ -102,18 +80,13 @@ final class CoreMLTransducerStep: TransducerStepSession, @unchecked Sendable {
     }
 
     /// Decoder state after the blank (start) token from zero (h, c).
-    func initialState(blank: Int) async throws -> State {
+    func initialState(blank: Int) throws -> State {
         let zeros = [Float16](repeating: 0, count: stateCount)
-        return try runDecoder(blank, State(decoderOut: [Float16](repeating: 0, count: hidden), h: zeros, c: zeros))
+        return try predict(blank, State(decoderOut: [Float16](repeating: 0, count: hidden), h: zeros, c: zeros))
     }
 
-    func predict(_ tokenID: Int, _ state: State) async throws -> State { try runDecoder(tokenID, state) }
-
-    func joint(_ values: ArraySlice<Float16>, _ state: State, logits: Bool) async throws -> (token: Int, duration: Int?, logits: [Float]?) {
-        try runJoint(values, state, logits: logits)
-    }
-
-    private func runDecoder(_ tokenID: Int, _ state: State) throws -> State {
+    /// Runs `decoder` on `token` from `state`.
+    func predict(_ tokenID: Int, _ state: State) throws -> State {
         lock.lock.lock()
         defer { lock.lock.unlock() }
         token.withUnsafeMutableBytes { raw, _ in raw.storeBytes(of: Int32(tokenID), as: Int32.self) }
@@ -126,7 +99,9 @@ final class CoreMLTransducerStep: TransducerStepSession, @unchecked Sendable {
         return State(decoderOut: Self.load(decoderOut, hidden), h: Self.load(hOut, stateCount), c: Self.load(cOut, stateCount))
     }
 
-    private func runJoint(_ values: ArraySlice<Float16>, _ state: State, logits: Bool) throws -> (token: Int, duration: Int?, logits: [Float]?) {
+    /// `joint` for one encoder frame (fp16 row, `hidden` values) against the state's decoder output: argmax token,
+    /// argmax duration index (TDT; nil without `duration_logits`) and the token logits when `logits` is set.
+    func joint(_ values: ArraySlice<Float16>, _ state: State, logits: Bool) throws -> (token: Int, duration: Int?, logits: [Float]?) {
         lock.lock.lock()
         defer { lock.lock.unlock() }
         Self.store(values, into: frame)
@@ -140,6 +115,17 @@ final class CoreMLTransducerStep: TransducerStepSession, @unchecked Sendable {
             duration = durationLogits.withUnsafeBytes { Self.argmax($0.bindMemory(to: Float16.self).baseAddress!, count: durationCount) }
         }
         return (k, duration, logits ? CoreMLBuffers.floats16(tokenLogits, count: vocab) : nil)
+    }
+
+    /// Index of the largest of `count` fp16 values (ties keep the first index).
+    static func argmax(_ p: UnsafePointer<Float16>, count: Int) -> Int {
+        var best = 0
+        var bestValue = p[0]
+        for i in 1..<count where p[i] > bestValue {
+            bestValue = p[i]
+            best = i
+        }
+        return best
     }
 
     private static func store(_ values: [Float16], into array: MLMultiArray) { store(values[...], into: array) }

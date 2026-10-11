@@ -1,4 +1,5 @@
 import Foundation
+import SorokaCore
 
 /// User replacements applied to recognized text: "ютуб" → "YouTube", "джира" → "Jira", "соль ка" → "Solka".
 /// Keys match whole words (one or several, any whitespace between them), case-insensitively and with ё = е; the longest
@@ -122,6 +123,6 @@ public struct ReplacementMap: Sendable {
 
     /// How keys match: lowercased, ё = е, single spaces.
     public static func key(_ text: String) -> String {
-        text.lowercased().replacingOccurrences(of: "ё", with: "е").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        WordKey.folded(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

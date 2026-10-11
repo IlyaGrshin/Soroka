@@ -186,7 +186,7 @@ zsh Tools/pack_models.sh publish           # недостающие части (
 для этой Soroka, качает её в фоне между сессиями. Не качает в режиме энергосбережения, на дорогой или ограниченной
 сети (URLSession с `allowsExpensiveNetworkAccess = false`), без места на диске и во время первой настройки. Новые
 языки не ставит, пакеты с `minAppVersion` новее приложения пропускает. После замены файлов движки перезагружаются
-(`modelPacksChanged` + `ModelRuntime.forgetSharedRunners()`). Значит, опубликованный манифест за сутки доходит до
+(`modelPacksChanged` + `CoreMLRunner.forgetShared()`). Значит, опубликованный манифест за сутки доходит до
 всех запущенных копий: публикуйте пакеты, только когда они проверены. Выключить:
 `defaults write com.grshn.soroka packAutoUpdate -bool NO`. Подробности: plan.md, «Автообновление пакетов моделей».
 

@@ -3,7 +3,6 @@ import SorokaCore
 /// Which runtime executes a model: Core ML for the shipped models, `system` for Apple's speech recognizers (bench).
 public enum BackendKind: String, Sendable, Codable, CaseIterable, Hashable {
     case coreML = "coreml"
-    case mlx
     case system
 }
 

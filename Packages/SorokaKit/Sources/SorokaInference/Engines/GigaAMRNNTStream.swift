@@ -143,17 +143,14 @@ extension GigaAMRNNTEngine {
             // Skip what is already committed: anchor on the last committed word re-recognized near its old position
             // (emission frames jitter between windows), else drop words whose middle lies before the boundary.
             if let last = committed.last, last.end > Double(windowStart) / 16_000 {
-                let key = Self.key(last.text)
-                let anchor = words.indices.filter { Self.key(words[$0].text) == key && abs(words[$0].end - last.end) < 0.4 }
+                let key = WordKey.make(last.text)
+                let anchor = words.indices.filter { WordKey.make(words[$0].text) == key && abs(words[$0].end - last.end) < 0.4 }
                     .min { abs(words[$0].end - last.end) < abs(words[$1].end - last.end) }
                 if let anchor { return Array(words[(anchor + 1)...]) }
             }
             let limit = Double(boundary) / 16_000
             return Array(words.drop { ($0.start + $0.end) / 2 < limit })
         }
-
-        /// Word without case and punctuation ("Здесь." ≈ "здесь").
-        static func key(_ word: String) -> String { word.lowercased().filter { $0.isLetter || $0.isNumber } }
 
         private func hop() async throws -> [StreamWord] {
             let start = Timestamp.now()

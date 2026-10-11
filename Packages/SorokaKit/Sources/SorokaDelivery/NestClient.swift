@@ -1,42 +1,19 @@
 import CryptoKit
 import Foundation
+import SorokaNest
 import Synchronization
 
-/// Requests to the model host (`Tools/cloudflare/nest-worker`): every request carries only
-/// `User-Agent: Soroka/<version>`, `X-Soroka-Time` (unix seconds) and `X-Soroka-Auth` = hex HMAC-SHA256(key,
-/// "METHOD\npath\ntime") — no identifiers, cookies or caches (ephemeral session). Any other host is refused.
-public struct NestSigner: Sendable {
-    public let baseURL: URL
-    let key: SymmetricKey
-    public let appVersion: String
-
-    public init(baseURL: URL, hmacKey: Data, appVersion: String) {
-        self.baseURL = baseURL
-        key = SymmetricKey(data: hmacKey)
-        self.appVersion = appVersion
-    }
-
-    public static func signature(key: SymmetricKey, method: String, path: String, time: Int) -> String {
-        Data(HMAC<SHA256>.authenticationCode(for: Data("\(method)\n\(path)\n\(time)".utf8), using: key)).hex
-    }
-
+/// Requests to the model host (`Tools/cloudflare/nest-worker`), signed by `NestSigner` (SorokaNest); ephemeral session.
+extension NestSigner {
     /// Signed request for the object `path` ("manifest/latest.json"), optionally from byte `offset`.
     public func request(_ path: String, method: String = "GET", offset: Int64 = 0, now: Date = Date()) throws -> URLRequest {
         let clean = path.split(separator: "/").filter { $0 != "." && $0 != ".." }.joined(separator: "/")
-        guard !clean.isEmpty, baseURL.scheme == "https" || ["127.0.0.1", "localhost"].contains(baseURL.host() ?? "") else {
+        guard !clean.isEmpty, isAllowedHost else {
             throw DeliveryError.invalidData(String(localized: "адрес \(path)", bundle: .module, comment: "Invalid download address"))
         }
-        let url = baseURL.appending(path: clean)
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 60)
-        request.httpMethod = method
-        let time = Int(now.timeIntervalSince1970)
-        request.setValue("Soroka/\(appVersion)", forHTTPHeaderField: "User-Agent")
-        request.setValue(String(time), forHTTPHeaderField: "X-Soroka-Time")
-        request.setValue(Self.signature(key: key, method: method, path: url.path(percentEncoded: true), time: time),
-                         forHTTPHeaderField: "X-Soroka-Auth")
+        var request = signedRequest(baseURL.appending(path: clean), method: method, timeout: 60, now: now)
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         if offset > 0 { request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range") }
-        request.httpShouldHandleCookies = false
         return request
     }
 }
@@ -49,17 +26,9 @@ public struct TestProtocols: @unchecked Sendable {
 
 enum NestSession {
     static func make(protocols: TestProtocols?, allowsExpensive: Bool = true, allowsConstrained: Bool = true) -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
+        let configuration = URLSessionConfiguration.nest(timeout: 60, protocolClasses: protocols?.classes)
         configuration.allowsExpensiveNetworkAccess = allowsExpensive
         configuration.allowsConstrainedNetworkAccess = allowsConstrained
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        configuration.httpAdditionalHeaders = [:]
-        configuration.timeoutIntervalForRequest = 60
-        configuration.waitsForConnectivity = false
-        if let protocols { configuration.protocolClasses = protocols.classes }
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         return URLSession(configuration: configuration, delegate: nil, delegateQueue: queue)
@@ -84,10 +53,7 @@ enum NestSession {
         }
         switch url.code {
         case .cancelled: return DeliveryError.cancelled
-        case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
-             .timedOut, .internationalRoamingOff, .dataNotAllowed:
-            return url.code == .notConnectedToInternet || url.code == .dataNotAllowed ? DeliveryError.offline
-                : DeliveryError.network(url.localizedDescription)
+        case .notConnectedToInternet, .dataNotAllowed: return DeliveryError.offline
         default: return DeliveryError.network(url.localizedDescription)
         }
     }

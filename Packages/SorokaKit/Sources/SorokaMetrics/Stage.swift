@@ -10,17 +10,6 @@ public enum Stage: String, Sendable, Codable, CaseIterable, Hashable {
     case asrTailDone = "dictation.asr_tail_done"
     case postProcessed = "dictation.post_processed"
     case inserted = "dictation.inserted"
-    case textVisible = "dictation.text_visible"
-
-    // Live captions
-    case chunkReceived = "live.chunk_received"
-    case chunkDecoded = "live.chunk_decoded"
-    case captionShown = "live.caption_shown"
-
-    // Model lifecycle
-    case modelLoadStart = "model.load_start"
-    case modelLoaded = "model.loaded"
-    case modelWarm = "model.warm"
 }
 
 /// Interval metrics derived from stage pairs. Each one has a budget in `PerfBudgets`.
@@ -32,12 +21,10 @@ public enum Metric: String, Sendable, Codable, CaseIterable, Hashable {
     case postProcess = "dictation.post_ms"
     case insert = "dictation.insert_ms"
     case endToEnd = "dictation.e2e_ms"
-    case endToEndVisible = "dictation.e2e_visible_ms"
 
     case asrSegment = "asr.segment_ms"
     case asrRTFx = "asr.rtfx"
 
-    case liveChunkCompute = "live.chunk_compute_ms"
     case livePartialLatency = "live.partial_latency_ms"
 
     case modelLoad = "model.load_ms"
@@ -53,11 +40,7 @@ public enum Metric: String, Sendable, Codable, CaseIterable, Hashable {
         case .postProcess: (.asrTailDone, .postProcessed)
         case .insert: (.postProcessed, .inserted)
         case .endToEnd: (.hotkeyUp, .inserted)
-        case .endToEndVisible: (.hotkeyUp, .textVisible)
-        case .liveChunkCompute: (.chunkReceived, .chunkDecoded)
-        case .modelLoad: (.modelLoadStart, .modelLoaded)
-        case .modelWarmup: (.modelLoaded, .modelWarm)
-        case .asrSegment, .asrRTFx, .livePartialLatency: nil
+        case .asrSegment, .asrRTFx, .livePartialLatency, .modelLoad, .modelWarmup: nil
         }
     }
 }

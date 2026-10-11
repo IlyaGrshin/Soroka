@@ -4,7 +4,7 @@ import SorokaInference
 
 extension RunnerLoadSuite {
     /// `CoreMLRunner`: each function loaded alone first (compile time per function; one ANE compile at a time), then
-    /// the runner as the app creates it (`--cpu-bridge <ms>`), and the bridge handover.
+    /// the runner as the app creates it (`--cpu-bridge`), and the bridge handover.
     static func coreML(url: URL, unit: ComputeUnit?, only: Set<String>?, args: Arguments) async throws {
         print("Core ML · process:", ProcessInfo.processInfo.processName)
         print("Core ML cache at start:", CoreMLRunner.programCacheMegabytes, "MB")
@@ -19,8 +19,7 @@ extension RunnerLoadSuite {
             print(String(format: "  %@: %.1f ms", name, start.milliseconds(to: .now())))
         }
         let start = Timestamp.now()
-        let bridge = args.string("cpu-bridge").flatMap(Int.init).map { Duration.milliseconds($0) }
-        let runner = try await CoreMLRunner(url: url, computeUnit: unit, only: only, cpuBridgeAfter: bridge)
+        let runner = try await CoreMLRunner(url: url, computeUnit: unit, only: only, cpuBridge: args.string("cpu-bridge") != nil)
         print(String(format: "runner: %@ in %.1f ms, functions %@, on CPU bridge: %@", runner.loadSource.rawValue,
                      runner.loadMilliseconds, runner.functionNames.joined(separator: ","), runner.isBridgedOnCPU ? "yes" : "no"))
         // One call of the first function now (bridged: its CPU model, loaded on first use) and after the handover.

@@ -141,18 +141,10 @@ final class CaptionsPanel {
     }
 }
 
-/// Caption text size (Settings → Звонки).
+/// Caption text size (developer settings → Звонки).
 enum CaptionsTextSize: String, CaseIterable, Identifiable {
     case small, medium, large
     var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .small: String(localized: "Мелкий", comment: "Captions text size")
-        case .medium: String(localized: "Средний", comment: "Captions text size")
-        case .large: String(localized: "Крупный", comment: "Captions text size")
-        }
-    }
 
     var font: Font {
         switch self {
@@ -316,7 +308,7 @@ struct CaptionsView: View {
                     Button("Пропускать клики", systemImage: "pin") {
                         UserDefaults.standard.set(true, forKey: SettingsKey.captionsClickThrough)
                     }
-                    .help("Закрепить субтитры: клики пойдут сквозь них. Отменить можно в Настройках → Звонки.")
+                    .help("Закрепить субтитры: клики пойдут сквозь них. Отменить можно в меню Soroka, пункт «Перемещать субтитры».")
                     if let close = model.onClose {
                         Button("Закрыть субтитры", systemImage: "xmark", action: close)
                             .help("Закрыть субтитры. Запись звонка, если она идёт, продолжится.")

@@ -3,19 +3,6 @@ import Testing
 @testable import SorokaInference
 
 @Suite struct InferenceTests {
-    @Test func ctcGreedyCollapsesRepeatsAndBlanks() {
-        let vocab = Vocabulary(pieces: ["<blank>", "▁при", "вет", "▁мир", "."], blankID: 0)
-        let decoder = CTCGreedyDecoder(vocabulary: vocab, frameDuration: 0.04)
-        // frames: при при <b> вет <b> ▁мир . .
-        let ids = [1, 1, 0, 2, 0, 3, 4, 4]
-        var logits = [Float](repeating: 0, count: ids.count * 5)
-        for (t, id) in ids.enumerated() { logits[t * 5 + id] = 1 }
-        let out = logits.withUnsafeBufferPointer { decoder.decode(logits: $0, frames: ids.count, vocabSize: 5) }
-        #expect(out.text == "привет мир.")
-        #expect(out.words.count == 2)
-        #expect(out.words[0].start == 0)
-    }
-
     @Test func logMelShapeAndSine() throws {
         let config = FrontendConfig(sampleRate: 16_000, nFFT: 320, winLength: 320, hopLength: 160, nMels: 2,
                                     window: "hann", center: true, padMode: "reflect", power: 2, logType: "ln",
