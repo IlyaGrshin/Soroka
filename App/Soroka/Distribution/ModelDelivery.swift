@@ -443,7 +443,7 @@ final class ModelDelivery {
 
     /// Engines and routes rebuild; replaced packs also drop the shared runners loaded from their old files.
     private func postPacksChanged(replaced: [String] = []) {
-        if !replaced.isEmpty { ModelRuntime.forgetSharedRunners() }
+        if !replaced.isEmpty { CoreMLRunner.forgetShared() }
         NotificationCenter.default.post(name: .modelPacksChanged, object: nil,
                                         userInfo: replaced.isEmpty ? nil : [Self.replacedPacksKey: replaced])
     }

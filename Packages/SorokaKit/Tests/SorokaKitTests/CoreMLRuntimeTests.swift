@@ -32,22 +32,14 @@ import Testing
     }
 
     @Test func specializationPolicy() {
-        let ane = MLComputeUnits.cpuAndNeuralEngine
-        func policy(_ function: String, _ units: MLComputeUnits = .cpuAndNeuralEngine) -> CoreMLSpecialization {
-            CoreMLSpecialization.policy(function: function, units: units, override: nil)
-        }
         // Every Neural Engine load: the default strategy (a third to a half of the cold compile, same latency).
-        for function in ["encoder_stream_560ms", "encoder_5s", "encoder_10s", "encoder_15s", "encoder_20s", "encoder_30s", "main"] {
-            #expect(policy(function) == .standard, "\(function)")
-            #expect(policy(function, .cpuAndGPU) == .standard, "\(function) on the GPU")
-        }
+        #expect(CoreMLSpecialization.policy(units: .cpuAndNeuralEngine, override: nil) == .standard)
+        #expect(CoreMLSpecialization.policy(units: .cpuAndGPU, override: nil) == .standard)
         // CPU-only loads (steps, Silero, the CPU bridge): fast.
-        for function in ["decoder", "joint", "encoder_5s", "encoder_30s", "main"] {
-            #expect(policy(function, .cpuOnly) == .fastPrediction, "\(function) on the CPU")
-        }
+        #expect(CoreMLSpecialization.policy(units: .cpuOnly, override: nil) == .fastPrediction)
         // SOROKA_COREML_SPECIALIZATION overrides everything (A/B).
-        #expect(CoreMLSpecialization.policy(function: "encoder_30s", units: ane, override: .fastPrediction) == .fastPrediction)
-        #expect(CoreMLSpecialization.policy(function: "decoder", units: .cpuOnly, override: .standard) == .standard)
+        #expect(CoreMLSpecialization.policy(units: .cpuAndNeuralEngine, override: .fastPrediction) == .fastPrediction)
+        #expect(CoreMLSpecialization.policy(units: .cpuOnly, override: .standard) == .standard)
         #expect(CoreMLSpecialization(rawValue: "default") == .standard && CoreMLSpecialization(rawValue: "fast") == .fastPrediction)
     }
 

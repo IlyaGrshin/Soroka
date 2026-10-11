@@ -211,7 +211,7 @@ struct QuickToggles: View {
         @Bindable var calls = calls
         VStack(alignment: .leading, spacing: 8) {
             toggle("Убирать слова-паразиты", "text.badge.minus", isOn: $model.removeFillers)
-            toggle("Показывать субтитры", "captions.bubble", isOn: CaptionsSetting.binding(calls))
+            toggle("Показывать субтитры", "captions.bubble", isOn: $calls.captionsEnabled)
             toggle("Записывать звонки автоматически", "record.circle", isOn: $calls.autoStart)
         }
     }

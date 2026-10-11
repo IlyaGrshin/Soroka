@@ -34,7 +34,7 @@ import Testing
         try FileManager.default.createDirectory(at: bogus, withIntermediateDirectories: true)
         let missing = dir.appending(path: "missing.mlmodelc")
         var events = ModelLoadEvents.stream().makeAsyncIterator()
-        await ModelRuntime.prewarm([missing, bogus].map { ModelPrewarmRequest(url: $0, computeUnit: .cpu) }).value
+        await CoreMLRunner.prewarm([missing, bogus].map { ModelPrewarmRequest(url: $0, computeUnit: .cpu) }).value
         var kinds: [String] = []
         while let event = await events.next() {
             #expect(event.load.url != missing)

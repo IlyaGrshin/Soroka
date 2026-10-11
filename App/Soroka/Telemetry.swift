@@ -295,48 +295,6 @@ struct TelemetryPromptView: View {
     }
 }
 
-/// Developer settings → О программе (the simple Settings page has its own switch).
-struct TelemetrySection: View {
-    @Bindable private var telemetry = Telemetry.shared
-    @State private var showsPayload = false
-
-    var body: some View {
-        Section {
-            Toggle("Отправлять технические метрики", isOn: Binding(
-                get: { telemetry.consent == .granted },
-                set: { telemetry.choose($0) }))
-                .disabled(!telemetry.isAvailable && telemetry.consent != .granted)
-            if telemetry.consent == .granted {
-                LabeledContent("Последняя отправка") {
-                    if let date = telemetry.lastSent {
-                        Text(date, format: .dateTime.day().month().hour().minute())
-                    } else {
-                        Text("Ещё не было")
-                    }
-                }
-            }
-            Button("Что отправляется…") { showsPayload = true }
-            #if DEBUG
-            if telemetry.isAvailable {
-                HStack {
-                    Button(String("Отправить сейчас")) { Task { await telemetry.sendNow() } }
-                    if let status = telemetry.devStatus { Text(verbatim: status).foregroundStyle(.secondary) }
-                }
-            }
-            #endif
-        } header: {
-            Text("Технические метрики")
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(TelemetryCopy.explanation)
-                Text(TelemetryCopy.neverSent)
-                if let reason = telemetry.unavailableReason { Text(reason) }
-            }
-        }
-        .sheet(isPresented: $showsPayload) { TelemetryPayloadView() }
-    }
-}
-
 /// The exact JSON of the next report (or of this launch, as an example, without consent) and of the last one sent.
 struct TelemetryPayloadView: View {
     enum Which: Hashable { case next, last }

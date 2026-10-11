@@ -1,4 +1,5 @@
 import Foundation
+import SorokaCore
 
 /// Rule-based removal of hesitations and filler words — the zero-latency first stage of post-processing.
 /// Pure hesitations ("э", "эээ", "мм", "uh") are always removed; discourse fillers ("ну", "типа", "как бы")
@@ -19,6 +20,11 @@ public struct FillerRemover: Sendable {
         discourseFillers: ["like", "you know", "i mean", "sort of", "kind of", "basically"],
         clauseStarters: ["that", "which", "who", "when", "if", "where", "because", "but", "so", "while", "although"]
     )
+
+    /// The rules for `language`; unknown (nil) gets Russian, the primary language.
+    public static func `for`(_ language: Language?) -> Self {
+        language == .en ? english : russian
+    }
 
     /// Words that keep the comma when a filler between commas is removed: "думаю, типа, что" → "думаю, что".
     public var clauseStarters: Set<String>

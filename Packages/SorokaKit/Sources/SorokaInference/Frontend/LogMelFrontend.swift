@@ -3,9 +3,9 @@ import Synchronization
 import Foundation
 import SorokaCore
 
-/// Front-end parameters exported next to each model (`frontend.json`) so Swift reproduces
-/// the training-time feature extraction exactly.
-public struct FrontendConfig: Sendable, Codable, Equatable {
+/// Front-end parameters of a model (as its exporter writes them to `frontend.json`; the engines set them in code) so
+/// Swift reproduces the training-time feature extraction exactly.
+public struct FrontendConfig: Sendable, Equatable {
     public var sampleRate: Int
     public var nFFT: Int
     public var winLength: Int
@@ -29,13 +29,6 @@ public struct FrontendConfig: Sendable, Codable, Equatable {
     public var preemphasis: Float?
     /// Keep only the first N / hop frames (NeMo drops the trailing STFT frame before normalization).
     public var validFramesOnly = false
-
-    enum CodingKeys: String, CodingKey {
-        case sampleRate = "sample_rate", nFFT = "n_fft", winLength = "win_length", hopLength = "hop_length"
-        case nMels = "n_mels", window, center, padMode = "pad_mode", power, logType = "log_type"
-        case logClampMin = "log_clamp_min", logOffset = "log_offset", normalize, preemphasis
-        case validFramesOnly = "valid_frames_only"
-    }
 
     public init(sampleRate: Int, nFFT: Int, winLength: Int, hopLength: Int, nMels: Int, window: String, center: Bool,
                 padMode: String, power: Double, logType: String, logClampMin: Float, logOffset: Float, normalize: String,
@@ -90,11 +83,15 @@ public final class LogMelFrontend: Sendable {
         try Data(contentsOf: url).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     }
 
-    public convenience init(directory: URL) throws {
-        let config = try JSONDecoder().decode(FrontendConfig.self, from: Data(contentsOf: directory.appending(path: "frontend.json")))
-        let data = try Data(contentsOf: directory.appending(path: "mel_filters.f32"))
-        let filters = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
-        try self.init(config: config, filters: filters)
+    /// Features [mels, frames] (row-major, as `features` returns them) zero-padded to [mels, width]: the first
+    /// `min(frames, width)` frames of every mel row (static-shape encoder buckets and streaming windows).
+    static func pad(_ features: [Float], mels: Int, frames: Int, to width: Int) -> [Float] {
+        let valid = min(frames, width)
+        var padded = [Float](repeating: 0, count: mels * width)
+        for m in 0..<mels {
+            padded.replaceSubrange(m * width..<m * width + valid, with: features[m * frames..<m * frames + valid])
+        }
+        return padded
     }
 
     public func frameCount(samples: Int) -> Int {

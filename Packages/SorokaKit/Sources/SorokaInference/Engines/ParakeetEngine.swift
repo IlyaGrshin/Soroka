@@ -5,28 +5,24 @@ import SorokaMetrics
 import Synchronization
 
 /// NVIDIA FastConformer transducers exported by `Tools/convert/parakeet`:
-/// Parakeet Ultra (TDT, 25 languages incl. ru/en) and Parakeet Unified EN (RNN-T).
-/// Encoder: static-shape buckets (`encoder_5s/15s/30s`) on `encoderUnit` (ANE by default), else dynamic `encoder`
-/// (or the buckets on the CPU when the asset has no dynamic function).
-/// Prediction network + joint run step by step on a separate `cpuOnly` runner (tiny calls, no IOSurface leak).
-/// Parakeet Unified ships split per use (`Assets`): each runner loads only its own small asset.
+/// Parakeet Ultra (TDT, 25 languages incl. ru/en; bench only) and Parakeet Unified EN (RNN-T).
+/// Encoder: static-shape buckets (`encoder_5s/15s/30s`) and streaming windows on `encoderUnit` (ANE by default).
+/// Prediction network + joint run step by step on a separate `cpuOnly` runner (tiny calls).
 public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     public let descriptor: EngineDescriptor
     public let modelURL: URL
     public let assets: Assets
     public let encoderUnit: ComputeUnit?
-    /// Neural-Engine encoders (offline buckets, streaming window): serve from a CPU specialization if the ANE model is
-    /// not ready within this time (first launch after install / OS update: ANE compiler service). nil = wait for the ANE.
-    public var cpuBridgeAfter: Duration? = .seconds(2)
+    /// Neural-Engine encoders (offline buckets, streaming window): serve from a CPU specialization while the ANE model
+    /// compiles (first launch after install / OS update: ANE compiler service). false = wait for the ANE.
+    public var cpuBridge = true
 
-    /// Assets per use. Shared layout (`Tools/convert/parakeet/coreml`, the shipped one): `<base>_ane_<q>.mlmodelc` holds
-    /// the offline buckets and the streaming window over one weight set (ANE) + `<base>_step_fp16.mlmodelc` (decoder +
-    /// joint, CPU). Split layout: `<base>_offline_<q>.mlmodelc` (static offline buckets), `<base>_stream_<q>.mlmodelc`
-    /// (static streaming window), `<base>_step_fp16.mlmodelc`; `modelURL` may name any of them, missing parts fall back
-    /// to `modelURL`, and an asset without a role in its name holds every function.
+    /// The assets (`Tools/convert/parakeet/coreml`): `<base>_ane_<q>.mlmodelc` holds the offline buckets and the
+    /// streaming window over one weight set (ANE), `<base>_step_fp16.mlmodelc` the decoder + joint (CPU). `modelURL`
+    /// may name either; a missing sibling falls back to `modelURL`, and an asset without a role in its name holds every
+    /// function.
     public struct Assets: Sendable, Equatable {
-        public var offline: URL
-        public var stream: URL
+        public var encoder: URL
         public var step: URL
 
         public static func resolve(_ url: URL) -> Self {
@@ -35,8 +31,8 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
 
         static func resolve(_ url: URL, exists: (URL) -> Bool) -> Self {
             let name = url.deletingPathExtension().lastPathComponent
-            guard let role = ["_ane_", "_offline_", "_stream_", "_step_"].lazy.compactMap({ name.range(of: $0) }).first else {
-                return Self(offline: url, stream: url, step: url)
+            guard let role = ["_ane_", "_step_"].lazy.compactMap({ name.range(of: $0) }).first else {
+                return Self(encoder: url, step: url)
             }
             let base = name[..<role.lowerBound], quant = name[role.upperBound...]
             let directory = url.deletingLastPathComponent()
@@ -44,15 +40,12 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
                 let candidate = directory.appending(path: file)
                 return exists(candidate) ? candidate : nil
             }
-            // One shared ANE asset (offline buckets + streaming window, one weight set) wins over the per-use assets.
             let ext = url.pathExtension
-            let shared = existing("\(base)_ane_\(quant).\(ext)")
-            return Self(offline: shared ?? existing("\(base)_offline_\(quant).\(ext)") ?? url,
-                          stream: shared ?? existing("\(base)_stream_\(quant).\(ext)") ?? url,
-                          step: existing("\(base)_step_fp16.\(ext)") ?? url)
+            return Self(encoder: existing("\(base)_ane_\(quant).\(ext)") ?? url,
+                        step: existing("\(base)_step_fp16.\(ext)") ?? url)
         }
 
-        public var all: [URL] { Array(Set([offline, stream, step])).sorted { $0.path < $1.path } }
+        public var all: [URL] { Array(Set([encoder, step])).sorted { $0.path < $1.path } }
     }
 
     let frontend: LogMelFrontend
@@ -62,14 +55,14 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     private let durations: [Int]
     private let maxSymbolsPerStep = 10
     let hidden = 640
-    /// Runners set by `prepare` / `prepareStreaming`, from `ModelRuntime.shared`: concurrent preparation shares one
+    /// Runners set by `prepare` / `prepareStreaming`, from `CoreMLRunner.shared`: concurrent preparation shares one
     /// load, and each runner serializes its own `run` calls (overlapping calls into one ANE model can hang).
     private let loaded = Mutex(Runners())
     private struct Runners: Sendable {
-        var encoder: (any ModelRunner)?
-        /// Decoder + joint, called step by step through a `TransducerStepSession` (`CoreMLTransducerStep`).
-        var stepper: (any ModelRunner)?
-        var stream: [StreamingLatency: any ModelRunner] = [:]
+        var encoder: CoreMLRunner?
+        /// Decoder + joint, called step by step through a `CoreMLTransducerStep`.
+        var stepper: CoreMLRunner?
+        var stream: [StreamingLatency: CoreMLRunner] = [:]
     }
 
     public init(modelURL: URL, quantization: String, encoderUnit: ComputeUnit? = .neuralEngine) throws {
@@ -102,11 +95,9 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
 
     public func prepare() async throws {
         if loaded.withLock({ $0.encoder == nil }) {
-            let staticNames = Set(Self.buckets.map(\.function))
-            let ane = encoderUnit == .neuralEngine
-            let encoder = try await ModelRuntime.shared(url: assets.offline, computeUnit: encoderUnit,
-                                                        only: ane ? staticNames : staticNames.union(["encoder"]),
-                                                        cpuBridgeAfter: ane ? cpuBridgeAfter : nil)
+            let encoder = try await CoreMLRunner.shared(url: assets.encoder, computeUnit: encoderUnit,
+                                                        only: Set(Self.buckets.map(\.function)),
+                                                        cpuBridge: encoderUnit == .neuralEngine && cpuBridge)
             loaded.withLock { $0.encoder = $0.encoder ?? encoder }
         }
         try await prepareStepper()
@@ -146,34 +137,19 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         }
         try Task.checkCancellation()
         let (features, frames) = frontend.features(samples)
-        guard frames >= 9 else { return .empty(duration: duration) }
+        guard frames >= 9, let bucket = Self.buckets.first(where: { frames <= $0.frames }) else { return .empty(duration: duration) }
 
         let start = Timestamp.now()
-        let encoded: [Float]
-        let encodedFrames: Int
         let validEncoded = Self.encodedLength(frames)
-        // Buckets on the ANE; elsewhere the dynamic `encoder` when the asset has one (split offline asset: buckets only).
-        let useBuckets = encoderUnit == .neuralEngine || !encoder.functionNames.contains("encoder")
-        if useBuckets, let bucket = Self.buckets.first(where: { frames <= $0.frames }) {
-            // Valid frames first, zero-padded to the bucket; the model masks the padding using `length`.
-            var padded = [Float](repeating: 0, count: 128 * bucket.frames)
-            for m in 0..<128 {
-                padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames,
-                                       with: features[m * frames..<(m + 1) * frames])
-            }
-            let input = padded
-            // An odd count rounded up gives the same masks (every stride-2 stage keeps ceil(n / 2) frames) and stays
-            // exact as an fp16 `length` input above 2048 (split offline asset: fp16 length).
-            let length = Float(frames + frames % 2)
-            let out = try await encoder.run(inputs: ["features": (input, [1, 128, bucket.frames]), "length": ([length], [1])],
-                                            output: "encoded", function: bucket.function)
-            encoded = out.values
-            encodedFrames = out.shape[2]
-        } else {
-            let out = try await encoder.run(inputs: ["features": (features, [1, 128, frames])], output: "encoded", function: "encoder")
-            encoded = out.values
-            encodedFrames = out.shape[2]
-        }
+        // Valid frames first, zero-padded to the bucket; the model masks the padding using `length`.
+        let padded = LogMelFrontend.pad(features, mels: 128, frames: frames, to: bucket.frames)
+        // An odd count rounded up gives the same masks (every stride-2 stage keeps ceil(n / 2) frames) and stays
+        // exact as the fp16 `length` input above 2048.
+        let length = Float(frames + frames % 2)
+        let out = try await encoder.run(inputs: ["features": (padded, [1, 128, bucket.frames]), "length": ([length], [1])],
+                                        output: "encoded", function: bucket.function)
+        let encoded = out.values
+        let encodedFrames = out.shape[2]
         let encoderMs = start.milliseconds(to: .now())
         try Task.checkCancellation()
 
@@ -181,13 +157,9 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         let frameCount = min(validEncoded, encodedFrames)
         stats?.frames = frameCount
         let rows = Self.rows(encoded, stride: encodedFrames, range: 0..<frameCount, hidden: hidden)
-        let tokens: [Int]
-        guard let stepper = stepper as? CoreMLRunner else {
-            throw SorokaError.invalidModel("\(assets.step.lastPathComponent): no Core ML decoder/joint runner")
-        }
         let step = try CoreMLTransducerStep(runner: stepper)
-        var state = try await step.initialState(blank: blankID)
-        tokens = try await decodeTimed(rows, frames: frameCount, state: &state, step: step, stats: &stats).map(\.token)
+        var state = try step.initialState(blank: blankID)
+        let tokens = try decodeTimed(rows, frames: frameCount, state: &state, step: step, stats: &stats).map(\.token)
         PerfRecorder.shared.record("asr.decode_loop_ms[\(descriptor.variantKey)]", decodeStart.milliseconds(to: .now()))
         let elapsed = start.milliseconds(to: .now())
         PerfRecorder.shared.record("asr.encoder_ms[\(descriptor.variantKey)]", encoderMs)
@@ -218,19 +190,19 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     /// Greedy TDT (durations present) or RNN-T decoding over `frames` rows, per `model.json` → `decoding`, with the
     /// encoder frame (80 ms, relative to `rows`) each token was emitted at. Hot loop: the step session keeps decoder
     /// outputs in the runtime's own tensors; argmax runs on float16.
-    func decodeTimed<S: TransducerStepSession>(_ rows: [Float16], frames: Int, state: inout S.State, step: S,
-                                               stats: inout DecodeStats?) async throws -> [(token: Int, frame: Int)] {
+    func decodeTimed(_ rows: [Float16], frames: Int, state: inout CoreMLTransducerStep.State, step: CoreMLTransducerStep,
+                     stats: inout DecodeStats?) throws -> [(token: Int, frame: Int)] {
         var tokens: [(token: Int, frame: Int)] = []
         var t = 0
         var symbols = 0
         while t < frames {
-            let out = try await step.joint(rows[t * hidden..<(t + 1) * hidden], state, logits: stats != nil)
+            let out = try step.joint(rows[t * hidden..<(t + 1) * hidden], state, logits: stats != nil)
             let k = out.token
             if let logits = out.logits { stats?.add(logits: logits, blank: blankID, chosen: k) }
             var advance = durations.isEmpty ? 0 : durations[out.duration ?? 0]
             if k != blankID {
                 tokens.append((k, t))
-                state = try await step.predict(k, state)
+                state = try step.predict(k, state)
                 symbols += 1
             }
             if durations.isEmpty {
@@ -271,15 +243,15 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
     public func prepareStreaming(_ latency: StreamingLatency) async throws {
         try await prepareStepper()
         if loaded.withLock({ $0.stream[latency] == nil }) {
-            let runner = try await ModelRuntime.shared(url: assets.stream, computeUnit: encoderUnit, only: [latency.function],
-                                                       cpuBridgeAfter: encoderUnit == .neuralEngine ? cpuBridgeAfter : nil)
+            let runner = try await CoreMLRunner.shared(url: assets.encoder, computeUnit: encoderUnit, only: [latency.function],
+                                                       cpuBridge: encoderUnit == .neuralEngine && cpuBridge)
             loaded.withLock { $0.stream[latency] = $0.stream[latency] ?? runner }
         }
     }
 
     private func prepareStepper() async throws {
         guard loaded.withLock({ $0.stepper == nil }) else { return }
-        let stepper = try await ModelRuntime.shared(url: assets.step, computeUnit: .cpu, only: ["decoder", "joint"])
+        let stepper = try await CoreMLRunner.shared(url: assets.step, computeUnit: .cpu, only: ["decoder", "joint"])
         loaded.withLock { $0.stepper = $0.stepper ?? stepper }
     }
 
@@ -288,42 +260,32 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         guard let encoder = runners.stream[latency], let stepper = runners.stepper else {
             throw SorokaError.invalidModel("prepareStreaming(\(latency.rawValue)) not called")
         }
-        guard let stepper = stepper as? CoreMLRunner else {
-            throw SorokaError.invalidModel("\(assets.step.lastPathComponent): no Core ML decoder/joint runner")
-        }
         let step = try CoreMLTransducerStep(runner: stepper)
-        let decoder: any StreamDecoding = StreamDecoder(engine: self, step: step,
-                                                        state: try await step.initialState(blank: blankID))
+        let decoder = StreamDecoder(engine: self, step: step, state: try step.initialState(blank: blankID))
         return Stream(engine: self, latency: latency, encoder: encoder, decoder: decoder)
     }
 
-    /// A stream's decoder state on its runtime's step session, type-erased once per hop (`Stream` holds it as a
-    /// protocol so the generic decode loop is specialized per runtime).
-    protocol StreamDecoding: AnyObject, Sendable {
-        /// Decodes `frames` rows carrying the state, then (if `ahead` is non-empty) a greedy hypothesis over the lookahead
-        /// rows from a copy of the state that is thrown away.
-        func decode(_ rows: [Float16], frames: Int, ahead: [Float16], aheadFrames: Int) async throws
-            -> (tokens: [(token: Int, frame: Int)], guessed: [(token: Int, frame: Int)])
-    }
-
-    final class StreamDecoder<S: TransducerStepSession>: StreamDecoding, @unchecked Sendable {
+    /// A stream's decoder state on its step session.
+    final class StreamDecoder: @unchecked Sendable {
         let engine: ParakeetEngine
-        let step: S
-        var state: S.State
+        let step: CoreMLTransducerStep
+        var state: CoreMLTransducerStep.State
 
-        init(engine: ParakeetEngine, step: S, state: S.State) {
+        init(engine: ParakeetEngine, step: CoreMLTransducerStep, state: CoreMLTransducerStep.State) {
             self.engine = engine
             self.step = step
             self.state = state
         }
 
-        func decode(_ rows: [Float16], frames: Int, ahead: [Float16], aheadFrames: Int) async throws
+        /// Decodes `frames` rows carrying the state, then (if `aheadFrames` > 0) a greedy hypothesis over the lookahead
+        /// rows from a copy of the state that is thrown away.
+        func decode(_ rows: [Float16], frames: Int, ahead: [Float16], aheadFrames: Int) throws
             -> (tokens: [(token: Int, frame: Int)], guessed: [(token: Int, frame: Int)]) {
             var noStats: DecodeStats?
-            let tokens = try await engine.decodeTimed(rows, frames: frames, state: &state, step: step, stats: &noStats)
+            let tokens = try engine.decodeTimed(rows, frames: frames, state: &state, step: step, stats: &noStats)
             guard aheadFrames > 0 else { return (tokens, []) }
             var scratch = state
-            let guessed = try await engine.decodeTimed(ahead, frames: aheadFrames, state: &scratch, step: step, stats: &noStats)
+            let guessed = try engine.decodeTimed(ahead, frames: aheadFrames, state: &scratch, step: step, stats: &noStats)
             return (tokens, guessed)
         }
     }
@@ -340,9 +302,9 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         static let frameSamples = 1280
         let engine: ParakeetEngine
         let latency: StreamingLatency
-        let encoder: any ModelRunner
-        /// Decoder state on the step session of the active runtime.
-        let decoder: any StreamDecoding
+        let encoder: CoreMLRunner
+        /// Decoder state on the step session.
+        let decoder: StreamDecoder
         private var buffer: [Float] = []
         private var pending: [Float] = []
         private var started = false
@@ -357,7 +319,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
         /// Decode the lookahead frames into `volatile` (live captions); off for plain text streaming.
         public var volatileTail = true
 
-        init(engine: ParakeetEngine, latency: StreamingLatency, encoder: any ModelRunner, decoder: any StreamDecoding) {
+        init(engine: ParakeetEngine, latency: StreamingLatency, encoder: CoreMLRunner, decoder: StreamDecoder) {
             self.engine = engine
             self.latency = latency
             self.encoder = encoder
@@ -425,11 +387,8 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             let (features, frames) = engine.frontend.features(buffer)
             guard frames >= 9 else { return "" }
             let windowFrames = (left + chunk + right) * F / 160
-            var padded = [Float](repeating: 0, count: 128 * windowFrames)
             let valid = min(frames, windowFrames)
-            for m in 0..<128 {
-                padded.replaceSubrange(m * windowFrames..<m * windowFrames + valid, with: features[m * frames..<m * frames + valid])
-            }
+            let padded = LogMelFrontend.pad(features, mels: 128, frames: frames, to: windowFrames)
             let encoded = try await encoder.run(inputs: ["features": (padded, [1, 128, windowFrames]), "length": ([Float(valid)], [1])],
                                                 output: "encoded", function: latency.function)
             let encodedFrames = encoded.shape[2]
@@ -442,7 +401,7 @@ public final class ParakeetEngine: ASREngine, @unchecked Sendable {
             // Lookahead frames: greedy hypothesis from a copy of the decoder state (not carried over).
             let lookahead = volatileTail && !final && usable > to
             let ahead = lookahead ? ParakeetEngine.rows(encoded.values, stride: encodedFrames, range: to..<usable, hidden: engine.hidden) : []
-            let (tokens, guessed) = try await decoder.decode(rows, frames: to - from, ahead: ahead, aheadFrames: lookahead ? usable - to : 0)
+            let (tokens, guessed) = try decoder.decode(rows, frames: to - from, ahead: ahead, aheadFrames: lookahead ? usable - to : 0)
             let offset = bufferStart + from * F
             for (token, frame) in tokens { words.add(piece: engine.piece(token), frame: frame, offsetSamples: offset) }
             if lookahead {

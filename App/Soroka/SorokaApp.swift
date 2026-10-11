@@ -69,14 +69,13 @@ struct SorokaApp: App {
         LegacyDefaults.migrateIfNeeded() // com.soroka.app → com.grshn.soroka settings, before anything reads them
         AppMover.offerIfNeeded()         // Release outside /Applications: offer to move + relaunch
         Updates.shared.start()           // Release with a configured feed: daily Sparkle check
-        OverlayDemo.startIfEnabled() // `defaults write com.grshn.soroka overlayDemo -bool YES`
         #if DEBUG
+        OverlayDemo.startIfEnabled() // `defaults write com.grshn.soroka.dev overlayDemo -bool YES`
         _ = DevTools.shared  // arms the developer probe before the first model load / dictation
         #endif
         _ = ModelPreparation.shared // listens to model loads from the first one
         let model = AppModel()
-        let calls = CallController()
-        calls.captionsEnabled = UserDefaults.standard.bool(forKey: SettingsKey.captionsEnabled)
+        let calls = CallController() // restores the stored captions and auto-recording switches
         PackUpdater.shared.start(model: model, calls: calls) // background updates of installed model packs
         _model = State(initialValue: model)
         _calls = State(initialValue: calls)

@@ -14,7 +14,6 @@ public enum PerfBudgets {
         .postProcess: Budget(p50: 2, p95: 5),
         .insert: Budget(p50: 15, p95: 30),
         .endToEnd: Budget(p50: 150, p95: 300),
-        .endToEndVisible: Budget(p50: 150, p95: 300),
         .modelLoad: Budget(p50: 150, p95: 300),
     ]
 }

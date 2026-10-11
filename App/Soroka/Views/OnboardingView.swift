@@ -310,15 +310,6 @@ private struct DictationKeyStep: View {
     @Environment(AppModel.self) private var model
     @Binding var fnKeyConfirmed: Bool
 
-    /// Three tiles in the 450 pt column: (450 − 2 × 9) / 3.
-    private static func caption(_ key: DictationKey) -> String {
-        switch key {
-        case .fn: "Fn"
-        case .rightOption: String(localized: "Правый ⌥", comment: "Dictation key caption under the key cap")
-        case .rightCommand: String(localized: "Правый ⌘", comment: "Dictation key caption under the key cap")
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             // The chosen key is a real cap, the others an outline skeleton. No tile, no ring.
@@ -335,7 +326,7 @@ private struct DictationKeyStep: View {
                             case .rightCommand: KeyCapArt(symbol: "command", name: "command", solid: selected)
                             }
                             // Short captions: the key cap already shows the symbol and the name.
-                            Text(Self.caption(key))
+                            Text(key.caption)
                                 .font(selected ? OnboardingFont.heading : OnboardingFont.text)
                                 .foregroundStyle(selected ? .primary : .secondary)
                                 .fixedSize()

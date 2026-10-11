@@ -141,18 +141,10 @@ final class CaptionsPanel {
     }
 }
 
-/// Caption text size (Settings → Звонки).
+/// Caption text size (developer settings → Звонки).
 enum CaptionsTextSize: String, CaseIterable, Identifiable {
     case small, medium, large
     var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .small: String(localized: "Мелкий", comment: "Captions text size")
-        case .medium: String(localized: "Средний", comment: "Captions text size")
-        case .large: String(localized: "Крупный", comment: "Captions text size")
-        }
-    }
 
     var font: Font {
         switch self {

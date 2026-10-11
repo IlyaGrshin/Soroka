@@ -393,7 +393,7 @@ enum StreamSuite {
         let model = URL(filePath: try args.require("model"))
         let engine = try ParakeetEngine(modelURL: model, quantization: EngineFactory.quantization(from: model.lastPathComponent),
                                         encoderUnit: EngineFactory.computeUnit(args.string("compute")) ?? .neuralEngine)
-        engine.cpuBridgeAfter = args.string("cpu-bridge").flatMap(Int.init).map { .milliseconds($0) }
+        engine.cpuBridge = args.string("cpu-bridge") != nil
         guard let latency = ParakeetEngine.StreamingLatency(rawValue: args.string("latency", default: "560ms")) else {
             throw BenchError.missingArgument("latency (160ms|560ms|1120ms)")
         }

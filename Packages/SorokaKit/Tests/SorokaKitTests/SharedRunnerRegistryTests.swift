@@ -9,8 +9,7 @@ import Testing
         init(_ generation: Int) { self.generation = generation }
     }
 
-    static let key = SharedRunnerKey(path: "/m/x.mlmodelc", functionName: "main", computeUnit: "default",
-                                     only: [], cpuBridgeAfter: "")
+    static let key = SharedRunnerKey(path: "/m/x.mlmodelc", computeUnit: "default", only: [], cpuBridge: false)
 
     /// One load per key while a holder keeps the runner; after `removeAll` (pack files replaced) the next request
     /// loads anew, and the old holder keeps its runner.

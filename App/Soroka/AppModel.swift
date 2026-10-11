@@ -69,7 +69,7 @@ final class AppModel {
     /// Some text of the current dictation went in with ⌘V (the field is not read back).
     private var insertedViaPasteboard = false
 
-    private let mic = MicSource(backend: .configured)
+    private let mic = MicSource()
     /// No App Nap / timer coalescing while a dictation runs (key down → text inserted); nothing while idle.
     private let activity = ActivityAssertion(options: ActivityAssertion.dictation, reason: "Dictation")
     /// The previous key press (or launch): a press after `idleGap` also records `dictation.hotkey_after_idle_ms`.
@@ -77,11 +77,8 @@ final class AppModel {
     private static let idleGap: Double = 300
     private let hotkey = FnKeyMonitor()
     private let inserter = TextInserter()
-    private let hud = PartialHUD()
-    /// Glowing caret that morphs into a bubble with the live text; `defaults write com.grshn.soroka caretOverlay -bool NO`
-    /// falls back to the plain hint under the caret.
+    /// Glowing caret that morphs into a bubble with the live text.
     private let overlay = CaretOverlay()
-    private var useOverlay: Bool { UserDefaults.standard.object(forKey: "caretOverlay") as? Bool ?? true }
     private var engine: (any ASREngine)?
     /// The RU dictation engine when it supports phrase boosting (GigaAM e2e_rnnt).
     private var biasEngine: GigaAMRNNTEngine?
@@ -262,7 +259,7 @@ final class AppModel {
             guard seen.insert(url).inserted else { return nil }
             return ModelPrewarmRequest(url: url, computeUnit: Routing.computeUnit(route.choice))
         }
-        _ = ModelRuntime.prewarm(requests)
+        _ = CoreMLRunner.prewarm(requests)
         attachTurnDetector(enabled: turnDetection)
         removeCPUBridgeLeftovers()
     }
@@ -471,10 +468,8 @@ final class AppModel {
             do {
                 let events = try await pipeline.begin(trace: trace)
                 let inserter = inserter
-                let hud = hud
                 let overlay = overlay
-                let useOverlay = useOverlay
-                if useOverlay { overlay.begin() }
+                overlay.begin()
                 // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
                 // field while the key is held; each segment's commit inserts only the rest (same final text).
                 let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials
@@ -542,11 +537,7 @@ final class AppModel {
                     @MainActor func insertChunk(_ text: String, before: Int, show: Bool = true) async {
                         let segment = cursor.segment, after = cursor.insertedWords
                         if show, let partial = lastPartial, partial.segment == segment {
-                            if useOverlay {
-                                overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before, pouring: after - before)
-                            } else {
-                                hud.show(partial.text.split(whereSeparator: \.isWhitespace).dropFirst(after).joined(separator: " "))
-                            }
+                            overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before, pouring: after - before)
                         }
                         #if DEBUG
                         DevTools.shared.chunkStarted(segment)
@@ -574,13 +565,10 @@ final class AppModel {
                                let chunk = cursor.partial(segment: partial.segment, words: partial.words, agreed: partial.agreed,
                                                           evidence: partial.evidence, now: Timestamp.now().seconds, preceding: preceding) {
                                 await insertChunk(chunk, before: before)
-                            } else if useOverlay {
-                                overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before)
                             } else {
-                                hud.show(partial.text.split(whereSeparator: \.isWhitespace).dropFirst(before).joined(separator: " "))
+                                overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before)
                             }
                         case .segment(let segment):
-                            if !useOverlay { hud.hide() }
                             #if DEBUG
                             DevTools.shared.shown(event)
                             DevTools.shared.insertionStarted(segment.index)
@@ -588,7 +576,7 @@ final class AppModel {
                             // Context left of the cursor already includes earlier segments (spacing, capitalization).
                             let before = segment.index == cursor.segment ? cursor.insertedWords : 0
                             let steps = cursor.final(segment: segment.index, text: segment.text, preceding: preceding)
-                            if useOverlay, !tryIt() {
+                            if !tryIt() {
                                 var shown = "", first = before
                                 for step in steps {
                                     switch step {
@@ -616,16 +604,12 @@ final class AppModel {
                         }
                     }
                     // Cancelled: the dictation failed. Nothing more goes into the field (not even into the next dictation's).
-                    if Task.isCancelled {
-                        hud.hide()
-                        return lastInserted
-                    }
+                    if Task.isCancelled { return lastInserted }
                     if let landed = await perform(cursor.finish(), segment: cursor.segment) { lastInserted = landed.at }
                     if liveEnabled {
                         PerfRecorder.shared.record("dictation.live_chunks", Double(cursor.chunks))
                         PerfRecorder.shared.record("dictation.live_divergences", Double(cursor.divergences))
                     }
-                    hud.hide()
                     return lastInserted
                 }
                 phase = .listening
@@ -663,7 +647,7 @@ final class AppModel {
                 // (the overlay collapses into the caret meanwhile).
                 var last: Timestamp?
                 let pending = insertionTask
-                if useOverlay { await overlay.finish { last = await pending?.value } } else { last = await pending?.value }
+                await overlay.finish { last = await pending?.value }
                 if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) } else { trace.mark(.inserted) }
                 insertionTask = nil
                 if last != nil { corrections.inserted(viaPasteboard: insertedViaPasteboard) } else { corrections.discard() }
@@ -721,7 +705,6 @@ final class AppModel {
             "streaming_partials": String(defaults.object(forKey: "streamingPartials") as? Bool ?? true),
             "turn_detection": String(defaults.bool(forKey: SettingsKey.turnDetection)),
             "mic_keep_warm": MicKeepWarm.current.rawValue,
-            "overlay": String(useOverlay),
             "remove_fillers": String(removeFillers),
             "live_insertion": String(defaults.bool(forKey: SettingsKey.liveInsertion)),
             "app": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "",

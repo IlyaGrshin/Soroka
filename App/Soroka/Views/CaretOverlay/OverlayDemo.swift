@@ -1,15 +1,16 @@
+#if DEBUG
 import AppKit
 import SorokaInput
 import SwiftUI
 
-/// Try the caret overlay without dictation:
+/// Soroka Dev: try the caret overlay without dictation:
 ///
-///     defaults write com.grshn.soroka overlayDemo -bool YES      # then relaunch Soroka; hold Fn in any text field
-///     defaults write com.grshn.soroka overlayDemoInsert -bool YES  # also insert the scripted text into the field
+///     defaults write com.grshn.soroka.dev overlayDemo -bool YES      # then relaunch; hold Fn in any text field
+///     defaults write com.grshn.soroka.dev overlayDemoInsert -bool YES  # also insert the scripted text into the field
 ///
 /// While Fn is held a scripted Russian sentence plays into the overlay word by word (partials, revisions, a
-/// committed segment); on release it collapses into the caret. `play()` runs one session without Fn (menu item).
-/// Uses its own listen-only Fn tap, independent of `AppModel`'s.
+/// committed segment); on release it collapses into the caret. Uses its own listen-only Fn tap, independent of
+/// `AppModel`'s.
 @MainActor
 final class OverlayDemo {
     static private(set) var shared: OverlayDemo?
@@ -157,3 +158,4 @@ private struct CaretOverlayPreview: NSViewRepresentable {
         .frame(width: 620, height: 240)
         .background(Color(nsColor: .textBackgroundColor))
 }
+#endif

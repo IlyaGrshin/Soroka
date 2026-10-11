@@ -6,15 +6,10 @@ import SwiftUI
 
 extension View {
     /// `glassEffect(.regular, in: shape)` on macOS 26+; on macOS 15 a material in the same shape with a hairline edge.
-    /// `floating`: the view is the whole content of a transparent panel (nothing in the window to blur), so the
-    /// fallback blurs what is behind the window instead.
     @ViewBuilder
-    func glassBackground(in shape: some Shape, floating: Bool = false) -> some View {
+    func glassBackground(in shape: some Shape) -> some View {
         if #available(macOS 26, *) {
             glassEffect(.regular, in: shape)
-        } else if floating {
-            background(BehindWindowMaterial().clipShape(shape))
-                .overlay(shape.stroke(Color.primary.opacity(0.1), lineWidth: 0.5))
         } else {
             background(.regularMaterial, in: shape)
                 .overlay(shape.stroke(Color.primary.opacity(0.1), lineWidth: 0.5))
@@ -43,11 +38,6 @@ extension View {
 }
 
 /// Popover material blurring what is behind the window (macOS 15 stand-in for glass on transparent panels).
-private struct BehindWindowMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView { makeBehindWindowEffect() }
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
-}
-
 @MainActor
 private func makeBehindWindowEffect() -> NSVisualEffectView {
     let effect = NSVisualEffectView()

@@ -4,9 +4,16 @@ import SorokaCore
 import SorokaMetrics
 import Synchronization
 
+/// Where a model runs. Soroka's own type, mapped to `MLComputeUnits` by `CoreMLRunner.units`; `String(describing:)`
+/// keys (load events, shared-runner keys) use the case names.
+public enum ComputeUnit: String, Sendable, Hashable, CaseIterable {
+    case cpu, gpu, neuralEngine
+}
+
 /// Owns the functions of one compiled Core ML model (`.mlmodelc`, multifunction: one `MLModel` per function via
 /// `MLModelConfiguration.functionName`) and runs them on Float32 tensors. The only model runtime, on macOS 15, 26
-/// and 27 (Core AI was removed in 0.2.5).
+/// and 27 (Core AI was removed in 0.2.5, plan.md «Core AI удалён (0.2.5)»). Packs that an older app installed for
+/// Core AI hold no `.mlmodelc`, so to this app they are not installed until `RuntimeMigration` replaces them.
 ///
 /// What it guarantees:
 /// - `run` calls are serialized per runner (`AsyncGate`, urgent first, cancelled waiters leave the queue);
@@ -15,7 +22,7 @@ import Synchronization
 /// - loads emit `ModelLoadEvents`; Neural-Engine loads go through one process-wide gate (one ANE compile at a time);
 /// - CPU bridge: Core ML loads one model at a time per process, so a CPU model cannot be loaded while an ANE compile
 ///   runs (measured: the bridge's first call waited 13 s for the 5 s bucket's compile). A Neural-Engine runner allowed
-///   to bridge (`cpuBridgeAfter` set) therefore decides up front: when `ANECompileLog` has no record of this process
+///   to bridge (`cpuBridge`) therefore decides up front: when `ANECompileLog` has no record of this process
 ///   having compiled every function of the asset on this OS build, it loads the first function's `cpuOnly` model
 ///   (~1 s), returns, and in the background loads the other CPU models, then each ANE function in
 ///   `orderedFunctions` order (streaming windows, then buckets from the smallest), switching every function to the ANE
@@ -33,9 +40,11 @@ import Synchronization
 ///
 /// A class with locked state rather than an actor, so step sessions and introspection never queue behind a running
 /// prediction; `run` calls are serialized by `gate`, the lock only guards the tables.
-public final class CoreMLRunner: ModelRunner {
+public final class CoreMLRunner: Sendable {
     public let url: URL
+    /// The primary function (`run`'s default, `inputShape`, `inputNames`, `outputNames`).
     public let functionName: String
+    /// All loaded functions of the asset (static-shape buckets `encoder_5s` …, `decoder`/`joint`).
     public let functionNames: [String]
     public let loadMilliseconds: Double
     public let loadSource: ModelLoadSource
@@ -51,6 +60,7 @@ public final class CoreMLRunner: ModelRunner {
         var buffers: [String: IOBuffers] = [:]
     }
     private let state: Mutex<State>
+    /// True while a Neural-Engine runner serves from its CPU bridge.
     public var isBridgedOnCPU: Bool { state.withLock { !$0.bridged.isEmpty } }
     private let gate = AsyncGate()
 
@@ -59,10 +69,8 @@ public final class CoreMLRunner: ModelRunner {
 
     /// - Parameters:
     ///   - only: load just these functions (nil = all).
-    ///   - cpuBridgeAfter: Neural-Engine runners only: non-nil allows the CPU bridge. The duration itself is not used:
-    ///     Core ML cannot load a CPU model during an ANE compile, so the runner decides up front (see the type).
-    public init(url: URL, functionName: String = "main", computeUnit: ComputeUnit? = nil, only: Set<String>? = nil,
-                cpuBridgeAfter: Duration? = nil) async throws {
+    ///   - cpuBridge: Neural-Engine runners only: serve from CPU models while the ANE compiles (see the type).
+    public init(url: URL, computeUnit: ComputeUnit? = nil, only: Set<String>? = nil, cpuBridge: Bool = false) async throws {
         guard FileManager.default.fileExists(atPath: url.path) else { throw SorokaError.modelNotFound(url.path) }
         let start = Timestamp.now()
         let unitName = computeUnit.map { String(describing: $0) } ?? "default"
@@ -76,7 +84,7 @@ public final class CoreMLRunner: ModelRunner {
             names = try await Self.functionNames(url: url, only: only)
             specs = try await Self.specs(url: url, functions: names)
             let units = Self.units(computeUnit)
-            bridge = cpuBridgeAfter != nil && computeUnit == .neuralEngine
+            bridge = cpuBridge && computeUnit == .neuralEngine
                 && !names.allSatisfy { ANECompileLog.shared.contains(url: url, function: $0, units: units) }
             if bridge {
                 models[names[0]] = try await Self.loadFunction(url: url, name: names[0], units: .cpuOnly)
@@ -90,7 +98,8 @@ public final class CoreMLRunner: ModelRunner {
         }
         self.url = url
         self.computeUnit = computeUnit
-        self.functionName = specs[functionName] != nil ? functionName : (names.first ?? functionName)
+        // "main" = a single-function model; a multifunction asset defaults to its first function in load order.
+        self.functionName = names.contains("main") ? "main" : names[0]
         self.functionNames = names.sorted()
         self.specs = specs
         self.state = Mutex(State(models: models, bridged: bridge ? Set(names) : []))
@@ -146,7 +155,7 @@ public final class CoreMLRunner: ModelRunner {
     /// Removes the CPU bridge's programs of `functions` (on the ANE now) from Core ML's cache, in the background at
     /// utility priority, after `delay` (a CPU load that just finished may still be writing). Only functions that
     /// `ANECompileLog` still records for the asset as it is on disk then: its key has the asset's modification date,
-    /// so after a pack update replaced the files at the same path (`ModelRuntime.forgetSharedRunners`) nothing is
+    /// so after a pack update replaced the files at the same path (`CoreMLRunner.forgetShared`) nothing is
     /// removed until the new model is compiled for the ANE; the old model's programs (same path) go then too.
     /// Counts and bytes only go to the metrics. `SOROKA_KEEP_CPU_BRIDGE_CACHE=1` keeps them (A/B).
     @discardableResult
@@ -229,7 +238,7 @@ public final class CoreMLRunner: ModelRunner {
         let configuration = MLModelConfiguration()
         configuration.computeUnits = units
         // `.fastPrediction` on the CPU, the default strategy on the ANE (a third to a half of the cold compile).
-        CoreMLSpecialization.policy(function: name, units: units).apply(to: configuration)
+        CoreMLSpecialization.policy(units: units).apply(to: configuration)
         if name != "main" { configuration.functionName = name } // "main" = a single-function model
         guard units != .cpuOnly else { return LoadedModel(try await MLModel.load(contentsOf: url, configuration: configuration)) }
         do {
@@ -251,7 +260,7 @@ public final class CoreMLRunner: ModelRunner {
     }
 
     /// Loads (and so compiles for the ANE and caches) each model in the background, one at a time; the models are
-    /// released afterwards, so a later runner loads from Core ML's cache.
+    /// released afterwards, so a later runner loads from Core ML's cache. Missing files are skipped.
     @discardableResult
     public static func prewarm(_ requests: [ModelPrewarmRequest], priority: TaskPriority = .utility) -> Task<Void, Never> {
         let loads = requests.filter { FileManager.default.fileExists(atPath: $0.url.path) }.map { request in
@@ -278,6 +287,7 @@ public final class CoreMLRunner: ModelRunner {
 
     // MARK: - Introspection
 
+    /// Declared shape of an input of the primary function (dynamic dims are ≤ 0).
     public func inputShape(_ name: String) -> [Int]? { specs[functionName]?.inputs[name]?.shape }
     /// Declared input shapes of `function` (bench: latency per function).
     public func inputShapes(function: String) -> [String: [Int]] { specs[function]?.inputs.mapValues(\.shape) ?? [:] }
@@ -286,8 +296,10 @@ public final class CoreMLRunner: ModelRunner {
 
     // MARK: - Float32 path
 
+    /// Runs `function` (default: the primary one) with Float32 inputs; returns `output` as Float32 + shape. Calls are
+    /// serialized per runner (overlapping calls into one ANE model can hang).
     public func run(inputs: [String: (values: [Float], shape: [Int])], output: String,
-                    function name: String?) async throws -> (values: [Float], shape: [Int]) {
+                    function name: String? = nil) async throws -> (values: [Float], shape: [Int]) {
         try await gate.acquire()
         defer { gate.release() }
         let name = name ?? functionName
@@ -394,7 +406,7 @@ final class ANECompileLog: Sendable {
     static func key(url: URL, function: String, units: MLComputeUnits) -> String {
         let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
         let modified = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
-        let specialization = CoreMLSpecialization.policy(function: function, units: units)
+        let specialization = CoreMLSpecialization.policy(units: units)
         return ([url.standardizedFileURL.path, String(Int(modified)), function, String(units.rawValue),
                  ProcessInfo.processInfo.operatingSystemVersionString]
                 + (specialization == .fastPrediction ? [] : [specialization.rawValue])).joined(separator: "|")
@@ -507,21 +519,7 @@ final class IOBuffers: @unchecked Sendable {
     func write(_ name: String, _ values: [Float]) throws {
         guard let array = arrays[name] else { throw SorokaError.invalidModel("unexpected input '\(name)'") }
         precondition(array.count == values.count)
-        values.withUnsafeBufferPointer { source in
-            array.withUnsafeMutableBytes { raw, _ in
-                switch array.dataType {
-                case .float16:
-                    let out = raw.bindMemory(to: Float16.self)
-                    for i in source.indices { out[i] = Float16(source[i]) }
-                case .int32:
-                    let out = raw.bindMemory(to: Int32.self)
-                    for i in source.indices { out[i] = Int32(source[i]) }
-                default:
-                    let out = raw.bindMemory(to: Float.self)
-                    for i in source.indices { out[i] = source[i] }
-                }
-            }
-        }
+        CoreMLBuffers.write(values[...], into: array)
     }
 
     /// Runs `model` on the preallocated inputs and returns `output` as Float32 + shape.
@@ -531,5 +529,40 @@ final class IOBuffers: @unchecked Sendable {
             throw SorokaError.invalidModel("missing output '\(output)'")
         }
         return (CoreMLRunner.floats(from: array), array.shape.map(\.intValue))
+    }
+}
+
+/// Strided → contiguous Float copy (`strides` in elements) for `CoreMLRunner.floats(from:)`. Contiguous inputs take
+/// one pass.
+enum StridedCopy {
+    static func gather<T>(_ pointer: UnsafePointer<T>, shape: [Int], strides: [Int], _ convert: (T) -> Float) -> [Float] {
+        let count = shape.reduce(1, *)
+        var contiguous = true
+        var expected = 1
+        for axis in shape.indices.reversed() where shape[axis] > 1 {
+            if strides[axis] != expected { contiguous = false }
+            expected *= shape[axis]
+        }
+        if contiguous { return UnsafeBufferPointer(start: pointer, count: count).map(convert) }
+        var out = [Float](repeating: 0, count: count)
+        guard count > 0, let last = shape.indices.last else { return out }
+        var index = [Int](repeating: 0, count: shape.count)
+        var offset = 0
+        var i = 0
+        while i < count {
+            // Copy one innermost row, then advance the outer counters.
+            for j in 0..<shape[last] { out[i + j] = convert(pointer[offset + j * strides[last]]) }
+            i += shape[last]
+            var axis = last - 1
+            while axis >= 0 {
+                index[axis] += 1
+                offset += strides[axis]
+                if index[axis] < shape[axis] { break }
+                offset -= strides[axis] * shape[axis]
+                index[axis] = 0
+                axis -= 1
+            }
+        }
+        return out
     }
 }

@@ -52,8 +52,8 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
   (uv, coremltools → `<name>.mlmodelc`, `--only aux` writes the side files), parity probes against PyTorch in
   `coreml_probe/` (Tools/convert/README.md). The Core AI-only reference models (Whisper, pyannote, LS-EEND, GigaAM CTC)
   went with Core AI in 0.2.5; their results stay in plan.md and `Tools/convert/*/RESULTS.md`.
-- **Inference.** Core ML only (Core AI removed in 0.2.5, plan.md «Core AI удалён (0.2.5)»): `ModelRuntime` hands out
-  `CoreMLRunner`s (`.mlmodelc`; routing and engines name the `.mlmodelc` directly). Specialization: `.standard` on the
+- **Inference.** Core ML only (Core AI removed in 0.2.5, plan.md «Core AI удалён (0.2.5)»): `CoreMLRunner.shared`
+  hands out runners (`.mlmodelc`; routing and engines name the `.mlmodelc` directly). Specialization: `.standard` on the
   Neural Engine, `.fastPrediction` on CPU-only loads (`CoreMLSpecialization`). Shared runner per asset, serialized
   `run`, preallocated IO buffers, `ModelLoadEvents`; engines go through a priority-aware, cancellable `AsyncGate` so
   stale live passes never delay the dictation tail. A CPU bridge serves dictation while the ANE model compiles

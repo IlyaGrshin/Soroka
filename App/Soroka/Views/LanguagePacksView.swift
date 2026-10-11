@@ -1,8 +1,9 @@
 import SorokaDelivery
 import SwiftUI
 
-/// Language selection with sizes, download progress and errors: Settings → Модели (onboarding uses
-/// `LanguageTilesSection`).
+#if DEBUG
+/// Language selection with sizes, download progress and errors: developer settings → Модели (not localized;
+/// onboarding uses `LanguageTilesSection`, Settings its cells).
 struct LanguagePacksSection: View {
     @Environment(AppModel.self) private var model
     /// `ModelDelivery.shared`; previews pass `ModelDelivery.preview(…)`.
@@ -19,9 +20,9 @@ struct LanguagePacksSection: View {
                 RequiredPackRow(pack: pack, delivery: delivery, showsProgress: showsManagement)
             }
         } header: {
-            Text("Языки распознавания")
+            Text(verbatim: "Языки распознавания")
         } footer: {
-            Text("Модели пауз в речи, конца фразы и собеседников устанавливаются всегда. Без английского пакета английские субтитры и звонки распознаёт встроенная модель macOS: качество ниже, зато ничего не нужно скачивать.")
+            Text(verbatim: "Модели пауз в речи, конца фразы и собеседников устанавливаются всегда. Без английского пакета английские субтитры и звонки распознаёт встроенная модель macOS: качество ниже, зато ничего не нужно скачивать.")
         }
 
         Section {
@@ -45,17 +46,17 @@ struct LanguagePacksSection: View {
 
     @ViewBuilder private var summary: some View {
         let download = delivery.estimatedDownload(delivery.selection)
-        LabeledContent("Скачать") {
+        LabeledContent("Скачать" as String) {
             HStack(spacing: 6) {
                 if delivery.manifestState == .loading { ProgressView().controlSize(.small) }
-                Text(download == 0 ? String(localized: "ничего", comment: "Nothing to download") : approx(download)).numericValue(download)
+                Text(verbatim: download == 0 ? "ничего" : approx(download)).numericValue(download)
             }
         }
-        LabeledContent("Займёт на диске") {
+        LabeledContent("Займёт на диске" as String) {
             Text(approx(delivery.totalSize(delivery.selection))).numericValue(delivery.totalSize(delivery.selection))
         }
         if let free = delivery.freeBytes {
-            LabeledContent("Свободно") { Text(free.fileSize).numericValue(free.fileSize).foregroundStyle(.secondary) }
+            LabeledContent("Свободно" as String) { Text(free.fileSize).numericValue(free.fileSize).foregroundStyle(.secondary) }
         }
     }
 
@@ -63,16 +64,16 @@ struct LanguagePacksSection: View {
         HStack {
             switch delivery.activity {
             case .running:
-                Button("Пауза", systemImage: "pause.fill") { delivery.pause() }
-                Button("Отменить", role: .cancel) { delivery.cancel() }
+                Button("Пауза" as String, systemImage: "pause.fill") { delivery.pause() }
+                Button("Отменить" as String, role: .cancel) { delivery.cancel() }
             case .paused:
-                Button("Продолжить", systemImage: "play.fill") { delivery.apply() }
+                Button("Продолжить" as String, systemImage: "play.fill") { delivery.apply() }
                     .buttonStyle(.borderedProminent)
-                Button("Отменить", role: .cancel) { delivery.cancel() }
+                Button("Отменить" as String, role: .cancel) { delivery.cancel() }
             case .idle, .failed:
                 let plan = plan
                 let removalsOnly = plan.map { $0.steps.isEmpty && !$0.removals.isEmpty } ?? false
-                let title: LocalizedStringKey = removalsOnly ? "Применить" : delivery.updates.isEmpty || !showsManagement ? "Скачать" : "Обновить"
+                let title = removalsOnly ? "Применить" : delivery.updates.isEmpty || !showsManagement ? "Скачать" : "Обновить"
                 Button(title, systemImage: removalsOnly ? "checkmark" : "arrow.down.circle") {
                     delivery.apply()
                 }
@@ -80,7 +81,7 @@ struct LanguagePacksSection: View {
                 .disabled(delivery.selection.isEmpty || delivery.unavailableReason != nil
                           || (plan?.isEmpty ?? (delivery.manifestState == .loading)))
                 if showsManagement {
-                    Button("Проверить обновления", systemImage: "arrow.clockwise") {
+                    Button("Проверить обновления" as String, systemImage: "arrow.clockwise") {
                         Task { await delivery.refresh(force: true) }
                     }
                     .disabled(delivery.manifestState == .loading)
@@ -88,9 +89,9 @@ struct LanguagePacksSection: View {
             }
             Spacer()
             if delivery.selection.isEmpty {
-                Text("Выберите хотя бы один язык").foregroundStyle(.secondary)
+                Text(verbatim: "Выберите хотя бы один язык").foregroundStyle(.secondary)
             } else if let plan, plan.isEmpty, delivery.activity == .idle {
-                SetupStatusLabel(state: .done, localized: "Всё установлено")
+                SetupStatusLabel(state: .done, text: "Всё установлено")
             }
         }
     }
@@ -139,7 +140,7 @@ private struct RequiredPackRow: View {
             } label: {
                 Label {
                     Text(pack.localizedTitle())
-                    Text("\(pack.localizedDetail()). Устанавливается всегда")
+                    Text(verbatim: "\(pack.localizedDetail()). Устанавливается всегда")
                 } icon: {
                     Image(systemName: "checkmark.square.fill").foregroundStyle(.tint)
                 }
@@ -148,6 +149,47 @@ private struct RequiredPackRow: View {
         }
     }
 }
+
+private struct PackProgress: View {
+    let id: String
+    let delivery: ModelDelivery
+
+    var body: some View {
+        if let stage = delivery.stages[id], stage != .installed {
+            let progress = delivery.progress[id]
+            VStack(alignment: .leading, spacing: 2) {
+                if stage == .extracting {
+                    ProgressView().progressViewStyle(.linear)
+                    Text(verbatim: "Распаковка и проверка…").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ProgressView(value: progress?.fraction ?? 0).progressViewStyle(.linear)
+                    Text(detail(progress, waiting: stage == .waiting)).font(.caption).foregroundStyle(.secondary)
+                        .numericValue(progress.flatMap(\.eta).map { Int($0.rounded(.up)) }, countsDown: true)
+                }
+            }
+            .padding(.leading, 20)
+        }
+    }
+
+    private func detail(_ progress: DownloadProgress?, waiting: Bool) -> String {
+        // No size yet (the archive's headers have not arrived): «0 bytes of 0 bytes» says nothing.
+        guard let progress, progress.totalBytes > 0 else {
+            return waiting ? "В очереди" : "Подключение…"
+        }
+        var parts = ["\(progress.receivedBytes.fileSize) из \(progress.totalBytes.fileSize)"]
+        if delivery.activity == .paused { parts.append("пауза") }
+        if progress.bytesPerSecond > 0, delivery.isRunning {
+            parts.append("\(Int64(progress.bytesPerSecond).fileSize)/с")
+            if let eta = progress.eta {
+                let left = Duration.seconds(eta.rounded(.up)).formatted(
+                    .units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2)).nonBreaking
+                parts.append("осталось \(left)")
+            }
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+#endif
 
 private struct PackStatus: View {
     let id: String
@@ -177,46 +219,6 @@ private struct PackStatus: View {
         }
         .numericValue(size)
         .labelStyle(.titleAndIcon)
-    }
-}
-
-private struct PackProgress: View {
-    let id: String
-    let delivery: ModelDelivery
-
-    var body: some View {
-        if let stage = delivery.stages[id], stage != .installed {
-            let progress = delivery.progress[id]
-            VStack(alignment: .leading, spacing: 2) {
-                if stage == .extracting {
-                    ProgressView().progressViewStyle(.linear)
-                    Text("Распаковка и проверка…").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    ProgressView(value: progress?.fraction ?? 0).progressViewStyle(.linear)
-                    Text(detail(progress, waiting: stage == .waiting)).font(.caption).foregroundStyle(.secondary)
-                        .numericValue(progress.flatMap(\.eta).map { Int($0.rounded(.up)) }, countsDown: true)
-                }
-            }
-            .padding(.leading, 20)
-        }
-    }
-
-    private func detail(_ progress: DownloadProgress?, waiting: Bool) -> String {
-        // No size yet (the archive's headers have not arrived): «0 bytes of 0 bytes» says nothing.
-        guard let progress, progress.totalBytes > 0 else {
-            return waiting ? String(localized: "В очереди", comment: "Model preparation state") : String(localized: "Подключение…", comment: "Download state")
-        }
-        var parts = [String(localized: "\(progress.receivedBytes.fileSize) из \(progress.totalBytes.fileSize)", comment: "Downloaded of total, e.g. «12 MB of 80 MB»")]
-        if delivery.activity == .paused { parts.append(String(localized: "пауза", comment: "Download state")) }
-        if progress.bytesPerSecond > 0, delivery.isRunning {
-            parts.append(String(localized: "\(Int64(progress.bytesPerSecond).fileSize)/с", comment: "Download speed, e.g. «5 MB/s»"))
-            if let eta = progress.eta {
-                let left = Duration.seconds(eta.rounded(.up)).formatted(
-                    .units(allowed: [.days, .hours, .minutes, .seconds], width: .abbreviated, maximumUnitCount: 2)).nonBreaking
-                parts.append(String(localized: "осталось \(left)", comment: "Time left, e.g. «≈ 40 s left»"))
-            }
-        }
-        return parts.joined(separator: " · ")
     }
 }
 
@@ -327,9 +329,11 @@ struct LanguageTilesSection: View {
     }
 }
 
+#if DEBUG
 #Preview("Языки") {
     Form { LanguagePacksSection(showsManagement: true) }
         .formStyle(.grouped)
         .frame(width: 560, height: 520)
         .environment(AppModel(autoStart: false))
 }
+#endif

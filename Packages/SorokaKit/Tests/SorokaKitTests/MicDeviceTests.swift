@@ -222,7 +222,7 @@ private final class Rig: @unchecked Sendable {
 
     func source() -> MicSource {
         let hardware = MicHardware(
-            makeInput: { [self] _, context in
+            makeInput: { [self] context in
                 let input = FakeInput(context: context, sampleRate: rate, rig: self)
                 lock.withLock { _inputs.append(input) }
                 return input
@@ -230,7 +230,7 @@ private final class Rig: @unchecked Sendable {
             currentDevice: { [self] in device },
             watchDefaultInput: { _ in nil },
             debounce: debounce)
-        return MicSource(preRollSeconds: 0, pollInterval: .milliseconds(2), backend: .engine, hardware: hardware)
+        return MicSource(preRollSeconds: 0, pollInterval: .milliseconds(2), hardware: hardware)
     }
 }
 
@@ -254,7 +254,7 @@ private final class FakeInput: MicInput, @unchecked Sendable {
         isRunning = true
     }
 
-    func stop(_ mode: MicSource.IdleMode) { isRunning = false }
+    func stop() { isRunning = false }
     func teardown() {
         isRunning = false
         tornDown = true

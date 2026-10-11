@@ -4,22 +4,22 @@ import Synchronization
 extension CoreMLRunner {
     private static let registry = SharedRunnerRegistry<CoreMLRunner>()
 
-    /// `ModelRuntime.forgetSharedRunners()`.
-    static func forgetShared() { registry.removeAll() }
+    /// Model files were replaced at the same paths (a pack update): later `shared(url:…)` requests load the new files
+    /// instead of reusing a runner loaded from the old ones. Engines keep the runners they hold until they are dropped,
+    /// so call this between sessions, then rebuild the engines.
+    public static func forgetShared() { registry.removeAll() }
 
     /// A runner for these load parameters, shared by every engine that asks while one holds it: engines of the same
     /// model (dictation and calls both use GigaAM e2e_rnnt) keep one copy in memory and one `run` queue on the ANE.
     /// Concurrent requests share one load; a failed load is retried by the next request. The registry holds runners
     /// weakly: the last engine to drop a runner unloads it.
-    public static func shared(url: URL, functionName: String = "main", computeUnit: ComputeUnit? = nil,
-                              only: Set<String>? = nil, cpuBridgeAfter: Duration? = nil) async throws -> CoreMLRunner {
-        let key = SharedRunnerKey(path: url.standardizedFileURL.path, functionName: functionName,
+    public static func shared(url: URL, computeUnit: ComputeUnit? = nil, only: Set<String>? = nil,
+                              cpuBridge: Bool = false) async throws -> CoreMLRunner {
+        let key = SharedRunnerKey(path: url.standardizedFileURL.path,
                                   computeUnit: computeUnit.map { String(describing: $0) } ?? "default",
-                                  only: only?.sorted() ?? [],
-                                  cpuBridgeAfter: cpuBridgeAfter.map { String(describing: $0) } ?? "")
+                                  only: only?.sorted() ?? [], cpuBridge: cpuBridge)
         return try await registry.runner(for: key) {
-            try await CoreMLRunner(url: url, functionName: functionName, computeUnit: computeUnit, only: only,
-                                   cpuBridgeAfter: cpuBridgeAfter)
+            try await CoreMLRunner(url: url, computeUnit: computeUnit, only: only, cpuBridge: cpuBridge)
         }
     }
 }
@@ -28,13 +28,11 @@ struct SharedRunnerKey: Hashable {
     // periphery:ignore - read through Hashable
     let path: String
     // periphery:ignore - read through Hashable
-    let functionName: String
-    // periphery:ignore - read through Hashable
     let computeUnit: String
     // periphery:ignore - read through Hashable
     let only: [String]
     // periphery:ignore - read through Hashable
-    let cpuBridgeAfter: String
+    let cpuBridge: Bool
 }
 
 /// Weak registry of loaded runners by load parameters: concurrent requests share one load, a failed load is retried

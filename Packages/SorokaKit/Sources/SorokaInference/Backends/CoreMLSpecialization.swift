@@ -22,7 +22,7 @@ public enum CoreMLSpecialization: String, Sendable, CaseIterable {
 
     /// The strategy for a model loaded on `units`: `.fastPrediction` on the CPU only, the default strategy on the
     /// Neural Engine (every function: buckets, streaming windows, single-function models).
-    static func policy(function: String, units: MLComputeUnits, override: Self? = override) -> Self {
+    static func policy(units: MLComputeUnits, override: Self? = override) -> Self {
         if let override { return override }
         return units == .cpuOnly ? .fastPrediction : .standard
     }

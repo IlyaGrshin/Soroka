@@ -51,14 +51,13 @@ public struct DictationOptions: Sendable {
     /// Post-processing of recognized text (filler removal), as applied to every segment.
     public func postProcess(_ text: String) -> String {
         guard removeFillers else { return text }
-        let remover = language == .ru ? FillerRemover.russian : FillerRemover.english
-        return remover.apply(text, removeDiscourseFillers: removeDiscourseFillers)
+        return FillerRemover.for(language).apply(text, removeDiscourseFillers: removeDiscourseFillers)
     }
 
     /// Discourse fillers removed by `postProcess` (live insertion holds them back while they are the last words).
     public var removedFillerPhrases: [String] {
         guard removeFillers, removeDiscourseFillers else { return [] }
-        return (language == .ru ? FillerRemover.russian : FillerRemover.english).discourseFillers
+        return FillerRemover.for(language).discourseFillers
     }
 }
 

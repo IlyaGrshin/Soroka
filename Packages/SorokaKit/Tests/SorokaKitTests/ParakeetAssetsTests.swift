@@ -11,37 +11,29 @@ import Testing
         return dir
     }
 
-    @Test func splitLayoutResolvesSiblings() throws {
-        let dir = try Self.directory(["p_stream_pal6.mlmodelc", "p_offline_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
-        let assets = ParakeetEngine.Assets.resolve(dir.appending(path: "p_stream_pal6.mlmodelc"))
-        #expect(assets.stream.lastPathComponent == "p_stream_pal6.mlmodelc")
-        #expect(assets.offline.lastPathComponent == "p_offline_pal6.mlmodelc")
+    @Test func aneAssetResolvesTheStepSibling() throws {
+        let dir = try Self.directory(["p_ane_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let assets = ParakeetEngine.Assets.resolve(dir.appending(path: "p_ane_pal6.mlmodelc"))
+        #expect(assets.encoder.lastPathComponent == "p_ane_pal6.mlmodelc")
         #expect(assets.step.lastPathComponent == "p_step_fp16.mlmodelc")
-        #expect(assets.all.count == 3)
+        #expect(assets.all.count == 2)
     }
 
-    @Test func missingPartsFallBackToTheGivenAsset() throws {
-        let dir = try Self.directory(["p_stream_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
-        let url = dir.appending(path: "p_stream_pal6.mlmodelc")
+    @Test func missingStepFallsBackToTheGivenAsset() throws {
+        let dir = try Self.directory(["p_ane_pal6.mlmodelc"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appending(path: "p_ane_pal6.mlmodelc")
         let assets = ParakeetEngine.Assets.resolve(url)
-        #expect(assets.offline == url)
-        #expect(assets.step.lastPathComponent == "p_step_fp16.mlmodelc")
-    }
-
-    @Test func legacySingleAssetServesEverything() {
-        let url = URL(filePath: "/tmp/parakeet_unified_en_pal6.mlmodelc")
-        let assets = ParakeetEngine.Assets.resolve(url)
-        #expect(assets.offline == url && assets.stream == url && assets.step == url)
+        #expect(assets.encoder == url && assets.step == url)
         #expect(assets.all == [url])
     }
 
-    @Test func sharedANEAssetServesOfflineAndStream() throws {
-        let dir = try Self.directory(["p_ane_pal6.mlmodelc", "p_stream_pal6.mlmodelc", "p_offline_pal6.mlmodelc", "p_step_fp16.mlmodelc"])
-        let assets = ParakeetEngine.Assets.resolve(dir.appending(path: "p_stream_pal6.mlmodelc"))
-        #expect(assets.offline.lastPathComponent == "p_ane_pal6.mlmodelc")
-        #expect(assets.stream.lastPathComponent == "p_ane_pal6.mlmodelc")
-        #expect(assets.step.lastPathComponent == "p_step_fp16.mlmodelc")
-        #expect(assets.all.count == 2)
+    @Test func singleAssetServesEverything() {
+        let url = URL(filePath: "/tmp/parakeet_unified_en_pal6.mlmodelc")
+        let assets = ParakeetEngine.Assets.resolve(url)
+        #expect(assets.encoder == url && assets.step == url)
+        #expect(assets.all == [url])
     }
 
     /// Stream word times: token at frame f of a range starting at sample s → (s + 1280 f) / 16000 s; a word spans its

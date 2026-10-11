@@ -3,8 +3,8 @@
     cd gigaam/coreml && uv run ../export_rnnt_weights.py [--out DIR]   # default: gigaam/out/e2e_rnnt_fused/
     (coreml/export.py --only aux writes the same files to coreml/out/fused/)
 
-The Swift greedy decoder (`GigaAMRNNTEngine`, `RNNTStepMath`) runs the joint (and optionally the LSTM step) with
-Accelerate instead of one model call per step. Weights are written as the step model holds them (fp32 -> fp16), so
+The Swift greedy decoder (`GigaAMRNNTEngine`, `RNNTStepMath`) runs the joint with Accelerate instead of one
+model call per step (the LSTM weights stay in the file but are no longer read). Weights are written as the step model holds them (fp32 -> fp16), so
 the Swift math reproduces the model's numerics up to accumulation order.
 
 Layout (little-endian float16, row-major, concatenated in this order; offsets in the JSON):

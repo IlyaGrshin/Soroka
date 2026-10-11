@@ -21,7 +21,6 @@ BUDGETS = {
     "dictation.post_ms": (2, 5),
     "dictation.insert_ms": (15, 30),
     "dictation.e2e_ms": (150, 300),
-    "dictation.e2e_visible_ms": (150, 300),
     "model.load_ms": (150, 300),
 }
 HIGHER_IS_BETTER_PREFIXES = ("asr.rtfx",)

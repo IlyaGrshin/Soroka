@@ -44,8 +44,8 @@ final class CallController {
     private(set) var startingSince: Date?
     /// A call app currently using the microphone (offered in the menu when not recording).
     var detected: CallDetector.ActiveCall?
-    /// Persisted in `SettingsKey.captionsEnabled` (default on). Setting it from outside (SorokaApp still injects
-    /// the stored value at launch) just rewrites the same value.
+    /// Persisted in `SettingsKey.captionsEnabled` (default on): read at launch, written on every change (the menu's
+    /// switch binds to it directly).
     var captionsEnabled = UserDefaults.standard.object(forKey: SettingsKey.captionsEnabled) as? Bool ?? true {
         didSet { UserDefaults.standard.set(captionsEnabled, forKey: SettingsKey.captionsEnabled) }
     }
@@ -424,7 +424,7 @@ final class CallController {
             self.recognizers = recognizers
             appName = NSRunningApplication(processIdentifier: call.pid)?.localizedName ?? call.bundleID
             startedAt = Date()
-            let mic = MicSource(preRollSeconds: 0, backend: .configured)
+            let mic = MicSource(preRollSeconds: 0)
             // Browsers: tap the browser's audio processes by bundle ID (helpers/WebKit play the call audio);
             // if none are found, fall back to all system audio except Soroka.
             // Browsers: all system audio except Soroka — the bundle-ID tap (helpers/WebKit) delivers no audio on

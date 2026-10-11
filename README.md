@@ -21,7 +21,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaCore             timestamps, languages, transcription types, App Nap activity holder
   SorokaMetrics          TraceContext, latency histograms, signposts, budgets, perf reports
   SorokaAudio            warm mic with pre-roll, process-tap capture, event-driven call monitor, VAD, ring buffer, tee
-  SorokaInference        Core ML runners behind `ModelRuntime` (`.mlmodelc`, shared per asset, CPU bridge while the
+  SorokaInference        `CoreMLRunner`s (`.mlmodelc`, shared per asset, CPU bridge while the
                          ANE compiles, step sessions on preallocated MLMultiArrays), log-mel frontend,
                          engines: GigaAM e2e_rnnt, Parakeet Unified EN (offline + streaming), Apple SpeechTranscriber (26+),
                          Silero VAD, Smart Turn, Nemotron 3 Diarization, RU/EN language ID from decoder confidence

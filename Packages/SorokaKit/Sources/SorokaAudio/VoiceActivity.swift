@@ -1,4 +1,5 @@
 import Accelerate
+import Foundation
 
 /// Frame-level speech/non-speech decisions used to cut audio at pauses.
 /// Frames are fed strictly in order, one at a time (detectors may keep state across frames).
@@ -41,20 +42,5 @@ public final class EnergyVAD: VoiceActivityDetector, @unchecked Sendable {
             noiseFloor = noiseFloor * (1 - rate) + energy * rate
         }
         return probability
-    }
-}
-
-import Foundation
-
-/// Finds cut points: positions after a pause of at least `minPause` following speech.
-public struct PauseSegmenter: Sendable {
-    public var minPauseSamples: Int
-    public var minSegmentSamples: Int
-    public var threshold: Float
-
-    public init(minPause: Double = 0.3, minSegment: Double = 1.0, threshold: Float = 0.5) {
-        minPauseSamples = Int(minPause * 16_000)
-        minSegmentSamples = Int(minSegment * 16_000)
-        self.threshold = threshold
     }
 }

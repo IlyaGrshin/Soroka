@@ -52,7 +52,7 @@ public enum CallFinalPass {
             guard !text.isEmpty else { continue }
             let index = order[t.speaker] ?? { order[t.speaker] = order.count; return order.count - 1 }()
             out.append(TranscriptSegment(speaker: .remote(index), start: t.start, end: t.end,
-                                         text: FillerRemover.russian.apply(text)))
+                                         text: FillerRemover.for(language).apply(text)))
         }
         return out
     }
@@ -185,7 +185,7 @@ public enum CallFinalPass {
             guard !text.isEmpty else { continue }
             let index = order[s.turn.speaker] ?? { order[s.turn.speaker] = order.count; return order.count - 1 }()
             out.append(TranscriptSegment(speaker: .remote(index), start: s.turn.start, end: s.turn.end,
-                                         text: (language == .en ? FillerRemover.english : FillerRemover.russian).apply(text),
+                                         text: FillerRemover.for(language).apply(text),
                                          language: language))
         }
         return out

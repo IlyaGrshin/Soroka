@@ -11,9 +11,8 @@ import Synchronization
 ///
 /// Greedy decoding (`DecodeMode`): the original loop calls the model `joint` once per frame (+ once per emitted
 /// token) and `decoder` once per token. With `rnnt_step_weights.f16` (`Tools/convert/gigaam/export_rnnt_weights.py`)
-/// the joint (and optionally the LSTM) run in Swift (`RNNTStepMath`); near-ties are re-scored by the model `joint` so
-/// the tokens stay those of the model path. FLEURS-ru (M4, p50, measured on Core AI): decode 11.0 → 2.7 ms per
-/// utterance, from ~27% to ~7% of the segment time.
+/// the joint runs in Swift (`RNNTStepMath`); near-ties are re-scored by the model `joint` so the tokens stay those of
+/// the model path. Core ML, M4: decode 3.48 ms P50 per FLEURS-ru utterance (METRICS.md).
 ///
 /// Contextual biasing: `setBiasPhrases(_:weight:)` boosts phrase tokens during greedy decoding (`PhraseBoostingTree`).
 public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
@@ -21,11 +20,9 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         /// One model call per joint/decoder step (original path).
         case model
         /// Joint in Swift, LSTM step in the model; near-ties re-scored by the model joint. Token-identical to `.model`
-        /// (300/300 RU test utterances; every Swift/model argmax disagreement had a top-2 margin < 0.02).
+        /// (300/300 RU test utterances; every Swift/model argmax disagreement had a top-2 margin < 0.02). The LSTM in
+        /// Swift too was faster but not token-identical (plan.md «Core ML: декодер GigaAM…»), so it was removed.
         case hybrid
-        /// Joint and LSTM in Swift; near-ties re-scored by the model joint. Slightly faster, but the fp32 LSTM state
-        /// drifts from the fp16 asset's (≤ 0.4 per step): 1/300 test transcripts differed (punctuation).
-        case swift
     }
 
     public let descriptor: EngineDescriptor
@@ -37,37 +34,34 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     private let blankID = 1024
     private let hidden = 320
     private let maxSymbolsPerStep = 10
-    /// Loaded runners, set once by `prepare()`. They come from `ModelRuntime.shared`: concurrent `prepare` calls and
+    /// Loaded runners, set once by `prepare()`. They come from `CoreMLRunner.shared`: concurrent `prepare` calls and
     /// other engines on the same asset (dictation, calls) share one load and one encoder `run` queue.
     private let runners = Mutex<Runners?>(nil)
     private struct Runners: Sendable {
-        var encoder: any ModelRunner
-        /// Decoder + joint, called step by step through an `RNNTStepSession` (`CoreMLRNNTStep`).
-        var stepper: any ModelRunner
+        var encoder: CoreMLRunner
+        /// Decoder + joint, called step by step through a `CoreMLRNNTStep`.
+        var stepper: CoreMLRunner
         /// Buckets above `aneMaxFrames` run on this CPU specialization of the same asset (diagnostics / workaround).
         /// 2026-10-06: the v1 pal6 asset's 10–30 s ANE programs cached around a forced reboot returned garbage; the
         /// `pal6_v2` asset (new programs, linears as 1×1 convs) is correct on the ANE in every bucket (FLEURS-ru 100: 4.95).
-        var cpuEncoder: (any ModelRunner)?
+        var cpuEncoder: CoreMLRunner?
     }
     /// Largest input (frames) sent to the ANE encoder (default: all buckets); `SOROKA_ANE_MAX_FRAMES` overrides
     /// (499 = only the 5 s bucket on the ANE, longer inputs on the CPU). Set before `prepare()`.
     public var aneMaxFrames = ProcessInfo.processInfo.environment["SOROKA_ANE_MAX_FRAMES"].flatMap(Int.init) ?? 2999
-    /// Swift prediction network + joint (nil when `rnnt_step_weights.f16` is absent).
+    /// Swift joint (nil when `rnnt_step_weights.f16` is absent).
     private let math: RNNTStepMath?
     /// Phrase tokenizer (Viterbi with `vocab_scores.json`, else longest match over `vocab.json`).
     public let tokenizer: SentencePieceEncoder
 
     /// Greedy decoder implementation; `.hybrid` by default when the step weights are present.
     public var decodeMode: DecodeMode
-    /// Frames scored per joint sgemm while no token is emitted (Swift modes). 1 (sgemv) measured fastest:
-    /// emissions every ~3 frames cut the blocks, and small-M sgemm costs more than M sgemv calls.
-    public var jointBlock = 1
     /// Top-2 logit margin below which the Swift joint defers to the model joint (fp16 numerics differ ~1e-2).
     public var tieMargin: Float = 0.25
-    /// Non-nil: while the ANE encoder is not compiled yet (first launch, new model or OS update: ~1 min), transcribe on
-    /// the CPU and switch to the ANE when it is ready (`CoreMLRunner`'s CPU bridge). nil = always wait for the ANE
+    /// While the ANE encoder is not compiled yet (first launch, new model or OS update: ~1 min), transcribe on the CPU
+    /// and switch to the ANE when it is ready (`CoreMLRunner`'s CPU bridge). false = always wait for the ANE
     /// (benchmarks).
-    public var cpuBridgeAfter: Duration? = .seconds(2)
+    public var cpuBridge = true
     /// Swapped by `setBiasPhrases` from any thread; each decode takes one snapshot (tree states are per-tree indices).
     private let biasStorage = Mutex<PhraseBoostingTree?>(nil)
 
@@ -178,13 +172,13 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
 
     public func prepare() async throws {
         if runners.withLock({ $0 == nil }) {
-            let encoder = try await ModelRuntime.shared(url: encoderURL, computeUnit: encoderUnit,
-                                                        only: Set(Self.buckets.map(\.function)), cpuBridgeAfter: cpuBridgeAfter)
-            let stepper = try await ModelRuntime.shared(url: stepURL, computeUnit: .cpu, only: ["decoder", "joint"])
-            var cpuEncoder: (any ModelRunner)?
+            let encoder = try await CoreMLRunner.shared(url: encoderURL, computeUnit: encoderUnit,
+                                                        only: Set(Self.buckets.map(\.function)), cpuBridge: cpuBridge)
+            let stepper = try await CoreMLRunner.shared(url: stepURL, computeUnit: .cpu, only: ["decoder", "joint"])
+            var cpuEncoder: CoreMLRunner?
             if encoderUnit == .neuralEngine, aneMaxFrames < Self.buckets.last!.frames {
                 let long = Set(Self.buckets.filter { $0.frames > aneMaxFrames }.map(\.function))
-                cpuEncoder = try await ModelRuntime.shared(url: encoderURL, computeUnit: .cpu, only: long)
+                cpuEncoder = try await CoreMLRunner.shared(url: encoderURL, computeUnit: .cpu, only: long)
             }
             let loaded = Runners(encoder: encoder, stepper: stepper, cpuEncoder: cpuEncoder)
             runners.withLock { $0 = $0 ?? loaded }
@@ -233,22 +227,6 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         return (text, stats)
     }
 
-    /// Encoder output of ≤ 30 s of audio as the decoder sees it: [1, 320, bucket T'] and the valid frame count; nil if
-    /// too short. Diagnostics (runtime parity in the bench).
-    public func encoderOutput(_ samples: [Float]) async throws -> (values: [Float], shape: [Int], valid: Int, function: String)? {
-        guard let loaded = runners.withLock({ $0 }) else { throw SorokaError.invalidModel("GigaAMRNNTEngine.prepare() not called") }
-        let (features, frames) = frontend.features(Array(samples.prefix(30 * 16_000)))
-        guard frames >= 16, let bucket = Self.buckets.first(where: { frames <= $0.frames }) else { return nil }
-        var padded = [Float](repeating: 0, count: 64 * bucket.frames)
-        for m in 0..<64 {
-            padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames, with: features[m * frames..<(m + 1) * frames])
-        }
-        let runner = bucket.frames > aneMaxFrames ? (loaded.cpuEncoder ?? loaded.encoder) : loaded.encoder
-        let encoded = try await runner.run(inputs: ["features": (padded, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
-                                           output: "encoded", function: bucket.function)
-        return (encoded.values, encoded.shape, min(Self.encodedLength(frames), encoded.shape[2]), bucket.function)
-    }
-
     /// Greedy tokens of ≤ 30 s of audio, the encoder frame (40 ms) each was emitted at and its posterior (softmax of
     /// the joint logits at the emission, before biasing); nil if too short.
     /// `collectStats`: also return the decode's confidence statistics (language ID).
@@ -263,13 +241,9 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         let (features, frames) = frontend.features(samples)
         guard frames >= 16, let bucket = Self.buckets.first(where: { frames <= $0.frames }) else { return nil }
         let start = Timestamp.now()
-        var padded = [Float](repeating: 0, count: 64 * bucket.frames)
-        for m in 0..<64 {
-            padded.replaceSubrange(m * bucket.frames..<m * bucket.frames + frames, with: features[m * frames..<(m + 1) * frames])
-        }
-        let input = padded
+        let padded = LogMelFrontend.pad(features, mels: 64, frames: frames, to: bucket.frames)
         let runner = bucket.frames > aneMaxFrames ? (loaded.cpuEncoder ?? encoder) : encoder
-        let encoded = try await runner.run(inputs: ["features": (input, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
+        let encoded = try await runner.run(inputs: ["features": (padded, [1, 64, bucket.frames]), "length": ([Float(frames)], [1])],
                                            output: "encoded", function: bucket.function)
         let stride = encoded.shape[2]
         let valid = min(Self.encodedLength(frames), stride)
@@ -286,35 +260,31 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                 for d in 0..<hidden { for t in 0..<valid { dst[t * hidden + d] = src[d * stride + t] } }
             }
         }
-        let decoded: (tokens: [Int], frames: [Int], confidences: [Float])
-        guard let stepper = loaded.stepper as? CoreMLRunner else {
-            throw SorokaError.invalidModel("\(stepURL.lastPathComponent): no Core ML decoder/joint runner")
-        }
-        var step = try stepper.rnntStep(hidden: hidden, vocab: blankID + 1)
-        decoded = try await decode(rows, frames: valid, step: &step, stats: &stats)
+        let step = try loaded.stepper.rnntStep(hidden: hidden, vocab: blankID + 1)
+        let decoded = try decode(rows, frames: valid, step: step, stats: &stats)
         return (decoded.tokens, decoded.frames, decoded.confidences, encoderMs, decodeStart.milliseconds(to: .now()), stats)
     }
 
-    private func decode<S: RNNTStepSession>(_ rows: [Float], frames valid: Int, step: inout S, stats: inout DecodeStats?)
-        async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
-        if let math, decodeMode != .model {
-            return try await decodeSwift(rows, frames: valid, math: math, step: &step, stats: &stats)
+    private func decode(_ rows: [Float], frames valid: Int, step: CoreMLRNNTStep, stats: inout DecodeStats?)
+        throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
+        if let math, decodeMode == .hybrid {
+            return try decodeSwift(rows, frames: valid, math: math, step: step, stats: &stats)
         }
-        return try await decodeModelJoint(rows, frames: valid, step: &step, stats: &stats)
+        return try decodeModelJoint(rows, frames: valid, step: step, stats: &stats)
     }
 
     /// Original greedy loop: one model `joint` per step and one `decoder` per emitted token.
-    private func decodeModelJoint<S: RNNTStepSession>(_ rows: [Float], frames valid: Int, step: inout S,
-                                                      stats: inout DecodeStats?) async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
+    private func decodeModelJoint(_ rows: [Float], frames valid: Int, step: CoreMLRNNTStep,
+                                  stats: inout DecodeStats?) throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
         let bias = biasStorage.withLock { $0 }
-        var decoderOut = try await step.predict(blankID)
+        try step.predict(blankID)
         var tokens: [Int] = []
         var emittedAt: [Int] = []
         var confidences: [Float] = []
         var state = 0
         for t in 0..<valid {
             for _ in 0..<maxSymbolsPerStep {
-                let logits = try await step.joint(frame: rows[t * hidden..<(t + 1) * hidden], decoderOut: decoderOut)
+                let logits = try step.joint(frame: rows[t * hidden..<(t + 1) * hidden])
                 var k = Self.argmax(logits)
                 if stats != nil { stats?.add(logits: logits, blank: blankID, chosen: k) }
                 if let bias, k != blankID || (biasOverBlank && state != 0) {
@@ -329,39 +299,29 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
                 confidences.append(logits.withUnsafeBufferPointer {
                     RNNTStepMath.posterior($0.baseAddress!, count: $0.count, of: chosen)
                 })
-                decoderOut = try await step.predict(k) // state changes only after a non-blank emission
+                try step.predict(k) // state changes only after a non-blank emission
             }
         }
         return (tokens, emittedAt, confidences)
     }
 
-    /// First index of the largest value (as `ParakeetEngine.argmax`).
+    /// First index of the largest value (as `CoreMLTransducerStep.argmax`).
     static func argmax(_ values: [Float]) -> Int {
         var best = 0
         for i in values.indices.dropFirst() where values[i] > values[best] { best = i }
         return best
     }
 
-    /// Greedy loop with the joint in Swift: while nothing is emitted the decoder output is constant, so `jointBlock`
-    /// frames can be scored with one sgemm; the block is cut at the first emission. Same decisions as
-    /// `decodeModelJoint` (near-ties are re-scored by the model joint).
-    private func decodeSwift<S: RNNTStepSession>(_ rows: [Float], frames valid: Int, math: RNNTStepMath, step: inout S,
-                                                 stats: inout DecodeStats?) async throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
+    /// Greedy loop with the joint in Swift (one sgemv per frame) and the LSTM step in the model. Same decisions as
+    /// `decodeModelJoint`: near-ties are re-scored by the model joint. Scoring several frames per sgemm while nothing is
+    /// emitted was slower (emissions every ~3 frames cut the blocks).
+    private func decodeSwift(_ rows: [Float], frames valid: Int, math: RNNTStepMath, step: CoreMLRNNTStep,
+                             stats: inout DecodeStats?) throws -> (tokens: [Int], frames: [Int], confidences: [Float]) {
         let bias = biasStorage.withLock { $0 }
         let vocab = math.vocab, n = hidden
-        let block = max(1, jointBlock)
-        let modelLSTM = decodeMode == .hybrid
-        var lstm = math.zeroState()
-        var decoderOut = [Float](repeating: 0, count: n)
-        if modelLSTM {
-            decoderOut = try await step.predict(blankID)
-        } else {
-            lstm = math.predict(blankID, lstm)
-            decoderOut = lstm.decoderOut
-        }
-
-        var logits = [Float](repeating: 0, count: block * vocab)
-        var input = [Float](repeating: 0, count: block * n)
+        var decoderOut = try step.predict(blankID)
+        var logits = [Float](repeating: 0, count: vocab)
+        var input = [Float](repeating: 0, count: n)
         var tokens: [Int] = []
         var emittedAt: [Int] = []
         var confidences: [Float] = []
@@ -370,63 +330,48 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         var t = 0
         var symbols = 0  // tokens emitted at frame t
         while t < valid {
-            let count = min(block, valid - t)
             rows.withUnsafeBufferPointer { r in
                 decoderOut.withUnsafeBufferPointer { d in
                     input.withUnsafeMutableBufferPointer { x in
                         logits.withUnsafeMutableBufferPointer { l in
-                            math.joint(encoder: r.baseAddress! + t * n, rows: count, decoderOut: d.baseAddress!,
+                            math.joint(encoder: r.baseAddress! + t * n, decoderOut: d.baseAddress!,
                                        input: x.baseAddress!, logits: l.baseAddress!)
                         }
                     }
                 }
             }
-            var emitted = false
-            for r in 0..<count {
-                let frame = t + r
-                var (k, margin) = logits.withUnsafeMutableBufferPointer { RNNTStepMath.top2($0.baseAddress! + r * vocab, count: vocab) }
-                if margin < tieMargin {
-                    deferred += 1
-                    let exact = try await step.joint(frame: rows[frame * n..<(frame + 1) * n], decoderOut: decoderOut)
-                    logits.replaceSubrange(r * vocab..<(r + 1) * vocab, with: exact)
-                    k = logits.withUnsafeMutableBufferPointer { RNNTStepMath.top2($0.baseAddress! + r * vocab, count: vocab).best }
-                }
-                if stats != nil {
-                    let chosen = k
-                    logits.withUnsafeBufferPointer {
-                        stats?.add(logits: $0.baseAddress! + r * vocab, count: vocab, blank: blankID, chosen: chosen)
-                    }
-                }
-                if let bias, k != blankID || (biasOverBlank && biasState != 0) {
-                    k = logits.withUnsafeBufferPointer { bias.choose($0.baseAddress! + r * vocab, blank: blankID, rawBest: k,
-                                                                     state: biasState, overBlank: biasOverBlank) }
-                }
-                if k == blankID { continue }
-                if let bias { biasState = bias.next(biasState, k) }
-                tokens.append(k)
-                emittedAt.append(frame)
-                let chosen = k
-                confidences.append(logits.withUnsafeBufferPointer {
-                    RNNTStepMath.posterior($0.baseAddress! + r * vocab, count: vocab, of: chosen)
-                })
-                if modelLSTM {
-                    decoderOut = try await step.predict(k)
-                } else {
-                    lstm = math.predict(k, lstm)
-                    decoderOut = lstm.decoderOut
-                }
-                symbols = r == 0 ? symbols + 1 : 1
-                if symbols >= maxSymbolsPerStep {
-                    t = frame + 1
-                    symbols = 0
-                } else {
-                    t = frame
-                }
-                emitted = true
-                break
+            var (k, margin) = logits.withUnsafeMutableBufferPointer { RNNTStepMath.top2($0.baseAddress!, count: vocab) }
+            if margin < tieMargin {
+                deferred += 1
+                logits = try step.joint(frame: rows[t * n..<(t + 1) * n])
+                k = logits.withUnsafeMutableBufferPointer { RNNTStepMath.top2($0.baseAddress!, count: vocab).best }
             }
-            if !emitted {
-                t += count
+            if stats != nil {
+                let chosen = k
+                logits.withUnsafeBufferPointer {
+                    stats?.add(logits: $0.baseAddress!, count: vocab, blank: blankID, chosen: chosen)
+                }
+            }
+            if let bias, k != blankID || (biasOverBlank && biasState != 0) {
+                k = logits.withUnsafeBufferPointer { bias.choose($0.baseAddress!, blank: blankID, rawBest: k,
+                                                                 state: biasState, overBlank: biasOverBlank) }
+            }
+            if k == blankID {
+                t += 1
+                symbols = 0
+                continue
+            }
+            if let bias { biasState = bias.next(biasState, k) }
+            tokens.append(k)
+            emittedAt.append(t)
+            let chosen = k
+            confidences.append(logits.withUnsafeBufferPointer {
+                RNNTStepMath.posterior($0.baseAddress!, count: vocab, of: chosen)
+            })
+            decoderOut = try step.predict(k)
+            symbols += 1
+            if symbols >= maxSymbolsPerStep {
+                t += 1
                 symbols = 0
             }
         }
