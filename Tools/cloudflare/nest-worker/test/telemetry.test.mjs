@@ -62,10 +62,11 @@ test("unknown fields, free text and bad values are rejected", () => {
 test("rows: one per report, metric, share, count, error and placement; no request data", () => {
   const rows = dataPoints(validate(sample()), "r-1");
   assert.equal(rows.length, 1 + 3 + 1 + 4 + 1 + 2);
-  for (const row of rows) {
+  rows.forEach((row, i) => {
     assert.ok(row.blobs.length <= 20 && row.doubles.length <= 20);
-    assert.deepEqual(row.indexes, ["r-1"]);
-  }
+    assert.deepEqual(row.indexes, [`r-1:${i}`]); // one index per row: Analytics Engine samples a busy index
+    assert.equal(row.blobs[13], "r-1");
+  });
   const e2e = rows.find((r) => r.blobs[0] === "latency" && r.blobs[1] === "dictation.e2e_ms");
   assert.deepEqual(e2e.doubles, [48, 1, 23, 281, 640, 912]);
   const enc = rows.find((r) => r.blobs[1] === "asr.encoder_ms");

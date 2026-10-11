@@ -263,8 +263,9 @@ sql "SELECT blob2 AS counter, sum(_sample_interval * double3) AS events
 
 Каждый отчёт даёт P50/P95 за свой период, поэтому `p50` выше — медиана медиан, взвешенная по числу замеров (близко к
 общей медиане при похожих распределениях), а `p95` — типичный P95 отчёта; хвосты смотреть по `worst_p95`.
-Раскладка колонок (blob1 kind … blob13 packs, double1 RAM … double6) описана в начале `src/telemetry.js`.
-Analytics Engine хранит данные 3 месяца. Все строки одного отчёта имеют общий `index1` (случайный UUID отчёта).
+Раскладка колонок (blob1 kind … blob13 packs, blob14 UUID отчёта, double1 RAM … double6) описана в начале `src/telemetry.js`.
+Analytics Engine хранит данные 3 месяца. Все строки одного отчёта имеют общий `blob14` (случайный UUID отчёта);
+`index1` у каждой строки свой (UUID:номер), иначе Analytics Engine прореживает строки отчёта при записи.
 
 ## Приложение
 

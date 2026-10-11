@@ -7,8 +7,10 @@
 // User-Agent, no request time beyond what Analytics Engine stamps on each row; bodies are never logged.
 //
 // Storage: Workers Analytics Engine dataset `soroka_telemetry` (binding TELEMETRY), one row per report + one per
-// metric / share / count / error / model placement. index1 is a random UUID made here for each report (it only groups
-// that report's rows; the app sends no identifier and nothing links two reports). Column layout:
+// metric / share / count / error / model placement. blob14 is a random UUID made here for each report (it only groups
+// that report's rows; the app sends no identifier and nothing links two reports). index1 is that UUID plus the row
+// number, unique per row: Analytics Engine samples rows written quickly into one index (one shared index per report
+// kept about a quarter of them, `_sample_interval` 4). Column layout:
 //   blob1  kind: report | latency | share | count | error | placement
 //   blob2  name: metric key without the [variant] | counter | error code (<area>.<Type>.<case>) | asset file
 //   blob3  latency/share: variant (engine) | placement: compute unit
@@ -16,6 +18,7 @@
 //   blob5  Mac model (Mac16,10)    blob6  chip (Apple M4 Pro)   blob7  macOS (27.0.1)   blob8  macOS build
 //   blob9  Soroka version          blob10 Soroka build          blob11 channel (release | beta | dev)
 //   blob12 UI language (ru | en | other)                        blob13 report: packs "core:<ver>,ru:<ver>"
+//   blob14 report UUID (rows of one report)
 //   double1 RAM, GB (rounded)      double2 period, days (1…7)
 //   report:    double3 dictations, double4 dictation minutes (bucket), double5 calls, double6 call minutes (bucket)
 //   latency:   double3 n, double4 P50, double5 P95, double6 max   (ms, s, counts or factors as the key's suffix says)
@@ -170,8 +173,7 @@ export function dataPoints(p, reportID) {
   const common = [m.model, m.chip, m.macos, m.macos_build, p.app.version, p.app.build, p.app.channel, m.ui_language];
   const base = [m.ram_gb, p.period_days];
   const row = (kind, name, b3, b4, doubles, b13 = "") => ({
-    indexes: [reportID],
-    blobs: [kind, name, b3, b4, ...common, b13],
+    blobs: [kind, name, b3, b4, ...common, b13, reportID],
     doubles: [...base, ...doubles],
   });
   const split = (key) => {
@@ -194,7 +196,7 @@ export function dataPoints(p, reportID) {
   for (const x of p.placement) {
     rows.push(row("placement", x.asset, x.unit, x.source, [x.loads, x.prepare_ms ?? -1, x.cpu_bridge ? 1 : 0]));
   }
-  return rows;
+  return rows.map((r, i) => ({ indexes: [`${reportID}:${i}`], ...r }));
 }
 
 /** The whole route; `auth(message, signature)` is the Worker's HMAC check. Never logs the body or the client. */
