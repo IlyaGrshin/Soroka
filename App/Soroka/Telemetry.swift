@@ -10,7 +10,7 @@ import SwiftUI
 private let telemetryLog = Logger(subsystem: "com.grshn.soroka", category: "telemetry")
 
 /// Opt-in anonymous technical metrics: off until the user agrees (onboarding step «Технические метрики», or a one-time
-/// prompt for people who finished onboarding before it existed), switchable in Settings → Конфиденциальность.
+/// prompt for people who finished onboarding before it existed), switchable in Settings → Ещё.
 ///
 /// What may leave the Mac is fixed by `SorokaTelemetry` (privacy contract in `TelemetryPayload.swift` and plan.md):
 /// latency percentiles, counts, compute placement and the Mac/OS/app class, never text, audio, keystrokes, app or
@@ -285,7 +285,7 @@ struct TelemetryPromptView: View {
             Button("Что отправляется…") { showsPayload = true }
                 .buttonStyle(.link)
             TelemetryChoiceButtons(onChoice: close)
-            Text("Изменить решение можно в Настройках, в разделе «Конфиденциальность».")
+            Text("Изменить решение можно в Настройках, в группе «Ещё».")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

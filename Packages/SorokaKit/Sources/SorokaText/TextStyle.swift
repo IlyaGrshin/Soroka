@@ -2,7 +2,8 @@
 /// `InsertionFormatter` to every piece of a segment, so live insertion and the final text agree.
 ///
 /// - `punctuation` off: sentence punctuation (. , ! ? ; : … and stand-alone dashes) is dropped. A mark between two
-///   letters or digits stays (3.5, 10:30, google.com, «кто-то»); apostrophes, quotes and brackets stay.
+///   letters or digits stays (3.5, 10:30, google.com, «кто-то»), as do a number's sign or leading point (-5, .5) and a
+///   URL scheme (https://); apostrophes, quotes and brackets stay.
 /// - `capitalization` off: each sentence starts with a lowercase letter (a casual chat style).
 /// - With punctuation off there are no sentences inside the text: their starts are lowercased too, and only the start
 ///   of the inserted text follows the field (capitalized after a sentence end or in an empty field).
@@ -76,7 +77,8 @@ public struct TextStyle: Sendable, Equatable {
                 out += word
             }
             atStart = false
-            sawEnd = word.last.map { ".!?…".contains($0) } ?? false
+            // A sentence end may be closed by a quote or bracket: «дела?»», «так.)».
+            sawEnd = word.last { !"»”\"')]".contains($0) }.map { ".!?…".contains($0) } ?? false
             index = end
         }
         return out
@@ -88,8 +90,16 @@ public struct TextStyle: Sendable, Equatable {
         var out = ""
         out.reserveCapacity(chars.count)
         func isWord(_ i: Int) -> Bool { i >= 0 && i < chars.count && (chars[i].isLetter || chars[i].isNumber) }
+        func isNumber(_ i: Int) -> Bool { i < chars.count && chars[i].isNumber }
+        /// A mark that is part of a token: between two letters or digits, a sign or leading point of a number («-5»,
+        /// «.5»), a URL scheme («https://»).
+        func isPartOfToken(_ i: Int) -> Bool {
+            if isWord(i - 1), isWord(i + 1) { return true }
+            if chars[i] == "-" || chars[i] == "." { return !isWord(i - 1) && isNumber(i + 1) }
+            return chars[i] == ":" && isWord(i - 1) && i + 1 < chars.count && chars[i + 1] == "/"
+        }
         for (i, ch) in chars.enumerated() {
-            if marks.contains(ch), !(isWord(i - 1) && isWord(i + 1)) { continue }
+            if marks.contains(ch), !isPartOfToken(i) { continue }
             // Spaces collapse; none before a line break or at the start of a line.
             if ch == " " || ch == "\t" {
                 if out.isEmpty || out.last == " " || out.last == "\n" { continue }
@@ -103,7 +113,7 @@ public struct TextStyle: Sendable, Equatable {
         return out
     }
 
-    /// Marks dropped with punctuation off (kept between two letters or digits).
+    /// Marks dropped with punctuation off (kept inside a token, see `strippingPunctuation`).
     static let marks: Set<Character> = [".", ",", "!", "?", ";", ":", "…", "¡", "¿", "-", "–", "—"]
 
     /// The word without the punctuation around it: «(Москва),» → «Москва».

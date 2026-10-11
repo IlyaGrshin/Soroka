@@ -402,4 +402,19 @@ private struct Harness {
         h.partial(0, "Привет, как")
         #expect(h.field == "Привет как") // with punctuation, «Привет,» would wait for two more stable words
     }
+
+    @Test func punctuationIsWaitedForWithoutPunctuationWhenFillersGo() {
+        // «Ну,» goes only with its comma: if the comma is dropped later, «Ну» stays and the final text no longer
+        // continues what is in the field.
+        var h = Harness(policy: LiveInsertionPolicy(holdBack: 0, punctuationHold: 2), discourse: true,
+                        style: TextStyle(punctuation: false))
+        h.partial(0, "Ну, давай")
+        h.partial(0, "Ну, давай")
+        #expect(h.field.isEmpty) // without the hold, «Давай» went in with «Ну,» removed
+        h.partial(0, "Ну давай созвонимся")
+        h.partial(0, "Ну давай созвонимся")
+        h.final(0, "Ну давай созвонимся завтра.")
+        #expect(h.field == h.reference(["Ну давай созвонимся завтра."]))
+        #expect(h.cursor.divergences == 0)
+    }
 }

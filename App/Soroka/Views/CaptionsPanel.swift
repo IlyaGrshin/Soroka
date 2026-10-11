@@ -316,7 +316,7 @@ struct CaptionsView: View {
                     Button("Пропускать клики", systemImage: "pin") {
                         UserDefaults.standard.set(true, forKey: SettingsKey.captionsClickThrough)
                     }
-                    .help("Закрепить субтитры: клики пойдут сквозь них. Отменить можно в Настройках → Звонки.")
+                    .help("Закрепить субтитры: клики пойдут сквозь них. Отменить можно в меню Soroka, пункт «Перемещать субтитры».")
                     if let close = model.onClose {
                         Button("Закрыть субтитры", systemImage: "xmark", action: close)
                             .help("Закрыть субтитры. Запись звонка, если она идёт, продолжится.")

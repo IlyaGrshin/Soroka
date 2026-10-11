@@ -16,6 +16,8 @@ import Testing
         #expect(style.apply("It's 5-7 days, isn't it?") == "It's 5-7 days isn't it")
         #expect(style.apply("Раз.\nДва!") == "Раз\nдва")
         #expect(style.apply("?!").isEmpty)
+        #expect(style.apply("На улице -5 градусов, сайт https://soroka.app.") == "На улице -5 градусов сайт https://soroka.app")
+        #expect(style.apply("Шанс .5, а не - 5.") == "Шанс .5 а не 5")
     }
 
     @Test func punctuationOffLowercasesSentencesInsideTheText() {
@@ -29,6 +31,7 @@ import Testing
         #expect(style.apply("Привет, Маша. Как дела? Сбер работает. YouTube тоже. ООО «Ромашка».")
             == "привет, Маша. как дела? Сбер работает. YouTube тоже. ООО «Ромашка».")
         #expect(style.apply("«Привет», — сказал он.") == "«привет», — сказал он.")
+        #expect(style.apply("Он спросил: «Как дела?» Ответил «нормально».") == "он спросил: «Как дела?» ответил «нормально».")
         // A term written in lowercase is not a name.
         #expect(TextStyle(capitalization: false, keepCase: ["деплой"]).apply("Деплой готов.") == "деплой готов.")
     }

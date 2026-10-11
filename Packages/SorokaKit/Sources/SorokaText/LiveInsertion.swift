@@ -101,6 +101,9 @@ public struct LiveInsertionCursor: Sendable {
     private var lastChunkAt: Double?
     /// Latest partial of a later segment (arrived before the current one's final text).
     private var pending: (segment: Int, words: [String], agreed: Int, evidence: WordEvidence, previous: [String])?
+    /// Discourse fillers are removed by the commas around them («ну,», «, типа,»), so their marks are waited for
+    /// even when the field gets no punctuation.
+    private let fillersNeedPunctuation: Bool
 
     /// Totals for the dictation (metrics; no text).
     public private(set) var chunks = 0
@@ -119,6 +122,7 @@ public struct LiveInsertionCursor: Sendable {
         let keys = replacementKeys.map(Self.normalizedWords).filter { $0.count > 1 }.map { (words: $0, whole: false) }
         let phrases = fillerPhrases.map(Self.normalizedWords).filter { !$0.isEmpty }.map { (words: $0, whole: true) }
         holdPhrases = keys + phrases
+        fillersNeedPunctuation = !phrases.isEmpty
     }
 
     /// Number of words of `inserted` (for the overlay and word timing).
@@ -151,8 +155,9 @@ public struct LiveInsertionCursor: Sendable {
         while n < words.count, isConfident(n) { n += 1 }
         while n > 0, startsHoldPhrase(Array(words[..<n])) { n -= 1 }
         // Unconfirmed punctuation: stop at that word (its mark is cut with the trailing punctuation below). Without
-        // punctuation (`TextStyle`) marks never reach the field and sentence starts are lowercase: nothing to wait for.
-        let punctuationHold = style.punctuation ? policy.punctuationHold : 0
+        // punctuation (`TextStyle`) marks never reach the field and sentence starts are lowercase: nothing to wait for,
+        // unless discourse fillers are removed (that depends on the commas).
+        let punctuationHold = style.punctuation || fillersNeedPunctuation ? policy.punctuationHold : 0
         if punctuationHold > 0 {
             for j in 0..<max(0, n - 1) where Self.hasTrailingMark(words[j]) && exact - 1 - j < punctuationHold
                 && !isConfident(j) {

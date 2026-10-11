@@ -509,7 +509,7 @@ private struct MetricsStep: View {
             MetricsChoiceSection()
             VStack(alignment: .leading, spacing: 6) {
                 Text(TelemetryCopy.neverSent)
-                Text("Изменить решение можно в Настройках, в разделе «Конфиденциальность».")
+                Text("Изменить решение можно в Настройках, в группе «Ещё».")
             }
             .font(OnboardingFont.detail)
             .lineSpacing(OnboardingFont.detailSpacing)

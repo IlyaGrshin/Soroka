@@ -50,7 +50,7 @@ struct SettingsView: View {
                 SettingsToggle("Открывать при входе в систему", isOn: Binding(
                     get: { launchAtLogin.isOn }, set: { launchAtLogin.set($0) }))
                 if launchAtLogin.needsApproval {
-                    SettingsRow("Разрешите Soroka в объектах входа") {
+                    SettingsRow("Разрешите Soroka в разделе «Объекты входа и расширения»") {
                         Button("Открыть") { launchAtLogin.openLoginItemsSettings() }.glassButtonStyle(prominent: false)
                     }
                 }

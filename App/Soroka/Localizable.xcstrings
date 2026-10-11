@@ -81,12 +81,12 @@
         }
       }
     },
-    "Разрешите Soroka в объектах входа" : {
+    "Разрешите Soroka в разделе «Объекты входа и расширения»" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow Soroka in Login Items"
+            "value" : "Allow Soroka in Login Items & Extensions"
           }
         }
       }
@@ -273,12 +273,12 @@
         }
       }
     },
-    "Изменить решение можно в Настройках, в разделе «Конфиденциальность»." : {
+    "Изменить решение можно в Настройках, в группе «Ещё»." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can change this in Settings → Privacy."
+            "value" : "You can change this in Settings → More."
           }
         }
       }
@@ -329,16 +329,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sentences start with a lowercase letter. Names from the vocabulary and abbreviations like API keep their case."
-          }
-        }
-      }
-    },
-    "Разрешите Soroka в Системных настройках → Основные → Объекты входа и расширения." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow Soroka in System Settings → General → Login Items & Extensions."
           }
         }
       }
@@ -1845,12 +1835,12 @@
         }
       }
     },
-    "Закрепить субтитры: клики пойдут сквозь них. Отменить можно в Настройках → Звонки." : {
+    "Закрепить субтитры: клики пойдут сквозь них. Отменить можно в меню Soroka, пункт «Перемещать субтитры»." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pin captions: clicks pass through them. To undo, go to Settings → Calls."
+            "value" : "Pin captions: clicks pass through them. To undo, turn on Move captions in the Soroka menu."
           }
         }
       }

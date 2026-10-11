@@ -272,7 +272,8 @@ final class ModelDelivery {
     }
 
     /// Installs, updates and removes packs to match `selection`, or runs `fixed` (a runtime migration) instead.
-    func apply(_ fixed: InstallPlan? = nil) {
+    /// `keepInstalled`: install and update only; packs outside the selection stay on disk.
+    func apply(_ fixed: InstallPlan? = nil, keepInstalled: Bool = false) {
         guard run == nil else { return }
         activity = .running
         notice = nil
@@ -281,10 +282,11 @@ final class ModelDelivery {
         run = Task {
             defer { run = nil }
             if manifest == nil { await refresh() }
-            guard let plan = fixed ?? plan(selection) else {
+            guard var plan = fixed ?? plan(selection) else {
                 activity = .failed(manifestState.failureText ?? DeliveryError.offline.localizedDescription)
                 return
             }
+            if keepInstalled { plan.removals = [] }
             if let (id, minimum) = plan.blocked.first {
                 activity = .failed(DeliveryError.requiresAppUpdate(pack: id, minimum: minimum).localizedDescription)
                 return

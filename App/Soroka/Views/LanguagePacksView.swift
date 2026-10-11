@@ -314,8 +314,8 @@ struct LanguageTilesSection: View {
     }
 
     /// «Продолжить» on «Языки»: downloads what the selection is missing. Nothing when the selection is empty or
-    /// installed, a run is going or paused (from the menu), or the plan would only remove packs (unticking an
-    /// installed language here should not delete it on the way to the next step).
+    /// installed, a run is going or paused (from the menu), or the plan would only remove packs. Never removes: unticking
+    /// an installed language here (onboarding, the simple settings) keeps it on disk.
     static func startIfNeeded(_ delivery: ModelDelivery = .shared) {
         guard !delivery.selection.isEmpty, delivery.unavailableReason == nil else { return }
         switch delivery.activity {
@@ -323,7 +323,7 @@ struct LanguageTilesSection: View {
         case .idle, .failed: break
         }
         if let plan = delivery.plan(delivery.selection), plan.steps.isEmpty { return }
-        delivery.apply()
+        delivery.apply(keepInstalled: true)
     }
 }
 
