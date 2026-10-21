@@ -1,0 +1,105 @@
+/* The landing (index.html, en/index.html): the onboarding's first page over its night sky. */
+:root {
+  /* The onboarding's text over the sky: DemoStage ink (white 0.93), labelColor / secondaryLabelColor in dark. */
+  --ink: #ededed;
+  --primary: rgba(255, 255, 255, 0.85);
+  --secondary: rgba(255, 255, 255, 0.55);
+  --ink-dim: rgba(237, 237, 237, 0.62);
+  /* The shader's sky (OnboardingBackground.metal), for browsers without WebGL2. */
+  --sky-top: #0d1c4d;
+  --sky-low: #33549e;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--sky-top) linear-gradient(200deg, var(--sky-top), var(--sky-low));
+  color: var(--ink);
+  font: 500 17px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+canvas#sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+main {
+  position: relative;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 48px 16px;
+}
+.column { width: min(400px, 100%); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.icon { width: 112px; height: 112px; display: block; margin: 0 0 36px; }
+
+/* The page arrives in order: the icon, then the greeting is dictated, then the download. */
+.reveal {
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+  filter: blur(6px);
+  transition: opacity 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+    filter 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.reveal.shown { opacity: 1; transform: none; filter: none; }
+
+/* The greeting is dictated into the page through the caret overlay (dictation.js). The stage has the finished
+   text's height from the start, so nothing below it moves. */
+.stage { position: relative; font: 500 20px/24px var(--font); white-space: pre; }
+.stage .fx { position: absolute; left: -48px; top: -48px; pointer-events: none; }
+.page-text, .bubble-text { position: absolute; left: 0; top: 0; pointer-events: none; }
+.page-word, .word { position: absolute; left: 0; top: 0; }
+.page-word { color: var(--ink); }
+.word { transform-origin: 0 50%; will-change: transform, opacity, filter; }
+.word .solid { color: var(--primary); transition: color 0.25s cubic-bezier(0, 0, 0.58, 1); }
+.word.volatile .solid { color: var(--secondary); }
+/* New words arrive tinted (GlowPalette.textGradient, dark) and settle into the text color. */
+.word .tint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #8cb8ff, #cddeff, #8cb8ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  transition: opacity 0.7s cubic-bezier(0, 0, 0.58, 1) 0.25s;
+}
+.word.settled .tint { opacity: 0; }
+
+.actions { margin-top: 44px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.download {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  /* The icon side is lighter than the text side: less padding there keeps the label optically centered. */
+  padding: 0 26px 0 20px;
+  border-radius: 999px;
+  background: #fff;
+  color: #0b1530;
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 8px 30px rgba(10, 20, 60, 0.35);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.download:hover { box-shadow: 0 10px 36px rgba(10, 20, 60, 0.45), 0 0 0 4px rgba(8, 16, 44, 0.4); }
+.download:active { transform: scale(0.97); }
+.download:focus-visible { outline: 3px solid rgba(160, 190, 255, 0.9); outline-offset: 3px; }
+.download svg { width: 18px; height: 18px; }
+/* Secondary text lightens the sky under it (like vibrancy on macOS) instead of laying flat grey over it. */
+.meta, .language { color: rgba(255, 255, 255, 0.5); mix-blend-mode: plus-lighter; }
+.meta { font-size: 14px; line-height: 1.45; }
+.meta > span { display: block; }
+
+.language {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  font-size: 14px;
+  text-decoration: none;
+  padding: 6px 10px;
+  border-radius: 999px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.language:hover { color: rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.08); }
+.language:focus-visible { outline: 2px solid rgba(160, 190, 255, 0.9); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { transition: none; }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

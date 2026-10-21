@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Soroka: offline dictation for Mac</title>
+<meta name="description" content="Hold a key and speak: Soroka types right at your cursor in any app. Russian and English, recognized on the Mac itself, no account or internet needed. Free.">
+<link rel="canonical" href="https://soroka.ilyagrshn.com/en/">
+<link rel="alternate" hreflang="ru" href="https://soroka.ilyagrshn.com/">
+<link rel="alternate" hreflang="en" href="https://soroka.ilyagrshn.com/en/">
+<link rel="alternate" hreflang="x-default" href="https://soroka.ilyagrshn.com/en/">
+<meta name="theme-color" content="#0d1c4d">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Soroka">
+<meta property="og:url" content="https://soroka.ilyagrshn.com/en/">
+<meta property="og:title" content="Soroka: offline dictation for Mac">
+<meta property="og:description" content="Hold a key and speak: your words appear right at the cursor. Recognized on the Mac itself, no account or internet needed.">
+<meta property="og:image" content="https://soroka.ilyagrshn.com/og-en.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Soroka icon over a night sky and the words “Offline dictation for Mac”">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/site.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Soroka",
+  "description": "Dictation for Mac: hold a key and speak, and your words appear at the cursor in any app. Russian and English, recognized on the Mac itself, no account or internet needed.",
+  "url": "https://soroka.ilyagrshn.com/en/",
+  "downloadUrl": "https://soroka.ilyagrshn.com/download",
+  "image": "https://soroka.ilyagrshn.com/icon-512.png",
+  "operatingSystem": "macOS 15 or later, Apple silicon",
+  "applicationCategory": "UtilitiesApplication",
+  "inLanguage": ["ru", "en"],
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main>
+  <div class="column">
+    <img class="icon reveal" id="icon" src="/icon.webp" width="112" height="112" alt="">
+    <h1 class="sr">Soroka: dictation for&nbsp;Mac</h1>
+    <!-- The greeting (the app's English DemoScript.welcome): read by crawlers and screen readers, dictated below. -->
+    <p class="sr" id="said"><span>Hi! This is Soroka, dictation that follows right behind your cursor.</span> <span>No account needed: recognition runs right on this&nbsp;Mac.</span> <span>No internet needed either, just download the&nbsp;models once.</span></p>
+    <div class="stage" id="stage" data-revision="Sorok" aria-hidden="true">
+      <div class="page-text"></div>
+      <canvas class="fx"></canvas>
+      <div class="bubble-text"></div>
+    </div>
+    <div class="actions reveal" id="actions">
+      <a class="download" href="/download">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m-4.5-4.5L10 13l4.5-4.5M4 17h12"/></svg>
+        Download for&nbsp;macOS
+      </a>
+      <span class="meta"><span id="version" data-label="Version"></span><span>macOS&nbsp;15 or&nbsp;later, Apple&nbsp;silicon</span></span>
+    </div>
+  </div>
+</main>
+<a class="language" href="/" hreflang="ru" lang="ru">Русский</a>
+<script src="/sky.js"></script>
+<script type="module" src="/landing.js"></script>
+</body>
+</html>

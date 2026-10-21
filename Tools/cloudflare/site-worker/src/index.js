@@ -1,6 +1,7 @@
-// soroka-site: https://soroka.ilyagrshn.com/download serves the latest DMG straight from the soroka-tail bucket.
-// The latest version is read from appcast.xml (the Sparkle feed Tools/publish.sh uploads last), so a new release is
-// live here the moment it is published. No redirect: the file comes from this URL under its own name.
+// soroka-site: the landing (public/, served as static assets) and https://soroka.ilyagrshn.com/download, which serves
+// the latest DMG straight from the soroka-tail bucket. The latest version is read from appcast.xml (the Sparkle feed
+// Tools/publish.sh uploads last), so a new release is live here the moment it is published. No redirect: the file
+// comes from this URL under its own name.
 
 export default {
   async fetch(request, env) {
@@ -8,9 +9,9 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
+    if (url.pathname === "/" || url.pathname === "/en/") return page(request, env);
     const path = url.pathname.replace(/\/+$/, "") || "/";
-    if (path === "/") return Response.redirect(`${url.origin}/download`, 302);
-    if (path !== "/download" && path !== "/download/beta") return new Response("Not found", { status: 404 });
+    if (path !== "/download" && path !== "/download/beta") return env.ASSETS.fetch(request);
 
     const feed = await env.TAIL.get("appcast.xml");
     if (!feed) return new Response("No release yet", { status: 503 });
@@ -31,6 +32,8 @@ export default {
       // The name behind /download changes with each release; the DMG itself never does.
       "Cache-Control": "public, max-age=300",
       "X-Soroka-Version": latest.shortVersion,
+      // The file is not a page: kept out of search results.
+      "X-Robots-Tag": "noindex",
       ETag: object.httpEtag,
     });
     if (range && object.range) {
@@ -43,6 +46,21 @@ export default {
     return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
   },
 };
+
+// A landing page with the current version under the download button (#version, labelled by its data-label).
+async function page(request, env) {
+  const response = await env.ASSETS.fetch(request);
+  const feed = response.ok ? await env.TAIL.get("appcast.xml") : null;
+  const version = feed && latestItem(await feed.text(), false)?.shortVersion;
+  if (!version) return response;
+  return new HTMLRewriter()
+    .on("#version", {
+      element(el) {
+        el.setInnerContent(`${el.getAttribute("data-label") ?? "Version"}\u00A0${version}`);
+      },
+    })
+    .transform(response);
+}
 
 // Highest sparkle:version among the feed's items; beta-channel items only when `includeBeta`.
 function latestItem(xml, includeBeta) {

@@ -1,7 +1,8 @@
-# soroka-site: friendly links on soroka.ilyagrshn.com, served from the public R2 bucket `soroka-tail` (DMGs + appcast).
+# soroka-site: soroka.ilyagrshn.com. The landing is static (public/: / Russian, /en/ English, with the onboarding's
+# sky shader and dictation); the Worker adds the current version to its pages and serves the DMGs from the public R2
+# bucket `soroka-tail` (DMGs + appcast).
 #   /download        latest stable DMG (from appcast.xml, so every Tools/publish.sh updates it automatically)
 #   /download/beta   latest DMG including the beta channel
-#   /                → /download
 # Deploy: npx wrangler@latest deploy   (from this directory)
 name = "soroka-site"
 main = "src/index.js"
@@ -12,3 +13,9 @@ routes = [{ pattern = "soroka.ilyagrshn.com", custom_domain = true }]
 [[r2_buckets]]
 binding = "TAIL"
 bucket_name = "soroka-tail"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# The pages get the version from the Worker; everything else in public/ is served as is.
+run_worker_first = ["/", "/en/", "/download", "/download/*"]
