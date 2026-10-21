@@ -9,8 +9,10 @@ import SwiftUI
 /// into, merged once under each other); its path, glow and the rotating color field are Core Animation layers animated with
 /// `CASpringAnimation`s, so all
 /// continuous motion (the gradient's rotation, the glow's breathing, the springs) runs in the render server: the app
-/// does no per-frame work, and nothing runs at all once the view is hidden. Words are SwiftUI (short transitions
-/// only). Coordinates are top-left based (`isFlipped`), shared by the layers (geometry-flipped root) and SwiftUI.
+/// does no per-frame work, and nothing runs at all once the view is hidden. The one exception is a `flowColumn`
+/// bubble's lines (`FlowLines`): each springs on its own and a display link rebuilds the outline from them while they
+/// move, so a new line grows out of its corner and two pieces melt where they meet. Words are SwiftUI (short
+/// transitions only). Coordinates are top-left based (`isFlipped`), shared by the layers (geometry-flipped root) and SwiftUI.
 @MainActor
 final class CaretOverlayView: NSView {
     enum Phase: Equatable { case hidden, caret, bubble }
@@ -46,7 +48,8 @@ final class CaretOverlayView: NSView {
     //   fill      (shape, translucent body; the halo tints it from below)
     //   rimClip   (mask: rimClipMask = the shape) ⊃ rimHost (mask: rimMask, the outline stroked at twice the rim's
     //             width, so its inner half shows: even on every corner; the whole caret) ⊃ rimField (rotating conic).
-    //             rimMask holds the two pieces' strokes, so a merging tail's own outline (the seam) can fade.
+    //             rimMask holds two strokes: the outline's two pieces, or for flowing lines the outline and the form
+    //             it is turning from (two pieces melting into one staircase, or coming apart), cross-fading.
     private let glowHost = CALayer()
     private let glowMask = CAShapeLayer()
     private let glowField = CAGradientLayer()
@@ -57,9 +60,15 @@ final class CaretOverlayView: NSView {
     private let rimMask = CALayer()
     private let rimFirst = CAShapeLayer()
     private let rimSecond = CAShapeLayer()
-    /// Drops the merged tail (drawn under the staircase while its seam fades) once the merge has settled.
-    private var mergeSettle: Task<Void, Never>?
     private let rimField = CAGradientLayer()
+    /// `flowColumn`: the bubble's lines, sprung one by one; the outline is built from them on each display frame
+    /// while they move (`drawLines`).
+    private var flowLines = FlowLines()
+    private var linesMode = false
+    /// Whether the drawn lines are one staircase; when that changes the rim cross-fades until `rimFadeEnd`.
+    private var linesMerged: Bool?
+    private var rimFadeEnd: CFTimeInterval = 0
+    private var displayLink: CADisplayLink?
     /// Clips the words to the shape (a clip-path): they open and close with the bubble and never show outside it.
     private let textMask = CAShapeLayer()
     private var fields: [CALayer] { [glowField, rimField] }
@@ -96,6 +105,11 @@ final class CaretOverlayView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { stopDisplayLink() }
+    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -213,6 +227,7 @@ final class CaretOverlayView: NSView {
 
     /// Shifts everything by `delta` without animation (the window was moved by `-delta` to keep the overlay on screen).
     func rebase(by delta: CGVector) {
+        flowLines.offset(dx: delta.dx, dy: delta.dy)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for field in fields {
@@ -227,7 +242,11 @@ final class CaretOverlayView: NSView {
             layer.removeAnimation(forKey: "path")
             layer.removeAnimation(forKey: "shadowPath")
         }
-        setPaths(shape, rim: currentRim)
+        if linesMode {
+            drawLines(at: CACurrentMediaTime())
+        } else {
+            setPaths(shape, rim: currentRim)
+        }
         CATransaction.commit()
         if let column = flowColumn { flowColumn = (column.lowerBound + delta.dx)...(column.upperBound + delta.dx) }
         caret = caret.offsetBy(dx: delta.dx, dy: delta.dy)
@@ -271,7 +290,11 @@ final class CaretOverlayView: NSView {
             apply(shape: caretShape, style: .caret, alpha: 1, motion: motion)
         } else {
             phase = .bubble
-            apply(shape: flowColumn != nil ? flowShape() : block(bubbleFrame(for: textSize)), style: .bubble, alpha: 1, motion: motion)
+            if flowColumn != nil {
+                applyLines(flowLineRects(), motion: motion)
+            } else {
+                apply(shape: block(bubbleFrame(for: textSize)), style: .bubble, alpha: 1, motion: motion)
+            }
         }
         placeText(animated: true)
     }
@@ -289,28 +312,26 @@ final class CaretOverlayView: NSView {
         return OverlayOutline(rect: aligned, radius: OverlayLayout.cornerRadius(for: aligned, lineHeight: text.lineHeight, metrics: metrics))
     }
 
-    /// `flowColumn`: the outline around each line of the words, as they wrap like the field's text: the first line and
-    /// the rest, merged once they stand under each other (`OverlayOutline`).
-    private func flowShape() -> OverlayOutline {
+    /// `flowColumn`: the rect around each line of the words, as they wrap like the field's text, keyed by the line's
+    /// index in the flow. An empty first line (no room for a word after the caret) has none: the bubble starts on the
+    /// next one.
+    private func flowLineRects() -> [(index: Int, rect: CGRect)] {
         let origin = textOrigin(for: textSize)
-        let lines = text.lines()
-        guard !lines.isEmpty else { return caretShape }
         let height = text.lineHeight
-        // Every line gets half the space between lines above and below it: lines meet halfway, and a line standing
-        // out of its neighbour keeps its text centered.
+        // Every line gets half the space between lines above and below it: lines meet halfway, so the outline is one
+        // piece, and a line standing out of its neighbour keeps its text centered.
         let pad = (x: metrics.paddingX, y: text.lineSpacing / 2)
-        // An empty first line (no room for a word after the caret) has no outline: the bubble starts on the next one.
-        let words = lines.filter { $0.maxX > $0.minX }
-        let rects = words.indices.map { i -> CGRect in
-            let line = words[i]
-            // Lines meet halfway between them, so the outline is one piece.
-            let top = origin.y + line.y - pad.y
-            let bottom = origin.y + line.y + height + pad.y
-            return CGRect(x: origin.x + line.minX - pad.x, y: top, width: line.maxX - line.minX + 2 * pad.x, height: bottom - top)
+        return text.lines().enumerated().compactMap { index, line in
+            guard line.maxX > line.minX else { return nil }
+            return (index, CGRect(x: origin.x + line.minX - pad.x, y: origin.y + line.y - pad.y,
+                                  width: line.maxX - line.minX + 2 * pad.x, height: height + 2 * pad.y))
         }
-        guard !rects.isEmpty else { return caretShape }
-        let lineRadius = (height + 2 * pad.y) / 2
-        return OverlayOutline(lines: rects, radius: min(metrics.multilineRadius, lineRadius), lineRadius: lineRadius)
+    }
+
+    /// Corner radius of a multi-line `flowColumn` outline, and of one line (a pill).
+    private var lineRadii: (radius: CGFloat, line: CGFloat) {
+        let line = (text.lineHeight + text.lineSpacing) / 2
+        return (min(metrics.multilineRadius, line), line)
     }
 
     private var layoutBounds: CGRect { allowedArea.isNull ? bounds : allowedArea.intersection(bounds) }
@@ -439,61 +460,36 @@ final class CaretOverlayView: NSView {
 
     private var glowStrength: Float = 0.85
 
+    /// The outline morphs corner to corner into `target`: the caret, a block bubble, a flowing bubble opening or
+    /// collapsing (from the outline its lines drew last).
     private func apply(shape target: OverlayOutline, style: Style, alpha: Float, motion: Motion?) {
-        let bounds = target.bounds
+        if linesMode { leaveLines() }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let path = target.path()
+        for layer in [glowMask, fill, textMask, rimClipMask] { animate(layer, "path", path, motion) }
+        animate(glowMask, "shadowPath", path, motion)
+        animate(rimFirst, "path", target.first.path(), motion)
+        animate(rimSecond, "path", target.second.path(), motion)
+        currentShape = target
+        applyStyle(bounds: target.bounds, style: style, alpha: alpha, motion: motion)
+        CATransaction.commit()
+    }
+
+    /// The glow, body and rim of the caret or the bubble (everything but the outline's path).
+    private func applyStyle(bounds: CGRect, style: Style, alpha: Float, motion: Motion?) {
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
         let bubble = style == .bubble
         // The caret is the rim at half its width (a solid bar), so a closing bubble condenses into it as an outline
         // instead of flashing a big gradient slab; the bubble keeps a hairline.
         let rim = bubble ? CGFloat(1.5) : metrics.caretWidth / 2 + 0.25
-        // Lines merging: the tail stays where it is under the growing staircase and only its seam fades, then it is
-        // dropped; coming apart, the tail is there at once and the staircase lets it go. Neither re-creates it.
-        let merging = motion != nil && target.merged && !currentShape.merged && currentShape.tail != nil
-        // Merged, but the tail not dropped yet (words keep coming while it settles): it stays until then.
-        let settling = target.merged && currentShape.merged && currentShape.tail != nil && currentShape.second == currentShape.tail
-        let parting = motion != nil && !target.merged && currentShape.merged && target.tail != nil
-        mergeSettle?.cancel()
-        if parting, let tail = target.tail {
-            var from = currentShape
-            from.second = tail
-            setPaths(from, rim: currentRim)
-            rimSecond.removeAnimation(forKey: "opacity")
-            rimSecond.opacity = 0
-        }
-        let shape = merging || settling ? target.withTail : target
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let path = shape.path()
-        for layer in [glowMask, fill, textMask, rimClipMask] { animate(layer, "path", path, motion) }
-        animate(glowMask, "shadowPath", path, motion)
-        animate(rimFirst, "path", shape.first.path(), motion)
-        animate(rimSecond, "path", shape.second.path(), motion)
         for stroke in [rimFirst, rimSecond] { animate(stroke, "lineWidth", 2 * rim, motion) }
-        if merging || parting {
-            animate(rimSecond, "opacity", Float(merging ? 0 : 1), .grow(reduceMotion), fade: true)
-        }
-        currentShape = shape
         currentRim = rim
         for field in fields { animate(field, "position", NSValue(point: center), motion) }
         animate(glowMask, "shadowRadius", CGFloat(bubble ? 14 : 6), motion)
         animate(glowHost, "opacity", alpha * (bubble ? glowStrength * 0.8 : glowStrength), motion, fade: true)
         animate(fill, "opacity", bubble ? alpha : Float(0), motion, fade: true)
         animate(rimHost, "opacity", alpha, motion, fade: true)
-        CATransaction.commit()
-
-        if merging || settling {
-            mergeSettle = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(450))
-                guard !Task.isCancelled, let self, self.currentShape.merged else { return }
-                // Hidden under the staircase by now: dropped without a trace.
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                self.setPaths(target, rim: self.currentRim)
-                self.rimSecond.opacity = 1
-                CATransaction.commit()
-            }
-        }
     }
 
     /// Model paths without animation (`rebase`, merging).
@@ -580,6 +576,118 @@ final class CaretOverlayView: NSView {
             field.removeAnimation(forKey: "breathe")
         }
     }
+}
+
+// MARK: - Flowing lines
+
+extension CaretOverlayView {
+    /// `flowColumn` bubble: each line springs to its rect (a new one out of its top-left corner, the first out of the
+    /// caret) and `drawLines` builds the outline from where they are on every display frame until they settle.
+    private func applyLines(_ lines: [(index: Int, rect: CGRect)], motion: Motion) {
+        let now = CACurrentMediaTime()
+        let opening = !linesMode
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if opening {
+            linesMode = true
+            flowLines.removeAll()
+            linesMerged = nil
+            rimFadeEnd = 0
+            // The paths are set frame by frame from here on.
+            for layer in [glowMask, fill, textMask, rimClipMask, rimFirst, rimSecond] { layer.removeAnimation(forKey: "path") }
+            glowMask.removeAnimation(forKey: "shadowPath")
+            for stroke in [rimFirst, rimSecond] { stroke.removeAnimation(forKey: "opacity") }
+            rimFirst.opacity = 1
+            rimSecond.opacity = 0
+        }
+        let spring = motion.spring.map { OverlaySpring(duration: $0.0, bounce: $0.1) }
+        flowLines.set(lines, spring: spring, at: now, opening: opening ? caretShape.first.top : nil)
+        let bounds = lines.dropFirst().reduce(lines.first?.rect ?? caretShape.bounds) { $0.union($1.rect) }
+        applyStyle(bounds: bounds, style: .bubble, alpha: 1, motion: motion)
+        drawLines(at: now)
+        CATransaction.commit()
+        startDisplayLink()
+    }
+
+    /// The outline from the lines where they are at `now`; while two pieces melt into one staircase (or come apart)
+    /// also the form it is turning from, the rim cross-fading between them and the body their union.
+    private func drawLines(at now: CFTimeInterval) {
+        let rects = flowLines.rects(at: now)
+        guard !rects.isEmpty else { return }
+        let radii = lineRadii
+        let natural = OverlayOutline(lines: rects, radius: radii.radius, lineRadius: radii.line)
+        let merged = rects.count > 1 && natural.merged
+        if let was = linesMerged, was != merged { startRimFade(at: now) }
+        linesMerged = merged
+        let previous = now < rimFadeEnd ? OverlayOutline(lines: rects, radius: radii.radius, lineRadius: radii.line, merged: !merged) : nil
+        let outline = natural.path()
+        let union = CGMutablePath()
+        union.addPath(outline)
+        if let previous { union.addPath(previous.path()) }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for layer in [glowMask, fill, textMask, rimClipMask] { layer.path = union }
+        glowMask.shadowPath = union
+        rimFirst.path = outline
+        rimSecond.path = previous?.path()
+        CATransaction.commit()
+        currentShape = natural
+    }
+
+    /// The lines became one staircase or two pieces: the new outline's rim fades in where they meet as the old one's
+    /// fades out. A fade still running the other way continues from where it is (the outlines swap layers).
+    private func startRimFade(at now: CFTimeInterval) {
+        let shown = rimFirst.presentation()?.opacity ?? rimFirst.opacity
+        let going = now < rimFadeEnd ? (rimSecond.presentation()?.opacity ?? rimSecond.opacity) : 0
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for stroke in [rimFirst, rimSecond] { stroke.removeAnimation(forKey: "opacity") }
+        rimFirst.opacity = going
+        rimSecond.opacity = shown
+        let fade = Motion.grow(reduceMotion)
+        animate(rimFirst, "opacity", Float(1), fade, fade: true)
+        animate(rimSecond, "opacity", Float(0), fade, fade: true)
+        CATransaction.commit()
+        rimFadeEnd = now + (fade.spring.map { $0.0 * 0.7 } ?? 0.2)
+    }
+
+    /// Back to morphing whole outlines: the outline drawn last, one piece per stroke again, is where it starts from.
+    private func leaveLines() {
+        drawLines(at: CACurrentMediaTime())
+        stopDisplayLink()
+        linesMode = false
+        flowLines.removeAll()
+        linesMerged = nil
+        rimFadeEnd = 0
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for stroke in [rimFirst, rimSecond] {
+            stroke.removeAnimation(forKey: "opacity")
+            stroke.opacity = 1
+        }
+        setPaths(currentShape, rim: currentRim)
+        CATransaction.commit()
+    }
+
+    private func startDisplayLink() {
+        guard displayLink == nil else { return }
+        let link = displayLink(target: self, selector: #selector(stepLines(_:)))
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+    }
+
+    private func stopDisplayLink() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func stepLines(_ link: CADisplayLink) {
+        let now = CACurrentMediaTime()
+        drawLines(at: now)
+        // Settled: the paths stay as they are, nothing runs per frame until the lines move again.
+        if !flowLines.isAnimating(at: now), now >= rimFadeEnd { stopDisplayLink() }
+    }
+
 }
 
 /// Layer-hosting view: we own its layer tree, AppKit never reorders or resizes our sublayers behind our back.

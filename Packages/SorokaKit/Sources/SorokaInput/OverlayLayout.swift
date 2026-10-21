@@ -234,19 +234,17 @@ public struct OverlayShape: Equatable, Sendable {
 /// Text that flows like its field is its first line (from the caret) and the lines below (from the column's start):
 /// once they stand under each other (overlapping by two corner radii) they are one staircase, the second piece shrunk
 /// to a point inside it; until then two shapes (a short line under the end of an indented one), not one with an empty
-/// stretch joining them. Every outline has the same structure, so a path animation morphs between any two.
+/// stretch joining them. Every outline has the same structure, so a path animation morphs between any two; flowing
+/// lines are rebuilt each frame from where they are (`FlowLines`), so going from apart to merged is a cross-fade where
+/// they meet, not a morph.
 public struct OverlayOutline: Equatable, Sendable {
     public var first: OverlayShape
     public var second: OverlayShape
-    /// The lines below the first one as their own shape (nil: a single line or rect); while `merged` it is part of
-    /// `first`, kept for morphing between apart and merged.
-    public var tail: OverlayShape?
     public var merged: Bool
 
-    public init(first: OverlayShape, second: OverlayShape, tail: OverlayShape? = nil, merged: Bool = false) {
+    public init(first: OverlayShape, second: OverlayShape, merged: Bool = false) {
         self.first = first
         self.second = second
-        self.tail = tail
         self.merged = merged
     }
 
@@ -255,8 +253,10 @@ public struct OverlayOutline: Equatable, Sendable {
         self.init(first: OverlayShape(rect: rect, radius: radius), second: Self.point(at: CGPoint(x: rect.midX, y: rect.midY)))
     }
 
-    /// Lines of text, top to bottom (see the type's description). `lineRadius`: a one-line piece's corners.
-    public init(lines input: [CGRect], radius: CGFloat, lineRadius: CGFloat) {
+    /// Lines of text, top to bottom (see the type's description). `lineRadius`: a one-line piece's corners. `merged`:
+    /// one staircase or two shapes regardless of how the lines stand (both drawn while one becomes the other); nil
+    /// decides by the overlap.
+    public init(lines input: [CGRect], radius: CGFloat, lineRadius: CGFloat, merged: Bool? = nil) {
         let lines = OverlayShape.snapped(input, within: radius)
         guard let head = lines.first else { self.init(rect: .zero, radius: radius); return }
         guard lines.count > 1 else { self.init(rect: head, radius: lineRadius); return }
@@ -264,11 +264,11 @@ public struct OverlayOutline: Equatable, Sendable {
         let tail = OverlayShape(lines: rest, radius: radius, lineRadius: lineRadius)
         let center = CGPoint(x: tail.bounds.midX, y: tail.bounds.midY)
         let overlap = min(head.maxX, tail.bounds.maxX) - max(head.minX, tail.bounds.minX)
-        if overlap >= 2 * radius {
+        if merged ?? (overlap >= 2 * radius) {
             self.init(first: OverlayShape(lines: lines, radius: radius, lineRadius: lineRadius), second: Self.point(at: center),
-                      tail: tail, merged: true)
+                      merged: true)
         } else {
-            self.init(first: OverlayShape(rect: head, radius: lineRadius), second: tail, tail: tail)
+            self.init(first: OverlayShape(rect: head, radius: lineRadius), second: tail)
         }
     }
 
@@ -277,15 +277,7 @@ public struct OverlayOutline: Equatable, Sendable {
     }
 
     public func offsetBy(dx: CGFloat, dy: CGFloat) -> Self {
-        Self(first: first.offsetBy(dx: dx, dy: dy), second: second.offsetBy(dx: dx, dy: dy),
-             tail: tail?.offsetBy(dx: dx, dy: dy), merged: merged)
-    }
-
-    /// Merged, but with the tail still drawn as its own piece (under the staircase): the moment of merging, before the
-    /// tail's own outline has faded.
-    public var withTail: Self {
-        guard let tail else { return self }
-        return Self(first: first, second: tail, tail: tail, merged: merged)
+        Self(first: first.offsetBy(dx: dx, dy: dy), second: second.offsetBy(dx: dx, dy: dy), merged: merged)
     }
 
     /// Both pieces (filled with the nonzero rule: they may overlap).
