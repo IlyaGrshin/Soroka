@@ -12,7 +12,7 @@ let SCRIPT = [];
 let REVISION = "";
 const PACE = [210, 170, 260, 190, 230, 160, 280, 200];
 /** The landing plays the onboarding's script faster (its pauses, not its springs): a page is read at a glance. */
-const TEMPO = 0.6;
+const TEMPO = 0.45;
 const words = (text) => text.split(" ").filter(Boolean);
 
 // MARK: - Metrics (DemoStage.Layout.welcome, OverlayLayout.Metrics)
