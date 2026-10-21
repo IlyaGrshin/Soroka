@@ -8,6 +8,7 @@ import Testing
 @Suite struct MicDeviceTests {
     static let builtIn = MicDeviceSignature(device: 85, sampleRate: 48_000)
     static let airPods = MicDeviceSignature(device: 120, sampleRate: 24_000)
+    static let headset = MicDeviceSignature(device: 130, sampleRate: 24_000, bluetooth: true)
 
     // MARK: MicDevicePlan
 
@@ -183,8 +184,79 @@ import Testing
         try mic.warmUp()
         rig.device = Self.airPods
         for _ in 0..<5 { mic.deviceChanged(build: nil) }
-        try await Task.sleep(for: .milliseconds(300))
+        try await Self.waitUntil { rig.inputs.count >= 2 }
+        try await Task.sleep(for: .milliseconds(100)) // a second reconcile would have rebuilt again by now
         #expect(rig.inputs.count == 2)
+    }
+
+    @Test func preferBuiltInRecordsFromTheMacWhileAHeadsetIsTheDefault() async throws {
+        let rig = Rig()
+        rig.device = Self.headset
+        let mic = rig.source()
+        try mic.warmUp()
+        #expect(rig.inputs[0].context.device == Self.headset.device)
+        mic.preferBuiltIn = true
+        mic.reconcileNow()
+        #expect(rig.inputs.count == 2)
+        #expect(rig.inputs[1].context.device == Self.builtIn.device)
+        // Back to the system's choice: the headset again.
+        mic.preferBuiltIn = false
+        let stream = try await mic.startCapture()
+        #expect(rig.inputs.last?.context.device == Self.headset.device)
+        await mic.stopCapture()
+        for await _ in stream {}
+    }
+
+    // MARK: Silent input
+
+    @Test func silentCaptureRebuildsTheInputAndContinues() async throws {
+        let rig = Rig(silenceTimeout: .milliseconds(20))
+        let mic = rig.source()
+        let reported = Mutex(false)
+        mic.onNoInput = { reported.withLock { $0 = true } }
+        let stream = try await mic.startCapture()
+        let collected = Task { await Self.collect(stream) }
+        try await Self.waitUntil { rig.inputs.count == 2 }
+        #expect(rig.inputs[0].tornDown)
+        #expect(rig.inputs[1].isRunning)
+        rig.inputs[1].write(count: 800, value: 0.5)
+        try await Self.waitUntil { rig.inputs[1].ring.totalWritten > 0 }
+        try await Task.sleep(for: .milliseconds(60)) // past the second check: the new input has audio
+        await mic.stopCapture()
+        #expect(await collected.value.flatMap(\.samples).count == 800)
+        #expect(!reported.withLock { $0 })
+        #expect(rig.inputs.count == 2)
+    }
+
+    @Test func stillSilentAfterRebuildIsReportedOnce() async throws {
+        let rig = Rig(silenceTimeout: .milliseconds(20))
+        let mic = rig.source()
+        let reports = Mutex(0)
+        mic.onNoInput = { reports.withLock { $0 += 1 } }
+        let stream = try await mic.startCapture()
+        try await Self.waitUntil { reports.withLock { $0 } == 1 }
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(reports.withLock { $0 } == 1)
+        #expect(rig.inputs.count == 2) // one rebuild, no loop
+        await mic.stopCapture()
+        for await _ in stream {}
+    }
+
+    @Test func captureWithAudioKeepsItsInput() async throws {
+        let rig = Rig(silenceTimeout: .milliseconds(20))
+        let mic = rig.source()
+        let stream = try await mic.startCapture()
+        rig.inputs[0].write(count: 160, value: 0.1)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(rig.inputs.count == 1)
+        await mic.stopCapture()
+        for await _ in stream {}
+    }
+
+    /// Polls `condition` (every 5 ms, up to 5 s) instead of asserting on wall-clock timing.
+    static func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<1_000 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(condition())
     }
 
     static func collect(_ stream: AsyncStream<AudioChunk>) async -> [AudioChunk] {
@@ -202,8 +274,12 @@ private final class Rig: @unchecked Sendable {
     private var _failStart = false
     private var _rate: Double = 16_000
     let debounce: Duration
+    let silenceTimeout: Duration
 
-    init(debounce: Duration = .seconds(60)) { self.debounce = debounce }
+    init(debounce: Duration = .seconds(60), silenceTimeout: Duration = .seconds(60)) {
+        self.debounce = debounce
+        self.silenceTimeout = silenceTimeout
+    }
 
     var device: MicDeviceSignature? {
         get { lock.withLock { _device } }
@@ -227,9 +303,13 @@ private final class Rig: @unchecked Sendable {
                 lock.withLock { _inputs.append(input) }
                 return input
             },
-            currentDevice: { [self] in device },
+            // The built-in microphone instead of a Bluetooth default, like `MicHAL.currentSignature(preferBuiltIn:)`.
+            currentDevice: { [self] preferBuiltIn in
+                preferBuiltIn && device?.bluetooth == true ? MicDeviceTests.builtIn : device
+            },
             watchDefaultInput: { _ in nil },
-            debounce: debounce)
+            debounce: debounce,
+            silenceTimeout: silenceTimeout)
         return MicSource(preRollSeconds: 0, pollInterval: .milliseconds(2), hardware: hardware)
     }
 }
@@ -237,7 +317,7 @@ private final class Rig: @unchecked Sendable {
 private final class FakeInput: MicInput, @unchecked Sendable {
     let ring: AudioRingBuffer
     let sampleRate: Double
-    private let context: MicInputContext
+    let context: MicInputContext
     private unowned let rig: Rig
     private(set) var isRunning = false
     private(set) var tornDown = false

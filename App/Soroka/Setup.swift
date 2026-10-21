@@ -32,6 +32,11 @@ enum SettingsKey {
     static let dictationKey = "dictationKey"
     /// The user confirmed "Press 🌐 key to → Do Nothing" when the preference can't be read.
     static let fnKeyConfirmed = "fnKeyConfirmed"
+    /// Turn other apps' sound down while the dictation key is held (default on).
+    static let duckOutput = "duckOutput"
+    /// Record from the Mac's own microphone while Bluetooth headphones are the input (default on): the music in them
+    /// keeps its quality and dictation starts at once (`MicSource.preferBuiltIn`).
+    static let micPreferBuiltIn = "micPreferBuiltIn"
     /// Microphone between dictations: `MicKeepWarm` raw value.
     static let micKeepWarm = "micKeepWarm"
     /// Dictated text keeps its punctuation (default on; off: `TextStyle.punctuation`).
@@ -68,6 +73,8 @@ enum SettingsKey {
     static let onboardingDebugStep = "onboardingDebugStep"
     static let overlayDemo = "overlayDemo"
     static let overlayDemoInsert = "overlayDemoInsert"
+    /// `-debugOpenOverlayDemo 1`: the overlay demo window opens at launch.
+    static let debugOpenOverlayDemo = "debugOpenOverlayDemo"
     #endif
 
     /// The registered defaults (`registerDefaults`). `@AppStorage` initial values use the same constants, so each
@@ -78,6 +85,8 @@ enum SettingsKey {
         static let punctuation = true
         static let capitalization = true
         static let liveInsertion = true
+        static let duckOutput = true
+        static let micPreferBuiltIn = true
         static let turnDetection = false
         static let turnThreshold = 0.7
         static let turnTextCue = false
@@ -96,6 +105,8 @@ enum SettingsKey {
             punctuation: Default.punctuation,
             capitalization: Default.capitalization,
             liveInsertion: Default.liveInsertion,
+            duckOutput: Default.duckOutput,
+            micPreferBuiltIn: Default.micPreferBuiltIn,
             turnDetection: Default.turnDetection,
             turnThreshold: Float(Default.turnThreshold),
             turnTextCue: Default.turnTextCue,
@@ -141,6 +152,16 @@ extension DictationKey: Identifiable {
     static var current: DictationKey {
         UserDefaults.standard.string(forKey: SettingsKey.dictationKey).flatMap(Self.init(rawValue:)) ?? .fn
     }
+}
+
+/// Parts of the app that ship. Calls (recording, live captions, call detection, the archive) stay in Soroka Dev until
+/// they are good enough (2026-10-21): Release shows nothing of them and starts none of their work.
+enum Features {
+    #if DEBUG
+    static let calls = true
+    #else
+    static let calls = false
+    #endif
 }
 
 /// One honest sentence per permission: what Soroka uses it for and what it never does. Release shows only the system

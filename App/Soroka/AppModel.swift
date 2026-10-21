@@ -31,6 +31,8 @@ final class AppModel {
             startingSince = phase == .starting ? .now : nil
             // Held from the key press (`handle(.pressed)`) until the text is in; released by any other phase.
             if phase != .listening, phase != .processing { activity.release() }
+            // Sound comes back as soon as the key is up (or the dictation ends any other way).
+            if phase != .listening { ducker.restore() }
         }
     }
     /// When the recognizer started loading (`phase == .starting`): the menu shows the elapsed time / ETA.
@@ -70,6 +72,8 @@ final class AppModel {
     private var insertedViaPasteboard = false
 
     private let mic = MicSource()
+    /// Turns music and videos down while the key is held (Settings → Диктовка).
+    private let ducker = OutputDucker()
     /// No App Nap / timer coalescing while a dictation runs (key down → text inserted); nothing while idle.
     private let activity = ActivityAssertion(options: ActivityAssertion.dictation, reason: "Dictation")
     /// The previous key press (or launch): a press after `idleGap` also records `dictation.hotkey_after_idle_ms`.
@@ -103,6 +107,10 @@ final class AppModel {
     private var livePacing = LiveInsertionPacing()
     /// Developer tools: text inserted in the current dictation (Debug dataset capture only; never logged).
     private var devInserted = ""
+    /// The key is held before dictation works: the overlay says what it waits for (`waitNotice`).
+    private var waitNoticeShown = false
+    /// The microphone delivered nothing in this dictation: the overlay says so instead of dictated text.
+    private var noInputShown = false
 
     var menuBarSymbol: String {
         switch phase {
@@ -189,7 +197,7 @@ final class AppModel {
     private func applyDictationKey() {
         refreshPermissions()
         if setupMissing {
-            hotkey.stop()
+            if permissionsMissing { hotkey.stop() } else { listenBeforeReady() }
             if phase == .ready { phase = .needsSetup }
         } else if pipeline != nil {
             resumeHotkey()
@@ -222,9 +230,11 @@ final class AppModel {
         refreshPermissions()
         guard !setupMissing else {
             phase = .needsSetup
+            listenBeforeReady() // models still downloading: a press says so
             return
         }
         phase = .starting
+        listenBeforeReady()
         do {
             let engine = try makeEngine()
             try await engine.prepare()
@@ -233,6 +243,8 @@ final class AppModel {
             await updateBias()
             modelDescription = engine.descriptor.variantKey
             mic.keepWarm = MicKeepWarm.current.duration
+            mic.preferBuiltIn = UserDefaults.standard.bool(forKey: SettingsKey.micPreferBuiltIn)
+            mic.onNoInput = { [weak self] in Task { @MainActor in self?.showNoInput() } }
             try mic.warmUp()
             let vad = try await Routing.makeVAD()
             // Smart Turn (Settings → Диктовка) is attached once its model is ready: its first Neural Engine
@@ -269,6 +281,7 @@ final class AppModel {
         let languages = Set(ModelLocator.installedLanguages.compactMap(RouteLanguage.init(rawValue:)))
         let items = PreparationOrder.background(dictation: dictationRoute?.language ?? .ru, languages: languages,
                                                 turnDetection: turnDetection)
+            .filter { Features.calls || ($0.task != .captions && $0.task != .speakersLive) } // call-only models
         let dictationFiles = Set(dictationRoute?.choice.files ?? [])
         var seen = Set<URL>()
         let requests = items.compactMap { item -> ModelPrewarmRequest? in
@@ -421,6 +434,43 @@ final class AppModel {
         refreshPermissions()
     }
 
+    /// Listens to the key before the recognizer is ready, so a press explains the wait instead of doing nothing.
+    private func listenBeforeReady() {
+        guard !permissionsMissing else { return }
+        try? hotkey.start(key: dictationKey) // a failure shows up again in `load` once the engine is up
+        if hotkeyTask == nil { listenForHotkey() }
+    }
+
+    /// Overlay text for a press while dictation can't work yet: models downloading or being prepared.
+    private func waitNotice() -> String? {
+        let reading = SetupProgress.shared.reading(model: self, at: .now)
+        let eta = ApproxDuration.text(reading?.remaining ?? 0)
+        switch reading?.stage {
+        case .downloading?, .unpacking?:
+            return String(localized: "Скачиваю модели, диктовка заработает через \(eta)",
+                          comment: "Overlay at the caret when the dictation key is pressed during the model download; «≈ 2 min»")
+        case .paused?, .downloadFailed?:
+            return String(localized: "Модели не скачаны. Откройте меню Soroka.",
+                          comment: "Overlay at the caret when the dictation key is pressed and the download is paused or failed")
+        case .preparing? where reading?.overdue == true:
+            return String(localized: "Готовлю модели, это дольше обычного…",
+                          comment: "Overlay at the caret when the dictation key is pressed during a slow model preparation")
+        case .preparing?:
+            return String(localized: "Готовлю модели, диктовка заработает через \(eta)",
+                          comment: "Overlay at the caret when the dictation key is pressed during model preparation; «≈ 40 s»")
+        default:
+            return phase == .starting ? phase.title : nil
+        }
+    }
+
+    /// The microphone stays silent even after `MicSource` rebuilt its input (seen with AirPods).
+    private func showNoInput() {
+        guard phase == .listening else { return }
+        noInputShown = true
+        overlay.update(stable: "", volatile: String(localized: "Микрофон не передаёт звук. Выберите другой вход в Системных настройках → Звук.",
+                                                    comment: "Overlay at the caret when the microphone delivers no audio during dictation"))
+    }
+
     private func listenForHotkey() {
         hotkeyTask = Task { [weak self] in
             guard let events = self?.hotkey.events else { return }
@@ -460,8 +510,25 @@ final class AppModel {
         return style
     }
 
+    /// Before dictation works a press shows `waitNotice` until the release. Returns true when it handled `event`.
+    private func handleBeforeReady(_ event: HotkeyEvent) -> Bool {
+        let pressed = if case .pressed = event { true } else { false }
+        if waitNoticeShown, !pressed {
+            // Released (or chorded) after the wait notice: no dictation was started, even if the engine is up now.
+            waitNoticeShown = false
+            overlay.cancel()
+            return true
+        }
+        guard pipeline == nil else { return false }
+        if pressed, let notice = waitNotice() {
+            waitNoticeShown = true
+            overlay.begin(notice: notice)
+        }
+        return true
+    }
+
     private func handle(_ event: HotkeyEvent) async {
-        guard let pipeline else { return }
+        guard !handleBeforeReady(event), let pipeline else { return }
         switch event {
         case let .pressed(eventTime, callbackTime):
             log.info("dictation key down (phase \(String(describing: self.phase), privacy: .public))")
@@ -482,6 +549,7 @@ final class AppModel {
             trace.mark(.hotkeyCallback, at: callbackTime)
             pressTrace = trace
             insertedViaPasteboard = false
+            noInputShown = false
             let options = dictationOptions()
             await pipeline.setOptions(options)
             do {
@@ -489,6 +557,7 @@ final class AppModel {
                 let inserter = inserter
                 let overlay = overlay
                 overlay.begin()
+                if UserDefaults.standard.bool(forKey: SettingsKey.duckOutput) { ducker.duck() }
                 // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
                 // field while the key is held; each segment's commit inserts only the rest (same final text).
                 let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials
@@ -506,11 +575,15 @@ final class AppModel {
                                                      style: style)
                     /// The newest partial (overlay text for a chunk that goes in after the previous segment's commit).
                     var lastPartial: DictationPartial?
+                    /// Chat style: the last sentence's period stays out of the field.
+                    var periodHold = FinalPeriodHold(enabled: style.dropsFinalPeriod)
                     // Onboarding "try it": Soroka itself is the field.
                     @MainActor func tryIt() -> Bool { self.tryItActive && NSApp.isActive }
                     @MainActor func preceding() -> String? { tryIt() ? String(self.tryItText.suffix(64)) : inserter.precedingText() }
                     /// `method`: 0 Accessibility, 1 pasteboard, 2 in-app.
-                    @MainActor func put(_ text: String) async -> (method: Int, at: Timestamp) {
+                    @MainActor func put(_ intended: String) async -> (method: Int, at: Timestamp) {
+                        let text = periodHold.insert(intended)
+                        guard !text.isEmpty else { return (2, .now()) } // only a period, held
                         if tryIt() {
                             self.tryItText += text
                             return (2, .now())
@@ -528,7 +601,9 @@ final class AppModel {
                             switch step {
                             case .insert(let text):
                                 last = await put(text)
-                            case let .correct(inserted, final, fallback):
+                            case let .correct(intendedInserted, intendedFinal, fallback):
+                                let held = periodHold
+                                let (inserted, final) = periodHold.correct(inserted: intendedInserted, final: intendedFinal)
                                 var fixed = false
                                 if tryIt() {
                                     if self.tryItText.hasSuffix(inserted) {
@@ -543,7 +618,12 @@ final class AppModel {
                                 }
                                 DevTools.shared.liveDivergence(segment, corrected: fixed)
                                 PerfRecorder.shared.record("dictation.live_divergence_corrected", fixed ? 1 : 0)
-                                if fixed { last = (0, .now()) } else if !fallback.isEmpty { last = await put(fallback) }
+                                if fixed {
+                                    last = (0, .now())
+                                } else {
+                                    periodHold = held // nothing changed in the field
+                                    if !fallback.isEmpty { last = await put(fallback) }
+                                }
                             }
                         }
                         return last
@@ -611,6 +691,7 @@ final class AppModel {
                     // Cancelled: the dictation failed. Nothing more goes into the field (not even into the next dictation's).
                     if Task.isCancelled { return lastInserted }
                     if let landed = await perform(cursor.finish(), segment: cursor.segment) { lastInserted = landed.at }
+                    periodHold.finish()
                     if liveEnabled {
                         PerfRecorder.shared.record("dictation.live_chunks", Double(cursor.chunks))
                         PerfRecorder.shared.record("dictation.live_divergences", Double(cursor.divergences))
@@ -636,6 +717,7 @@ final class AppModel {
         case let .released(eventTime, _):
             guard phase == .listening else { return }
             phase = .processing
+            if noInputShown { overlay.cancel() } // the notice is not text: it must not pour into the caret
             var release = TraceContext()
             release.mark(.hotkeyUp, at: eventTime)
             DevTools.shared.fnReleased(at: eventTime)
@@ -652,7 +734,7 @@ final class AppModel {
                 if last != nil { corrections.inserted(viaPasteboard: insertedViaPasteboard) } else { corrections.discard() }
                 PerfRecorder.shared.record(trace)
                 PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
-                lastText = textStyle().apply(vocabulary.replacements.apply(result.text))
+                lastText = textStyle().applyToWhole(vocabulary.replacements.apply(result.text))
                 lastLatencyMs = trace.milliseconds(.endToEnd)
                 metrics = PerfRecorder.shared.snapshot()
                 DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,
@@ -721,6 +803,11 @@ final class AppModel {
         }.value
         vocabulary.rejected = rejected
         vocabulary.activeCount = phrases.count - rejected.filter(phrases.contains).count
+    }
+
+    /// Settings → Диктовка: the built-in microphone while headphones are connected.
+    func applyMicPreference() {
+        mic.preferBuiltIn = UserDefaults.standard.bool(forKey: SettingsKey.micPreferBuiltIn)
     }
 
     /// Settings → Диктовка → Микрофон.

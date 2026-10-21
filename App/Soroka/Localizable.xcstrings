@@ -974,6 +974,190 @@
         }
       }
     },
+    "Готовлю модели, диктовка заработает через %@" : {
+      "comment" : "Overlay at the caret when the dictation key is pressed during model preparation; «≈ 40 s»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing models, dictation will work in %@"
+          }
+        }
+      }
+    },
+    "Готовлю модели, это дольше обычного…" : {
+      "comment" : "Overlay at the caret when the dictation key is pressed during a slow model preparation",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing models, taking longer than usual…"
+          }
+        }
+      }
+    },
+    "Модели не скачаны. Откройте меню Soroka." : {
+      "comment" : "Overlay at the caret when the dictation key is pressed and the download is paused or failed",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Models aren't downloaded. Open the Soroka menu."
+          }
+        }
+      }
+    },
+    "Скачиваю модели, диктовка заработает через %@" : {
+      "comment" : "Overlay at the caret when the dictation key is pressed during the model download; «≈ 2 min»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading models, dictation will work in %@"
+          }
+        }
+      }
+    },
+    "Микрофон не передаёт звук. Выберите другой вход в Системных настройках → Звук." : {
+      "comment" : "Overlay at the caret when the microphone delivers no audio during dictation",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone isn't sending any sound. Choose another input in System Settings → Sound."
+          }
+        }
+      }
+    },
+    "Приглушать звук во время диктовки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lower other sound while dictating"
+          }
+        }
+      }
+    },
+    "Встроенный микрофон, если подключены наушники" : {
+      "comment" : "Settings toggle: record dictation from the Mac's microphone while Bluetooth headphones are connected",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use built-in microphone with headphones"
+          }
+        }
+      }
+    },
+    "Выберите языки диктовки. Модели скачаются один раз и дальше работают без сети." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the languages for dictation. The models download once and then work offline."
+          }
+        }
+      }
+    },
+    "Скачается %@ вместе с моделями пауз в речи." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ will download, including the speech pause models."
+          }
+        }
+      }
+    },
+    "Привет! Это Сорока, диктовка прямо у курсора." : {
+      "comment" : "Dictation demo, sentence 1",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hi! This is Soroka, dictation right at your cursor."
+          }
+        }
+      }
+    },
+    "Слова появляются по одному и перетекают в поле, когда фраза готова." : {
+      "comment" : "Dictation demo, sentence 2",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Words appear one by one and flow into the field when the phrase is done."
+          }
+        }
+      }
+    },
+    "Отпустите клавишу, и всё соберётся обратно в курсор." : {
+      "comment" : "Dictation demo, sentence 3",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let go of the key, and it all folds back into the cursor."
+          }
+        }
+      }
+    },
+    "Сорок" : {
+      "comment" : "Dictation demo: a misheard first guess for «Сорока» in sentence 1, corrected a moment later",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorok"
+          }
+        }
+      }
+    },
+    "Пример диктовки: слова появляются у курсора и переходят в текст" : {
+      "comment" : "Onboarding demo, VoiceOver",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation example: words appear at the cursor and go into the text"
+          }
+        }
+      }
+    },
+    "Привет! Это Сорока, диктовка, которая следует прямо за курсором." : {
+      "comment" : "Onboarding greeting, sentence 1 (dictated on the first page)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hi! This is Soroka, dictation that follows right behind your cursor."
+          }
+        }
+      }
+    },
+    "Аккаунт не нужен: распознавание идёт прямо на этом Mac." : {
+      "comment" : "Onboarding greeting, sentence 2",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No account needed: recognition runs right on this Mac."
+          }
+        }
+      }
+    },
+    "Интернет тоже не нужен, достаточно один раз скачать модели." : {
+      "comment" : "Onboarding greeting, sentence 3",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No internet needed either, just download the models once."
+          }
+        }
+      }
+    },
     "Готовлю модели…" : {
       "comment" : "Dictation status",
       "localizations" : {
@@ -1323,6 +1507,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record Call · %@"
+          }
+        }
+      }
+    },
+    "Записать" : {
+      "comment" : "Menu bar: a menu of apps whose sound to record",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record"
           }
         }
       }

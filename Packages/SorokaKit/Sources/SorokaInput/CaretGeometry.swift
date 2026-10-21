@@ -19,6 +19,19 @@ public enum CaretGeometry {
         CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }
 
+    /// Narrowest field frame trusted as the bubble's horizontal bounds (a narrower one is a button or a wrong element).
+    public static let minFieldWidth: CGFloat = 120
+
+    /// The focused field's frame as the area the bubble keeps to horizontally, or nil when it doesn't look like the
+    /// field the caret is in: too narrow, or the caret outside it (Accessibility frames in Electron and browsers are
+    /// often off). Any coordinate space, as long as both rects share it.
+    public static func fieldBounds(frame: CGRect, caret: CGRect) -> CGRect? {
+        guard frame.width >= minFieldWidth, frame.height >= caret.height / 2,
+              caret.minX >= frame.minX - 2, caret.minX <= frame.maxX + 2,
+              caret.midY >= frame.minY - caret.height, caret.midY <= frame.maxY + caret.height else { return nil }
+        return frame
+    }
+
     /// AppKit global rect → Quartz/AX global rect (the conversion is its own inverse).
     public static func quartzRect(fromAppKit rect: CGRect, primaryHeight: CGFloat) -> CGRect {
         appKitRect(fromQuartz: rect, primaryHeight: primaryHeight)

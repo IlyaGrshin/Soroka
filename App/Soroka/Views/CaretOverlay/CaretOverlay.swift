@@ -15,6 +15,7 @@ import SorokaInput
 ///     overlay.update(stable:volatile:skipping:pouring:) // live insertion: stable words going into the field now
 ///     await overlay.finish { await insertTheRest() }    // Fn up
 ///     overlay.cancel()                                  // Fn chord / error
+///     overlay.begin(notice: status); overlay.cancel()  // Fn held before dictation works
 @MainActor
 final class CaretOverlay {
     /// Panel size: room for the widest bubble plus the glow, around the caret. Moved only if the caret leaves it.
@@ -26,6 +27,8 @@ final class CaretOverlay {
     private let panel: OverlayPanel
     private let view: CaretOverlayView
     private var location: CaretLocation?
+    /// Status shown in the bubble instead of dictated text (`begin(notice:)`).
+    private var notice: String?
     private var session = 0
     private var active = false
     private var trackTask: Task<Void, Never>?
@@ -61,7 +64,9 @@ final class CaretOverlay {
     // MARK: - API
 
     /// Shows the glowing caret at `location`, or at a freshly located caret.
-    func begin(at location: CaretLocation? = nil) {
+    /// `notice`: a status for the bubble (models still loading); no dictated text follows.
+    func begin(at location: CaretLocation? = nil, notice: String? = nil) {
+        self.notice = notice
         session += 1
         let session = session
         active = true
@@ -167,6 +172,10 @@ final class CaretOverlay {
         self.location = location
         anchorPanel(at: location.rect)
         view.show(caret: viewRect(location.rect), lineHeight: location.rect.height)
+        if let notice {
+            // Dimmed like words that may still change: a status, not text going into the field.
+            view.setText(notice, volatileCount: notice.split(whereSeparator: \.isWhitespace).count)
+        }
         panel.orderFrontRegardless()
         startTracking()
     }
@@ -191,10 +200,23 @@ final class CaretOverlay {
         updateAllowedArea(for: caret)
     }
 
+    /// The screen's visible frame, narrowed horizontally to the focused field when Accessibility gives a plausible one:
+    /// with no room right of the caret the bubble goes under the line inside the field instead of over its text or out
+    /// across the window. Vertically the screen (a one-line field has no room below it).
     private func updateAllowedArea(for caret: CGRect) {
         let point = CGPoint(x: caret.minX, y: caret.midY)
         let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
-        view.allowedArea = screen.map { viewRect($0.visibleFrame) } ?? .null
+        guard var area = screen?.visibleFrame else {
+            view.allowedArea = .null
+            return
+        }
+        if let field = location?.fieldFrame {
+            // The layout keeps its edge margin inside the area: widen by it, so the bubble may reach the field's edge.
+            let margin = view.metrics.edgeMargin
+            let minX = max(area.minX, field.minX - margin), maxX = min(area.maxX, field.maxX + margin)
+            if maxX - minX >= CaretGeometry.minFieldWidth { area = CGRect(x: minX, y: area.minY, width: maxX - minX, height: area.height) }
+        }
+        view.allowedArea = viewRect(area)
     }
 
     /// AppKit global rect → the view's top-left coordinates.
@@ -230,7 +252,7 @@ final class CaretOverlay {
         guard moved else { return }
         var target = viewRect(found.rect)
         let region = CGRect(origin: .zero, size: Self.regionSize)
-        let reach = CGRect(x: target.minX - OverlayLayout.Metrics().paddingX, y: target.minY,
+        let reach = CGRect(x: target.minX - OverlayLayout.Metrics().caretWidth / 2, y: target.minY,
                            width: OverlayLayout.Metrics().maxTextWidth + 40, height: target.height + 60)
         if OverlayLayout.needsReanchor(reach, in: region, margin: Self.glowMargin) {
             let old = panel.frame.origin

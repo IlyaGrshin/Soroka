@@ -2,7 +2,8 @@ import SorokaAudio
 import SorokaInput
 import SwiftUI
 
-/// Menu bar window: dictation status, the last dictation, quick toggles, call recording and navigation.
+/// Menu bar window: what is needed right now (dictation status, the last dictation, the call and its captions) and
+/// navigation; settings are in Settings.
 struct MenuBarView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -20,14 +21,20 @@ struct MenuBarView: View {
                 LastDictation(text: model.lastText, latencyMs: model.lastLatencyMs)
             }
             Divider()
-            CallSection()
-            Divider()
-            QuickToggles()
-            Divider()
+            if Features.calls {
+                CallSection()
+                Divider()
+            }
             HStack(spacing: 8) {
-                Button("Звонки", systemImage: "text.bubble") { open("calls") }
-                Button("Настройки", systemImage: "gearshape") { openSettings(); NSApp.activate() }
-                    .keyboardShortcut(",")
+                if Features.calls {
+                    Button { open("calls") } label: {
+                        Label("Звонки", systemImage: "text.bubble").frame(maxWidth: .infinity)
+                    }
+                }
+                Button { openSettings(); NSApp.activate() } label: {
+                    Label("Настройки", systemImage: "gearshape").frame(maxWidth: .infinity)
+                }
+                .keyboardShortcut(",")
                 #if DEBUG
                 if DevTools.shared.enabled {
                     // Dev-only: not localized.
@@ -41,7 +48,6 @@ struct MenuBarView: View {
                         .labelStyle(.iconOnly)
                         .help("Проверить обновления…")
                 }
-                Spacer()
                 Button("Выйти", systemImage: "power") { NSApplication.shared.terminate(nil) }
                     .labelStyle(.iconOnly)
                     .keyboardShortcut("q")
@@ -49,6 +55,7 @@ struct MenuBarView: View {
             }
             // The menu window is glass already: only the primary action gets a glass button.
             .buttonStyle(.bordered)
+            .controlSize(.large)
         }
         .padding(16)
         .frame(width: 330)
@@ -60,46 +67,49 @@ struct MenuBarView: View {
     }
 }
 
-/// App status: an animated symbol in a tinted circle, the phase and the hint.
+/// App status, centered and large: it is how the app is used («Удерживайте Fn и говорите»). An animated symbol in a
+/// tinted circle, the phase as the headline, the app's name under it.
 struct StatusHeader: View {
     let phase: AppModel.Phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 12) {
+        VStack(spacing: 8) {
             Image(systemName: phase.symbol)
-                .font(.title2)
+                .font(.system(size: 26))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(phase.tint)
                 .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating,
                               isActive: phase == .listening && !reduceMotion)
                 .symbolEffect(.pulse, options: .repeating, isActive: (phase == .processing || phase == .starting) && !reduceMotion)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 40, height: 40)
+                .frame(width: 56, height: 56)
                 .background(phase.tint.opacity(0.15), in: .circle)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Text(AppInfo.name).font(.headline)
-                    #if DEBUG
-                    Text(verbatim: "Dev")
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(.orange.opacity(0.2), in: .capsule)
-                        .foregroundStyle(.orange)
-                    #endif
-                }
-                Text(phase.title)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
-                if case .failed(let message) = phase {
-                    ErrorDetailsButton(details: message)
-                }
+                .accessibilityHidden(true) // the title below says the same
+            Text(phase.title)
+                .font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.opacity)
+            if case .failed(let message) = phase {
+                ErrorDetailsButton(details: message)
             }
-            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                Text(AppInfo.name)
+                #if DEBUG
+                Text(verbatim: "Dev")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(.orange.opacity(0.2), in: .capsule)
+                    .foregroundStyle(.orange)
+                #endif
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth, value: phase)
         .accessibilityElement(children: .contain)
     }
@@ -201,26 +211,6 @@ struct LastDictation: View {
     }
 }
 
-/// Settings used often enough to flip from the menu.
-struct QuickToggles: View {
-    @Environment(AppModel.self) private var model
-    @Environment(CallController.self) private var calls
-
-    var body: some View {
-        @Bindable var model = model
-        @Bindable var calls = calls
-        VStack(alignment: .leading, spacing: 8) {
-            toggle("Убирать слова-паразиты", "text.badge.minus", isOn: $model.removeFillers)
-            toggle("Показывать субтитры", "captions.bubble", isOn: $calls.captionsEnabled)
-            toggle("Записывать звонки автоматически", "record.circle", isOn: $calls.autoStart)
-        }
-    }
-
-    private func toggle(_ title: LocalizedStringKey, _ symbol: String, isOn: Binding<Bool>) -> some View {
-        MenuToggle(title: title, symbol: symbol, isOn: isOn)
-    }
-}
-
 /// A switch row: icon and title on the left, the switch at the trailing edge.
 struct MenuToggle: View {
     let title: LocalizedStringKey
@@ -239,6 +229,7 @@ struct MenuToggle: View {
         }
         .toggleStyle(.switch)
         .controlSize(.small)
+        .tint(.green) // as in Settings
     }
 }
 
@@ -278,7 +269,7 @@ struct CallSection: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Звонок").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             switch calls.phase {
             case .idle, .failed:
@@ -308,8 +299,8 @@ struct CallSection: View {
                     }
                     .foregroundStyle(.secondary)
                     // Anything that plays audio (a video, a webinar in the browser…): live captions only, or a recording.
-                    HStack {
-                        Menu("Субтитры к…", systemImage: "captions.bubble") {
+                    HStack(spacing: 8) {
+                        Menu {
                             let apps = Self.captureCandidates()
                             if apps.isEmpty { Text("Нет подходящих приложений") }
                             ForEach(apps, id: \.app) { item in
@@ -318,8 +309,11 @@ struct CallSection: View {
                                     Task { await calls.startCaptions(app) }
                                 }
                             }
+                        } label: {
+                            Label("Субтитры", systemImage: "captions.bubble").frame(maxWidth: .infinity)
                         }
-                        Menu("Записать…", systemImage: "record.circle") {
+                        .help("Субтитры к…")
+                        Menu {
                             let apps = Self.captureCandidates()
                             if apps.isEmpty { Text("Нет подходящих приложений") }
                             ForEach(apps, id: \.app) { item in
@@ -328,10 +322,14 @@ struct CallSection: View {
                                     Task { await calls.start(app) }
                                 }
                             }
+                        } label: {
+                            Label("Записать", systemImage: "record.circle").frame(maxWidth: .infinity)
                         }
+                        .help("Записать…")
                     }
                     .menuStyle(.button)
                     .buttonStyle(.bordered)
+                    .controlSize(.large)
                 }
                 if case .failed(let message) = calls.phase {
                     VStack(alignment: .leading, spacing: 2) {

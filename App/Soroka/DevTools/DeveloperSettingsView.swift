@@ -73,6 +73,7 @@ struct DeveloperSettingsView: View {
 
 struct DictationSettings: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(SettingsKey.dictationEngine) private var engine = SettingsKey.Default.dictationEngine
     @AppStorage(SettingsKey.turnDetection) private var turnDetection = SettingsKey.Default.turnDetection
     @AppStorage(SettingsKey.liveInsertion) private var liveInsertion = SettingsKey.Default.liveInsertion
@@ -104,6 +105,9 @@ struct DictationSettings: View {
             Section {
                 Toggle("Убирать «эээ» и слова-паразиты" as String, isOn: $model.removeFillers)
                 Toggle("Вставлять текст во время речи" as String, isOn: $liveInsertion)
+                LabeledContent("Вид у каретки" as String) {
+                    Button("Демо диктовки…" as String) { openWindow(id: "overlay-demo") }
+                }
             } header: {
                 Text(verbatim: "Текст")
             } footer: {

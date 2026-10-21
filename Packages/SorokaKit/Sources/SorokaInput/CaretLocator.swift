@@ -41,6 +41,21 @@ public struct CaretLocation: Sendable, Equatable {
     public var role: String?
     /// Password field: show no recognized text near it.
     public var isSecure: Bool
+    /// The focused field's frame (AppKit global coordinates) when it plausibly holds the caret
+    /// (`CaretGeometry.fieldBounds`): the bubble keeps inside it horizontally.
+    public var fieldFrame: CGRect?
+
+    public init(rect: CGRect, quartzRect: CGRect, method: CaretMethod, pid: pid_t?, bundleID: String?, role: String?,
+                isSecure: Bool, fieldFrame: CGRect? = nil) {
+        self.rect = rect
+        self.quartzRect = quartzRect
+        self.method = method
+        self.pid = pid
+        self.bundleID = bundleID
+        self.role = role
+        self.isSecure = isSecure
+        self.fieldFrame = fieldFrame
+    }
 }
 
 /// Locates the text caret of the focused field in any app, with a fallback chain:
@@ -146,9 +161,12 @@ public final class CaretLocator: Sendable {
         func finish(_ quartz: CGRect, _ method: CaretMethod, _ element: AXUIElement?) -> CaretLocation {
             let role = element.flatMap { $0.stringAttribute(kAXRoleAttribute) }
             let subrole = element.flatMap { $0.stringAttribute(kAXSubroleAttribute) }
+            // The field itself (a web area's frame is the page: wide, but still the column the text is in).
+            let field = element?.frame.flatMap { CaretGeometry.fieldBounds(frame: $0, caret: quartz) }
             return CaretLocation(rect: CaretGeometry.appKitRect(fromQuartz: quartz, primaryHeight: primaryHeight),
                                  quartzRect: quartz, method: method, pid: pid, bundleID: info?.bundleID, role: role,
-                                 isSecure: subrole == kAXSecureTextFieldSubrole as String || role == "AXSecureTextField")
+                                 isSecure: subrole == kAXSecureTextFieldSubrole as String || role == "AXSecureTextField",
+                                 fieldFrame: field.map { CaretGeometry.appKitRect(fromQuartz: $0, primaryHeight: primaryHeight) })
         }
 
         var focused = focusedElement(app: appElement, system: system, timeout: options.messagingTimeout)

@@ -14,19 +14,44 @@ final class OverlayTextModel {
         var volatile = false
     }
 
-    /// How removed words leave: a revision cross-fades in place, a commit flows left into the caret.
+    /// How removed words leave: a revision cross-fades in place, a commit flows into the caret.
     enum Exit { case revise, commit }
 
     private(set) var words: [Word] = []
     var exit: Exit = .revise
+    /// Where committed words flow: -1 left (back into the caret at the bubble's start), 1 right (to the caret at the
+    /// end of the inserted text, `CaretOverlayView.commit(toward:)`).
+    var commitDirection: CGFloat = -1
     /// Top-left of the text block.
     var origin: CGPoint = .zero
     var maxWidth: CGFloat = 420
+    /// Where the first line starts inside the block (text that flows like its field: the first line from the caret,
+    /// the next ones from the column's edge); 0: a plain block.
+    var firstIndent: CGFloat = 0
     var fontSize: CGFloat = 15
     var reduceMotion = false
 
     var font: NSFont { .systemFont(ofSize: fontSize, weight: .medium) }
     var lineHeight: CGFloat { ceil(font.ascender - font.descender + font.leading) }
+    /// Between words: a bubble's own airy spacing, or the font's real space when the words wrap like their field's.
+    var wordSpacing: CGFloat {
+        fieldSpacing ? (" " as NSString).size(withAttributes: [.font: font]).width : fontSize * 0.28
+    }
+    /// `wordSpacing` is the font's space (`CaretOverlayView.flowColumn`).
+    var fieldSpacing = false
+    /// Space between lines: 2 in a block bubble; with `flowColumn` the field's own line pitch minus a line, so the
+    /// bubble's lines sit on the field's.
+    var lineSpacing: CGFloat = 2
+
+    /// The shown words' lines as `WordFlow` lays them out, measured with the font (the bubble's outline is drawn
+    /// from them before SwiftUI reports): each line's start and end x and its top, in block coordinates.
+    func lines() -> [(minX: CGFloat, maxX: CGFloat, y: CGFloat)] {
+        // Unrounded, as the field lays them out: rounding each word up adds up and wraps a line a word early.
+        let widths = words.map { ($0.text as NSString).size(withAttributes: [.font: font]).width }
+        return WordFlow.lines(widths: widths, spacing: wordSpacing, maxWidth: maxWidth, firstIndent: firstIndent).enumerated().map {
+            (minX: $1.minX, maxX: $1.maxX, y: CGFloat($0) * (lineHeight + lineSpacing))
+        }
+    }
 
     /// Replaces the shown text; the last `volatileCount` words are drawn dimmed. `firstIndex`: position of the first
     /// word in the dictation's word sequence (words before it are already in the field), so the words left after a
@@ -59,7 +84,8 @@ struct OverlayTextView: View {
     let onSize: (CGSize) -> Void
 
     var body: some View {
-        WordFlow(spacing: model.fontSize * 0.28, lineSpacing: 2, maxWidth: model.maxWidth) {
+        WordFlow(spacing: model.wordSpacing, lineSpacing: model.lineSpacing, maxWidth: model.maxWidth,
+                 firstIndent: model.firstIndent) {
             ForEach(model.words) { word in
                 WordView(text: word.text, volatile: word.volatile, reduceMotion: model.reduceMotion)
                     .transition(transition(for: word))
@@ -70,6 +96,9 @@ struct OverlayTextView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
         .offset(x: model.origin.x, y: model.origin.y)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Positions are the view's own (the shapes are layers): a window's title bar safe area, when the overlay sits
+        // under it (onboarding's full-size content), must not push the words below the bubble.
+        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -87,7 +116,7 @@ struct OverlayTextView: View {
                                    identity: WordEffect())
                 .animation(.easeOut(duration: 0.18))
         case .commit:
-            AnyTransition.modifier(active: WordEffect(opacity: 0, x: -model.fontSize * 0.9, y: 0, scale: 0.82, blur: 1.5),
+            AnyTransition.modifier(active: WordEffect(opacity: 0, x: model.commitDirection * model.fontSize * 0.9, y: 0, scale: 0.82, blur: 1.5),
                                    identity: WordEffect())
                 .animation(.easeIn(duration: 0.22))
         }
@@ -100,11 +129,12 @@ private struct WordView: View {
     let text: String
     let volatile: Bool
     let reduceMotion: Bool
+    @Environment(\.colorScheme) private var colorScheme
     @State private var settled = false
 
     var body: some View {
         Text(text)
-            .foregroundStyle(settled ? AnyShapeStyle(volatile ? .secondary : .primary) : AnyShapeStyle(GlowPalette.textGradient))
+            .foregroundStyle(settled ? AnyShapeStyle(volatile ? .secondary : .primary) : AnyShapeStyle(GlowPalette.textGradient(dark: colorScheme == .dark)))
             .animation(.easeOut(duration: reduceMotion ? 0.01 : 0.25), value: volatile)
             .onAppear {
                 withAnimation(.easeOut(duration: reduceMotion ? 0.01 : 0.7).delay(reduceMotion ? 0 : 0.25)) { settled = true }
@@ -135,6 +165,33 @@ struct WordFlow: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
     var maxWidth: CGFloat?
+    /// The first line starts here; a first word that doesn't fit after it starts the next line (as the field wraps
+    /// it), leaving the first line empty.
+    var firstIndent: CGFloat = 0
+
+    /// Line extents for words of `widths` (the layout's own rule, for measuring without views); an empty first line
+    /// has `minX == maxX`.
+    static func lines(widths: [CGFloat], spacing: CGFloat, maxWidth: CGFloat, firstIndent: CGFloat) -> [(minX: CGFloat, maxX: CGFloat)] {
+        var lines: [(minX: CGFloat, maxX: CGFloat)] = []
+        var start = firstIndent, end = firstIndent, empty = true
+        for width in widths {
+            let x = empty ? start : end + spacing
+            if empty, lines.isEmpty, firstIndent > 0, x + width > maxWidth {
+                lines.append((start, start))
+                start = 0
+                end = width
+            } else if !empty, x + width > maxWidth {
+                lines.append((start, end))
+                start = 0
+                end = width
+            } else {
+                end = x + width
+            }
+            empty = false
+        }
+        if !empty { lines.append((start, end)) }
+        return lines
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let lines = arrange(subviews, limit: limit(proposal))
@@ -168,8 +225,14 @@ struct WordFlow: Layout {
         for index in subviews.indices {
             var size = subviews[index].sizeThatFits(.unspecified)
             if size.width > maxWidth { size = subviews[index].sizeThatFits(ProposedViewSize(width: maxWidth, height: nil)) }
-            let x = line.items.isEmpty ? 0 : line.width + spacing
-            if !line.items.isEmpty, x + size.width > maxWidth {
+            let x = line.items.isEmpty ? (lines.isEmpty ? firstIndent : 0) : line.width + spacing
+            if line.items.isEmpty, lines.isEmpty, firstIndent > 0, x + size.width > maxWidth {
+                // No room after the indent: an empty first line, the word starts the next one.
+                lines.append(Line(width: firstIndent, height: size.height, y: 0))
+                line = Line(y: size.height + lineSpacing)
+                line.items.append((index, 0, size))
+                line.width = size.width
+            } else if !line.items.isEmpty, x + size.width > maxWidth {
                 let y = line.y + line.height + lineSpacing
                 lines.append(line)
                 line = Line(y: y)
@@ -186,20 +249,47 @@ struct WordFlow: Layout {
     }
 }
 
-/// Colors of the Apple Intelligence / new Siri edge glow.
+/// The glow's colors: the caret and the bubble's rim, the halo, and the tint new words arrive in. The cool blues of
+/// the app's night sky (the onboarding and Settings background), as saturated and light as the Apple Intelligence
+/// palette was: no dim navy (greys out on white), no cyan (turns turquoise in the EDR lift and vanishes on white),
+/// no violet (reads warm against the sky).
 enum GlowPalette {
     static let colors: [NSColor] = [
-        NSColor(srgbRed: 0.737, green: 0.510, blue: 0.953, alpha: 1), // #BC82F3 lavender
-        NSColor(srgbRed: 0.961, green: 0.725, blue: 0.918, alpha: 1), // #F5B9EA pink
-        NSColor(srgbRed: 0.553, green: 0.624, blue: 1.000, alpha: 1), // #8D9FFF periwinkle
-        NSColor(srgbRed: 1.000, green: 0.404, blue: 0.471, alpha: 1), // #FF6778 coral
-        NSColor(srgbRed: 1.000, green: 0.729, blue: 0.443, alpha: 1), // #FFBA71 apricot
-        NSColor(srgbRed: 0.776, green: 0.525, blue: 1.000, alpha: 1), // #C686FF violet
+        NSColor(srgbRed: 0.24, green: 0.52, blue: 1.00, alpha: 1), // #3D85FF azure
+        NSColor(srgbRed: 0.55, green: 0.72, blue: 1.00, alpha: 1), // #8CB8FF moonlit blue
+        NSColor(srgbRed: 0.38, green: 0.50, blue: 1.00, alpha: 1), // #6180FF periwinkle
+        NSColor(srgbRed: 0.20, green: 0.38, blue: 1.00, alpha: 1), // #3361FF electric blue
+        NSColor(srgbRed: 0.36, green: 0.62, blue: 1.00, alpha: 1), // #5C9EFF cornflower
+        NSColor(srgbRed: 0.30, green: 0.44, blue: 1.00, alpha: 1), // #4D70FF royal blue
     ]
 
-    /// Closed loop for conic gradients (last stop = first, no seam).
-    static var conicColors: [CGColor] { (colors + [colors[0]]).map(\.cgColor) }
+    /// How much brighter than SDR white the glow may go on macOS 26+ (`conicColors`): a light lift that makes the
+    /// overlay read as above everything on an EDR-capable display, tamed further by `.constrainedHigh`.
+    static let headroom: Float = 1.6
 
-    static let textGradient = LinearGradient(colors: [Color(nsColor: colors[0]), Color(nsColor: colors[3]), Color(nsColor: colors[4])],
-                                             startPoint: .leading, endPoint: .trailing)
+    /// Closed loop for conic gradients (last stop = first, no seam). macOS 26+: lifted into EDR by `headroom`, for a
+    /// layer with `preferredDynamicRange` above standard.
+    static var conicColors: [CGColor] {
+        let loop = colors + [colors[0]]
+        guard #available(macOS 26, *), let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else {
+            return loop.map(\.cgColor)
+        }
+        return loop.map { color in
+            let srgb = color.usingColorSpace(.sRGB) ?? color
+            // Linear light × headroom: the hue stays, the brightness goes past 1.0.
+            func lift(_ c: CGFloat) -> CGFloat {
+                let linear = c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+                return linear * CGFloat(headroom)
+            }
+            return CGColor(headroom: headroom, colorSpace: space, red: lift(srgb.redComponent), green: lift(srgb.greenComponent),
+                           blue: lift(srgb.blueComponent), alpha: 1) ?? color.cgColor
+        }
+    }
+
+    /// New words arrive tinted, then settle into the text color: saturated blues on a light bubble, moonlit ones on a
+    /// dark bubble (saturated blue on dark blue, onboarding's sky bubble, is unreadable).
+    static func textGradient(dark: Bool) -> LinearGradient {
+        let stops = dark ? [colors[1], NSColor(srgbRed: 0.80, green: 0.87, blue: 1.00, alpha: 1), colors[1]] : [colors[0], colors[3], colors[4]]
+        return LinearGradient(colors: stops.map { Color(nsColor: $0) }, startPoint: .leading, endPoint: .trailing)
+    }
 }

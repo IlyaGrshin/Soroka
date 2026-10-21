@@ -81,7 +81,12 @@ struct SorokaApp: App {
         _model = State(initialValue: model)
         _calls = State(initialValue: calls)
         model.refreshPermissions()
-        showOnboarding = !UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) || model.setupMissing
+        var onboarding = !UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) || model.setupMissing
+        #if DEBUG
+        // `-onboardingDebugStep N` also opens the window (otherwise the step applies only when it is open anyway).
+        if UserDefaults.standard.object(forKey: SettingsKey.onboardingDebugStep) != nil { onboarding = true }
+        #endif
+        showOnboarding = onboarding
         AppDelegate.needsOnboardingAtLaunch = showOnboarding
     }
 
@@ -95,6 +100,7 @@ struct SorokaApp: App {
         }
         .menuBarExtraStyle(.window)
 
+        #if DEBUG // `Features.calls`
         Window("Звонки", id: "calls") {
             CallsView()
                 .environment(calls)
@@ -102,6 +108,7 @@ struct SorokaApp: App {
         }
         .defaultSize(width: 1040, height: 700)
         .defaultLaunchBehavior(.suppressed)
+        #endif
 
         Window("Настройка \(AppInfo.name)", id: "onboarding") {
             OnboardingView()
@@ -129,6 +136,13 @@ struct SorokaApp: App {
         }
         .defaultSize(width: 1100, height: 820)
         .defaultLaunchBehavior(.suppressed)
+
+        Window(Text(verbatim: "Демо диктовки"), id: "overlay-demo") {
+            OverlayDemoView()
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(UserDefaults.standard.bool(forKey: SettingsKey.debugOpenOverlayDemo) ? .presented : .suppressed)
 
         // Settings → «Для разработчиков…»: the full settings tabs.
         Window(Text(verbatim: "Настройки для разработчиков"), id: "developer-settings") {

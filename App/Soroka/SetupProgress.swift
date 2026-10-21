@@ -183,7 +183,7 @@ extension SetupReading.Stage {
 extension SetupReading.Background {
     /// «Модели для звонков и субтитров готовятся в фоне, осталось ≈ 3 мин».
     var text: String {
-        if onlyDictation {
+        if onlyDictation || !Features.calls {
             return overdue ? String(localized: "Диктовка ускорится чуть позже: подготовка идёт дольше обычного", comment: "Background preparation")
                 : String(localized: "Диктовка ускорится через \(ApproxDuration.text(remaining))", comment: "Background preparation, e.g. «≈ 1 min»")
         }

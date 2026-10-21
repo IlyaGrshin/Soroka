@@ -4,7 +4,8 @@
 /// - `punctuation` off: sentence punctuation (. , ! ? ; : … and stand-alone dashes) is dropped. A mark between two
 ///   letters or digits stays (3.5, 10:30, google.com, «кто-то»), as do a number's sign or leading point (-5, .5) and a
 ///   URL scheme (https://); apostrophes, quotes and brackets stay.
-/// - `capitalization` off: each sentence starts with a lowercase letter (a casual chat style).
+/// - `capitalization` off: each sentence starts with a lowercase letter (a casual chat style), and the dictation's last
+///   sentence has no period (`dropsFinalPeriod`; while inserting, `FinalPeriodHold`).
 /// - With punctuation off there are no sentences inside the text: their starts are lowercased too, and only the start
 ///   of the inserted text follows the field (capitalized after a sentence end or in an empty field).
 ///
@@ -30,11 +31,22 @@ public struct TextStyle: Sendable, Equatable {
     /// Text as recognized (both options on).
     public var isStandard: Bool { punctuation && capitalization }
 
+    /// Chat style: no period after the last sentence of a dictation.
+    public var dropsFinalPeriod: Bool { punctuation && !capitalization }
+
     /// `text` styled on its own, its start treated as a sentence start (e.g. the last dictation in the menu).
     public func apply(_ text: String) -> String {
         guard !isStandard else { return text }
         var body = lowercasingSentenceStarts(text, includingFirst: !capitalization)
         if !punctuation { body = Self.strippingPunctuation(body) }
+        return body
+    }
+
+    /// A whole dictation's text (`apply`, then no final period in chat style); pieces inserted one by one go through
+    /// `apply` and `FinalPeriodHold` instead.
+    public func applyToWhole(_ text: String) -> String {
+        var body = apply(text)
+        if dropsFinalPeriod, FinalPeriodHold.endsWithPeriod(body) { body.removeLast() }
         return body
     }
 

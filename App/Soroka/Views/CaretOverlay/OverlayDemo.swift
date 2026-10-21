@@ -86,76 +86,34 @@ final class OverlayDemo {
     }
 }
 
-/// The scripted dictation: partial hypotheses growing word by word (with one revision, like a real recognizer),
-/// then each sentence committed as a segment.
-enum DemoScript {
-    static let sentences: [(words: [String], revision: (index: Int, from: String)?)] = [
-        ("Привет! Это Сорока — диктовка прямо у курсора.".split(separator: " ").map(String.init), (2, "Сорок")),
-        ("Слова появляются по одному и плавно перетекают в поле, когда фраза готова.".split(separator: " ").map(String.init), nil),
-        ("Отпустите клавишу — и всё соберётся обратно в курсор.".split(separator: " ").map(String.init), nil),
-    ]
+// MARK: - Demo window
 
-    /// Calls `emit(text, final)`; returns early when the task is cancelled.
-    @MainActor
-    static func play(_ emit: @MainActor (String, Bool) async -> Void) async {
-        let pace: [UInt64] = [210, 170, 260, 190, 230, 160, 280, 200]
-        for sentence in sentences {
-            var shown: [String] = []
-            for (i, word) in sentence.words.enumerated() {
-                // A recognizer's first guess for a word is sometimes wrong, then fixed by the next partial.
-                if let revision = sentence.revision, revision.index == i {
-                    await emit((shown + [revision.from]).joined(separator: " "), false)
-                    guard await pause(pace[i % pace.count]) else { return }
-                }
-                shown.append(word)
-                await emit(shown.joined(separator: " "), false)
-                guard await pause(pace[(i + 3) % pace.count]) else { return }
+/// Soroka Dev → «Демо диктовки» (developer settings → Диктовка, or `-debugOpenOverlayDemo 1`): the full script
+/// dictated into a mock document, on light and dark documents. Onboarding's first page plays its first sentence.
+struct OverlayDemoView: View {
+    @State private var dark = false
+    @State private var run = 0
+
+    var body: some View {
+        let layout = DemoStage.Layout.window
+        VStack(spacing: 0) {
+            HStack(spacing: 16) {
+                Toggle("Тёмный документ" as String, isOn: $dark)
+                Spacer()
+                Button("Повторить" as String) { run += 1 }
             }
-            guard await pause(380) else { return }
-            await emit(shown.joined(separator: " "), true)
-            guard await pause(650) else { return }
+            .padding(12)
+            Divider()
+            DemoStageView(layout: layout, dark: dark)
+                .id("\(dark)-\(run)")
+                .frame(width: layout.size.width, height: layout.size.height)
+                .background(dark ? Color(white: 0.12) : Color.white)
+                .clipped()
         }
     }
-
-    private static func pause(_ ms: UInt64) async -> Bool {
-        try? await Task.sleep(for: .milliseconds(ms))
-        return !Task.isCancelled
-    }
-}
-
-// MARK: - Preview
-
-/// Loops the demo script on a fake caret inside the preview canvas (no panel, no Accessibility).
-private struct CaretOverlayPreview: NSViewRepresentable {
-    func makeNSView(context: Context) -> CaretOverlayView {
-        let view = CaretOverlayView(frame: CGRect(x: 0, y: 0, width: 620, height: 240))
-        let caret = CGRect(x: 60, y: 70, width: 0, height: 18)
-        Task { @MainActor in
-            while !Task.isCancelled {
-                view.show(caret: caret, lineHeight: caret.height)
-                try? await Task.sleep(for: .milliseconds(600))
-                await DemoScript.play { text, final in
-                    if final {
-                        view.setText(text)
-                        try? await Task.sleep(for: .milliseconds(140))
-                        view.commit()
-                    } else {
-                        view.setText(text)
-                    }
-                }
-                await withCheckedContinuation { done in view.hide { done.resume() } }
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: CaretOverlayView, context: Context) {}
 }
 
 #Preview("Caret overlay") {
-    CaretOverlayPreview()
-        .frame(width: 620, height: 240)
-        .background(Color(nsColor: .textBackgroundColor))
+    OverlayDemoView()
 }
 #endif

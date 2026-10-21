@@ -139,6 +139,7 @@ final class CallController {
 
     init(vocabulary: Vocabulary = Vocabulary()) {
         self.vocabulary = vocabulary
+        guard Features.calls else { return } // no archive read, no call detection
         reload()
         // Packs changed: drop cached engines so the next call / captions load what is installed now.
         NotificationCenter.default.addObserver(forName: .modelPacksChanged, object: nil, queue: .main) { [weak self] _ in
@@ -197,7 +198,7 @@ final class CallController {
     }
 
     private func autoStartIfNeeded() {
-        guard autoStart, phase == .idle, startingSince == nil, !autoStartPending, !askingSystemAudio,
+        guard Features.calls, autoStart, phase == .idle, startingSince == nil, !autoStartPending, !askingSystemAudio,
               let call = detected, call.pid != declinedPID, call.pid != stoppedPID else { return }
         autoStartPending = true
         Task {
@@ -424,6 +425,7 @@ final class CallController {
             appName = call.displayName
             startedAt = Date()
             let mic = MicSource(preRollSeconds: 0)
+            mic.preferBuiltIn = UserDefaults.standard.bool(forKey: SettingsKey.micPreferBuiltIn) // «Я», as in dictation
             let tap = Self.makeTap(for: call)
             if captionsEnabled { captions.showPreparing() }
             startDevSession(kind: "call")

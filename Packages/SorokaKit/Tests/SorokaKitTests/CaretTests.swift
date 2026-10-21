@@ -3,6 +3,16 @@ import Testing
 @testable import SorokaInput
 
 @Suite struct CaretGeometryTests {
+    @Test func fieldBoundsOnlyForTheCaretsField() {
+        let field = CGRect(x: 100, y: 100, width: 400, height: 200)
+        #expect(CaretGeometry.fieldBounds(frame: field, caret: CGRect(x: 300, y: 150, width: 0, height: 18)) == field)
+        // A button-sized element, or a frame the caret is nowhere near (a stale or wrong element), is ignored.
+        #expect(CaretGeometry.fieldBounds(frame: CGRect(x: 100, y: 100, width: 80, height: 22),
+                                          caret: CGRect(x: 120, y: 102, width: 0, height: 18)) == nil)
+        #expect(CaretGeometry.fieldBounds(frame: field, caret: CGRect(x: 900, y: 150, width: 0, height: 18)) == nil)
+        #expect(CaretGeometry.fieldBounds(frame: field, caret: CGRect(x: 300, y: 600, width: 0, height: 18)) == nil)
+    }
+
     // Primary 1512×982 (MacBook), a secondary 2560×1440 to its left and slightly above (Quartz coordinates).
     let primary = CGRect(x: 0, y: 0, width: 1512, height: 982)
     let left = CGRect(x: -2560, y: -300, width: 2560, height: 1440)
@@ -120,9 +130,42 @@ import Testing
     @Test func bubbleStartsAtCaret() {
         let caret = CGRect(x: 300, y: 200, width: 0, height: 18)
         let bubble = OverlayLayout.bubble(caret: caret, content: CGSize(width: 120, height: 20), firstLineHeight: 20, bounds: screen)
-        #expect(bubble.minX + 10 == 300) // text's left edge == insertion point
+        #expect(bubble.minX == 300 - 1.75) // the glowing caret's left edge: the text before the caret stays visible
         #expect(bubble.minY + 6 + 10 == caret.midY) // first line centered on the caret line
         #expect(bubble.size == CGSize(width: 140, height: 32))
+    }
+
+    @Test func bubbleWithoutRoomDropsBelowTheLine() {
+        let nearRight = CGRect(x: 1480, y: 200, width: 0, height: 18)
+        let bubble = OverlayLayout.bubble(caret: nearRight, content: CGSize(width: 300, height: 20), firstLineHeight: 20, bounds: screen)
+        #expect(bubble.minY == nearRight.maxY + 4) // under the caret's line, not over the text before the caret
+        #expect(bubble.maxX == screen.maxX - 8)
+        // With room to the right it stays on the line.
+        let roomy = OverlayLayout.bubble(caret: CGRect(x: 300, y: 200, width: 0, height: 18), content: CGSize(width: 300, height: 20),
+                                         firstLineHeight: 20, bounds: screen)
+        #expect(roomy.minY < 209)
+        // A text column: the dropped bubble starts a new line at its leading edge.
+        var column = OverlayLayout.Metrics()
+        column.dropsToLeadingEdge = true
+        let dropped = OverlayLayout.bubble(caret: nearRight, content: CGSize(width: 300, height: 20), firstLineHeight: 20,
+                                           bounds: screen, metrics: column)
+        #expect(dropped.minX == screen.minX + 8)
+    }
+
+    @Test func placementIsDecidedOnceForThePhrase() {
+        // Room on the line: the text wraps to it, the bubble never leaves the caret's line.
+        let inline = OverlayLayout.placement(caret: CGRect(x: 1300, y: 200, width: 0, height: 18), bounds: screen)
+        #expect(!inline.dropped)
+        #expect(inline.maxTextWidth == screen.maxX - 8 - (1300 - 1.75) - 20)
+        let wide = OverlayLayout.bubble(caret: CGRect(x: 1300, y: 200, width: 0, height: 18), content: CGSize(width: inline.maxTextWidth, height: 60),
+                                        firstLineHeight: 20, bounds: screen, dropped: false)
+        #expect(abs(wide.minX - (1300 - 1.75)) < 1) // at the caret (the width is rounded up to whole points)
+        // Too little room: below the line from the start, even for a short first word.
+        let tight = OverlayLayout.placement(caret: CGRect(x: 1500, y: 200, width: 0, height: 18), bounds: screen)
+        #expect(tight.dropped)
+        let low = OverlayLayout.bubble(caret: CGRect(x: 1500, y: 200, width: 0, height: 18), content: CGSize(width: 30, height: 20),
+                                       firstLineHeight: 20, bounds: screen, dropped: true)
+        #expect(abs(low.minY - 222) < 0.01)
     }
 
     @Test func bubbleStaysOnScreen() {

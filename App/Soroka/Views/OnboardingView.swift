@@ -70,6 +70,8 @@ struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var step: OnboardingStep?
+    /// Soroka Dev: a double click on the title bar band replays the welcome dictation.
+    @State private var welcomeRun = 0
     /// Direction of the last step change: the new page comes in from the trailing edge going forward, from the
     /// leading edge going back.
     @State private var forward = true
@@ -88,8 +90,14 @@ struct OnboardingView: View {
         Color.clear
             .overlay(alignment: .top) {
                 ZStack(alignment: .top) {
-                    OnboardingPage(step: current) {
-                        content(for: current)
+                    Group {
+                        if current == .welcome {
+                            OnboardingWelcomeDictation().id(welcomeRun)
+                        } else {
+                            OnboardingPage(step: current) {
+                                content(for: current)
+                            }
+                        }
                     }
                     .id(current)
                     .transition(pageTransition)
@@ -101,6 +109,14 @@ struct OnboardingView: View {
                 .clipped()
             }
             .overlay(alignment: .bottom) { tray(current) }
+            #if DEBUG
+            .overlay(alignment: .top) {
+                Color.clear
+                    .frame(height: OnboardingLayout.titlebar)
+                    .contentShape(.rect)
+                    .onTapGesture(count: 2) { welcomeRun += 1 }
+            }
+            #endif
         // animated night-sky Metal background, white text over it.
         .environment(\.colorScheme, .dark)
         .background { OnboardingBackground() }
@@ -216,7 +232,7 @@ struct OnboardingView: View {
     @ViewBuilder
     private func content(for step: OnboardingStep) -> some View {
         switch step {
-        case .welcome: WelcomeBullets()
+        case .welcome: EmptyView() // `OnboardingWelcomeDictation` replaces the whole page
         case .languages: LanguageTilesSection()
         case .dictationKey: DictationKeyStep()
         case .permissions: PermissionsStep()
@@ -268,16 +284,7 @@ struct OnboardingPage<Content: View>: View {
     }
 
     @ViewBuilder private var picture: some View {
-        if step == .welcome {
-            // 88 pt view, ≈ 72 pt of visible icon, as the template's app icon.
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 88, height: 88)
-                .padding(.top, 1)
-                .accessibilityHidden(true)
-        } else {
-            StepSymbol(name: step.symbol)
-        }
+        StepSymbol(name: step.symbol)
     }
 
     private var bodyText: String {
@@ -285,7 +292,11 @@ struct OnboardingPage<Content: View>: View {
         case .welcome:
             String(localized: "Диктовка, которая успевает за вами. Прямо на этом Mac.")
         case .languages:
-            String(localized: "Выберите языки диктовки и звонков. Модели скачаются один раз и дальше работают без сети.")
+            if Features.calls {
+                String(localized: "Выберите языки диктовки и звонков. Модели скачаются один раз и дальше работают без сети.")
+            } else {
+                String(localized: "Выберите языки диктовки. Модели скачаются один раз и дальше работают без сети.")
+            }
         case .dictationKey:
             String(localized: "Удерживайте её, пока говорите. Изменить клавишу можно в настройках.")
         case .permissions:
@@ -690,36 +701,6 @@ private struct PagePush: ViewModifier {
             .blur(radius: blur)
             .offset(x: x)
             .opacity(opacity)
-    }
-}
-
-/// Three points about the app on the welcome page, short as Telegram's intro (fast, everywhere, private by design):
-/// tinted symbol, bold title, one secondary line.
-private struct WelcomeBullets: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            bullet("bolt.fill", "Быстрее, чем печатать", "Текст появляется по ходу речи, а не после. В любом поле любого приложения.")
-            bullet("lock.fill", "Приватно by design", "Без облака и без аккаунта. Звук не покидает этот Mac и не хранится.")
-            bullet("airplane", "Работает офлайн", "Распознаёт на этом Mac. Сеть нужна, только чтобы один раз скачать модели.")
-        }
-        // The block is as wide as its widest row and centered under the centered header; rows stay leading.
-        .frame(maxWidth: .infinity)
-    }
-
-    private func bullet(_ symbol: String, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            // The same style as the permission rows: hierarchical, secondary.
-            LeadingSymbol(name: symbol, group: ["bolt.fill", "lock.fill", "airplane"])
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(OnboardingFont.heading)
-                BalancedText(alignment: .leading) {
-                    Text(detail).font(OnboardingFont.detail).lineSpacing(OnboardingFont.detailSpacing).onboardingSecondary()
-                }
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
     }
 }
 

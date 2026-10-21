@@ -20,19 +20,19 @@
       }
     },
     "NSMicrophoneUsageDescription" : {
-      "comment" : "Privacy - Microphone Usage Description. Same text as PermissionCopy.microphone.",
+      "comment" : "Privacy - Microphone Usage Description.",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Soroka turns on the microphone only while you hold the dictation key or record a call, and never saves the audio."
+            "value" : "Soroka turns on the microphone only while you hold the dictation key, and never saves the audio."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук."
+            "value" : "Soroka включает микрофон, только пока вы держите клавишу диктовки, и не сохраняет звук."
           }
         }
       }

@@ -1,6 +1,7 @@
 import AudioToolbox
 import CoreAudio
 import Foundation
+import IOKit
 
 /// The input device a microphone graph was built for: the default input and its nominal sample rate. A graph whose
 /// signature no longer matches the system's is stale (AirPods connected, a USB mic plugged in, the default input
@@ -8,10 +9,13 @@ import Foundation
 public struct MicDeviceSignature: Equatable, Sendable {
     public var device: AudioDeviceID
     public var sampleRate: Double
+    /// A Bluetooth headset: its first buffer comes only after it switches to the headset profile (seconds).
+    public var bluetooth: Bool
 
-    public init(device: AudioDeviceID, sampleRate: Double) {
+    public init(device: AudioDeviceID, sampleRate: Double, bluetooth: Bool = false) {
         self.device = device
         self.sampleRate = sampleRate
+        self.bluetooth = bluetooth
     }
 }
 
@@ -65,10 +69,53 @@ public enum MicHAL {
         return rate
     }
 
-    /// The default input and its rate now (nil: no input device).
-    public static func currentSignature() -> MicDeviceSignature? {
-        guard let device = defaultInputDevice(), let rate = nominalSampleRate(device) else { return nil }
-        return MicDeviceSignature(device: device, sampleRate: rate)
+    /// The input to record from and its rate now (nil: no input device): the default input, or with `preferBuiltIn`
+    /// the Mac's own microphone while the default is a Bluetooth headset (unless the lid is closed). A headset's
+    /// microphone switches it from its music profile to the headset one: playback stutters and turns to phone
+    /// quality, and the first buffer takes up to seconds (AirPods Pro: 0.7–3.4 s, 2026-10-21, plan.md).
+    public static func currentSignature(preferBuiltIn: Bool = false) -> MicDeviceSignature? {
+        guard var device = defaultInputDevice() else { return nil }
+        if preferBuiltIn, isBluetooth(device), !lidClosed(), let builtIn = builtInInputDevice() { device = builtIn }
+        guard let rate = nominalSampleRate(device) else { return nil }
+        return MicDeviceSignature(device: device, sampleRate: rate, bluetooth: isBluetooth(device))
+    }
+
+    static func transportType(_ device: AudioDeviceID) -> UInt32? {
+        var transport = UInt32(0)
+        return HAL.get(device, kAudioDevicePropertyTransportType, &transport) ? transport : nil
+    }
+
+    static func isBluetooth(_ device: AudioDeviceID) -> Bool {
+        let transport = transportType(device)
+        return transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
+    }
+
+    /// The Mac's own microphone (built-in transport with input streams), if it has one.
+    static func builtInInputDevice() -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return nil }
+        var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return nil }
+        return devices.first { transportType($0) == kAudioDeviceTransportTypeBuiltIn && hasInput($0) }
+    }
+
+    static func hasInput(_ device: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioDevicePropertyScopeInput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        return AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr && size > 0
+    }
+
+    /// A MacBook's lid is closed: its built-in microphone is disconnected in hardware and records silence.
+    static func lidClosed() -> Bool {
+        let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard root != 0 else { return false }
+        defer { IOObjectRelease(root) }
+        let value = IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)
+        return (value?.takeRetainedValue() as? Bool) ?? false
     }
 
     /// IO running on `device` in any process (the menu-bar microphone indicator follows the input's).

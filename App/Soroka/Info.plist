@@ -32,7 +32,7 @@
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Soroka слышит собеседников через звук выбранного приложения, только пока идёт запись или субтитры, и не сохраняет звук.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук.</string>
+	<string>Soroka включает микрофон, только пока вы держите клавишу диктовки, и не сохраняет звук.</string>
 	<key>SUAllowsAutomaticUpdates</key>
 	<false/>
 	<key>SUEnableAutomaticChecks</key>

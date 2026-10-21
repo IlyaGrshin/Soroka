@@ -74,6 +74,17 @@ struct ChoiceCellGroup<Content: View>: View {
     }
 }
 
+/// Height and side inset of the cells in a `ChoiceCellGroup`: the onboarding's compact lists by default; Settings
+/// sets roomier ones for its rows too.
+struct ChoiceCellMetrics: Sendable {
+    var height: CGFloat = 36
+    var inset: CGFloat = 12
+}
+
+extension EnvironmentValues {
+    @Entry var choiceCellMetrics = ChoiceCellMetrics()
+}
+
 /// One selectable cell: optional leading emoji, title, trailing detail and a checkmark that draws itself in
 /// (macOS 26 Draw On; scale and fade before 26).
 struct ChoiceCell<Detail: View>: View {
@@ -83,6 +94,7 @@ struct ChoiceCell<Detail: View>: View {
     let action: () -> Void
     @ViewBuilder var detail: Detail
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.choiceCellMetrics) private var metrics
 
     var body: some View {
         Button(action: action) {
@@ -96,8 +108,8 @@ struct ChoiceCell<Detail: View>: View {
                 }
                 .frame(width: 16)
             }
-            .padding(.horizontal, 12)
-            .frame(height: 36)
+            .padding(.horizontal, metrics.inset)
+            .frame(height: metrics.height)
             .contentShape(.rect)
             .opacity(isEnabled ? 1 : 0.6)
         }

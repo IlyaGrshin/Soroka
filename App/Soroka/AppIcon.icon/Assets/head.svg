@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="beak" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#445d82" /><stop offset="1" stop-color="#0a1226" /></linearGradient>
+    <linearGradient id="black" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#17243a" /><stop offset=".55" stop-color="#080f20" /><stop offset="1" stop-color="#263c60" /></linearGradient>
+    <linearGradient id="white" x1=".1" y1="0" x2=".9" y2="1"><stop stop-color="#ffffff" /><stop offset=".6" stop-color="#f8f6f5" /><stop offset="1" stop-color="#cddbf5" /></linearGradient>
+  </defs>
+  <path d="M-61 725C91 625 230 542 351 487C424 454 491 441 553 443C680 451 769 551 787 688C802 821 720 927 514 1059H-61Z" fill="url(#white)" />
+  <path d="M325 487C381 410 425 324 499 268C590 197 707 186 795 231C854 258 872 327 825 391C758 465 736 536 757 603C783 680 798 754 754 810C733 836 689 831 679 801C639 685 658 586 590 506C520 426 412 451 325 487Z" fill="url(#black)" />
+  <path d="M492 275C582 200 691 196 769 229C798 242 813 257 826 278C745 242 664 239 594 278C508 323 453 395 372 454C408 386 441 316 492 275Z" fill="#415579" opacity=".22" />
+  <path d="M786 278C844 268 912 282 938 318C893 324 831 333 735 351C751 328 769 303 786 278Z" fill="url(#beak)" />
+  <path d="M786 278C842 271 897 285 938 318C872 313 802 330 735 351Z" fill="#7187a8" opacity=".25" />
+  <circle cx="668" cy="297" r="28" fill="#fffefa" />
+</svg>

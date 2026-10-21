@@ -3,22 +3,28 @@ import SorokaInput
 import SorokaText
 import SwiftUI
 
-/// Settings window (⌘,): one page for everyday use (plan.md «Простые настройки»), in the onboarding's look (the same
-/// window size, sky background and cells) and sized to fit without scrolling. Everything else (model choice, live
+/// Settings window (⌘,): one page for everyday use (plan.md «Простые настройки»), in the onboarding's look (its width,
+/// sky background and cells, roomier rows) and sized to fit without scrolling. Everything else (model choice, live
 /// insertion, the microphone between dictations, Smart Turn, every call setting for now, storage, models,
 /// diagnostics, beta updates) is in `DeveloperSettingsView`, opened from the bottom in Soroka Dev only.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(CallController.self) private var calls
     @Environment(\.openWindow) private var openWindow
     @AppStorage(SettingsKey.punctuation) private var punctuation = SettingsKey.Default.punctuation
     @AppStorage(SettingsKey.capitalization) private var capitalization = SettingsKey.Default.capitalization
+    @AppStorage(SettingsKey.duckOutput) private var duckOutput = SettingsKey.Default.duckOutput
+    @AppStorage(SettingsKey.micPreferBuiltIn) private var micPreferBuiltIn = SettingsKey.Default.micPreferBuiltIn
     @Bindable private var telemetry = Telemetry.shared
     private let launchAtLogin = LaunchAtLogin.shared
     private let updates = Updates.shared
+    /// The page is scrolled down: the app bar gets its blur and hairline (at the top it is just the title on the sky).
+    @State private var scrolled = false
 
     var body: some View {
         @Bindable var model = model
-        VStack(alignment: .leading, spacing: 18) {
+        @Bindable var calls = calls
+        VStack(alignment: .leading, spacing: 22) {
             if let missing = missingPermission {
                 SettingsGroup {
                     SettingsRow(missing.title) {
@@ -57,6 +63,18 @@ struct SettingsView: View {
                 SettingsToggle("Ставить знаки препинания", isOn: $punctuation)
                 SettingsDivider()
                 SettingsToggle("Начинать с заглавной буквы", isOn: $capitalization)
+                SettingsDivider()
+                SettingsToggle("Приглушать звук во время диктовки", isOn: $duckOutput)
+                SettingsDivider()
+                SettingsToggle("Встроенный микрофон, если подключены наушники", isOn: $micPreferBuiltIn)
+                    .onChange(of: micPreferBuiltIn) { model.applyMicPreference() }
+            }
+            if Features.calls {
+                SettingsGroup("Звонки") {
+                    SettingsToggle("Показывать субтитры", isOn: $calls.captionsEnabled)
+                    SettingsDivider()
+                    SettingsToggle("Записывать звонки автоматически", isOn: $calls.autoStart)
+                }
             }
             SettingsGroup("Языки") {
                 SettingsLanguages()
@@ -85,25 +103,29 @@ struct SettingsView: View {
             .font(OnboardingFont.detail)
         }
         .tint(.white) // no blue on the sky
+        .environment(\.choiceCellMetrics, SettingsRowMetrics.cells)
         .frame(width: OnboardingLayout.column)
         .padding(.top, 14)
         .padding(.bottom, 20)
         .frame(maxWidth: .infinity)
         .wrappedInScroll() // scrolling is fine here (unlike onboarding)
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, now in
+            scrolled = now
+        }
         // App bar: the title on the traffic-light row; the page scrolls under its blur.
         .safeAreaInset(edge: .top, spacing: 0) {
             Text("Настройки")
                 .font(OnboardingFont.heading)
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
-                .background(.ultraThinMaterial)
-                .overlay(alignment: .bottom) { Divider().opacity(0.6) }
+                .background(.ultraThinMaterial.opacity(scrolled ? 1 : 0))
+                .overlay(alignment: .bottom) { Divider().opacity(scrolled ? 0.6 : 0) }
         }
         // the onboarding's night sky and white text.
         .environment(\.colorScheme, .dark)
         .background { OnboardingBackground() }
         .ignoresSafeArea(.container, edges: .top)
-        .frame(width: OnboardingLayout.window.width, height: OnboardingLayout.window.height - OnboardingLayout.titlebar)
+        .frame(width: OnboardingLayout.window.width, height: SettingsRowMetrics.windowHeight - OnboardingLayout.titlebar)
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         #if DEBUG
@@ -143,13 +165,20 @@ private struct SettingsGroup<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             if let title {
-                Text(title).font(OnboardingFont.heading).padding(.leading, 12)
+                Text(title).font(OnboardingFont.heading).padding(.leading, SettingsRowMetrics.cells.inset)
             }
             ChoiceCellGroup { content }
         }
     }
+}
+
+/// Settings rows are roomier than the onboarding's lists (the window has room to scroll).
+private enum SettingsRowMetrics {
+    static let cells = ChoiceCellMetrics(height: 42, inset: 14)
+    /// Taller than the onboarding's 600: the page fits without scrolling (a missing permission row may scroll).
+    static let windowHeight: CGFloat = Features.calls ? 850 : 720
 }
 
 private struct SettingsRow<Trailing: View>: View {
@@ -167,8 +196,9 @@ private struct SettingsRow<Trailing: View>: View {
             Spacer(minLength: 8)
             trailing.controlSize(.small)
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 34)
+        .padding(.horizontal, SettingsRowMetrics.cells.inset)
+        .padding(.vertical, 4) // a title wrapped to two lines
+        .frame(minHeight: SettingsRowMetrics.cells.height)
     }
 }
 
@@ -189,7 +219,7 @@ private struct SettingsToggle: View {
 }
 
 private struct SettingsDivider: View {
-    var body: some View { Divider().padding(.leading, 12) }
+    var body: some View { Divider().padding(.leading, SettingsRowMetrics.cells.inset) }
 }
 
 /// The languages as onboarding cells: ticking one downloads it right away; unticking never deletes here (that is in

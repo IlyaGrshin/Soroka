@@ -19,6 +19,10 @@ import SorokaMetrics
 /// inserts what it heard; a call keeps the other side). That is the safer choice than stopping silently: a call keeps
 /// «Я» on the new device, and no failure leaves a stopped input behind a capture that never ends.
 ///
+/// No audio at all `hardware.silenceTimeout` into a capture (AirPods switching to their headset profile can leave
+/// AVAudioEngine running without IO, and only a new engine recovers): the graph is rebuilt and the same stream
+/// continues; if the new one is silent too, `onNoInput` tells the app (the capture keeps waiting for audio).
+///
 /// Thread safety: input control (graph setup, start/stop, the idle stop, device changes, `keepWarm`)
 /// happens under one lock (`control`), so "no capture → stop the input" is atomic against a capture starting on
 /// another thread. The capture state has its own lock (taken inside `control` when both are needed, never the other
@@ -33,7 +37,25 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         set { control.withLock { $0.keepWarm = newValue } }
     }
 
+    /// Called once per capture when the input delivers nothing even after a rebuild (any thread).
+    public var onNoInput: (@Sendable () -> Void)? {
+        get { noInput.withLock { $0 } }
+        set { noInput.withLock { $0 = newValue } }
+    }
+
+    /// Records from the Mac's own microphone while the default input is a Bluetooth headset (music in the headset
+    /// keeps its quality, no profile switch delay). Off: the system's default input. Changing it applies before the
+    /// next capture (now when idle).
+    public var preferBuiltIn: Bool {
+        get { control.withLock { $0.preferBuiltIn } }
+        set {
+            guard control.withLock({ c in defer { c.preferBuiltIn = newValue }; return c.preferBuiltIn != newValue }) else { return }
+            deviceChanged(build: nil)
+        }
+    }
+
     private let hardware: MicHardware
+    private let noInput = Mutex<(@Sendable () -> Void)?>(nil)
     private let control = Mutex(Control())
     /// The running capture (nil = none: the idle stop may turn the input off).
     private let capture = Mutex<RingCapture?>(nil)
@@ -45,6 +67,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
 
     private struct Control {
         var keepWarm: Duration? = .seconds(0)
+        var preferBuiltIn = false
         var ioBufferFrames: UInt32 = 256
         var graph: Graph?
         /// Bumped by every capture start and keep-warm change: an idle stop scheduled before is void.
@@ -132,7 +155,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         dropGraph(&c)
         c.build += 1
         let build = c.build
-        let signature = hardware.currentDevice()
+        let signature = hardware.currentDevice(c.preferBuiltIn)
         let context = MicInputContext(ioBufferFrames: c.ioBufferFrames, firstBuffer: firstBuffer,
                                       onReconfigure: { [weak self] in self?.deviceChanged(build: build) },
                                       device: signature?.device)
@@ -165,6 +188,8 @@ public final class MicSource: AudioSource, @unchecked Sendable {
 
     /// Caller holds `control`.
     private func beginCapture(_ c: inout Control, _ continuation: AsyncStream<AudioChunk>.Continuation) throws {
+        // The choice between the headset and the built-in microphone also follows the lid, which sends no event.
+        if c.preferBuiltIn, let graph = c.graph, graph.signature != hardware.currentDevice(true) { c.stale = true }
         let graph = try configure(&c)
         c.generation += 1
         let wasRunning = graph.input.isRunning
@@ -181,6 +206,52 @@ public final class MicSource: AudioSource, @unchecked Sendable {
                                   onFirstDelivery: wasRunning ? nil : Self.coldStartMetrics(requested, firstBuffer))
         capture.withLock { $0 = running }
         running.start(pollInterval: pollInterval)
+        watchForSilence(running, ring: graph.input.ring, since: graph.input.ring.totalWritten, rebuilt: false,
+                        bluetooth: graph.signature?.bluetooth ?? false)
+    }
+
+    /// Checks `silenceTimeout` from now that `ring` got audio for `running`; silent → rebuild once, then `onNoInput`.
+    /// A device change that already replaced the graph ends the watch (that graph is a fresh one).
+    /// A Bluetooth headset gets `bluetoothSilenceTimeout`: a rebuild during its profile switch only starts it over.
+    private func watchForSilence(_ running: RingCapture, ring: AudioRingBuffer, since: Int, rebuilt: Bool, bluetooth: Bool) {
+        let timeout = bluetooth ? hardware.bluetoothSilenceTimeout : hardware.silenceTimeout
+        Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard let self else { return }
+            let report = self.control.withLock { c -> Bool in
+                guard self.capture.withLock({ $0 === running }), let graph = c.graph, graph.input.ring === ring,
+                      ring.totalWritten == since else { return false }
+                guard !rebuilt else { return true }
+                PerfRecorder.shared.record("mic.silent_restart", 1)
+                micLog.error("no audio \(timeout, privacy: .public) into the capture, rebuilding the input")
+                guard let fresh = self.restart(running, &c) else { return false }
+                self.watchForSilence(running, ring: fresh.input.ring, since: fresh.input.ring.totalWritten, rebuilt: true,
+                                     bluetooth: fresh.signature?.bluetooth ?? false)
+                return false
+            }
+            guard report else { return }
+            micLog.error("still no audio after rebuilding the input")
+            PerfRecorder.shared.record("mic.no_input", 1)
+            self.onNoInput?()
+        }
+    }
+
+    /// Rebuilds the graph on the current device and continues `running`'s stream from it; on failure ends the
+    /// capture. Caller holds `control`.
+    private func restart(_ running: RingCapture, _ c: inout Control) -> Graph? {
+        dropGraph(&c)
+        do {
+            let rebuilt = try configure(&c)
+            try startInput(rebuilt)
+            running.switchSource(to: RingDrainer(ring: rebuilt.input.ring, resampler: rebuilt.resampler))
+            return rebuilt
+        } catch {
+            micLog.error("restart on the new device failed, ending the capture: \(error.localizedDescription, privacy: .public)")
+            PerfRecorder.shared.record("mic.device_change_failed", 1)
+            dropGraph(&c)
+            end(running)
+            return nil
+        }
     }
 
     /// A cold start records start → first samples, and the speech lost before the first IO buffer.
@@ -260,7 +331,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         c.reconfigured = false
         guard let graph = c.graph else { return }
         let running = capture.withLock { $0 }
-        let current = hardware.currentDevice()
+        let current = hardware.currentDevice(c.preferBuiltIn)
         let action = MicDevicePlan.action(built: graph.signature, current: current, capturing: running != nil,
                                           inputRunning: graph.input.isRunning, alwaysOn: c.keepWarm == nil,
                                           reconfigured: reconfigured)
@@ -288,17 +359,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
             }
         case .rebuildAndResume:
             guard let running else { break }
-            dropGraph(&c)
-            do {
-                let rebuilt = try configure(&c)
-                try startInput(rebuilt)
-                running.switchSource(to: RingDrainer(ring: rebuilt.input.ring, resampler: rebuilt.resampler))
-            } catch {
-                micLog.error("restart on the new device failed, ending the capture: \(error.localizedDescription, privacy: .public)")
-                PerfRecorder.shared.record("mic.device_change_failed", 1)
-                dropGraph(&c)
-                end(running)
-            }
+            _ = restart(running, &c)
         case .endCapture:
             dropGraph(&c)
             if let running { end(running) }
@@ -315,16 +376,21 @@ public final class MicSource: AudioSource, @unchecked Sendable {
 /// What `MicSource` needs from the system (tests substitute a fake input and device).
 struct MicHardware: Sendable {
     var makeInput: @Sendable (MicInputContext) throws -> any MicInput
-    /// The default input now.
-    var currentDevice: @Sendable () -> MicDeviceSignature?
+    /// The input to record from now (`preferBuiltIn`: `MicSource.preferBuiltIn`).
+    var currentDevice: @Sendable (_ preferBuiltIn: Bool) -> MicDeviceSignature?
     /// Starts listening for default-input changes; returns the cancel.
     var watchDefaultInput: @Sendable (@escaping @Sendable () -> Void) -> (@Sendable () -> Void)?
     /// Quiet time after the last device event before reconciling.
     var debounce: Duration
+    /// A capture with no audio this long rebuilds its input; generous, since a Bluetooth headset switching to its
+    /// headset profile is slow to deliver the first buffer.
+    var silenceTimeout: Duration = .seconds(1)
+    /// The same for a Bluetooth headset: its first buffer comes only after its profile switch (AirPods Pro: 0.7–3.4 s).
+    var bluetoothSilenceTimeout: Duration = .seconds(5)
 
     static let system = Self(
         makeInput: { try EngineMicInput($0) },
-        currentDevice: { MicHAL.currentSignature() },
+        currentDevice: { MicHAL.currentSignature(preferBuiltIn: $0) },
         watchDefaultInput: { handler in
             guard let listener = HALPropertyListener(object: AudioObjectID(kAudioObjectSystemObject),
                                                      selector: kAudioHardwarePropertyDefaultInputDevice,

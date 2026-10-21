@@ -304,7 +304,9 @@ struct LanguageTilesSection: View {
 
     private func downloadLine(_ download: Int64) -> some View {
         let size = (delivery.sizesAreExact ? "" : "≈\u{00A0}") + download.fileSize
-        return Text("Скачается \(size) вместе с моделями пауз в речи и собеседников.")
+        let line: LocalizedStringKey = Features.calls ? "Скачается \(size) вместе с моделями пауз в речи и собеседников."
+            : "Скачается \(size) вместе с моделями пауз в речи."
+        return Text(line)
             .onboardingSecondary()
             .fixedSize(horizontal: false, vertical: true)
     }
