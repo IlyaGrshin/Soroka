@@ -7,7 +7,7 @@ import SwiftUI
 enum DemoScript {
     static var sentences: [[String]] {
         [
-            String(localized: "Привет! Это Сорока, диктовка прямо у курсора.", comment: "Dictation demo, sentence 1"),
+            String(localized: "Привет! Это Сорока, диктовка на лету.", comment: "Dictation demo, sentence 1"),
             String(localized: "Слова появляются по одному и перетекают в поле, когда фраза готова.", comment: "Dictation demo, sentence 2"),
             String(localized: "Отпустите клавишу, и всё соберётся обратно в курсор.", comment: "Dictation demo, sentence 3"),
         ].map { $0.split(separator: " ").map(String.init) }
@@ -16,7 +16,7 @@ enum DemoScript {
     /// Onboarding's greeting, dictated into the first page: what the app is, that it needs no account and no network.
     static var welcome: [[String]] {
         [
-            String(localized: "Привет! Это Сорока, диктовка, которая следует прямо за курсором.",
+            String(localized: "Привет! Это Сорока, диктовка, которая работает на лету.",
                            comment: "Onboarding greeting, sentence 1 (dictated on the first page)"),
             String(localized: "Аккаунт не нужен: распознавание идёт прямо на этом Mac.", comment: "Onboarding greeting, sentence 2"),
             String(localized: "Интернет тоже не нужен, достаточно один раз скачать модели.", comment: "Onboarding greeting, sentence 3"),

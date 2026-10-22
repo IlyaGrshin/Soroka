@@ -1070,13 +1070,13 @@
         }
       }
     },
-    "Привет! Это Сорока, диктовка прямо у курсора." : {
+    "Привет! Это Сорока, диктовка на лету." : {
       "comment" : "Dictation demo, sentence 1",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hi! This is Soroka, dictation right at your cursor."
+            "value" : "Hi! This is Soroka, dictation on the fly."
           }
         }
       }
@@ -1125,13 +1125,13 @@
         }
       }
     },
-    "Привет! Это Сорока, диктовка, которая следует прямо за курсором." : {
+    "Привет! Это Сорока, диктовка, которая работает на лету." : {
       "comment" : "Onboarding greeting, sentence 1 (dictated on the first page)",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hi! This is Soroka, dictation that follows right behind your cursor."
+            "value" : "Hi! This is Soroka, dictation that works on the fly."
           }
         }
       }

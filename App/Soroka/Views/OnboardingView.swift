@@ -214,7 +214,13 @@ struct OnboardingView: View {
     private func primaryTitle(_ current: OnboardingStep) -> LocalizedStringKey {
         switch current {
         case .welcome: "Начать"
-        case .tryIt: "Начать диктовать"
+        // Until dictation works (download, preparation, missing setup) the button only closes the window: the wait
+        // continues in the menu.
+        case .tryIt:
+            switch model.phase {
+            case .ready, .listening, .processing: "Начать диктовать"
+            case .starting, .needsSetup, .failed: "Готово"
+            }
         default: "Продолжить"
         }
     }
@@ -583,7 +589,7 @@ struct DictationStatus: View {
     var body: some View {
         switch phase {
         case .ready: SetupStatusLabel(state: .done, localized: "Готово, удерживайте \((DictationKey(rawValue: key) ?? .fn).name)")
-        case .listening: Label("Слушаю…", systemImage: "waveform").symbolEffect(.variableColor.iterative).foregroundStyle(.red)
+        case .listening: Label("Слушаю…", systemImage: "waveform").symbolEffect(.variableColor.iterative)
         case .processing: Label("Распознаю…", systemImage: "ellipsis")
         case .starting:
             // Progress and time left: `SetupStatusLine` under it.
