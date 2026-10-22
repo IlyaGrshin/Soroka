@@ -17,13 +17,18 @@ const words = (text) => text.split(" ").filter(Boolean);
 
 // MARK: - Metrics (DemoStage.Layout.welcome, OverlayLayout.Metrics)
 
+/** The page is laid out in rem (site.css): the metrics below are points at the default 16 px root and scale with the
+ *  reader's font size, so the dictated text stays in step with the stage. */
+const REM = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
 const FAMILY = '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif';
-const FONT_SIZE = 20; // CaretOverlayView.fontSize(forCaretHeight: 20 / 0.8)
+const FONT_SIZE = 20 * REM; // CaretOverlayView.fontSize(forCaretHeight: 20 / 0.8)
 const FONT = `500 ${FONT_SIZE}px ${FAMILY}`;
-const DOC_LINE_SPACING = 9;
+const DOC_LINE_SPACING = 9 * REM;
 /** A phrase starting with less room than this left on the line starts a new line. */
-const NEW_LINE_BELOW = 120;
-const METRICS = { paddingX: 8, paddingY: 6, caretWidth: 3.5, minCaretHeight: 12, multilineRadius: 14 };
+const NEW_LINE_BELOW = 120 * REM;
+const METRICS = Object.fromEntries(
+  Object.entries({ paddingX: 8, paddingY: 6, caretWidth: 3.5, minCaretHeight: 12, multilineRadius: 14 }).map(([k, v]) => [k, v * REM]),
+);
 /** The bubble's body: the night sky's blue, so it belongs to the page. */
 const TINT = "rgba(38, 61, 133, 0.88)";
 const TINT_STROKE = "rgba(255, 255, 255, 0.14)";
@@ -31,7 +36,7 @@ const TINT_STROKE = "rgba(255, 255, 255, 0.14)";
 const GLOW = ["#3D85FF", "#8CB8FF", "#6180FF", "#3361FF", "#5C9EFF", "#4D70FF", "#3D85FF"];
 const GLOW_STRENGTH = 0.85; // dark appearance
 /** Room around the stage for the glow. */
-const MARGIN = 48;
+const MARGIN = 48 * REM; // .stage .fx in site.css
 
 const measure = document.createElement("canvas").getContext("2d");
 measure.font = FONT;
@@ -40,7 +45,7 @@ const SPACE = widthOf(" ");
 const LINE_HEIGHT = (() => {
   const m = measure.measureText("Hg");
   const h = (m.fontBoundingBoxAscent ?? 0) + (m.fontBoundingBoxDescent ?? 0);
-  return h > 0 ? Math.ceil(h) : 24;
+  return h > 0 ? Math.ceil(h) : Math.ceil(24 * REM);
 })();
 const PITCH = LINE_HEIGHT + DOC_LINE_SPACING;
 
@@ -884,7 +889,7 @@ export async function start(stage, script, revision) {
   let width = 0, page;
 
   function size() {
-    width = Math.min(400, stage.parentElement.clientWidth);
+    width = Math.min(400 * REM, stage.parentElement.clientWidth); // .column in site.css
     stage.style.width = `${width}px`;
     stage.style.height = `${Page.lines(width) * PITCH - DOC_LINE_SPACING}px`;
   }
