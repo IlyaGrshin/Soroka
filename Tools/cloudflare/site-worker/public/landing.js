@@ -9,3 +9,9 @@ const reveal = (id) => document.getElementById(id).classList.add("shown");
 
 requestAnimationFrame(() => requestAnimationFrame(() => reveal("icon")));
 start(stage, sentences, stage.dataset.revision).then(() => reveal("actions"));
+
+// The language switch remembers the choice, so the Worker stops sending this browser to its Accept-Language page.
+document.querySelector("a.language").addEventListener("click", (event) => {
+  const lang = event.currentTarget.getAttribute("hreflang");
+  document.cookie = `lang=${lang}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`;
+});

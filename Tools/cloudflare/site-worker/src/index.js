@@ -9,6 +9,12 @@ export default {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
+    if (url.pathname === "/" && prefersEnglish(request)) {
+      return new Response(null, {
+        status: 302,
+        headers: { Location: "/en/", "Cache-Control": "private, no-store", Vary: "Accept-Language, Cookie" },
+      });
+    }
     if (url.pathname === "/" || url.pathname === "/en/") return page(request, env);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     if (path !== "/download" && path !== "/download/beta") return env.ASSETS.fetch(request);
@@ -46,6 +52,23 @@ export default {
     return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
   },
 };
+
+// Languages whose readers get the Russian page at /. A visitor whose browser asks for none of them is sent to /en/,
+// unless they picked a language with the switch in the corner (the `lang` cookie, set by landing.js). No
+// Accept-Language (crawlers) means no redirect, so / stays indexable; /en/ is never redirected.
+const RUSSIAN_READERS = new Set(["ru", "be", "kk"]);
+
+function prefersEnglish(request) {
+  const chosen = /(?:^|;\s*)lang=(ru|en)(?:;|$)/.exec(request.headers.get("Cookie") ?? "")?.[1];
+  if (chosen) return chosen === "en";
+  const header = request.headers.get("Accept-Language");
+  if (!header) return false;
+  return !header.split(",").some((part) => {
+    const [tag, ...params] = part.trim().toLowerCase().split(";");
+    const q = params.map((p) => /^\s*q=([\d.]+)\s*$/.exec(p)?.[1]).find(Boolean);
+    return RUSSIAN_READERS.has(tag.split("-")[0]) && (q === undefined || Number(q) > 0);
+  });
+}
 
 // A landing page with the current version under the download button (#version, labelled by its data-label).
 async function page(request, env) {
