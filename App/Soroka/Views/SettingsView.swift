@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.duckOutput) private var duckOutput = SettingsKey.Default.duckOutput
     @AppStorage(SettingsKey.micPreferBuiltIn) private var micPreferBuiltIn = SettingsKey.Default.micPreferBuiltIn
     @Bindable private var telemetry = Telemetry.shared
+    @Bindable private var micChoice = MicChoice.shared
     private let launchAtLogin = LaunchAtLogin.shared
     private let updates = Updates.shared
     /// The page is scrolled down: the app bar gets its blur and hairline (at the top it is just the title on the sky).
@@ -66,8 +67,23 @@ struct SettingsView: View {
                 SettingsDivider()
                 SettingsToggle("Приглушать звук во время диктовки", isOn: $duckOutput)
                 SettingsDivider()
-                SettingsToggle("Встроенный микрофон, если подключены наушники", isOn: $micPreferBuiltIn)
-                    .onChange(of: micPreferBuiltIn) { model.applyMicPreference() }
+                SettingsRow("Микрофон") {
+                    Picker("Микрофон", selection: $micChoice.chosen) {
+                        Text("Автоматически").tag(MicChoice.Mic?.none)
+                        Divider()
+                        ForEach(micChoice.connected) { Text(verbatim: $0.name).tag(Optional($0)) }
+                        if let chosen = micChoice.chosen, !micChoice.chosenIsConnected {
+                            Text("\(chosen.name) (не подключён)").tag(Optional(chosen))
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                if micChoice.chosen == nil {
+                    SettingsDivider()
+                    SettingsToggle("Встроенный микрофон, если подключены наушники", isOn: $micPreferBuiltIn)
+                        .onChange(of: micPreferBuiltIn) { model.applyMicPreference() }
+                }
             }
             if Features.calls {
                 SettingsGroup("Звонки") {
@@ -136,6 +152,9 @@ struct SettingsView: View {
         #endif
         // Grants made in System Settings show up while Settings is open.
         .task { await model.pollSetup { LaunchAtLogin.shared.refresh() } }
+        // Microphones connected or disconnected while it is open.
+        .onAppear { micChoice.watch() }
+        .onDisappear { micChoice.stopWatchingDevices() }
     }
 
     /// The first permission dictation lacks (one row at the top; the others follow once it's granted).

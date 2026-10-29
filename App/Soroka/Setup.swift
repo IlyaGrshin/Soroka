@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import SorokaAudio
 import SorokaInput
 
 /// Persistent keys for settings shared between the app, onboarding and the Settings window.
@@ -37,6 +38,9 @@ enum SettingsKey {
     /// Record from the Mac's own microphone while Bluetooth headphones are the input (default on): the music in them
     /// keeps its quality and dictation starts at once (`MicSource.preferBuiltIn`).
     static let micPreferBuiltIn = "micPreferBuiltIn"
+    /// The microphone chosen in Settings → Диктовка → «Микрофон»: `["uid": …, "name": …]`; absent: automatic
+    /// (`MicChoice`).
+    static let micChoice = "micChoice"
     /// Microphone between dictations: `MicKeepWarm` raw value.
     static let micKeepWarm = "micKeepWarm"
     /// Dictated text keeps its punctuation (default on; off: `TextStyle.punctuation`).
@@ -169,6 +173,14 @@ enum Features {
 /// project.yml repeat the microphone and system audio lines.
 enum PermissionCopy {
     static let systemAudio = String(localized: "Soroka слышит собеседников через звук выбранного приложения, только пока идёт запись или субтитры, и не сохраняет звук.")
+}
+
+extension MicSource {
+    /// Settings → Диктовка → «Микрофон», for dictation and «Я» in calls.
+    @MainActor func applyPreference() {
+        preferBuiltIn = UserDefaults.standard.bool(forKey: SettingsKey.micPreferBuiltIn)
+        ranking = MicChoice.shared.ranking
+    }
 }
 
 /// How long the microphone stays on after a dictation. A running input keeps the system's microphone indicator lit,

@@ -425,7 +425,7 @@ final class CallController {
             appName = call.displayName
             startedAt = Date()
             let mic = MicSource(preRollSeconds: 0)
-            mic.preferBuiltIn = UserDefaults.standard.bool(forKey: SettingsKey.micPreferBuiltIn) // «Я», as in dictation
+            mic.applyPreference() // «Я», as in dictation
             let tap = Self.makeTap(for: call)
             if captionsEnabled { captions.showPreparing() }
             startDevSession(kind: "call")

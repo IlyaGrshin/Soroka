@@ -3591,6 +3591,17 @@
           }
         }
       }
+    },
+    "%@ (не подключён)" : {
+      "comment" : "Settings → Dictation → Microphone menu: the chosen microphone while it is disconnected (its name)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (not connected)"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

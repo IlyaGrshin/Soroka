@@ -23,7 +23,8 @@ import SorokaMetrics
 /// AVAudioEngine running without IO, and only a new engine recovers): the graph is rebuilt and the same stream
 /// continues; if the new one is silent too, `onNoInput` tells the app (the capture keeps waiting for audio). Audio that
 /// is only zeros (a muted input, volume at zero, the lid closed, no permission) is `onDigitalSilence`: a real room is
-/// never exact zeros, so a user who just says nothing is not reported.
+/// never exact zeros, so a user who just says nothing is not reported, nor are the zeros a noise suppressor sends in
+/// the pauses once the input has given sound.
 ///
 /// Thread safety: input control (graph setup, start/stop, the idle stop, device changes, `keepWarm`)
 /// happens under one lock (`control`), so "no capture → stop the input" is atomic against a capture starting on
@@ -45,8 +46,8 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         set { noInput.withLock { $0 = newValue } }
     }
 
-    /// Called when a capture's input turns to only zeros for `hardware.zeroWindow` (with the likely cause) and when
-    /// sound comes back (nil); only on a change (any thread).
+    /// Called when a capture's input has given only zeros for `hardware.zeroWindow` and no sound before (with the
+    /// likely cause), and when sound comes after that (nil); only on a change (any thread).
     public var onDigitalSilence: (@Sendable (MicSilenceCause?) -> Void)? {
         get { digitalSilence.withLock { $0 } }
         set { digitalSilence.withLock { $0 = newValue } }
@@ -59,6 +60,17 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         get { control.withLock { $0.preferBuiltIn } }
         set {
             guard control.withLock({ c in defer { c.preferBuiltIn = newValue }; return c.preferBuiltIn != newValue }) else { return }
+            deviceChanged(build: nil)
+        }
+    }
+
+    /// The user's order of microphones (UIDs, top first): the first connected one is recorded, and plugging in or
+    /// unplugging one switches to the new first (mid-capture too). nil or none connected: the default input
+    /// (`preferBuiltIn`). Changing it applies before the next capture (now when idle).
+    public var ranking: [String]? {
+        get { control.withLock { $0.ranking } }
+        set {
+            guard control.withLock({ c in defer { c.ranking = newValue }; return c.ranking != newValue }) else { return }
             deviceChanged(build: nil)
         }
     }
@@ -78,6 +90,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
     private struct Control {
         var keepWarm: Duration? = .seconds(0)
         var preferBuiltIn = false
+        var ranking: [String]?
         var ioBufferFrames: UInt32 = 256
         var graph: Graph?
         /// Bumped by every capture start and keep-warm change: an idle stop scheduled before is void.
@@ -165,7 +178,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         dropGraph(&c)
         c.build += 1
         let build = c.build
-        let signature = hardware.currentDevice(c.preferBuiltIn)
+        let signature = hardware.currentDevice(c.preferBuiltIn, c.ranking)
         let context = MicInputContext(ioBufferFrames: c.ioBufferFrames, firstBuffer: firstBuffer,
                                       onReconfigure: { [weak self] in self?.deviceChanged(build: build) },
                                       device: signature?.device)
@@ -198,8 +211,8 @@ public final class MicSource: AudioSource, @unchecked Sendable {
 
     /// Caller holds `control`.
     private func beginCapture(_ c: inout Control, _ continuation: AsyncStream<AudioChunk>.Continuation) throws {
-        // The choice between the headset and the built-in microphone also follows the lid, which sends no event.
-        if c.preferBuiltIn, let graph = c.graph, graph.signature != hardware.currentDevice(true) { c.stale = true }
+        // The input also follows the lid (closed: not the built-in microphone), which sends no event.
+        if let graph = c.graph, graph.signature != hardware.currentDevice(c.preferBuiltIn, c.ranking) { c.stale = true }
         let graph = try configure(&c)
         c.generation += 1
         let wasRunning = graph.input.isRunning
@@ -222,29 +235,44 @@ public final class MicSource: AudioSource, @unchecked Sendable {
     }
 
     /// Every `zeroCheckInterval` of `running`: the newest `zeroWindow` of input only zeros → `onDigitalSilence(cause)`,
-    /// sound again → `onDigitalSilence(nil)`. Reads the ring's newest samples without consuming them (not the
-    /// real-time thread); a graph rebuilt meanwhile is judged on its own samples.
+    /// sound again → `onDigitalSilence(nil)`. Only an input that has given no sound at all in this capture is reported:
+    /// a noise suppressor (Krisp, NVIDIA Broadcast) or a hard noise gate sends exact zeros in the pauses of a working
+    /// microphone (the price: an input muted mid-dictation goes unreported). Reads the ring's newest samples without
+    /// consuming them (not the real-time thread); a graph rebuilt meanwhile is judged on its own samples.
     private func watchForZeros(_ running: RingCapture, ring: AudioRingBuffer, since: Int) {
         let hardware = hardware
         Task { [weak self] in
             var base = (ring: ObjectIdentifier(ring), written: since)
+            var checked = since
+            var heard = false
             var silent = false
             while true {
                 try? await Task.sleep(for: hardware.zeroCheckInterval)
                 guard let self, self.capture.withLock({ $0 === running }) else { return }
                 guard let graph = self.control.withLock({ $0.graph }) else { continue }
                 let ring = graph.input.ring
-                if base.ring != ObjectIdentifier(ring) { base = (ObjectIdentifier(ring), ring.totalWritten) }
-                let window = Int(hardware.zeroWindow * graph.input.sampleRate)
-                guard ring.totalWritten - base.written >= window else { continue }
-                let zeros = !ring.latest(window).contains { abs($0) > 1e-6 }
-                guard zeros != silent else { continue }
-                silent = zeros
-                let cause = zeros ? hardware.silenceCause(graph.signature?.device) : nil
-                if let cause {
-                    PerfRecorder.shared.record("mic.zeros", 1)
-                    micLog.error("only zeros from the input (\(String(describing: cause), privacy: .public))")
+                if base.ring != ObjectIdentifier(ring) {
+                    base = (ObjectIdentifier(ring), ring.totalWritten)
+                    checked = base.written
+                    heard = false
                 }
+                let window = Int(hardware.zeroWindow * graph.input.sampleRate)
+                let written = ring.totalWritten
+                guard written - base.written >= window else { continue }
+                // Everything since the last check (at least the window): a late tick skips no sound.
+                let fresh = ring.latest(max(window, written - checked))
+                checked = written
+                let zeros = !fresh.suffix(window).contains { abs($0) > 1e-6 }
+                heard = heard || fresh.contains { abs($0) > 1e-6 }
+                if silent, !zeros {
+                    silent = false
+                    self.digitalSilence.withLock { $0 }?(nil)
+                }
+                guard zeros, !silent, !heard else { continue }
+                silent = true
+                let cause = hardware.silenceCause(graph.signature?.device)
+                PerfRecorder.shared.record("mic.zeros", 1)
+                micLog.error("only zeros from the input (\(String(describing: cause), privacy: .public))")
                 self.digitalSilence.withLock { $0 }?(cause)
             }
         }
@@ -371,7 +399,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         c.reconfigured = false
         guard let graph = c.graph else { return }
         let running = capture.withLock { $0 }
-        let current = hardware.currentDevice(c.preferBuiltIn)
+        let current = hardware.currentDevice(c.preferBuiltIn, c.ranking)
         let action = MicDevicePlan.action(built: graph.signature, current: current, capturing: running != nil,
                                           inputRunning: graph.input.isRunning, alwaysOn: c.keepWarm == nil,
                                           reconfigured: reconfigured)
@@ -416,8 +444,8 @@ public final class MicSource: AudioSource, @unchecked Sendable {
 /// What `MicSource` needs from the system (tests substitute a fake input and device).
 struct MicHardware: Sendable {
     var makeInput: @Sendable (MicInputContext) throws -> any MicInput
-    /// The input to record from now (`preferBuiltIn`: `MicSource.preferBuiltIn`).
-    var currentDevice: @Sendable (_ preferBuiltIn: Bool) -> MicDeviceSignature?
+    /// The input to record from now (`MicSource.preferBuiltIn`, `MicSource.ranking`).
+    var currentDevice: @Sendable (_ preferBuiltIn: Bool, _ ranking: [String]?) -> MicDeviceSignature?
     /// Starts listening for default-input changes; returns the cancel.
     var watchDefaultInput: @Sendable (@escaping @Sendable () -> Void) -> (@Sendable () -> Void)?
     /// Quiet time after the last device event before reconciling.
@@ -435,13 +463,18 @@ struct MicHardware: Sendable {
 
     static let system = Self(
         makeInput: { try EngineMicInput($0) },
-        currentDevice: { MicHAL.currentSignature(preferBuiltIn: $0) },
+        currentDevice: { MicHAL.currentSignature(preferBuiltIn: $0, ranking: $1) },
+        // The default input, and devices coming and going (a microphone higher in the user's order plugged in).
         watchDefaultInput: { handler in
             guard let listener = HALPropertyListener(object: AudioObjectID(kAudioObjectSystemObject),
                                                      selector: kAudioHardwarePropertyDefaultInputDevice,
                                                      queue: DispatchQueue(label: "com.grshn.soroka.mic.device"), handler: handler)
             else { return nil }
-            return { listener.cancel() }
+            let devices = MicHAL.watchDevices(handler)
+            return {
+                listener.cancel()
+                devices?()
+            }
         },
         debounce: .milliseconds(150))
 }

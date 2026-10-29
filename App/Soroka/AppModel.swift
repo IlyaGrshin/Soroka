@@ -243,7 +243,8 @@ final class AppModel {
             await updateBias()
             modelDescription = engine.descriptor.variantKey
             mic.keepWarm = MicKeepWarm.current.duration
-            mic.preferBuiltIn = UserDefaults.standard.bool(forKey: SettingsKey.micPreferBuiltIn)
+            mic.applyPreference()
+            MicChoice.shared.onChange = { [weak self] in self?.applyMicPreference() }
             mic.onNoInput = { [weak self] in Task { @MainActor in self?.showNoInput() } }
             mic.onDigitalSilence = { [weak self] cause in Task { @MainActor in self?.showDigitalSilence(cause) } }
             try mic.warmUp()
@@ -845,9 +846,10 @@ final class AppModel {
         vocabulary.activeCount = phrases.count - rejected.filter(phrases.contains).count
     }
 
-    /// Settings → Диктовка: the built-in microphone while headphones are connected.
+    /// Settings → Диктовка → «Микрофон»: automatic (the built-in microphone while headphones are connected) or
+    /// the user's order.
     func applyMicPreference() {
-        mic.preferBuiltIn = UserDefaults.standard.bool(forKey: SettingsKey.micPreferBuiltIn)
+        mic.applyPreference()
     }
 
     /// Settings → Диктовка → Микрофон.

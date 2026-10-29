@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 import Synchronization
 import Testing
@@ -253,6 +254,53 @@ import Testing
         for await _ in stream {}
     }
 
+    // MARK: Lid closed
+
+    @Test func closedLidTakesAWiredInput() {
+        let devices: [(device: AudioDeviceID, transport: UInt32?)] = [
+            (85, kAudioDeviceTransportTypeBuiltIn), (120, kAudioDeviceTransportTypeBluetooth),
+            (140, kAudioDeviceTransportTypeVirtual), (150, kAudioDeviceTransportTypeUSB),
+        ]
+        #expect(MicHAL.externalInput(among: devices) == 150)
+    }
+
+    @Test func closedLidWithoutAWiredInputKeepsTheMacsOwn() {
+        // AirPods give no sound for a short phrase; virtual inputs, an iPhone nearby and unknown ones never count.
+        let devices: [(device: AudioDeviceID, transport: UInt32?)] = [
+            (85, kAudioDeviceTransportTypeBuiltIn), (120, kAudioDeviceTransportTypeBluetoothLE),
+            (140, kAudioDeviceTransportTypeVirtual), (145, kAudioDeviceTransportTypeAggregate), (160, nil),
+            (90, kAudioDeviceTransportTypeContinuityCaptureWired), (95, kAudioDeviceTransportTypeContinuityCaptureWireless),
+        ]
+        #expect(MicHAL.externalInput(among: devices) == nil)
+    }
+
+    // MARK: The user's order
+
+    static let mac = MicInputInfo(device: 85, uid: "BuiltInMicrophoneDevice", name: "MacBook Air Microphone", builtIn: true)
+    static let rode = MicInputInfo(device: 150, uid: "AppleUSBAudioEngine:RODE:NT-USB", name: "RODE NT-USB", builtIn: false)
+
+    @Test func orderTakesTheFirstConnectedMicrophone() {
+        let ranking = ["missing-display-mic", Self.rode.uid, Self.mac.uid]
+        #expect(MicHAL.rankedInput(ranking, among: [Self.mac, Self.rode], lidClosed: false) == 150)
+        #expect(MicHAL.rankedInput(ranking, among: [Self.mac], lidClosed: false) == 85)
+    }
+
+    @Test func orderSkipsTheMacsOwnWithTheLidClosed() {
+        let ranking = [Self.mac.uid, Self.rode.uid]
+        #expect(MicHAL.rankedInput(ranking, among: [Self.mac, Self.rode], lidClosed: true) == 150)
+        #expect(MicHAL.rankedInput(ranking, among: [Self.mac], lidClosed: true) == nil) // → the default input
+    }
+
+    @Test func onlyMicrophonesThatHearAtOnceCanBeOrdered() {
+        #expect(MicHAL.rankable(kAudioDeviceTransportTypeBuiltIn))
+        #expect(MicHAL.rankable(kAudioDeviceTransportTypeUSB))
+        #expect(MicHAL.rankable(kAudioDeviceTransportTypeDisplayPort))
+        #expect(!MicHAL.rankable(kAudioDeviceTransportTypeBluetooth))
+        #expect(!MicHAL.rankable(kAudioDeviceTransportTypeVirtual))
+        #expect(!MicHAL.rankable(kAudioDeviceTransportTypeContinuityCaptureWired))
+        #expect(!MicHAL.rankable(nil))
+    }
+
     // MARK: Digital silence (only zeros)
 
     @Test func zerosAreReportedWithTheCauseAndSoundClearsIt() async throws {
@@ -280,6 +328,35 @@ import Testing
         mic.onDigitalSilence = { _ in reports.withLock { $0 += 1 } }
         let stream = try await mic.startCapture()
         rig.inputs[0].write(count: 16_000, value: 0.0001) // ≈ −80 dBFS: a silent room is still noise
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(reports.withLock { $0 } == 0)
+        await mic.stopCapture()
+        for await _ in stream {}
+    }
+
+    @Test func zerosAfterSoundAreANoiseSuppressorNotAProblem() async throws {
+        let rig = Rig()
+        let mic = rig.source()
+        let reports = Mutex(0)
+        mic.onDigitalSilence = { _ in reports.withLock { $0 += 1 } }
+        let stream = try await mic.startCapture()
+        rig.inputs[0].write(count: 1_600, value: 0.2) // a word…
+        rig.inputs[0].write(count: 16_000, value: 0) // …then a pause the suppressor turns to exact zeros
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(reports.withLock { $0 } == 0)
+        await mic.stopCapture()
+        for await _ in stream {}
+    }
+
+    @Test func soundBeforeALateCheckStillCounts() async throws {
+        let rig = Rig()
+        let mic = rig.source()
+        let reports = Mutex(0)
+        mic.onDigitalSilence = { _ in reports.withLock { $0 += 1 } }
+        let stream = try await mic.startCapture()
+        // Sound, then more than a window of zeros between two checks: the sound is older than the newest window.
+        rig.inputs[0].write(count: 800, value: 0.2)
+        rig.inputs[0].write(count: 24_000, value: 0)
         try await Task.sleep(for: .milliseconds(60))
         #expect(reports.withLock { $0 } == 0)
         await mic.stopCapture()
@@ -350,7 +427,7 @@ private final class Rig: @unchecked Sendable {
                 return input
             },
             // The built-in microphone instead of a Bluetooth default, like `MicHAL.currentSignature(preferBuiltIn:)`.
-            currentDevice: { [self] preferBuiltIn in
+            currentDevice: { [self] preferBuiltIn, _ in
                 preferBuiltIn && device?.bluetooth == true ? MicDeviceTests.builtIn : device
             },
             watchDefaultInput: { _ in nil },
