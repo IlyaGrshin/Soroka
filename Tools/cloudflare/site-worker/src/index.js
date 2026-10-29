@@ -1,7 +1,7 @@
 // soroka-site: the landing (public/, served as static assets) and https://soroka.ilyagrshn.com/download, which serves
-// the latest DMG straight from the soroka-tail bucket. The latest version is read from appcast.xml (the Sparkle feed
-// Tools/publish.sh uploads last), so a new release is live here the moment it is published. No redirect: the file
-// comes from this URL under its own name.
+// the latest DMG straight from the soroka-tail bucket and counts it (countDownload). The latest version is read from
+// appcast.xml (the Sparkle feed Tools/publish.sh uploads last), so a new release is live here the moment it is
+// published. No redirect: the file comes from this URL under its own name.
 
 export default {
   async fetch(request, env) {
@@ -30,6 +30,7 @@ export default {
       ? await env.TAIL.head(key)
       : await env.TAIL.get(key, range ? { range } : {});
     if (!object) return new Response("Release file missing", { status: 502 });
+    if (request.method === "GET" && !(range?.offset > 0) && !range?.suffix) countDownload(request, env, path, latest);
 
     const headers = new Headers({
       "Content-Type": "application/x-apple-diskimage",
@@ -90,6 +91,28 @@ async function page(request, env) {
       },
     })
     .transform(response);
+}
+
+// One Analytics Engine row per download started (a resumed or partial request past byte 0 is the same download):
+// blobs channel, version, country, the landing it came from ("ru" / "en" / "" for a direct link), "bot" for
+// crawlers and link checkers. No IP, User-Agent or other request data is stored.
+function countDownload(request, env, path, latest) {
+  let from = "";
+  try {
+    const referer = new URL(request.headers.get("Referer") ?? "");
+    if (referer.host === new URL(request.url).host) from = referer.pathname.startsWith("/en") ? "en" : "ru";
+  } catch {}
+  env.DOWNLOADS?.writeDataPoint({
+    blobs: [
+      path === "/download/beta" ? "beta" : "stable",
+      latest.shortVersion,
+      request.cf?.country ?? "",
+      from,
+      PREVIEW_BOTS.test(request.headers.get("User-Agent") ?? "") ? "bot" : "",
+    ],
+    doubles: [1],
+    indexes: [crypto.randomUUID()],
+  });
 }
 
 // Highest sparkle:version among the feed's items; beta-channel items only when `includeBeta`.

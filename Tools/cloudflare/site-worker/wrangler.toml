@@ -14,6 +14,12 @@ routes = [{ pattern = "soroka.ilyagrshn.com", custom_domain = true }]
 binding = "TAIL"
 bucket_name = "soroka-tail"
 
+# One row per download started (src/index.js countDownload). The dataset is created on the first write. No IP or
+# request data is stored.
+[[analytics_engine_datasets]]
+binding = "DOWNLOADS"
+dataset = "soroka_downloads"
+
 [assets]
 directory = "./public"
 binding = "ASSETS"
