@@ -54,13 +54,20 @@ export default {
 };
 
 // Languages whose readers get the Russian page at /. A visitor whose browser asks for none of them is sent to /en/,
-// unless they picked a language with the switch in the corner (the `lang` cookie, set by landing.js). No
-// Accept-Language (crawlers) means no redirect, so / stays indexable; /en/ is never redirected.
+// unless they picked a language with the switch in the corner (the `lang` cookie, set by landing.js), or they are in
+// a country where Russian is read (plenty of Mac users there keep the system in English). No Accept-Language
+// (crawlers) means no redirect, so / stays indexable; neither do link-preview bots, so a link shared in a Russian
+// chat previews in Russian. /en/ is never redirected.
 const RUSSIAN_READERS = new Set(["ru", "be", "kk"]);
+const RUSSIAN_READING_COUNTRIES = new Set(["RU", "BY", "KZ"]);
+const PREVIEW_BOTS =
+  /bot|crawler|spider|preview|facebookexternalhit|vkShare|WhatsApp|Discordbot|Slack|TelegramBot|SkypeUriPreview/i;
 
 function prefersEnglish(request) {
   const chosen = /(?:^|;\s*)lang=(ru|en)(?:;|$)/.exec(request.headers.get("Cookie") ?? "")?.[1];
   if (chosen) return chosen === "en";
+  if (RUSSIAN_READING_COUNTRIES.has(request.cf?.country)) return false;
+  if (PREVIEW_BOTS.test(request.headers.get("User-Agent") ?? "")) return false;
   const header = request.headers.get("Accept-Language");
   if (!header) return false;
   return !header.split(",").some((part) => {
