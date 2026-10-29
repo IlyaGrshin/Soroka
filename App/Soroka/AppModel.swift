@@ -603,6 +603,7 @@ final class AppModel {
                 // field while the key is held; each segment's commit inserts only the rest (same final text).
                 let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials
                 let replacements = vocabulary.replacements
+                let snippets = vocabulary.snippetExpander
                 let style = textStyle()
                 let pipelineOptions = options
                 insertionTask?.cancel() // never two consumers inserting at once
@@ -613,7 +614,7 @@ final class AppModel {
                                                      replacements: { replacements.apply($0) },
                                                      replacementKeys: replacements.entries.map(\.from),
                                                      fillerPhrases: pipelineOptions.removedFillerPhrases,
-                                                     style: style)
+                                                     style: style, snippets: snippets)
                     /// The newest partial (overlay text for a chunk that goes in after the previous segment's commit).
                     var lastPartial: DictationPartial?
                     /// Chat style: the last sentence's period stays out of the field.
@@ -775,7 +776,7 @@ final class AppModel {
                 if last != nil { corrections.inserted(viaPasteboard: insertedViaPasteboard) } else { corrections.discard() }
                 PerfRecorder.shared.record(trace)
                 PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
-                lastText = textStyle().applyToWhole(vocabulary.replacements.apply(result.text))
+                lastText = vocabulary.snippetExpander.apply(textStyle().applyToWhole(vocabulary.replacements.apply(result.text)))
                 lastLatencyMs = trace.milliseconds(.endToEnd)
                 metrics = PerfRecorder.shared.snapshot()
                 DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,

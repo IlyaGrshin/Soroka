@@ -148,6 +148,8 @@ struct SettingsView: View {
         .task {
             // `-debugOpenDevSettings 1` (with `-debugOpenSettings 1`): also open the developer window, for checks.
             if UserDefaults.standard.bool(forKey: SettingsKey.debugOpenDevSettings) { open("developer-settings") }
+            // `-debugOpenVocabulary 1` (with `-debugOpenSettings 1`): the vocabulary window.
+            if UserDefaults.standard.bool(forKey: SettingsKey.debugOpenVocabulary) { open("vocabulary") }
         }
         #endif
         // Grants made in System Settings show up while Settings is open.
@@ -263,52 +265,205 @@ private struct SettingsLanguages: View {
 
 // MARK: - Словарь
 
-/// Terms to boost in recognition and replacements for recognized text.
+/// Settings → «Словарь…»: its own window in Settings' look (the night sky, the title in an app bar the page scrolls
+/// under).
 struct VocabularyView: View {
+    /// Scrolled down: the app bar gets its blur and hairline.
+    @State private var scrolled = false
+
+    var body: some View {
+        VocabularyPage()
+            .tint(.white) // no blue on the sky
+            .environment(\.choiceCellMetrics, SettingsRowMetrics.cells)
+            .padding(.horizontal, 28)
+            .padding(.top, 14)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity)
+            .wrappedInScroll()
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { _, now in
+                scrolled = now
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Text("Словарь")
+                    .font(OnboardingFont.heading)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(.ultraThinMaterial.opacity(scrolled ? 1 : 0))
+                    .overlay(alignment: .bottom) { Divider().opacity(scrolled ? 0.6 : 0) }
+            }
+            .environment(\.colorScheme, .dark)
+            .background { OnboardingBackground() }
+            .ignoresSafeArea(.container, edges: .top)
+            .toolbar(removing: .title)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+    }
+}
+
+/// The vocabulary's sections: terms to boost in recognition, replacements for recognized text, snippets, the
+/// built-in list and the learned pairs (the window above; also the developer settings' tab).
+struct VocabularyPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var vocabulary = model.vocabulary
-        Form {
-            Section {
-                TextEditor(text: $vocabulary.terms).font(.body.monospaced()).frame(minHeight: 100)
-            } header: {
-                Text("Имена и термины")
-            } footer: {
-                Text("По одному на строку, как они пишутся по-русски: Мкртчян, Гитлаб, Сбербанк. Распознавание будет выбирать их чаще.")
+        VStack(alignment: .leading, spacing: 22) {
+            VocabularyBlock("Имена и термины", note: "По одному на строку, как они пишутся по-русски. Распознавание будет выбирать их чаще.") {
+                VocabularyEditor(text: $vocabulary.terms, placeholder: "Мкртчян\nГитлаб\nСбербанк", placeholderLines: 3)
+                    .padding(.horizontal, SettingsRowMetrics.cells.inset - 5) // the editor's own text inset
+                    .padding(.vertical, 10)
             }
-            Section {
-                TextEditor(text: $vocabulary.replacementsText).font(.body.monospaced()).frame(minHeight: 80)
-            } header: {
-                Text("Замены")
-            } footer: {
-                Text("По одной на строку в виде «как распознаётся → как вставить»: ютуб → YouTube, джира → Jira.")
+            VocabularyBlock("Замены", note: "По одной на строку в виде «как распознаётся → как вставить».") {
+                VocabularyEditor(text: $vocabulary.replacementsText, placeholder: "ютуб → YouTube\nджира → Jira", placeholderLines: 2)
+                    .padding(.horizontal, SettingsRowMetrics.cells.inset - 5)
+                    .padding(.vertical, 10)
             }
+            SnippetsSection(vocabulary: vocabulary)
             BuiltinVocabularySection(vocabulary: vocabulary)
-            Section {
-                Toggle("Имена и термины из поля, в которое диктуете", isOn: $vocabulary.useFieldText)
-                Toggle("Учиться на ваших исправлениях", isOn: $vocabulary.learnsFromCorrections)
-            } header: {
-                Text("Автоматически")
-            } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Активно фраз: \(vocabulary.activeCount) (обновляется при нажатии клавиши диктовки).")
-                    if !vocabulary.rejected.isEmpty {
-                        Text("Модель не может записать: \(vocabulary.rejected.prefix(10).joined(separator: ", ")). Для слов на латинице добавьте замену.")
-                    }
-                    if !DictationEngineChoice.usesRNNT {
-                        Text("Имена и термины учитывает только модель GigaAM v3 RNN-T. Замены работают всегда.")
-                    }
+            VocabularyBlock("Автоматически") {
+                SettingsToggle("Имена и термины из поля, в которое диктуете", isOn: $vocabulary.useFieldText)
+                SettingsDivider()
+                SettingsToggle("Учиться на ваших исправлениях", isOn: $vocabulary.learnsFromCorrections)
+            } notes: {
+                Text("Активно фраз: \(vocabulary.activeCount) (обновляется при нажатии клавиши диктовки).")
+                if !vocabulary.rejected.isEmpty {
+                    Text("Модель не может записать: \(vocabulary.rejected.prefix(10).joined(separator: ", ")). Для слов на латинице добавьте замену.")
+                }
+                if !DictationEngineChoice.usesRNNT {
+                    Text("Имена и термины учитывает только модель GigaAM v3 RNN-T. Замены работают всегда.")
                 }
             }
             if vocabulary.learnsFromCorrections || !vocabulary.learned.learned.isEmpty {
                 LearnedVocabularySection(vocabulary: vocabulary)
             }
             #if DEBUG
-            CorrectionDiagnosticsSection(diagnostics: model.correctionDiagnostics, vocabulary: vocabulary)
+            Form { CorrectionDiagnosticsSection(diagnostics: model.correctionDiagnostics, vocabulary: vocabulary) }
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .scrollDisabled(true)
+                .frame(minHeight: 160)
             #endif
         }
-        .formStyle(.grouped)
+    }
+}
+
+/// A titled group of cells with small notes under it (the vocabulary window's sections).
+private struct VocabularyBlock<Content: View, Notes: View>: View {
+    let title: LocalizedStringKey?
+    @ViewBuilder var content: Content
+    @ViewBuilder var notes: Notes
+
+    init(_ title: LocalizedStringKey?, @ViewBuilder content: () -> Content, @ViewBuilder notes: () -> Notes) {
+        self.title = title
+        self.content = content()
+        self.notes = notes()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SettingsGroup(title) { content }
+            VStack(alignment: .leading, spacing: 4) { notes }
+                .font(OnboardingFont.detail)
+                .onboardingSecondary()
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, SettingsRowMetrics.cells.inset)
+        }
+    }
+}
+
+extension VocabularyBlock where Notes == Text {
+    init(_ title: LocalizedStringKey, note: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(title, content: content) { Text(note) }
+    }
+}
+
+extension VocabularyBlock where Notes == EmptyView {
+    init(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(title, content: content) { EmptyView() }
+    }
+}
+
+/// A text area that is as tall as its lines (empty: as tall as the placeholder, shown dimmed inside; at most 14 lines,
+/// then it scrolls), with no box of its own: the group or the snippet card is its background.
+private struct VocabularyEditor: View {
+    @Binding var text: String
+    let placeholder: LocalizedStringKey
+    /// The placeholder's lines (its height while the text is empty).
+    var placeholderLines = 1
+
+    /// `OnboardingFont.text`'s line.
+    private static let lineHeight: CGFloat = {
+        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        return ceil(font.ascender - font.descender + font.leading)
+    }()
+
+    var body: some View {
+        TextEditor(text: $text)
+            .font(OnboardingFont.text)
+            .scrollContentBackground(.hidden)
+            .frame(height: CGFloat(min(lines, 14)) * Self.lineHeight + 4)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(placeholder)
+                        .font(OnboardingFont.text)
+                        .onboardingSecondary()
+                        .padding(.leading, 5) // the editor's own text inset
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+
+    private var lines: Int {
+        text.isEmpty ? placeholderLines : text.split(separator: "\n", omittingEmptySubsequences: false).count
+    }
+}
+
+/// Settings → Словарь → «Сниппеты»: a card per snippet, the phrase on top and the text it becomes below (several
+/// lines allowed).
+private struct SnippetsSection: View {
+    @Bindable var vocabulary: Vocabulary
+
+    var body: some View {
+        VocabularyBlock("Сниппеты",
+                        note: "Скажите фразу, и вместо неё вставится текст как есть. Лучше фраза из двух слов: «мой имейл», «моя подпись».") {
+            if vocabulary.snippets.isEmpty {
+                SettingsRow("Пока нет сниппетов") { EmptyView() }.onboardingSecondary()
+                SettingsDivider()
+            }
+            ForEach(Array(vocabulary.snippets.indices), id: \.self) { index in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        TextField("Фраза", text: binding(index, \.phrase), prompt: Text("Фраза, например «мой имейл»"))
+                            .textFieldStyle(.plain)
+                            .font(OnboardingFont.text.weight(.semibold))
+                            .labelsHidden()
+                        Button("Удалить", systemImage: "xmark.circle.fill") { vocabulary.snippets.remove(at: index) }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.tertiary)
+                            .help("Удалить")
+                    }
+                    .padding(.horizontal, SettingsRowMetrics.cells.inset)
+                    VocabularyEditor(text: binding(index, \.text), placeholder: "Текст, который вставится")
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 6)
+                        .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 8))
+                        .padding(.horizontal, SettingsRowMetrics.cells.inset - 4)
+                }
+                .padding(.vertical, 12)
+                SettingsDivider()
+            }
+            Button("Добавить сниппет", systemImage: "plus") { vocabulary.snippets.append(.init(phrase: "", text: "")) }
+                .buttonStyle(.borderless)
+                .font(OnboardingFont.text)
+                .frame(maxWidth: .infinity, minHeight: SettingsRowMetrics.cells.height, alignment: .leading)
+                .padding(.horizontal, SettingsRowMetrics.cells.inset)
+        }
+    }
+
+    /// Safe while a row is being removed (SwiftUI may still read the old index).
+    private func binding(_ index: Int, _ field: WritableKeyPath<SnippetExpander.Snippet, String>) -> Binding<String> {
+        Binding(get: { vocabulary.snippets.indices.contains(index) ? vocabulary.snippets[index][keyPath: field] : "" },
+                set: { if vocabulary.snippets.indices.contains(index) { vocabulary.snippets[index][keyPath: field] = $0 } })
     }
 }
 
@@ -356,47 +511,49 @@ private struct CorrectionDiagnosticsSection: View {
 }
 #endif
 
-/// The built-in design/development vocabulary (`BuiltinVocabulary`): one switch, and the read-only list with a
+/// The built-in design/development vocabulary (`BuiltinVocabulary`): one switch, and the read-only lists with a
 /// checkbox per entry. Nothing here goes into the user's own lists.
 private struct BuiltinVocabularySection: View {
     @Bindable var vocabulary: Vocabulary
 
     var body: some View {
-        Section {
-            Toggle("Словарь для дизайна и разработки", isOn: $vocabulary.usesBuiltin)
+        VocabularyBlock(nil) {
+            SettingsToggle("Словарь для дизайна и разработки", isOn: $vocabulary.usesBuiltin)
             if vocabulary.usesBuiltin {
-                DisclosureGroup {
-                    ForEach(BuiltinVocabulary.entries) { entry in
-                        row(entry.id, "\(entry.spoken.joined(separator: ", ")) → \(entry.written)")
-                    }
-                } label: {
-                    Text("Замены: \(BuiltinVocabulary.entries.count)")
-                }
-                DisclosureGroup {
-                    ForEach(BuiltinVocabulary.terms, id: \.self) { term in
-                        row(term, term)
-                    }
-                } label: {
-                    Text("Термины: \(BuiltinVocabulary.terms.count)")
-                }
+                SettingsDivider()
+                list(Text("Замены: \(BuiltinVocabulary.entries.count)"), BuiltinVocabulary.entries.map {
+                    ($0.id, "\($0.spoken.joined(separator: ", ")) → \($0.written)")
+                })
+                SettingsDivider()
+                list(Text("Термины: \(BuiltinVocabulary.terms.count)"), BuiltinVocabulary.terms.map { ($0, $0) })
             }
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("""
-                    Названия сервисов и сокращения вставляются латиницей: «в фигме» → «в Figma», «эй пи ай» → «API». \
-                    Профессиональные слова вроде «деплой» и «вайрфрейм» распознаются точнее.
-                    """)
-                Text("Снимите флажок, чтобы слово не менялось и не подсказывалось. Ваши замены и термины важнее встроенных.")
-            }
+        } notes: {
+            Text("""
+                Названия сервисов и сокращения вставляются латиницей: «в фигме» → «в Figma», «эй пи ай» → «API». \
+                Профессиональные слова вроде «деплой» и «вайрфрейм» распознаются точнее.
+                """)
+            Text("Снимите флажок, чтобы слово не менялось и не подсказывалось. Ваши замены и термины важнее встроенных.")
         }
     }
 
-    private func row(_ id: String, _ text: String) -> some View {
-        Toggle(isOn: Binding(get: { vocabulary.isBuiltinEnabled(id) },
-                             set: { vocabulary.setBuiltin(id, enabled: $0) })) {
-            Text(verbatim: text).font(.body.monospaced())
+    private func list(_ title: Text, _ rows: [(id: String, text: String)]) -> some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(rows, id: \.id) { row in
+                    Toggle(isOn: Binding(get: { vocabulary.isBuiltinEnabled(row.id) },
+                                         set: { vocabulary.setBuiltin(row.id, enabled: $0) })) {
+                        Text(verbatim: row.text)
+                    }
+                    .toggleStyle(.checkbox)
+                }
+            }
+            .padding(.top, 6)
+        } label: {
+            title
         }
-        .toggleStyle(.checkbox)
+        .font(OnboardingFont.text)
+        .padding(.horizontal, SettingsRowMetrics.cells.inset)
+        .padding(.vertical, 11)
     }
 }
 
@@ -405,35 +562,32 @@ private struct LearnedVocabularySection: View {
     let vocabulary: Vocabulary
 
     var body: some View {
-        Section {
+        VocabularyBlock("Добавлено автоматически") {
             if vocabulary.learned.learned.isEmpty {
-                Text("Пока ничего не добавлено.").foregroundStyle(.secondary)
+                SettingsRow("Пока ничего не добавлено.") { EmptyView() }.onboardingSecondary()
             }
-            ForEach(vocabulary.learned.learned.reversed(), id: \.pair.id) { entry in
+            ForEach(Array(vocabulary.learned.learned.reversed().enumerated()), id: \.element.pair.id) { index, entry in
+                if index > 0 { SettingsDivider() }
                 HStack {
                     if let replacement = entry.pair.replacement {
-                        Text(verbatim: "\(replacement.from) → \(replacement.to)").font(.body.monospaced())
+                        Text(verbatim: "\(replacement.from) → \(replacement.to)")
                     } else {
-                        Text(verbatim: entry.pair.to).font(.body.monospaced())
+                        Text(verbatim: entry.pair.to)
                     }
                     Spacer()
-                    Button {
-                        vocabulary.removeLearned(entry.pair)
-                    } label: {
-                        Image(systemName: "minus.circle")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Удалить и больше не добавлять")
-                    .accessibilityLabel("Удалить")
+                    Button("Удалить", systemImage: "xmark.circle.fill") { vocabulary.removeLearned(entry.pair) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.tertiary)
+                        .help("Удалить и больше не добавлять")
                 }
+                .font(OnboardingFont.text)
+                .padding(.horizontal, SettingsRowMetrics.cells.inset)
+                .frame(minHeight: SettingsRowMetrics.cells.height)
             }
-        } header: {
-            Text("Добавлено автоматически")
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Если вы дважды исправите одно и то же слово после диктовки, оно появится здесь.")
-                Text("Удалённые пары не добавляются снова. Хранятся только сами слова и только на этом Mac.")
-            }
+        } notes: {
+            Text("Если вы дважды исправите одно и то же слово после диктовки, оно появится здесь.")
+            Text("Удалённые пары не добавляются снова. Хранятся только сами слова и только на этом Mac.")
         }
     }
 }

@@ -73,8 +73,8 @@ public struct WordEvidence: Sendable, Equatable {
 /// Segment-wise insertion puts `format(replace(segment.text), preceding)` into the field per segment, where
 /// `segment.text = fillers(raw)`. Here, for the open segment, the stable words (`DictationPartial.words[..<agreed]`
 /// that also match the previous hypothesis exactly) minus `holdBack` trailing words, minus a trailing run that could
-/// begin a multi-word replacement / discourse filler, go through the same chain (fillers → replacements → formatter
-/// with the same preceding text). Only the part that also agrees with the whole hypothesis, cut at a word end
+/// begin a multi-word replacement / snippet phrase / discourse filler, go through the same chain (fillers →
+/// replacements → formatter with the same preceding text → snippets). Only the part that also agrees with the whole hypothesis, cut at a word end
 /// (never trailing punctuation), is inserted — so fillers are filtered before they reach the field, never inserted
 /// and deleted. At the segment's commit the remainder of its final text is inserted; if the final text doesn't
 /// start with what was inserted, a correction step is returned.
@@ -91,6 +91,8 @@ public struct LiveInsertionCursor: Sendable {
     let holdPhrases: [(words: [String], whole: Bool)]
     /// Punctuation and capital letters (`TextStyle`), applied by the formatter to chunks and final text alike.
     let style: TextStyle
+    /// Snippets, expanded in the formatted text (their own text is never styled).
+    let snippets: SnippetExpander
 
     /// Index of the segment being inserted (earlier ones are final and fully in the field).
     public private(set) var segment = 0
@@ -112,12 +114,15 @@ public struct LiveInsertionCursor: Sendable {
 
     /// `replacementKeys`: keys of the replacement map (multi-word ones are held back while incomplete);
     /// `fillerPhrases`: discourse fillers when they are removed (held back while they are the last words: whether
-    /// they go depends on the punctuation after them); `style`: the user's punctuation and capitalization.
+    /// they go depends on the punctuation after them); `style`: the user's punctuation and capitalization;
+    /// `snippets`: the user's snippets (the start of a multi-word phrase, in any case form, is held back).
     public init(policy: LiveInsertionPolicy, fillers: @escaping @Sendable (String) -> String,
                 replacements: @escaping @Sendable (String) -> String = { $0 },
-                replacementKeys: [String] = [], fillerPhrases: [String] = [], style: TextStyle = .standard) {
+                replacementKeys: [String] = [], fillerPhrases: [String] = [], style: TextStyle = .standard,
+                snippets: SnippetExpander = .none) {
         self.policy = policy
         self.style = style
+        self.snippets = snippets
         self.fillers = fillers
         self.replacements = replacements
         let keys = replacementKeys.map(Self.normalizedWords).filter { $0.count > 1 }.map { (words: $0, whole: false) }
@@ -206,7 +211,7 @@ public struct LiveInsertionCursor: Sendable {
         } else {
             before = context ?? nil
         }
-        let full = InsertionFormatter.format(replacements(text), precedingText: before, style: style)
+        let full = snippets.apply(InsertionFormatter.format(replacements(text), precedingText: before, style: style))
         if full.hasPrefix(inserted) {
             let rest = String(full.dropFirst(inserted.count))
             if !rest.isEmpty { steps.append(.insert(rest)) }
@@ -247,11 +252,12 @@ public struct LiveInsertionCursor: Sendable {
     }
 
     private func transform(_ raw: String, _ preceding: String?) -> String {
-        InsertionFormatter.format(replacements(fillers(raw)), precedingText: preceding, style: style)
+        snippets.apply(InsertionFormatter.format(replacements(fillers(raw)), precedingText: preceding, style: style))
     }
 
     /// The last words of `words` are a proper prefix of a held phrase, or end inside one.
     private func startsHoldPhrase(_ words: [String]) -> Bool {
+        if snippets.startsPhrase(words) { return true }
         guard !holdPhrases.isEmpty else { return false }
         let tail = words.suffix(8).map { WordKey.make($0, foldYo: true) }
         for phrase in holdPhrases {

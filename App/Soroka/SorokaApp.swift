@@ -126,6 +126,7 @@ struct SorokaApp: App {
                 .frame(minWidth: 520, minHeight: 420)
         }
         .defaultSize(width: 600, height: 680)
+        .windowStyle(.hiddenTitleBar) // Settings' look
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
 

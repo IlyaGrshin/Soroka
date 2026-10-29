@@ -14,16 +14,20 @@ private struct Harness {
     let fillers: @Sendable (String) -> String
     let replacements: ReplacementMap
     let style: TextStyle
+    let snippets: SnippetExpander
 
     init(policy: LiveInsertionPolicy = .fine, prefix: String = "", discourse: Bool = false,
-         replacements: ReplacementMap = ReplacementMap([String: String]()), style: TextStyle = .standard) {
+         replacements: ReplacementMap = ReplacementMap([String: String]()), style: TextStyle = .standard,
+         snippets: SnippetExpander = .none) {
         let fillers: @Sendable (String) -> String = { FillerRemover.russian.apply($0, removeDiscourseFillers: discourse) }
         self.fillers = fillers
         self.replacements = replacements
         self.style = style
+        self.snippets = snippets
         cursor = LiveInsertionCursor(policy: policy, fillers: fillers, replacements: { replacements.apply($0) },
                                      replacementKeys: replacements.entries.map(\.from),
-                                     fillerPhrases: discourse ? FillerRemover.russian.discourseFillers : [], style: style)
+                                     fillerPhrases: discourse ? FillerRemover.russian.discourseFillers : [], style: style,
+                                     snippets: snippets)
         field = prefix
         history = [prefix]
     }
@@ -80,7 +84,8 @@ private struct Harness {
         for raw in raws {
             let segment = fillers(raw)
             guard !segment.isEmpty else { continue }
-            text += InsertionFormatter.format(replacements.apply(segment), precedingText: String(text.suffix(64)), style: style)
+            text += snippets.apply(InsertionFormatter.format(replacements.apply(segment), precedingText: String(text.suffix(64)),
+                                                             style: style))
         }
         return text
     }
@@ -141,6 +146,39 @@ private struct Harness {
         h.final(0, "Создай мерж реквест на ютуб.")
         #expect(h.field == h.reference(["Создай мерж реквест на ютуб."]))
         for state in h.history { #expect(!state.contains("мерж")) }
+    }
+
+    @Test func snippetPhraseIsHeldBackAndExpandedWhileSpeaking() {
+        let snippets = SnippetExpander([.init(phrase: "мой имейл", text: "ivan@example.com")])
+        var h = Harness(policy: LiveInsertionPolicy(holdBack: 0), snippets: snippets)
+        h.partial(0, "Пишите на мой")
+        h.partial(0, "Пишите на мой")
+        #expect(h.field == "Пишите на") // "мой" may start the snippet
+        h.partial(0, "Пишите на мой имейл, отвечу")
+        h.partial(0, "Пишите на мой имейл, отвечу")
+        #expect(h.field.hasPrefix("Пишите на ivan@example.com"))
+        h.final(0, "Пишите на мой имейл, отвечу.")
+        #expect(h.field == "Пишите на ivan@example.com, отвечу.")
+        #expect(h.field == h.reference(["Пишите на мой имейл, отвечу."]))
+        for state in h.history { #expect(!state.contains("мой")) }
+    }
+
+    @Test func inflectedSnippetPhraseIsHeldBackToo() {
+        let snippets = SnippetExpander([.init(phrase: "моя почта", text: "ivan@example.com")])
+        var h = Harness(policy: LiveInsertionPolicy(holdBack: 0), snippets: snippets)
+        h.partial(0, "Пришлите на мою")
+        h.partial(0, "Пришлите на мою")
+        #expect(h.field == "Пришлите на")
+        h.final(0, "Пришлите на мою почту.")
+        #expect(h.field == "Пришлите на ivan@example.com.")
+        for state in h.history { #expect(!state.contains("мою")) }
+    }
+
+    @Test func snippetTextIsNotStyled() {
+        let snippets = SnippetExpander([.init(phrase: "моя подпись", text: "С уважением,\nИван Петров")])
+        var h = Harness(prefix: "Спасибо! ", style: TextStyle(punctuation: false, capitalization: false), snippets: snippets)
+        h.final(0, "Моя подпись.")
+        #expect(h.field == "Спасибо! С уважением,\nИван Петров")
     }
 
     @Test func capitalizationAndSpacingAcrossSegments() {

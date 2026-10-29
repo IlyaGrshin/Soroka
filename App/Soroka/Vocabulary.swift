@@ -16,6 +16,8 @@ final class Vocabulary {
     var terms: String { didSet { save(terms, SettingsKey.vocabularyTerms); rebuildReplacements() } }
     /// One "from → to" per line.
     var replacementsText: String { didSet { save(replacementsText, SettingsKey.vocabularyReplacements); rebuildReplacements() } }
+    /// Settings → Словарь → «Сниппеты»: a phrase said becomes the prepared text (`SnippetExpander`).
+    var snippets: [SnippetExpander.Snippet] { didSet { saveSnippets(); rebuildReplacements() } }
     /// Settings → Словарь → «Словарь для дизайна и разработки».
     var usesBuiltin: Bool {
         didSet { UserDefaults.standard.set(usesBuiltin, forKey: SettingsKey.vocabularyBuiltin); rebuildReplacements() }
@@ -29,6 +31,8 @@ final class Vocabulary {
     }
 
     private(set) var replacements: ReplacementMap
+    /// `snippets` ready for dictation (also matching the form the replacements make of a phrase).
+    private(set) var snippetExpander = SnippetExpander.none
     /// Words whose case dictation keeps when «Начинать с заглавной буквы» is off (`TextStyle.keepCase`, as that type
     /// normalizes them): the own and learned terms and every replacement target («YouTube», «Мкртчян»). Rebuilt with
     /// `replacements`, not per dictation.
@@ -48,14 +52,18 @@ final class Vocabulary {
         usesBuiltin = defaults.object(forKey: SettingsKey.vocabularyBuiltin) as? Bool ?? true
         builtinDisabled = Set(defaults.stringArray(forKey: SettingsKey.vocabularyBuiltinOff) ?? [])
         learned = CorrectionMemory.load(from: defaults, key: SettingsKey.vocabularyLearned)
+        snippets = (defaults.array(forKey: SettingsKey.vocabularySnippets) as? [[String: String]] ?? []).map {
+            SnippetExpander.Snippet(phrase: $0["phrase"] ?? "", text: $0["text"] ?? "")
+        }
         replacements = ReplacementMap([String: String]())
         rebuildReplacements()
     }
 
-    /// Phrases for the recognizer: own terms, learned terms, sources of the own and learned replacements (so the model
-    /// produces the form that gets replaced) and `context` terms (from the edited field). Deduplicated, own terms first.
+    /// Phrases for the recognizer: own terms, learned terms, sources of the own and learned replacements and snippet
+    /// phrases (so the model produces the form that gets replaced) and `context` terms (from the edited field).
+    /// Deduplicated, own terms first.
     func phrases(context: [String] = []) -> [String] {
-        let sources = (ownReplacements + learned.replacements).map(\.from)
+        let sources = (ownReplacements + learned.replacements).map(\.from) + snippetExpander.phrases
         var seen = Set<String>()
         return (ownTerms + learned.terms + sources + context).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
     }
@@ -135,7 +143,12 @@ final class Vocabulary {
             builtin = BuiltinVocabulary.rules(disabled: builtinDisabled).filter { !userTerms.contains(ReplacementMap.key($0.from)) }
         }
         replacements = ReplacementMap(rules: user + builtin)
+        snippetExpander = SnippetExpander(snippets, replacements: replacements.apply)
         keepCase = TextStyle(keepCase: ownTerms + learned.terms + replacements.entries.map(\.to)).keepCase
+    }
+
+    private func saveSnippets() {
+        UserDefaults.standard.set(snippets.map { ["phrase": $0.phrase, "text": $0.text] }, forKey: SettingsKey.vocabularySnippets)
     }
 
     private func saveLearned() {

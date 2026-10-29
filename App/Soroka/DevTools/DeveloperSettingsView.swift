@@ -45,7 +45,7 @@ struct DeveloperSettingsView: View {
         Group {
             switch page {
             case .dictation: DictationSettings()
-            case .vocabulary: VocabularyView()
+            case .vocabulary: ScrollView { VocabularyPage().padding(20) }
             case .calls: CallSettings()
             case .storage: StorageSettings()
             case .models: ModelSettings()

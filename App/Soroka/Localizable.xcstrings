@@ -41,16 +41,6 @@
         }
       }
     },
-    "Открыть…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open…"
-          }
-        }
-      }
-    },
     "Открыть" : {
       "localizations" : {
         "en" : {
@@ -2420,26 +2410,6 @@
         }
       }
     },
-    "По одной на строку в виде «как распознаётся → как вставить»: ютуб → YouTube, джира → Jira." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "One per line as “recognized → inserted”: ютуб → YouTube, джира → Jira."
-          }
-        }
-      }
-    },
-    "По одному на строку, как они пишутся по-русски: Мкртчян, Гитлаб, Сбербанк. Распознавание будет выбирать их чаще." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "One per line, spelled in Russian: Мкртчян, Гитлаб, Сбербанк. Recognition will pick them more often."
-          }
-        }
-      }
-    },
     "По-русски и по-английски, в любом приложении" : {
       "localizations" : {
         "en" : {
@@ -3599,6 +3569,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ (not connected)"
+          }
+        }
+      }
+    },
+    "Сниппеты" : {
+      "comment" : "Settings → Vocabulary: section of snippets (a spoken phrase becomes prepared text)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snippets"
+          }
+        }
+      }
+    },
+    "Фраза" : {
+      "comment" : "Settings → Vocabulary → Snippets: the phrase to say",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phrase"
+          }
+        }
+      }
+    },
+    "Добавить сниппет" : {
+      "comment" : "Settings → Vocabulary → Snippets: button",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Snippet"
+          }
+        }
+      }
+    },
+    "Скажите фразу, и вместо неё вставится текст как есть. Лучше фраза из двух слов: «мой имейл», «моя подпись»." : {
+      "comment" : "Settings → Vocabulary → Snippets: footer",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Say the phrase and the text goes in instead, exactly as written. A phrase of two words works best: “my email”, “my signature”."
+          }
+        }
+      }
+    },
+    "Пока нет сниппетов" : {
+      "comment" : "Settings → Vocabulary → Snippets: empty list",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No snippets yet"
+          }
+        }
+      }
+    },
+    "Фраза, например «мой имейл»" : {
+      "comment" : "Settings → Vocabulary → Snippets: placeholder of the phrase field",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Phrase, e.g. “my email”"
+          }
+        }
+      }
+    },
+    "По одному на строку, как они пишутся по-русски. Распознавание будет выбирать их чаще." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One per line, spelled in Russian. Recognition will pick them more often."
+          }
+        }
+      }
+    },
+    "По одной на строку в виде «как распознаётся → как вставить»." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One per line as “recognized → inserted”."
+          }
+        }
+      }
+    },
+    "Мкртчян\nГитлаб\nСбербанк" : {
+      "comment" : "Settings → Vocabulary: placeholder of the empty names and terms list (Russian spellings, kept in English)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Мкртчян\nГитлаб\nСбербанк"
+          }
+        }
+      }
+    },
+    "ютуб → YouTube\nджира → Jira" : {
+      "comment" : "Settings → Vocabulary: placeholder of the empty replacements list",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ютуб → YouTube\nджира → Jira"
+          }
+        }
+      }
+    },
+    "Текст, который вставится" : {
+      "comment" : "Settings → Vocabulary → Snippets: placeholder of a snippet's text",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text to insert"
           }
         }
       }

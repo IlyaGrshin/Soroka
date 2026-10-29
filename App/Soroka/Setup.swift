@@ -67,6 +67,8 @@ enum SettingsKey {
     static let vocabularyFieldText = "vocabularyFieldText"
     static let vocabularyLearnFromCorrections = "vocabularyLearnFromCorrections"
     static let vocabularyLearned = "vocabularyLearned"
+    /// Snippets: `[["phrase": …, "text": …]]` (`Vocabulary.snippets`).
+    static let vocabularySnippets = "vocabularySnippets"
     static let vocabularyBuiltin = "vocabularyBuiltin"
     static let vocabularyBuiltinOff = "vocabularyBuiltinOff"
 
@@ -74,6 +76,7 @@ enum SettingsKey {
     // Soroka Dev launch arguments (argument domain, nothing stored) and `defaults write` switches.
     static let debugOpenSettings = "debugOpenSettings"
     static let debugOpenDevSettings = "debugOpenDevSettings"
+    static let debugOpenVocabulary = "debugOpenVocabulary"
     static let onboardingDebugStep = "onboardingDebugStep"
     static let overlayDemo = "overlayDemo"
     static let overlayDemoInsert = "overlayDemoInsert"
