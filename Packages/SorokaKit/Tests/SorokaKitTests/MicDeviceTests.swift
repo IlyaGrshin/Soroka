@@ -253,6 +253,52 @@ import Testing
         for await _ in stream {}
     }
 
+    // MARK: Digital silence (only zeros)
+
+    @Test func zerosAreReportedWithTheCauseAndSoundClearsIt() async throws {
+        let rig = Rig()
+        let mic = rig.source()
+        let reports = Mutex<[MicSilenceCause?]>([])
+        mic.onDigitalSilence = { cause in reports.withLock { $0.append(cause) } }
+        let stream = try await mic.startCapture()
+        rig.inputs[0].write(count: 8_000, value: 0) // 0.5 s of zeros
+        try await Self.waitUntil { reports.withLock { $0.count } == 1 }
+        rig.inputs[0].write(count: 4_000, value: 0)
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(reports.withLock { $0 } == [.muted]) // once per change
+        rig.inputs[0].write(count: 8_000, value: 0.01)
+        try await Self.waitUntil { reports.withLock { $0.count } == 2 }
+        #expect(reports.withLock { $0 } == [.muted, nil])
+        await mic.stopCapture()
+        for await _ in stream {}
+    }
+
+    @Test func quietRoomIsNotSilence() async throws {
+        let rig = Rig()
+        let mic = rig.source()
+        let reports = Mutex(0)
+        mic.onDigitalSilence = { _ in reports.withLock { $0 += 1 } }
+        let stream = try await mic.startCapture()
+        rig.inputs[0].write(count: 16_000, value: 0.0001) // ≈ −80 dBFS: a silent room is still noise
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(reports.withLock { $0 } == 0)
+        await mic.stopCapture()
+        for await _ in stream {}
+    }
+
+    @Test func tooLittleAudioIsNotJudged() async throws {
+        let rig = Rig()
+        let mic = rig.source()
+        let reports = Mutex(0)
+        mic.onDigitalSilence = { _ in reports.withLock { $0 += 1 } }
+        let stream = try await mic.startCapture()
+        rig.inputs[0].write(count: 4_000, value: 0) // 0.25 s: shorter than the window
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(reports.withLock { $0 } == 0)
+        await mic.stopCapture()
+        for await _ in stream {}
+    }
+
     /// Polls `condition` (every 5 ms, up to 5 s) instead of asserting on wall-clock timing.
     static func waitUntil(_ condition: () -> Bool) async throws {
         for _ in 0..<1_000 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
@@ -297,7 +343,7 @@ private final class Rig: @unchecked Sendable {
     }
 
     func source() -> MicSource {
-        let hardware = MicHardware(
+        var hardware = MicHardware(
             makeInput: { [self] context in
                 let input = FakeInput(context: context, sampleRate: rate, rig: self)
                 lock.withLock { _inputs.append(input) }
@@ -310,6 +356,8 @@ private final class Rig: @unchecked Sendable {
             watchDefaultInput: { _ in nil },
             debounce: debounce,
             silenceTimeout: silenceTimeout)
+        hardware.zeroCheckInterval = .milliseconds(5)
+        hardware.silenceCause = { _ in .muted }
         return MicSource(preRollSeconds: 0, pollInterval: .milliseconds(2), hardware: hardware)
     }
 }

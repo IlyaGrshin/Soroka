@@ -21,7 +21,9 @@ import SorokaMetrics
 ///
 /// No audio at all `hardware.silenceTimeout` into a capture (AirPods switching to their headset profile can leave
 /// AVAudioEngine running without IO, and only a new engine recovers): the graph is rebuilt and the same stream
-/// continues; if the new one is silent too, `onNoInput` tells the app (the capture keeps waiting for audio).
+/// continues; if the new one is silent too, `onNoInput` tells the app (the capture keeps waiting for audio). Audio that
+/// is only zeros (a muted input, volume at zero, the lid closed, no permission) is `onDigitalSilence`: a real room is
+/// never exact zeros, so a user who just says nothing is not reported.
 ///
 /// Thread safety: input control (graph setup, start/stop, the idle stop, device changes, `keepWarm`)
 /// happens under one lock (`control`), so "no capture → stop the input" is atomic against a capture starting on
@@ -43,6 +45,13 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         set { noInput.withLock { $0 = newValue } }
     }
 
+    /// Called when a capture's input turns to only zeros for `hardware.zeroWindow` (with the likely cause) and when
+    /// sound comes back (nil); only on a change (any thread).
+    public var onDigitalSilence: (@Sendable (MicSilenceCause?) -> Void)? {
+        get { digitalSilence.withLock { $0 } }
+        set { digitalSilence.withLock { $0 = newValue } }
+    }
+
     /// Records from the Mac's own microphone while the default input is a Bluetooth headset (music in the headset
     /// keeps its quality, no profile switch delay). Off: the system's default input. Changing it applies before the
     /// next capture (now when idle).
@@ -56,6 +65,7 @@ public final class MicSource: AudioSource, @unchecked Sendable {
 
     private let hardware: MicHardware
     private let noInput = Mutex<(@Sendable () -> Void)?>(nil)
+    private let digitalSilence = Mutex<(@Sendable (MicSilenceCause?) -> Void)?>(nil)
     private let control = Mutex(Control())
     /// The running capture (nil = none: the idle stop may turn the input off).
     private let capture = Mutex<RingCapture?>(nil)
@@ -208,6 +218,36 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         running.start(pollInterval: pollInterval)
         watchForSilence(running, ring: graph.input.ring, since: graph.input.ring.totalWritten, rebuilt: false,
                         bluetooth: graph.signature?.bluetooth ?? false)
+        watchForZeros(running, ring: graph.input.ring, since: graph.input.ring.totalWritten)
+    }
+
+    /// Every `zeroCheckInterval` of `running`: the newest `zeroWindow` of input only zeros → `onDigitalSilence(cause)`,
+    /// sound again → `onDigitalSilence(nil)`. Reads the ring's newest samples without consuming them (not the
+    /// real-time thread); a graph rebuilt meanwhile is judged on its own samples.
+    private func watchForZeros(_ running: RingCapture, ring: AudioRingBuffer, since: Int) {
+        let hardware = hardware
+        Task { [weak self] in
+            var base = (ring: ObjectIdentifier(ring), written: since)
+            var silent = false
+            while true {
+                try? await Task.sleep(for: hardware.zeroCheckInterval)
+                guard let self, self.capture.withLock({ $0 === running }) else { return }
+                guard let graph = self.control.withLock({ $0.graph }) else { continue }
+                let ring = graph.input.ring
+                if base.ring != ObjectIdentifier(ring) { base = (ObjectIdentifier(ring), ring.totalWritten) }
+                let window = Int(hardware.zeroWindow * graph.input.sampleRate)
+                guard ring.totalWritten - base.written >= window else { continue }
+                let zeros = !ring.latest(window).contains { abs($0) > 1e-6 }
+                guard zeros != silent else { continue }
+                silent = zeros
+                let cause = zeros ? hardware.silenceCause(graph.signature?.device) : nil
+                if let cause {
+                    PerfRecorder.shared.record("mic.zeros", 1)
+                    micLog.error("only zeros from the input (\(String(describing: cause), privacy: .public))")
+                }
+                self.digitalSilence.withLock { $0 }?(cause)
+            }
+        }
     }
 
     /// Checks `silenceTimeout` from now that `ring` got audio for `running`; silent → rebuild once, then `onNoInput`.
@@ -387,6 +427,11 @@ struct MicHardware: Sendable {
     var silenceTimeout: Duration = .seconds(1)
     /// The same for a Bluetooth headset: its first buffer comes only after its profile switch (AirPods Pro: 0.7–3.4 s).
     var bluetoothSilenceTimeout: Duration = .seconds(5)
+    /// Only zeros this long (seconds of input) → `MicSource.onDigitalSilence`.
+    var zeroWindow: Double = 0.5
+    var zeroCheckInterval: Duration = .milliseconds(250)
+    /// Why the input records zeros (nil: the device is unknown).
+    var silenceCause: @Sendable (AudioDeviceID?) -> MicSilenceCause = { $0.map(MicHAL.silenceCause) ?? .unknown }
 
     static let system = Self(
         makeInput: { try EngineMicInput($0) },

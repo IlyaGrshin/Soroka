@@ -16,6 +16,7 @@ import SorokaInput
 ///     await overlay.finish { await insertTheRest() }    // Fn up
 ///     overlay.cancel()                                  // Fn chord / error
 ///     overlay.begin(notice: status); overlay.cancel()  // Fn held before dictation works
+///     overlay.warn(problem) … overlay.clearWarning()    // the microphone hears nothing: amber, what to do
 @MainActor
 final class CaretOverlay {
     /// Panel size: room for the widest bubble plus the glow, around the caret. Moved only if the caret leaves it.
@@ -67,6 +68,7 @@ final class CaretOverlay {
     /// `notice`: a status for the bubble (models still loading); no dictated text follows.
     func begin(at location: CaretLocation? = nil, notice: String? = nil) {
         self.notice = notice
+        view.warning = false
         session += 1
         let session = session
         active = true
@@ -82,6 +84,29 @@ final class CaretOverlay {
         }
     }
 
+    /// A problem instead of dictated text (the microphone records nothing): the glow turns amber and `text`, what to
+    /// do, shows dimmed in the bubble. Dictated text arriving or `clearWarning()` turns it back.
+    func warn(_ text: String) {
+        guard active else { return }
+        clearTask?.cancel()
+        notice = text
+        view.warning = true
+        guard location != nil else { return } // `present` shows the notice
+        view.setText(text, volatileCount: text.split(whereSeparator: \.isWhitespace).count)
+    }
+
+    /// The problem is gone (sound came back): the caret turns blue again and the notice leaves.
+    func clearWarning() {
+        guard active, view.warning else { return }
+        endWarning()
+        view.setText("")
+    }
+
+    private func endWarning() {
+        notice = nil
+        view.warning = false
+    }
+
     /// Live text (`final: false`): shown in the bubble; empty text closes it shortly unless more arrives.
     /// Final text (`final: true`): it is being inserted now — it flows into the caret and the bubble closes.
     /// `firstIndex`: words of the dictation already in the field before `text` (live insertion).
@@ -89,6 +114,10 @@ final class CaretOverlay {
         guard active else { return }
         clearTask?.cancel()
         if location?.isSecure == true { return } // never echo dictation next to a password field
+        if view.warning {
+            guard !text.isEmpty else { return } // a cleared partial must not take the notice away
+            endWarning()
+        }
         if final {
             if !text.isEmpty { view.setText(text, firstIndex: firstIndex) }
             // Let the final wording land for a beat, then pour it into the caret.
@@ -121,6 +150,7 @@ final class CaretOverlay {
         guard active, !text.isEmpty else { return update(text: "", final: false) }
         clearTask?.cancel()
         if location?.isSecure == true { return }
+        if view.warning { endWarning() }
         let volatileShown = min(volatileCount, shown.count)
         view.setText(text, volatileCount: volatileShown, firstIndex: skipping)
         guard pouring > 0 else { return }

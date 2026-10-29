@@ -109,7 +109,7 @@ final class AppModel {
     private var devInserted = ""
     /// The key is held before dictation works: the overlay says what it waits for (`waitNotice`).
     private var waitNoticeShown = false
-    /// The microphone delivered nothing in this dictation: the overlay says so instead of dictated text.
+    /// The microphone delivers nothing or only zeros in this dictation: the overlay says so instead of dictated text.
     private var noInputShown = false
 
     var menuBarSymbol: String {
@@ -245,6 +245,7 @@ final class AppModel {
             mic.keepWarm = MicKeepWarm.current.duration
             mic.preferBuiltIn = UserDefaults.standard.bool(forKey: SettingsKey.micPreferBuiltIn)
             mic.onNoInput = { [weak self] in Task { @MainActor in self?.showNoInput() } }
+            mic.onDigitalSilence = { [weak self] cause in Task { @MainActor in self?.showDigitalSilence(cause) } }
             try mic.warmUp()
             let vad = try await Routing.makeVAD()
             // Smart Turn (Settings → Диктовка) is attached once its model is ready: its first Neural Engine
@@ -467,8 +468,45 @@ final class AppModel {
     private func showNoInput() {
         guard phase == .listening else { return }
         noInputShown = true
-        overlay.update(stable: "", volatile: String(localized: "Микрофон не передаёт звук. Выберите другой вход в Системных настройках → Звук.",
-                                                    comment: "Overlay at the caret when the microphone delivers no audio during dictation"))
+        overlay.warn(Self.noSoundNotice)
+    }
+
+    /// Only zeros from the microphone (`cause`), or sound again (nil): the amber notice says what to fix.
+    private func showDigitalSilence(_ cause: MicSilenceCause?) {
+        guard phase == .listening else { return }
+        guard let cause else {
+            guard noInputShown else { return }
+            noInputShown = false
+            overlay.clearWarning()
+            return
+        }
+        noInputShown = true
+        overlay.warn(Self.silenceNotice(cause, permission: Permissions.microphone))
+    }
+
+    private static var noSoundNotice: String {
+        String(localized: "Микрофон не передаёт звук: смените вход",
+               comment: "Overlay at the caret when the microphone delivers no audio during dictation")
+    }
+
+    private static func silenceNotice(_ cause: MicSilenceCause, permission: Permissions.Microphone) -> String {
+        if permission != .granted {
+            return String(localized: "Разрешите доступ к микрофону в настройках",
+                          comment: "Overlay at the caret: the microphone records only silence because Soroka has no microphone permission")
+        }
+        return switch cause {
+        case .muted:
+            String(localized: "Микрофон заглушён: включите его",
+                   comment: "Overlay at the caret: the input device is muted")
+        case .volumeZero:
+            String(localized: "Громкость входа на нуле: прибавьте её",
+                   comment: "Overlay at the caret: the input volume is at zero")
+        case .lidClosed:
+            String(localized: "Крышка закрыта: подключите микрофон",
+                   comment: "Overlay at the caret: the MacBook's lid is closed and its built-in microphone is the input")
+        case .unknown:
+            noSoundNotice
+        }
     }
 
     private func listenForHotkey() {

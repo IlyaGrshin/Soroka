@@ -30,6 +30,8 @@ final class OverlayTextModel {
     var firstIndent: CGFloat = 0
     var fontSize: CGFloat = 15
     var reduceMotion = false
+    /// The words are a problem notice (`CaretOverlay.warn`): they arrive tinted amber.
+    var warning = false
 
     var font: NSFont { .systemFont(ofSize: fontSize, weight: .medium) }
     var lineHeight: CGFloat { ceil(font.ascender - font.descender + font.leading) }
@@ -87,7 +89,7 @@ struct OverlayTextView: View {
         WordFlow(spacing: model.wordSpacing, lineSpacing: model.lineSpacing, maxWidth: model.maxWidth,
                  firstIndent: model.firstIndent) {
             ForEach(model.words) { word in
-                WordView(text: word.text, volatile: word.volatile, reduceMotion: model.reduceMotion)
+                WordView(text: word.text, volatile: word.volatile, warning: model.warning, reduceMotion: model.reduceMotion)
                     .transition(transition(for: word))
             }
         }
@@ -128,13 +130,15 @@ struct OverlayTextView: View {
 private struct WordView: View {
     let text: String
     let volatile: Bool
+    let warning: Bool
     let reduceMotion: Bool
     @Environment(\.colorScheme) private var colorScheme
     @State private var settled = false
 
     var body: some View {
         Text(text)
-            .foregroundStyle(settled ? AnyShapeStyle(volatile ? .secondary : .primary) : AnyShapeStyle(GlowPalette.textGradient(dark: colorScheme == .dark)))
+            .foregroundStyle(settled ? AnyShapeStyle(volatile ? .secondary : .primary)
+                                     : AnyShapeStyle(GlowPalette.textGradient(dark: colorScheme == .dark, warning: warning)))
             .animation(.easeOut(duration: reduceMotion ? 0.01 : 0.25), value: volatile)
             .onAppear {
                 withAnimation(.easeOut(duration: reduceMotion ? 0.01 : 0.7).delay(reduceMotion ? 0 : 0.25)) { settled = true }
@@ -263,13 +267,27 @@ enum GlowPalette {
         NSColor(srgbRed: 0.30, green: 0.44, blue: 1.00, alpha: 1), // #4D70FF royal blue
     ]
 
+    /// A problem instead of dictated text (`CaretOverlay.warn`): ambers, from gold to a deep orange that still reads
+    /// on white (plain yellow vanishes there).
+    static let warningColors: [NSColor] = [
+        NSColor(srgbRed: 1.00, green: 0.69, blue: 0.13, alpha: 1), // #FFB020 amber
+        NSColor(srgbRed: 1.00, green: 0.81, blue: 0.40, alpha: 1), // #FFCF66 pale amber
+        NSColor(srgbRed: 1.00, green: 0.60, blue: 0.12, alpha: 1), // #FF991F tangerine
+        NSColor(srgbRed: 1.00, green: 0.54, blue: 0.00, alpha: 1), // #FF8A00 deep orange
+        NSColor(srgbRed: 1.00, green: 0.76, blue: 0.24, alpha: 1), // #FFC23D gold
+        NSColor(srgbRed: 1.00, green: 0.65, blue: 0.20, alpha: 1), // #FFA633 marigold
+    ]
+
     /// How much brighter than SDR white the glow may go on macOS 26+ (`conicColors`): a light lift that makes the
     /// overlay read as above everything on an EDR-capable display, tamed further by `.constrainedHigh`.
     static let headroom: Float = 1.6
 
     /// Closed loop for conic gradients (last stop = first, no seam). macOS 26+: lifted into EDR by `headroom`, for a
     /// layer with `preferredDynamicRange` above standard.
-    static var conicColors: [CGColor] {
+    static var conicColors: [CGColor] { conic(colors) }
+    static var warningConicColors: [CGColor] { conic(warningColors) }
+
+    private static func conic(_ colors: [NSColor]) -> [CGColor] {
         let loop = colors + [colors[0]]
         guard #available(macOS 26, *), let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else {
             return loop.map(\.cgColor)
@@ -288,8 +306,15 @@ enum GlowPalette {
 
     /// New words arrive tinted, then settle into the text color: saturated blues on a light bubble, moonlit ones on a
     /// dark bubble (saturated blue on dark blue, onboarding's sky bubble, is unreadable).
-    static func textGradient(dark: Bool) -> LinearGradient {
-        let stops = dark ? [colors[1], NSColor(srgbRed: 0.80, green: 0.87, blue: 1.00, alpha: 1), colors[1]] : [colors[0], colors[3], colors[4]]
+    /// `warning`: ambers, darkened on a light bubble.
+    static func textGradient(dark: Bool, warning: Bool = false) -> LinearGradient {
+        let stops = switch (dark, warning) {
+        case (true, false): [colors[1], NSColor(srgbRed: 0.80, green: 0.87, blue: 1.00, alpha: 1), colors[1]]
+        case (false, false): [colors[0], colors[3], colors[4]]
+        case (true, true): [warningColors[1], NSColor(srgbRed: 1.00, green: 0.90, blue: 0.70, alpha: 1), warningColors[1]]
+        case (false, true): [NSColor(srgbRed: 0.85, green: 0.45, blue: 0.00, alpha: 1), NSColor(srgbRed: 0.78, green: 0.38, blue: 0.00, alpha: 1),
+                             NSColor(srgbRed: 0.85, green: 0.45, blue: 0.00, alpha: 1)]
+        }
         return LinearGradient(colors: stops.map { Color(nsColor: $0) }, startPoint: .leading, endPoint: .trailing)
     }
 }

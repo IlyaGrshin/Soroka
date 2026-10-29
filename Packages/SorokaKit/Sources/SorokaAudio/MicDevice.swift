@@ -54,6 +54,18 @@ public enum MicDevicePlan {
     }
 }
 
+/// Why an input delivers only zeros (`MicSource.onDigitalSilence`): what the user can fix.
+public enum MicSilenceCause: Sendable, Equatable {
+    /// The device's input is muted (a mute switch, Audio MIDI Setup, another app).
+    case muted
+    /// Its input volume is at zero (System Settings → Sound → Input).
+    case volumeZero
+    /// The Mac's own microphone with the lid closed: disconnected in hardware.
+    case lidClosed
+    /// None of the above: no microphone permission, a virtual device sending nothing, a broken device.
+    case unknown
+}
+
 /// HAL queries for the default input device.
 public enum MicHAL {
     public static func defaultInputDevice() -> AudioDeviceID? {
@@ -116,6 +128,40 @@ public enum MicHAL {
         defer { IOObjectRelease(root) }
         let value = IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)
         return (value?.takeRetainedValue() as? Bool) ?? false
+    }
+
+    /// Why `device` records only zeros, as far as the HAL tells.
+    public static func silenceCause(_ device: AudioDeviceID) -> MicSilenceCause {
+        if transportType(device) == kAudioDeviceTransportTypeBuiltIn, lidClosed() { return .lidClosed }
+        if inputMuted(device) { return .muted }
+        if let volume = inputVolume(device), volume < 0.001 { return .volumeZero }
+        return .unknown
+    }
+
+    /// Devices put the input's mute and volume on the main element or on the channels.
+    private static let inputElements: [AudioObjectPropertyElement] = [kAudioObjectPropertyElementMain, 1, 2]
+
+    static func inputMuted(_ device: AudioDeviceID) -> Bool {
+        inputElements.contains { element in
+            var muted = UInt32(0)
+            return inputProperty(device, kAudioDevicePropertyMute, element, &muted) && muted != 0
+        }
+    }
+
+    /// The input volume (0–1; the loudest element), nil if the device has none.
+    static func inputVolume(_ device: AudioDeviceID) -> Float32? {
+        inputElements.compactMap { element -> Float32? in
+            var volume = Float32(0)
+            return inputProperty(device, kAudioDevicePropertyVolumeScalar, element, &volume) ? volume : nil
+        }.max()
+    }
+
+    private static func inputProperty<T: BitwiseCopyable>(_ device: AudioDeviceID, _ selector: AudioObjectPropertySelector,
+                                                          _ element: AudioObjectPropertyElement, _ value: inout T) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeInput, mElement: element)
+        guard AudioObjectHasProperty(device, &address) else { return false }
+        var size = UInt32(MemoryLayout<T>.size)
+        return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr
     }
 
     /// IO running on `device` in any process (the menu-bar microphone indicator follows the input's).

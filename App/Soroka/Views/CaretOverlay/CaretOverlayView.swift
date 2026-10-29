@@ -31,6 +31,17 @@ final class CaretOverlayView: NSView {
     /// between lines).
     var flowLinePitch: CGFloat?
     private(set) var phase: Phase = .hidden
+    /// Amber instead of blue: the bubble shows a problem (`CaretOverlay.warn`), not dictated text. Switches at once.
+    var warning = false {
+        didSet {
+            guard warning != oldValue else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for field in [glowField, rimField] { field.colors = warning ? GlowPalette.warningConicColors : GlowPalette.conicColors }
+            CATransaction.commit()
+            text.warning = warning
+        }
+    }
     /// Insertion point in view coordinates (zero width).
     private(set) var caret: CGRect = .zero
     private var textSize: CGSize = .zero

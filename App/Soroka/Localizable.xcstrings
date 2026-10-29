@@ -1018,17 +1018,6 @@
         }
       }
     },
-    "Микрофон не передаёт звук. Выберите другой вход в Системных настройках → Звук." : {
-      "comment" : "Overlay at the caret when the microphone delivers no audio during dictation",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The microphone isn't sending any sound. Choose another input in System Settings → Sound."
-          }
-        }
-      }
-    },
     "Приглушать звук во время диктовки" : {
       "localizations" : {
         "en" : {
@@ -3547,6 +3536,61 @@
     },
     "—" : {
       "shouldTranslate" : false
+    },
+    "Микрофон не передаёт звук: смените вход" : {
+      "comment" : "Overlay at the caret when the microphone delivers no audio during dictation",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone sends no sound: switch inputs"
+          }
+        }
+      }
+    },
+    "Разрешите доступ к микрофону в настройках" : {
+      "comment" : "Overlay at the caret: the microphone records only silence because Soroka has no microphone permission",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow microphone access in Settings"
+          }
+        }
+      }
+    },
+    "Микрофон заглушён: включите его" : {
+      "comment" : "Overlay at the caret: the input device is muted",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone is muted: unmute it"
+          }
+        }
+      }
+    },
+    "Громкость входа на нуле: прибавьте её" : {
+      "comment" : "Overlay at the caret: the input volume is at zero",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Input volume is at zero: turn it up"
+          }
+        }
+      }
+    },
+    "Крышка закрыта: подключите микрофон" : {
+      "comment" : "Overlay at the caret: the MacBook's lid is closed and its built-in microphone is the input",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The lid is closed: plug in a microphone"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
