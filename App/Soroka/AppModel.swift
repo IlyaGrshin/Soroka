@@ -483,6 +483,8 @@ final class AppModel {
     /// Options for one dictation: settings, the Smart Turn text cue and the dictation route.
     private func dictationOptions() -> DictationOptions {
         var options = DictationOptions()
+        // The routed language (English with only the EN pack): fillers, the turn text cue and the engine follow it.
+        options.language = dictationRoute?.language.language ?? .ru
         options.removeFillers = removeFillers
         options.turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
         options.turnThreshold = UserDefaults.standard.float(forKey: SettingsKey.turnThreshold)
