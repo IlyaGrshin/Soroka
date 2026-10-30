@@ -39,7 +39,8 @@ zsh Tools/publish.sh 0.2.0 [--dry-run]     # загрузка в soroka-tail (о
    не больше 40 МБ.
 8. Если ключ Sparkle есть в связке, запускает `generate_appcast`: подписывает DMG по EdDSA и добавляет запись в
    `dist/updates/appcast.xml` (с `--beta` запись попадает в канал `beta`). Заметки к выпуску кладутся рядом как
-   `dist/updates/Soroka-<версия>.md` или `.html` до запуска.
+   `dist/updates/Soroka-<версия>.md` или `.html` до запуска: это русские; английские рядом как
+   `Soroka-<версия>.en.md` (в appcast ссылка с `xml:lang="en"`, Sparkle показывает её при английском интерфейсе).
 
 Всё складывается в `dist/` (не в git): `Soroka-<версия>.dmg`, `updates/` (все DMG и appcast — генератор дописывает
 appcast, а не переписывает его; если папки нет, он скачивает опубликованный appcast), `notary-*.json` (журналы Apple)

@@ -29,11 +29,11 @@ put() {  # $1 = file, $2 = object key, $3 = content type, $4 = cache control
 
 # DMGs never change once published (a new build gets a new version); the feed must refresh quickly.
 put "$dmg" "Soroka-$version.dmg" application/x-apple-diskimage "public, max-age=31536000, immutable"
-# Release notes (sparkle:releaseNotesLink in the appcast item), before the feed that links to them.
-for ext in md html; do
-  notes=dist/updates/Soroka-$version.$ext
-  [[ $ext == md ]] && type="text/markdown; charset=utf-8" || type="text/html; charset=utf-8"
-  [[ -f $notes ]] && put "$notes" "Soroka-$version.$ext" "$type" "public, max-age=300"
+# Release notes (sparkle:releaseNotesLink in the appcast item), before the feed that links to them: Soroka-<ver>.md is
+# Russian, Soroka-<ver>.en.md English (generate_appcast links it with xml:lang="en").
+for notes in dist/updates/Soroka-$version.{md,html} dist/updates/Soroka-$version.*.{md,html}(N); do
+  [[ $notes == *.md ]] && type="text/markdown; charset=utf-8" || type="text/html; charset=utf-8"
+  [[ -f $notes ]] && put "$notes" "${notes:t}" "$type" "public, max-age=300"
 done
 put "$appcast" appcast.xml application/xml "public, max-age=300"
 
