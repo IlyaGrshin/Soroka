@@ -252,9 +252,17 @@ public final class TextInserter: Sendable {
         if !items.isEmpty { pasteboard.writeObjects(items) }
     }
 
+    /// Caps every Accessibility call of this process (`AXUIElementSetMessagingTimeout` on the system-wide object sets
+    /// the process-wide default, 6 s otherwise): the system-wide focus queries, child walks and parent chains that get
+    /// no timeout of their own. An Electron app building its tree after `AXManualAccessibility` answered them only at
+    /// the 6 s timeout, and a handful in a row held the key loop for ~50 s (telemetry, M5, 2026-10-28; plan.md).
+    /// Elements that need a tighter bound still set their own (`messagingTimeout`, `CaretLocator`).
+    public static func capMessagingTimeouts(seconds: Float = 1) {
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), seconds)
+    }
+
     /// The focused element, with every later call to it bounded by `messagingTimeout` (a hung app costs at most that
-    /// per call instead of the 6 s default, on the main thread for insertion). The timeout is set on the element, not
-    /// on the system-wide object (that would change the process-wide default).
+    /// per call, on the main thread for insertion).
     private func focusedElement() -> AXUIElement? {
         let system = AXUIElementCreateSystemWide()
         guard let element = system.elementAttribute(kAXFocusedUIElementAttribute) else { return nil }

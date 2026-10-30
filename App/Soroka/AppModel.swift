@@ -137,6 +137,7 @@ final class AppModel {
     /// `autoStart: false` for previews (no permission checks, no models).
     init(autoStart: Bool = true) {
         SettingsKey.registerDefaults()
+        TextInserter.capMessagingTimeouts()
         removeFillers = UserDefaults.standard.bool(forKey: SettingsKey.removeFillers)
         let vocabulary = vocabulary
         corrections.onCorrected = { vocabulary.learn(inserted: $0, corrected: $1) }
@@ -352,7 +353,9 @@ final class AppModel {
         biasEngine = nil
         lastBiasPhrases = []
         modelDescription = "—"
+        let began = Timestamp.now()
         await start()
+        PerfRecorder.shared.record("model.restart_ms", began.milliseconds(to: .now()))
     }
 
     /// Dictation engine: `dictationEngine` user default ("auto" default: the routing table under the current
@@ -471,13 +474,31 @@ final class AppModel {
                                                     comment: "Overlay at the caret when the microphone delivers no audio during dictation"))
     }
 
+    /// Key events reach the handler through one more stream, stamped when they get to the main actor (telemetry:
+    /// `recordKeyWait`); still handled strictly one by one.
     private func listenForHotkey() {
+        let (inputs, continuation) = AsyncStream<(HotkeyEvent, Timestamp)>.makeStream(bufferingPolicy: .bufferingNewest(32))
         hotkeyTask = Task { [weak self] in
             guard let events = self?.hotkey.events else { return }
-            for await event in events {
+            let forward = Task { for await event in events { continuation.yield((event, .now())) } }
+            for await (event, queued) in inputs {
+                self?.recordKeyWait(event, queued: queued)
                 await self?.handle(event)
             }
+            forward.cancel()
         }
+    }
+
+    /// Where a key event waited (numbers only): `dictation.hotkey_queue_ms` from the hotkey thread to the main actor (a
+    /// blocked main thread), `dictation.hotkey_wait_ms` behind the previous key's handling (a slow end of dictation).
+    private func recordKeyWait(_ event: HotkeyEvent, queued: Timestamp) {
+        let callback: Timestamp
+        switch event {
+        case let .pressed(_, time), let .released(_, time): callback = time
+        case .cancelled: return
+        }
+        PerfRecorder.shared.record("dictation.hotkey_queue_ms", callback.milliseconds(to: queued))
+        PerfRecorder.shared.record("dictation.hotkey_wait_ms", queued.milliseconds(to: .now()))
     }
 
     /// Options for one dictation: settings, the Smart Turn text cue and the dictation route.
@@ -752,7 +773,8 @@ final class AppModel {
                 lastText = String(localized: "Ошибка: \(error.localizedDescription)", comment: "Dictation status")
             }
             phase = .ready
-            if restartPending { await restartEngine() }
+            // Not awaited: the key loop stays free; a press meanwhile gets the «preparing» notice (`handleBeforeReady`).
+            if restartPending { Task { await restartEngine() } }
         case .cancelled:
             guard phase == .listening else { return }
             // Dictation key + another key (chord): stop capturing. Segments already inserted stay (the app's undo removes them).
@@ -767,7 +789,8 @@ final class AppModel {
             DevTools.shared.dictationCancelled()
             insertionTask = nil
             phase = .ready
-            if restartPending { await restartEngine() }
+            // Not awaited: the key loop stays free; a press meanwhile gets the «preparing» notice (`handleBeforeReady`).
+            if restartPending { Task { await restartEngine() } }
         }
     }
 

@@ -142,7 +142,8 @@ final class CaretOverlay {
         }
     }
 
-    /// Collapses into the caret while `insert` runs, then follows the caret to where the text ended and fades out.
+    /// Collapses into the caret while `insert` runs, then follows the caret to where the text ended and fades out; returns
+    /// once `insert` is done (following and fading go on by themselves).
     func finish(insert: @escaping @MainActor () async -> Void) async {
         guard active else {
             await insert()
@@ -153,10 +154,13 @@ final class CaretOverlay {
         view.commit()
         await insert()
         guard self.session == session else { return }
-        if let found = await Self.locate(Self.trackOptions), self.session == session { caretChanged(found) }
-        try? await Task.sleep(for: .milliseconds(220))
-        guard self.session == session else { return }
-        end()
+        // Following the caret and fading out run on their own: the next key press must not wait for Accessibility.
+        Task {
+            if let found = await Self.locate(Self.trackOptions), self.session == session { caretChanged(found) }
+            try? await Task.sleep(for: .milliseconds(220))
+            guard self.session == session else { return }
+            end()
+        }
     }
 
     /// Hides immediately (chord, error, nothing recognized).

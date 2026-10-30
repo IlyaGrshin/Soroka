@@ -104,6 +104,9 @@ public struct TelemetryAggregate: Codable, Sendable, Equatable {
                                      max: TelemetryRules.round3(s.max))
             }
         }
+        for (key, on) in environment.settings where TelemetryRules.isMetricKey(key) {
+            shares[key] = .init(n: 1, hits: on ? 1 : 0)
+        }
         let placement = placements.values.sorted { ($0.asset, $0.unit) < ($1.asset, $1.unit) }.map {
             TelemetryPayload.Placement(asset: $0.asset, unit: $0.unit, source: $0.source, loads: $0.loads,
                                        cpuBridge: $0.cpuBridge, prepareMs: $0.prepareMs.map(TelemetryRules.round3))
