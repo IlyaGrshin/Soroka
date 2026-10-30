@@ -97,6 +97,9 @@ public struct VoiceCommands: Sendable {
         return result
     }
 
+    /// How many commands `text` holds (telemetry: a count, never the text).
+    public func count(in text: String) -> Int { matcher.matches(in: text).count }
+
     /// Live insertion waits on the start of a command («новая», «открой»).
     public func startsPhrase(_ words: [String]) -> Bool { matcher.startsPhrase(words) }
 }

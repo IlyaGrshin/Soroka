@@ -156,6 +156,9 @@ private let telemetryLog = Logger(subsystem: "com.grshn.soroka", category: "tele
                 bridged.insert(event.load.id)
             case let .ready(source, milliseconds):
                 let wasBridged = bridged.remove(event.load.id) != nil
+                if source == .jit, event.load.unit == "neuralEngine", AneCompileMemory.compiledBefore(event.load.file) {
+                    PerfRecorder.shared.record("model.ane_recompiled", 1) // its compiled program was lost
+                }
                 let consented = await MainActor.run { Self.shared.consent == .granted }
                 store.recordLoad(asset: event.load.file, unit: event.load.unit, source: source.rawValue, bridged: wasBridged,
                                  milliseconds: milliseconds, consented: consented)
@@ -176,11 +179,19 @@ private let telemetryLog = Logger(subsystem: "com.grshn.soroka", category: "tele
         #endif
     }
 
-    /// Mac class, versions and installed packs (no identifiers). Reads a small file: call it off the main actor.
+    /// Mac class, versions, installed packs and the settings in effect (no identifiers). Reads a small file: call it off the main actor.
     nonisolated static func environment(channel: String) -> TelemetryEnvironment {
         let packs = InstalledPacks.load(from: ModelLocator.modelsDirectory).packs.mapValues(\.version)
+        let defaults = UserDefaults.standard
+        // On or off at report time, once per report (numbers only).
+        let settings = [
+            "dictation.auto_punctuation": defaults.bool(forKey: SettingsKey.punctuation),
+            "dictation.auto_capitals": defaults.bool(forKey: SettingsKey.capitalization),
+            "dictation.voice_commands_on": defaults.bool(forKey: SettingsKey.voiceCommands),
+            "mic.chosen_manually": defaults.object(forKey: SettingsKey.micChoice) != nil,
+        ]
         return .current(appVersion: AppInfo.shortVersion ?? "0", appBuild: AppInfo.build ?? "0", channel: channel,
-                        packs: packs, uiLanguage: Bundle.main.preferredLocalizations.first ?? "ru")
+                        packs: packs, uiLanguage: Bundle.main.preferredLocalizations.first ?? "ru", settings: settings)
     }
 
     // MARK: «Что отправляется»
@@ -352,5 +363,20 @@ struct TelemetryPayloadView: View {
         case .next:
             String(localized: "Отчёт, который уйдёт при следующей отправке, если ничего больше не добавится.")
         }
+    }
+}
+
+/// Assets this Mac already compiled for the Neural Engine with this macOS and Soroka build (local only, never sent): a
+/// second on-device compile of one means the system dropped the compiled program (`model.ane_recompiled`).
+enum AneCompileMemory {
+    private static let key = "aneCompiledAssets"
+
+    /// Records `file` as compiled now; true if it had been already.
+    static func compiledBefore(_ file: String) -> Bool {
+        let entry = "\(file)|\(ProcessInfo.processInfo.operatingSystemVersionString)|\(AppInfo.build ?? "0")"
+        var seen = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        guard seen.insert(entry).inserted else { return true }
+        UserDefaults.standard.set(Array(seen.suffix(64)), forKey: key)
+        return false
     }
 }

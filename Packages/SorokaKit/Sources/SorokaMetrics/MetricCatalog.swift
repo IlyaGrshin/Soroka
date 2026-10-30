@@ -67,6 +67,24 @@ public struct MetricKey: Sendable, Hashable, Comparable {
         "insert.failed": .events,
         "mic.device_change": .events,
         "mic.device_change_failed": .events,
+        // Recorded as 1 per occurrence (they used to reach reports as latency rows).
+        "mic.silent_restart": .events,
+        "mic.no_input": .events,
+        "mic.zeros": .events,
+        "mic.zeros_muted": .events,
+        "mic.zeros_volume_zero": .events,
+        "mic.zeros_lid_closed": .events,
+        "mic.zeros_no_permission": .events,
+        "mic.zeros_unknown": .events,
+        "model.ane_recompiled": .events,
+        "dictation.hands_free": .events,
+        "dictation.voice_command": .events,
+        "dictation.snippet": .events,
+        // Settings in effect, once per report (`TelemetryEnvironment.settings`, 0/1).
+        "dictation.auto_punctuation": .share,
+        "dictation.auto_capitals": .share,
+        "dictation.voice_commands_on": .share,
+        "mic.chosen_manually": .share,
         "calls.post_s_per_audio_h": .seconds,
     ]
 

@@ -65,6 +65,9 @@ public struct SnippetExpander: Sendable {
         return result
     }
 
+    /// How many snippet phrases `text` holds (telemetry: a count, never the text).
+    public func count(in text: String) -> Int { matcher.matches(in: text).count }
+
     /// Live insertion waits on the start of a phrase (`PhraseMatcher.startsPhrase`).
     public func startsPhrase(_ words: [String]) -> Bool { matcher.startsPhrase(words) }
 }

@@ -115,7 +115,9 @@ final class AppModel {
     private var gestureTimer: Task<Void, Never>?
 
     private enum KeyInput: Sendable {
-        case key(HotkeyEvent)
+        /// `queued`: when it reached the main actor (telemetry: how long the main actor and the previous key's
+        /// handling held it).
+        case key(HotkeyEvent, queued: Timestamp)
         /// A tap's wait for the second press ran out.
         case gapEnded
         /// A hands-free dictation reached `TapToLock.maxLocked`.
@@ -147,6 +149,7 @@ final class AppModel {
     /// `autoStart: false` for previews (no permission checks, no models).
     init(autoStart: Bool = true) {
         SettingsKey.registerDefaults()
+        TextInserter.capMessagingTimeouts()
         let vocabulary = vocabulary
         corrections.onCorrected = { vocabulary.learn(inserted: $0, corrected: $1) }
         guard autoStart else { return }
@@ -363,7 +366,9 @@ final class AppModel {
         biasEngine = nil
         lastBiasPhrases = []
         modelDescription = "—"
+        let began = Timestamp.now()
         await start()
+        PerfRecorder.shared.record("model.restart_ms", began.milliseconds(to: .now()))
     }
 
     /// Dictation engine: `dictationEngine` user default ("auto" default: the routing table under the current
@@ -491,7 +496,19 @@ final class AppModel {
             return
         }
         noInputShown = true
-        overlay.warn(Self.silenceNotice(cause, permission: Permissions.microphone))
+        let permission = Permissions.microphone
+        PerfRecorder.shared.record(Self.silenceMetric(cause, permission: permission), 1) // the cause only
+        overlay.warn(Self.silenceNotice(cause, permission: permission))
+    }
+
+    private static func silenceMetric(_ cause: MicSilenceCause, permission: Permissions.Microphone) -> String {
+        if permission != .granted { return "mic.zeros_no_permission" }
+        return switch cause {
+        case .muted: "mic.zeros_muted"
+        case .volumeZero: "mic.zeros_volume_zero"
+        case .lidClosed: "mic.zeros_lid_closed"
+        case .unknown: "mic.zeros_unknown"
+        }
     }
 
     private static var noSoundNotice: String {
@@ -525,7 +542,7 @@ final class AppModel {
         keyInputs = continuation
         hotkeyTask = Task { [weak self] in
             guard let events = self?.hotkey.events else { return }
-            let forward = Task { for await event in events { continuation.yield(.key(event)) } }
+            let forward = Task { for await event in events { continuation.yield(.key(event, queued: .now())) } }
             for await input in inputs {
                 await self?.handle(input)
             }
@@ -535,7 +552,8 @@ final class AppModel {
 
     private func handle(_ input: KeyInput) async {
         switch input {
-        case .key(let event):
+        case let .key(event, queued):
+            recordKeyWait(event, queued: queued)
             await handle(event)
         case .gapEnded:
             if gesture.timedOut(at: .now()) == .end { await endDictation(at: .now()) }
@@ -544,6 +562,18 @@ final class AppModel {
             gesture.reset()
             await endDictation(at: .now())
         }
+    }
+
+    /// Where a key event waited (numbers only): `dictation.hotkey_queue_ms` from the hotkey thread to the main actor (a
+    /// blocked main thread), `dictation.hotkey_wait_ms` behind the previous key's handling (a slow end of dictation).
+    private func recordKeyWait(_ event: HotkeyEvent, queued: Timestamp) {
+        let callback: Timestamp
+        switch event {
+        case let .pressed(_, time), let .released(_, time): callback = time
+        default: return
+        }
+        PerfRecorder.shared.record("dictation.hotkey_queue_ms", callback.milliseconds(to: queued))
+        PerfRecorder.shared.record("dictation.hotkey_wait_ms", queued.milliseconds(to: .now()))
     }
 
     /// A double press: the dictation goes on without the key held, until one more press (or Esc to cancel).
@@ -591,6 +621,13 @@ final class AppModel {
             ?? dictationRoute?.choice.bool("streamingPartials") ?? true
         if let hop = dictationRoute?.choice.double("partialHop") { options.partialHop = hop }
         return options
+    }
+
+    /// Telemetry: voice commands and snippets a dictation used (counts only; settings go once per report,
+    /// `Telemetry.environment`).
+    private func recordFeatureUse(commands: Int, snippets: Int) {
+        for _ in 0..<commands { PerfRecorder.shared.record("dictation.voice_command", 1) }
+        for _ in 0..<snippets { PerfRecorder.shared.record("dictation.snippet", 1) }
     }
 
     /// The routed language (English with only the EN pack).
@@ -867,8 +904,10 @@ final class AppModel {
             PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
             let style = textStyle()
             let styled = style.applyToWhole(vocabulary.replacements.apply(result.text))
-            lastText = vocabulary.snippetExpander.apply(voiceCommands(dictationLanguage).apply(styled, preceding: nil,
-                                                                                                capitalize: style.capitalization))
+            let commands = voiceCommands(dictationLanguage)
+            let commanded = commands.apply(styled, preceding: nil, capitalize: style.capitalization)
+            lastText = vocabulary.snippetExpander.apply(commanded)
+            recordFeatureUse(commands: commands.count(in: styled), snippets: vocabulary.snippetExpander.count(in: commanded))
             lastLatencyMs = trace.milliseconds(.endToEnd)
             metrics = PerfRecorder.shared.snapshot()
             DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,
@@ -884,7 +923,8 @@ final class AppModel {
             lastText = String(localized: "Ошибка: \(error.localizedDescription)", comment: "Dictation status")
         }
         phase = .ready
-        if restartPending { await restartEngine() }
+        // Not awaited: the key loop stays free; a press meanwhile gets the «preparing» notice (`handleBeforeReady`).
+        if restartPending { Task { await restartEngine() } }
     }
 
     /// Dictation key + another key (chord), or Esc during a hands-free dictation: stop capturing. Segments already
@@ -904,7 +944,8 @@ final class AppModel {
         DevTools.shared.dictationCancelled()
         insertionTask = nil
         phase = .ready
-        if restartPending { await restartEngine() }
+        // Not awaited: the key loop stays free; a press meanwhile gets the «preparing» notice (`handleBeforeReady`).
+        if restartPending { Task { await restartEngine() } }
     }
 
     /// Journal labels of a dictation for the developer tools (settings that change latency; no text). Release never
