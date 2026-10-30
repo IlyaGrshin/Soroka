@@ -4,6 +4,9 @@ precision highp float;
 uniform vec2 size;
 uniform float time;
 uniform float dark;
+uniform vec2 fade;  // CSS px over which the sky settles into the bar colors at the top and bottom, 0 off iOS
+uniform vec3 edgeTop;
+uniform vec3 edgeBottom;
 out vec4 color;
 
 float hash21(vec2 p) {
@@ -43,6 +46,10 @@ void main() {
   c = mix(c, vec3(0.42, 0.52, 0.78), haze * 0.12);
   c = mix(c, vec3(0.70, 0.78, 0.95), cloud * 0.55);
   if (dark < 0.5) c = mix(c, c * 1.12, 0.5);
+  if (fade.x > 0.0) {
+    c = mix(edgeTop, c, smoothstep(0.0, fade.x, position.y));
+    c = mix(edgeBottom, c, smoothstep(0.0, fade.y, size.y - position.y));
+  }
   float g = hash21(floor(gl_FragCoord.xy)) - 0.5;
   c += g * 0.015;
   color = vec4(c, 1.0);
@@ -78,6 +85,17 @@ void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
   const uSize = gl.getUniformLocation(program, "size");
   const uTime = gl.getUniformLocation(program, "time");
   gl.uniform1f(gl.getUniformLocation(program, "dark"), 1);
+  // Safari on iOS paints its bars in the .edge colors (site.css); the sky fades into them next to the bars.
+  if (CSS.supports("-webkit-touch-callout", "none")) {
+    const style = getComputedStyle(document.documentElement);
+    const rgb = (name) => {
+      const hex = style.getPropertyValue(name).trim().slice(1);
+      return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    };
+    gl.uniform2f(gl.getUniformLocation(program, "fade"), 140, 100);
+    gl.uniform3fv(gl.getUniformLocation(program, "edgeTop"), rgb("--edge-top"));
+    gl.uniform3fv(gl.getUniformLocation(program, "edgeBottom"), rgb("--edge-bottom"));
+  }
 
   // The clouds are soft: the canvas renders at CSS pixels (no Retina multiple) and the browser scales it up.
   function resize() {

@@ -8,6 +8,9 @@
   /* The shader's sky (OnboardingBackground.metal), for browsers without WebGL2. */
   --sky-top: #0d1c4d;
   --sky-low: #33549e;
+  /* The sky along the top and bottom edges of a phone screen (measured), for Safari's bars. */
+  --edge-top: #172a5f;
+  --edge-bottom: #4664a8;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -19,6 +22,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 canvas#sky { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+/* Safari on iOS 26+ ignores theme-color and fills the status bar and toolbar areas with the background of a fixed
+   element at that edge (else the body's flat color). These two strips (Safari skips thinner ones) give each bar the
+   sky's color there, and the shader fades into the same colors next to them (sky.js), so the sky runs under the bars
+   without a seam. */
+.edge { display: none; }
+@supports (-webkit-touch-callout: none) {
+  .edge { display: block; position: fixed; left: 0; right: 0; height: 0.5rem; pointer-events: none; }
+  .edge.top { top: 0; background: var(--edge-top); }
+  .edge.bottom { bottom: 0; background: var(--edge-bottom); }
+}
 main {
   position: relative;
   min-height: 100svh;
