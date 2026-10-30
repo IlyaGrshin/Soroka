@@ -15,19 +15,21 @@ private struct Harness {
     let replacements: ReplacementMap
     let style: TextStyle
     let snippets: SnippetExpander
+    let commands: VoiceCommands
 
     init(policy: LiveInsertionPolicy = .fine, prefix: String = "", discourse: Bool = false,
          replacements: ReplacementMap = ReplacementMap([String: String]()), style: TextStyle = .standard,
-         snippets: SnippetExpander = .none) {
+         commands: VoiceCommands = .none, snippets: SnippetExpander = .none) {
         let fillers: @Sendable (String) -> String = { FillerRemover.russian.apply($0, removeDiscourseFillers: discourse) }
         self.fillers = fillers
         self.replacements = replacements
         self.style = style
         self.snippets = snippets
+        self.commands = commands
         cursor = LiveInsertionCursor(policy: policy, fillers: fillers, replacements: { replacements.apply($0) },
                                      replacementKeys: replacements.entries.map(\.from),
                                      fillerPhrases: discourse ? FillerRemover.russian.discourseFillers : [], style: style,
-                                     snippets: snippets)
+                                     commands: commands, snippets: snippets)
         field = prefix
         history = [prefix]
     }
@@ -84,8 +86,9 @@ private struct Harness {
         for raw in raws {
             let segment = fillers(raw)
             guard !segment.isEmpty else { continue }
-            text += snippets.apply(InsertionFormatter.format(replacements.apply(segment), precedingText: String(text.suffix(64)),
-                                                             style: style))
+            let preceding = String(text.suffix(64))
+            let formatted = InsertionFormatter.format(replacements.apply(segment), precedingText: preceding, style: style)
+            text += snippets.apply(commands.apply(formatted, preceding: preceding, capitalize: style.capitalization))
         }
         return text
     }
@@ -172,6 +175,19 @@ private struct Harness {
         h.final(0, "Пришлите на мою почту.")
         #expect(h.field == "Пришлите на ivan@example.com.")
         for state in h.history { #expect(!state.contains("мою")) }
+    }
+
+    @Test func voiceCommandIsHeldBackAndCarriedOutWhileSpeaking() {
+        var h = Harness(policy: LiveInsertionPolicy(holdBack: 0), commands: .russian)
+        h.partial(0, "Купить молоко, новая")
+        h.partial(0, "Купить молоко, новая")
+        #expect(h.field == "Купить молоко") // «новая» may start «новая строка»
+        h.partial(0, "Купить молоко, новая строка, хлеб")
+        h.partial(0, "Купить молоко, новая строка, хлеб")
+        h.final(0, "Купить молоко, новая строка, хлеб.")
+        #expect(h.field == "Купить молоко\nХлеб.")
+        #expect(h.field == h.reference(["Купить молоко, новая строка, хлеб."]))
+        for state in h.history { #expect(!state.contains("новая")) }
     }
 
     @Test func snippetTextIsNotStyled() {
