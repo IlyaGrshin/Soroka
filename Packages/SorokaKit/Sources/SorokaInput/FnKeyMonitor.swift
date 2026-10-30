@@ -12,6 +12,8 @@ public enum HotkeyEvent: Sendable {
     case released(eventTime: Timestamp, callbackTime: Timestamp)
     /// Another key was pressed while the dictation key was held (Fn+F1, ⌥+letter…): not a dictation gesture.
     case cancelled
+    /// Esc with the dictation key up (cancels a hands-free dictation, `TapToLock`). Esc still reaches the app.
+    case escape
 }
 
 /// The push-to-talk key.
@@ -21,7 +23,8 @@ public enum HotkeyEvent: Sendable {
 /// *active* (filtering) session event tap, which macOS gates by Accessibility trust instead of Input Monitoring
 /// (verified on macOS 27: without Accessibility `tapCreate(.defaultTap)` returns nil, a listen-only tap is created
 /// but delivers no keys without Input Monitoring). The tap passes every event through unchanged and only looks at
-/// the key code of modifier changes and *whether* a key went down (chord cancel), never at which one.
+/// the key code of modifier changes, *whether* a key went down (chord cancel) and, with the dictation key up, whether
+/// it was Esc (hands-free cancel); no other key is ever read.
 public enum DictationKey: String, CaseIterable, Sendable {
     case fn
     case rightOption
@@ -63,6 +66,7 @@ public enum DictationKey: String, CaseIterable, Sendable {
 /// Fn: listen-only tap + HID (Input Monitoring). Right-hand modifiers: pass-through active tap (Accessibility only).
 public final class FnKeyMonitor: @unchecked Sendable {
     public static let fnKeyCode: Int64 = 63
+    static let escapeKeyCode: Int64 = 53
 
     private let continuation: AsyncStream<HotkeyEvent>.Continuation
     public let events: AsyncStream<HotkeyEvent>
@@ -158,13 +162,18 @@ public final class FnKeyMonitor: @unchecked Sendable {
             hotkeyLog.error("event tap disabled (\(type.rawValue)), re-enabling")
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
         case .keyDown:
-            // Only *that* a key went down matters (chord cancel); the key itself is never read.
-            let cancel = state.withLock { s -> Bool in
-                guard s.fnDown, !s.chord else { return false }
+            // Held: only *that* a key went down matters (chord cancel). Up: only whether it is Esc.
+            let held = state.withLock { s -> Bool? in
+                guard s.fnDown else { return false }
+                guard !s.chord else { return nil }
                 s.chord = true
                 return true
             }
-            if cancel { continuation.yield(.cancelled) }
+            if held == true {
+                continuation.yield(.cancelled)
+            } else if held == false, event.getIntegerValueField(.keyboardEventKeycode) == Self.escapeKeyCode {
+                continuation.yield(.escape)
+            }
         case .flagsChanged:
             let key = state.withLock { $0.key }
             guard let down = key.isDown(keyCode: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags)

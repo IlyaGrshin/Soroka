@@ -55,6 +55,8 @@ final class OverlayDemo {
             script?.cancel()
             pending = ""
             overlay.cancel()
+        case .escape:
+            break
         }
     }
 

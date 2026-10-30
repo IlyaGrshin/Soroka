@@ -17,6 +17,7 @@ import SorokaInput
 ///     overlay.cancel()                                  // Fn chord / error
 ///     overlay.begin(notice: status); overlay.cancel()  // Fn held before dictation works
 ///     overlay.warn(problem) … overlay.clearWarning()    // the microphone hears nothing: amber, what to do
+///     overlay.hint(text)                                // hands-free dictation: how to end it, until words come
 @MainActor
 final class CaretOverlay {
     /// Panel size: room for the widest bubble plus the glow, around the caret. Moved only if the caret leaves it.
@@ -28,8 +29,10 @@ final class CaretOverlay {
     private let panel: OverlayPanel
     private let view: CaretOverlayView
     private var location: CaretLocation?
-    /// Status shown in the bubble instead of dictated text (`begin(notice:)`).
+    /// Status shown in the bubble instead of dictated text (`begin(notice:)`, `warn`, `hint`).
     private var notice: String?
+    /// `warn` or `hint` text is in the bubble: dictated text replaces it, and it never pours into the caret.
+    private var showingNotice = false
     private var session = 0
     private var active = false
     private var trackTask: Task<Void, Never>?
@@ -68,6 +71,7 @@ final class CaretOverlay {
     /// `notice`: a status for the bubble (models still loading); no dictated text follows.
     func begin(at location: CaretLocation? = nil, notice: String? = nil) {
         self.notice = notice
+        showingNotice = false
         view.warning = false
         session += 1
         let session = session
@@ -86,11 +90,17 @@ final class CaretOverlay {
 
     /// A problem instead of dictated text (the microphone records nothing): the glow turns amber and `text`, what to
     /// do, shows dimmed in the bubble. Dictated text arriving or `clearWarning()` turns it back.
-    func warn(_ text: String) {
+    func warn(_ text: String) { show(notice: text, warning: true) }
+
+    /// A dimmed hint in the bubble (hands-free dictation: how to end it) until dictated text replaces it.
+    func hint(_ text: String) { show(notice: text, warning: false) }
+
+    private func show(notice text: String, warning: Bool) {
         guard active else { return }
         clearTask?.cancel()
         notice = text
-        view.warning = true
+        showingNotice = true
+        view.warning = warning
         guard location != nil else { return } // `present` shows the notice
         view.setText(text, volatileCount: text.split(whereSeparator: \.isWhitespace).count)
     }
@@ -98,12 +108,13 @@ final class CaretOverlay {
     /// The problem is gone (sound came back): the caret turns blue again and the notice leaves.
     func clearWarning() {
         guard active, view.warning else { return }
-        endWarning()
+        endNotice()
         view.setText("")
     }
 
-    private func endWarning() {
+    private func endNotice() {
         notice = nil
+        showingNotice = false
         view.warning = false
     }
 
@@ -114,9 +125,9 @@ final class CaretOverlay {
         guard active else { return }
         clearTask?.cancel()
         if location?.isSecure == true { return } // never echo dictation next to a password field
-        if view.warning {
+        if showingNotice {
             guard !text.isEmpty else { return } // a cleared partial must not take the notice away
-            endWarning()
+            endNotice()
         }
         if final {
             if !text.isEmpty { view.setText(text, firstIndex: firstIndex) }
@@ -150,7 +161,7 @@ final class CaretOverlay {
         guard active, !text.isEmpty else { return update(text: "", final: false) }
         clearTask?.cancel()
         if location?.isSecure == true { return }
-        if view.warning { endWarning() }
+        if showingNotice { endNotice() }
         let volatileShown = min(volatileCount, shown.count)
         view.setText(text, volatileCount: volatileShown, firstIndex: skipping)
         guard pouring > 0 else { return }
@@ -180,7 +191,12 @@ final class CaretOverlay {
         }
         clearTask?.cancel()
         let session = session
-        view.commit()
+        if showingNotice {
+            endNotice() // a hint or a warning is not text: it leaves instead of pouring into the caret
+            view.setText("")
+        } else {
+            view.commit()
+        }
         await insert()
         guard self.session == session else { return }
         if let found = await Self.locate(Self.trackOptions), self.session == session { caretChanged(found) }

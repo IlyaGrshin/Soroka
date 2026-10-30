@@ -3695,6 +3695,17 @@
           }
         }
       }
+    },
+    "Говорите. Чтобы закончить, нажмите %@" : {
+      "comment" : "Overlay at the caret: hands-free dictation started by a double press; «Fn», «правый ⌥»",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speak. To finish, press %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

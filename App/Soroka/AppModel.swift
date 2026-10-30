@@ -108,6 +108,19 @@ final class AppModel {
     private var waitNoticeShown = false
     /// The microphone delivers nothing or only zeros in this dictation: the overlay says so instead of dictated text.
     private var noInputShown = false
+    /// Hands-free dictation by a double press of the key (`TapToLock`).
+    private var gesture = TapToLock()
+    /// Key events and the gesture's timers, handled strictly one by one (`listenForHotkey`).
+    private var keyInputs: AsyncStream<KeyInput>.Continuation?
+    private var gestureTimer: Task<Void, Never>?
+
+    private enum KeyInput: Sendable {
+        case key(HotkeyEvent)
+        /// A tap's wait for the second press ran out.
+        case gapEnded
+        /// A hands-free dictation reached `TapToLock.maxLocked`.
+        case lockLimit
+    }
 
     var menuBarSymbol: String {
         switch phase {
@@ -506,13 +519,57 @@ final class AppModel {
         }
     }
 
+    /// Key events and the gesture's timers go through one stream, so a timer never runs in the middle of a press.
     private func listenForHotkey() {
+        let (inputs, continuation) = AsyncStream<KeyInput>.makeStream(bufferingPolicy: .bufferingNewest(32))
+        keyInputs = continuation
         hotkeyTask = Task { [weak self] in
             guard let events = self?.hotkey.events else { return }
-            for await event in events {
-                await self?.handle(event)
+            let forward = Task { for await event in events { continuation.yield(.key(event)) } }
+            for await input in inputs {
+                await self?.handle(input)
             }
+            forward.cancel()
         }
+    }
+
+    private func handle(_ input: KeyInput) async {
+        switch input {
+        case .key(let event):
+            await handle(event)
+        case .gapEnded:
+            if gesture.timedOut(at: .now()) == .end { await endDictation(at: .now()) }
+        case .lockLimit:
+            guard gesture.isLocked else { return }
+            gesture.reset()
+            await endDictation(at: .now())
+        }
+    }
+
+    /// A double press: the dictation goes on without the key held, until one more press (or Esc to cancel).
+    private func lockDictation() {
+        guard phase == .listening else { return gesture.reset() }
+        PerfRecorder.shared.record("dictation.hands_free", 1)
+        if !noInputShown {
+            overlay.hint(String(localized: "Говорите. Чтобы закончить, нажмите \(dictationKey.name)",
+                                comment: "Overlay at the caret: hands-free dictation started by a double press; «Fn», «правый ⌥»"))
+        }
+        scheduleGestureTimer(.lockLimit, after: TapToLock.maxLocked)
+    }
+
+    private func scheduleGestureTimer(_ input: KeyInput, after seconds: Double) {
+        gestureTimer?.cancel()
+        let inputs = keyInputs
+        gestureTimer = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            inputs?.yield(input)
+        }
+    }
+
+    private func stopGestureTimer() {
+        gestureTimer?.cancel()
+        gestureTimer = nil
     }
 
     /// Options for one dictation: settings, the Smart Turn text cue and the dictation route.
@@ -576,7 +633,16 @@ final class AppModel {
         switch event {
         case let .pressed(eventTime, callbackTime):
             log.info("dictation key down (phase \(String(describing: self.phase), privacy: .public))")
-            guard phase == .ready else { return }
+            switch gesture.pressed(at: eventTime) {
+            case .start:
+                guard phase == .ready else { return gesture.reset() }
+            case .lock:
+                return lockDictation()
+            case .end:
+                return await endDictation(at: eventTime)
+            default:
+                return
+            }
             activity.hold()
             // The hop from the hotkey thread to the main actor: App Nap would show up here, not in the
             // event → callback metric. Recorded separately for the first press after ≥ 5 min without one.
@@ -761,61 +827,84 @@ final class AppModel {
                 phase = .failed(error.localizedDescription)
             }
         case let .released(eventTime, _):
-            guard phase == .listening else { return }
-            phase = .processing
-            if noInputShown { overlay.cancel() } // the notice is not text: it must not pour into the caret
-            var release = TraceContext()
-            release.mark(.hotkeyUp, at: eventTime)
-            DevTools.shared.fnReleased(at: eventTime)
-            do {
-                let result = try await pipeline.end(trace: release)
-                var trace = result.trace
-                // Segments were inserted as they were recognized; wait for the last one to land
-                // (the overlay collapses into the caret meanwhile).
-                var last: Timestamp?
-                let pending = insertionTask
-                await overlay.finish { last = await pending?.value }
-                if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) } else { trace.mark(.inserted) }
-                insertionTask = nil
-                if last != nil { corrections.inserted(viaPasteboard: insertedViaPasteboard) } else { corrections.discard() }
-                PerfRecorder.shared.record(trace)
-                PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
-                let style = textStyle()
-                let styled = style.applyToWhole(vocabulary.replacements.apply(result.text))
-                lastText = vocabulary.snippetExpander.apply(voiceCommands(dictationLanguage).apply(styled, preceding: nil,
-                                                                                                    capitalize: style.capitalization))
-                lastLatencyMs = trace.milliseconds(.endToEnd)
-                metrics = PerfRecorder.shared.snapshot()
-                DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,
-                                                  labels: devLabels())
-            } catch {
-                // The segment stream is finished; stop the insertion task so it inserts nothing more.
-                insertionTask?.cancel()
-                insertionTask = nil
-                overlay.cancel()
-                corrections.discard()
-                DevTools.shared.dictationCancelled()
-                PerfRecorder.shared.recordError(error, area: "dictation")
-                lastText = String(localized: "Ошибка: \(error.localizedDescription)", comment: "Dictation status")
+            switch gesture.released(at: eventTime) {
+            case .wait(let until):
+                scheduleGestureTimer(.gapEnded, after: Swift.max(0, Timestamp.now().milliseconds(to: until)) / 1_000)
+            case .end:
+                await endDictation(at: eventTime)
+            default:
+                break
             }
-            phase = .ready
-            if restartPending { await restartEngine() }
         case .cancelled:
-            guard phase == .listening else { return }
-            // Dictation key + another key (chord): stop capturing. Segments already inserted stay (the app's undo removes them).
-            do {
-                _ = try await pipeline.end(trace: TraceContext())
-                _ = await insertionTask?.value
-            } catch {
-                insertionTask?.cancel()
-            }
+            await cancelDictation()
+        case .escape:
+            if gesture.escape() == .cancel { await cancelDictation() }
+        }
+    }
+
+    /// The key let go after holding it, one more press of a hands-free dictation, or the end of a tap's wait: stop
+    /// recording and insert the rest.
+    private func endDictation(at eventTime: Timestamp) async {
+        guard phase == .listening, let pipeline else { return }
+        stopGestureTimer()
+        phase = .processing
+        if noInputShown { overlay.cancel() } // the notice is not text: it must not pour into the caret
+        var release = TraceContext()
+        release.mark(.hotkeyUp, at: eventTime)
+        DevTools.shared.fnReleased(at: eventTime)
+        do {
+            let result = try await pipeline.end(trace: release)
+            var trace = result.trace
+            // Segments were inserted as they were recognized; wait for the last one to land
+            // (the overlay collapses into the caret meanwhile).
+            var last: Timestamp?
+            let pending = insertionTask
+            await overlay.finish { last = await pending?.value }
+            if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) } else { trace.mark(.inserted) }
+            insertionTask = nil
+            if last != nil { corrections.inserted(viaPasteboard: insertedViaPasteboard) } else { corrections.discard() }
+            PerfRecorder.shared.record(trace)
+            PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
+            let style = textStyle()
+            let styled = style.applyToWhole(vocabulary.replacements.apply(result.text))
+            lastText = vocabulary.snippetExpander.apply(voiceCommands(dictationLanguage).apply(styled, preceding: nil,
+                                                                                                capitalize: style.capitalization))
+            lastLatencyMs = trace.milliseconds(.endToEnd)
+            metrics = PerfRecorder.shared.snapshot()
+            DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,
+                                              labels: devLabels())
+        } catch {
+            // The segment stream is finished; stop the insertion task so it inserts nothing more.
+            insertionTask?.cancel()
+            insertionTask = nil
             overlay.cancel()
             corrections.discard()
             DevTools.shared.dictationCancelled()
-            insertionTask = nil
-            phase = .ready
-            if restartPending { await restartEngine() }
+            PerfRecorder.shared.recordError(error, area: "dictation")
+            lastText = String(localized: "Ошибка: \(error.localizedDescription)", comment: "Dictation status")
         }
+        phase = .ready
+        if restartPending { await restartEngine() }
+    }
+
+    /// Dictation key + another key (chord), or Esc during a hands-free dictation: stop capturing. Segments already
+    /// inserted stay (the app's undo removes them).
+    private func cancelDictation() async {
+        stopGestureTimer()
+        gesture.reset()
+        guard phase == .listening, let pipeline else { return }
+        do {
+            _ = try await pipeline.end(trace: TraceContext())
+            _ = await insertionTask?.value
+        } catch {
+            insertionTask?.cancel()
+        }
+        overlay.cancel()
+        corrections.discard()
+        DevTools.shared.dictationCancelled()
+        insertionTask = nil
+        phase = .ready
+        if restartPending { await restartEngine() }
     }
 
     /// Journal labels of a dictation for the developer tools (settings that change latency; no text). Release never
