@@ -2,11 +2,11 @@ import Foundation
 import Observation
 import SorokaAudio
 
-/// Settings → Диктовка → «Микрофон»: automatic (the system's input, with «Встроенный микрофон, если подключены
-/// наушники») or one chosen microphone, recorded while it is connected (`MicSource.ranking`); disconnected, or the
-/// Mac's own with the lid closed: automatic again until it is back. The menu lists the Mac's own and wired microphones
-/// (`MicHAL.rankable`: not Bluetooth, virtual inputs or an iPhone). The choice is kept by UID with its last name, so
-/// a disconnected one still shows as chosen.
+/// Settings → Звук → «Микрофон»: automatic (the system's input, the Mac's own while Bluetooth headphones are it) or
+/// one chosen microphone, recorded while it is connected (`MicSource.ranking`); disconnected, or the Mac's own with the
+/// lid closed: automatic again until it is back. The menu lists the Mac's own, wired and Bluetooth microphones
+/// (`MicHAL.selectableInputs`: not virtual inputs or an iPhone). The choice is kept by UID with its last name, so a
+/// disconnected one still shows as chosen.
 @MainActor @Observable
 final class MicChoice {
     /// The same microphone by UID (its name may have changed since it was chosen).
@@ -58,6 +58,14 @@ final class MicChoice {
     }
 
     func refresh() {
-        connected = MicHAL.rankableInputs().map { Mic(uid: $0.uid, name: $0.name) }
+        connected = MicHAL.selectableInputs().map { Mic(uid: $0.uid, name: Self.shortName($0.name)) }
+    }
+
+    /// The device's name without the word «Microphone» / «Микрофон» («MacBook Air Microphone» → «MacBook Air»): the
+    /// row is called «Микрофон» already, and the menu is as wide as its longest item.
+    static func shortName(_ name: String) -> String {
+        let short = name.replacingOccurrences(of: #"(?i)\b(microphone|микрофон)\b"#, with: "", options: .regularExpression)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return short.isEmpty ? name : short
     }
 }

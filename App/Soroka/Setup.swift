@@ -7,7 +7,6 @@ import SorokaInput
 enum SettingsKey {
     static let onboardingCompleted = "onboardingCompleted"
     static let dictationEngine = "dictationEngine"
-    static let removeFillers = "removeFillers"
     /// Insert stable words while the user is still speaking (default on; off: each phrase goes in at its pause).
     static let liveInsertion = "liveInsertion"
     static let turnDetection = "turnDetection"
@@ -35,10 +34,9 @@ enum SettingsKey {
     static let fnKeyConfirmed = "fnKeyConfirmed"
     /// Turn other apps' sound down while the dictation key is held (default on).
     static let duckOutput = "duckOutput"
-    /// Record from the Mac's own microphone while Bluetooth headphones are the input (default on): the music in them
-    /// keeps its quality and dictation starts at once (`MicSource.preferBuiltIn`).
-    static let micPreferBuiltIn = "micPreferBuiltIn"
-    /// The microphone chosen in Settings → Диктовка → «Микрофон»: `["uid": …, "name": …]`; absent: automatic
+    /// Carry out «новая строка», «новый пункт», «открой кавычки»… (`VoiceCommands`, default on).
+    static let voiceCommands = "voiceCommands"
+    /// The microphone chosen in Settings → Звук → «Микрофон»: `["uid": …, "name": …]`; absent: automatic
     /// (`MicChoice`).
     static let micChoice = "micChoice"
     /// Microphone between dictations: `MicKeepWarm` raw value.
@@ -88,12 +86,11 @@ enum SettingsKey {
     /// default is written once.
     enum Default {
         static let dictationEngine = DictationEngineChoice.auto.rawValue
-        static let removeFillers = true
         static let punctuation = true
         static let capitalization = true
         static let liveInsertion = true
         static let duckOutput = true
-        static let micPreferBuiltIn = true
+        static let voiceCommands = true
         static let turnDetection = false
         static let turnThreshold = 0.7
         static let turnTextCue = false
@@ -108,12 +105,11 @@ enum SettingsKey {
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             dictationEngine: Default.dictationEngine,
-            removeFillers: Default.removeFillers,
             punctuation: Default.punctuation,
             capitalization: Default.capitalization,
             liveInsertion: Default.liveInsertion,
             duckOutput: Default.duckOutput,
-            micPreferBuiltIn: Default.micPreferBuiltIn,
+            voiceCommands: Default.voiceCommands,
             turnDetection: Default.turnDetection,
             turnThreshold: Float(Default.turnThreshold),
             turnTextCue: Default.turnTextCue,
@@ -181,7 +177,9 @@ enum PermissionCopy {
 extension MicSource {
     /// Settings → Диктовка → «Микрофон», for dictation and «Я» in calls.
     @MainActor func applyPreference() {
-        preferBuiltIn = UserDefaults.standard.bool(forKey: SettingsKey.micPreferBuiltIn)
+        // Bluetooth headphones as the input: record from the Mac (AirPods give no sound for a short phrase, plan.md
+        // «AirPods…»); chosen in «Микрофон», they are recorded.
+        preferBuiltIn = true
         ranking = MicChoice.shared.ranking
     }
 }

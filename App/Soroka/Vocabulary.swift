@@ -33,7 +33,7 @@ final class Vocabulary {
     private(set) var replacements: ReplacementMap
     /// `snippets` ready for dictation (also matching the form the replacements make of a phrase).
     private(set) var snippetExpander = SnippetExpander.none
-    /// Words whose case dictation keeps when «Начинать с заглавной буквы» is off (`TextStyle.keepCase`, as that type
+    /// Words whose case dictation keeps when «Автопрописные» is off (`TextStyle.keepCase`, as that type
     /// normalizes them): the own and learned terms and every replacement target («YouTube», «Мкртчян»). Rebuilt with
     /// `replacements`, not per dictation.
     private(set) var keepCase: Set<String> = []

@@ -106,7 +106,7 @@ public enum MicHAL {
     /// `ranking` (the user's order, UIDs top first): its first connected microphone wins; none → as above.
     public static func currentSignature(preferBuiltIn: Bool = false, ranking: [String]? = nil) -> MicDeviceSignature? {
         let closed = lidClosed()
-        if let ranking, let ranked = rankedInput(ranking, among: rankableInputs(), lidClosed: closed) {
+        if let ranking, let ranked = rankedInput(ranking, among: selectableInputs(), lidClosed: closed) {
             return signature(ranked)
         }
         guard var device = defaultInputDevice() else { return nil }
@@ -126,11 +126,12 @@ public enum MicHAL {
         ranking.lazy.compactMap { uid in inputs.first { $0.uid == uid && !($0.builtIn && lidClosed) } }.first?.device
     }
 
-    /// The connected microphones the user can put in order (`rankable`), with their UIDs and names.
-    public static func rankableInputs() -> [MicInputInfo] {
+    /// The connected microphones the user can choose (Settings → «Микрофон»), with their UIDs and names: those that
+    /// hear the room right away (`rankable`) and Bluetooth headsets (a deliberate choice; never taken on their own).
+    public static func selectableInputs() -> [MicInputInfo] {
         inputDevices().compactMap { device in
             let transport = transportType(device)
-            guard rankable(transport), let uid = HAL.string(device, kAudioDevicePropertyDeviceUID) else { return nil }
+            guard rankable(transport) || isBluetooth(device), let uid = HAL.string(device, kAudioDevicePropertyDeviceUID) else { return nil }
             return MicInputInfo(device: device, uid: uid, name: HAL.string(device, kAudioObjectPropertyName) ?? uid,
                                 builtIn: transport == kAudioDeviceTransportTypeBuiltIn)
         }

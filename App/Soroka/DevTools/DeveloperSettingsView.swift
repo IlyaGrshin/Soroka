@@ -103,7 +103,6 @@ struct DictationSettings: View {
             .onChange(of: engine) { Task { await model.restartEngine() } }
 
             Section {
-                Toggle("Убирать «эээ» и слова-паразиты" as String, isOn: $model.removeFillers)
                 Toggle("Вставлять текст во время речи" as String, isOn: $liveInsertion)
                 LabeledContent("Вид у каретки" as String) {
                     Button("Демо диктовки…" as String) { openWindow(id: "overlay-demo") }

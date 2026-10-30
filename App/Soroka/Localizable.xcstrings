@@ -293,16 +293,6 @@
         }
       }
     },
-    "Начинать с заглавной буквы" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Start sentences with a capital letter"
-          }
-        }
-      }
-    },
     "Открывать Soroka при входе в систему" : {
       "localizations" : {
         "en" : {
@@ -329,16 +319,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vocabulary…"
-          }
-        }
-      }
-    },
-    "Ставить знаки препинания" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add punctuation"
           }
         }
       }
@@ -1018,17 +998,6 @@
         }
       }
     },
-    "Встроенный микрофон, если подключены наушники" : {
-      "comment" : "Settings toggle: record dictation from the Mac's microphone while Bluetooth headphones are connected",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use built-in microphone with headphones"
-          }
-        }
-      }
-    },
     "Выберите языки диктовки. Модели скачаются один раз и дальше работают без сети." : {
       "localizations" : {
         "en" : {
@@ -1507,16 +1476,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record…"
-          }
-        }
-      }
-    },
-    "Записывать звонки автоматически" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Record calls automatically"
           }
         }
       }
@@ -2478,16 +2437,6 @@
         }
       }
     },
-    "Показывать субтитры" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show captions"
-          }
-        }
-      }
-    },
     "Помочь сделать Soroka быстрее?" : {
       "localizations" : {
         "en" : {
@@ -3142,16 +3091,6 @@
         }
       }
     },
-    "Убирать «эээ» и слова-паразиты" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove “um” and filler words"
-          }
-        }
-      }
-    },
     "Убирать слова-паразиты" : {
       "localizations" : {
         "en" : {
@@ -3688,6 +3627,71 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Text to insert"
+          }
+        }
+      }
+    },
+    "Голосовые команды: «новая строка», «новый пункт»" : {
+      "comment" : "Settings → Dictation: toggle for spoken formatting commands",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice commands: “new line”, “new item”"
+          }
+        }
+      }
+    },
+    "Текст" : {
+      "comment" : "Settings: group of text options",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
+          }
+        }
+      }
+    },
+    "Звук" : {
+      "comment" : "Settings: group of sound options",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sound"
+          }
+        }
+      }
+    },
+    "Открыть…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open…"
+          }
+        }
+      }
+    },
+    "Автопунктуация" : {
+      "comment" : "Settings → Text: punctuation in dictated text (macOS dictation's own name)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-punctuation"
+          }
+        }
+      }
+    },
+    "Автопрописные" : {
+      "comment" : "Settings → Text: sentences start with a capital (iOS keyboard's name; off: chat style, no final period)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-capitalization"
           }
         }
       }

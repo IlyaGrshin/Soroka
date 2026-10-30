@@ -55,9 +55,6 @@ final class AppModel {
     var modelDescription = "—"
     var lastText = ""
     var lastLatencyMs: Double?
-    var removeFillers = UserDefaults.standard.bool(forKey: SettingsKey.removeFillers) {
-        didSet { UserDefaults.standard.set(removeFillers, forKey: SettingsKey.removeFillers) }
-    }
     /// Onboarding "try it" step: while set and Soroka is the active app, dictated text goes to `tryItText`
     /// instead of being inserted through Accessibility (AX calls into our own process from the main thread would block).
     var tryItActive = false
@@ -72,7 +69,7 @@ final class AppModel {
     private var insertedViaPasteboard = false
 
     private let mic = MicSource()
-    /// Turns music and videos down while the key is held (Settings → Диктовка).
+    /// Turns music and videos down while the key is held (Settings → Звук).
     private let ducker = OutputDucker()
     /// No App Nap / timer coalescing while a dictation runs (key down → text inserted); nothing while idle.
     private let activity = ActivityAssertion(options: ActivityAssertion.dictation, reason: "Dictation")
@@ -137,7 +134,6 @@ final class AppModel {
     /// `autoStart: false` for previews (no permission checks, no models).
     init(autoStart: Bool = true) {
         SettingsKey.registerDefaults()
-        removeFillers = UserDefaults.standard.bool(forKey: SettingsKey.removeFillers)
         let vocabulary = vocabulary
         corrections.onCorrected = { vocabulary.learn(inserted: $0, corrected: $1) }
         guard autoStart else { return }
@@ -523,8 +519,7 @@ final class AppModel {
     private func dictationOptions() -> DictationOptions {
         var options = DictationOptions()
         // The routed language (English with only the EN pack): fillers, the turn text cue and the engine follow it.
-        options.language = dictationRoute?.language.language ?? .ru
-        options.removeFillers = removeFillers
+        options.language = dictationLanguage
         options.turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
         options.turnThreshold = UserDefaults.standard.float(forKey: SettingsKey.turnThreshold)
         // Text cue fused with Smart Turn (off by default, Tools/convert/smart_turn/RESULTS.md «Text cue»):
@@ -541,7 +536,15 @@ final class AppModel {
         return options
     }
 
-    /// Settings → Диктовка: punctuation and capital letters; the user's vocabulary keeps its case (the set is built
+    /// The routed language (English with only the EN pack).
+    private var dictationLanguage: Language { dictationRoute?.language.language ?? .ru }
+
+    /// Settings → Текст → «Голосовые команды» (off: none) in the dictation's language.
+    private func voiceCommands(_ language: Language) -> VoiceCommands {
+        UserDefaults.standard.bool(forKey: SettingsKey.voiceCommands) ? .for(language) : .none
+    }
+
+    /// Settings → Текст → «Автопунктуация», «Автопрописные»: punctuation and capital letters; the user's vocabulary keeps its case (the set is built
     /// when the vocabulary changes, not per dictation).
     private func textStyle() -> TextStyle {
         let defaults = UserDefaults.standard
@@ -604,6 +607,7 @@ final class AppModel {
                 let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials
                 let replacements = vocabulary.replacements
                 let snippets = vocabulary.snippetExpander
+                let commands = voiceCommands(options.language)
                 let style = textStyle()
                 let pipelineOptions = options
                 insertionTask?.cancel() // never two consumers inserting at once
@@ -614,7 +618,7 @@ final class AppModel {
                                                      replacements: { replacements.apply($0) },
                                                      replacementKeys: replacements.entries.map(\.from),
                                                      fillerPhrases: pipelineOptions.removedFillerPhrases,
-                                                     style: style, snippets: snippets)
+                                                     style: style, commands: commands, snippets: snippets)
                     /// The newest partial (overlay text for a chunk that goes in after the previous segment's commit).
                     var lastPartial: DictationPartial?
                     /// Chat style: the last sentence's period stays out of the field.
@@ -776,7 +780,10 @@ final class AppModel {
                 if last != nil { corrections.inserted(viaPasteboard: insertedViaPasteboard) } else { corrections.discard() }
                 PerfRecorder.shared.record(trace)
                 PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
-                lastText = vocabulary.snippetExpander.apply(textStyle().applyToWhole(vocabulary.replacements.apply(result.text)))
+                let style = textStyle()
+                let styled = style.applyToWhole(vocabulary.replacements.apply(result.text))
+                lastText = vocabulary.snippetExpander.apply(voiceCommands(dictationLanguage).apply(styled, preceding: nil,
+                                                                                                    capitalize: style.capitalization))
                 lastLatencyMs = trace.milliseconds(.endToEnd)
                 metrics = PerfRecorder.shared.snapshot()
                 DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,
@@ -821,7 +828,6 @@ final class AppModel {
             "streaming_partials": String(defaults.object(forKey: SettingsKey.streamingPartials) as? Bool ?? true),
             "turn_detection": String(defaults.bool(forKey: SettingsKey.turnDetection)),
             "mic_keep_warm": MicKeepWarm.current.rawValue,
-            "remove_fillers": String(removeFillers),
             "live_insertion": String(defaults.bool(forKey: SettingsKey.liveInsertion)),
             "app": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "",
         ]
@@ -847,8 +853,8 @@ final class AppModel {
         vocabulary.activeCount = phrases.count - rejected.filter(phrases.contains).count
     }
 
-    /// Settings → Диктовка → «Микрофон»: automatic (the built-in microphone while headphones are connected) or
-    /// the user's order.
+    /// Settings → Звук → «Микрофон»: automatic (the built-in microphone while headphones are connected) or the chosen
+    /// one.
     func applyMicPreference() {
         mic.applyPreference()
     }

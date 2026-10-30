@@ -9,12 +9,11 @@ import SwiftUI
 /// diagnostics, beta updates) is in `DeveloperSettingsView`, opened from the bottom in Soroka Dev only.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
-    @Environment(CallController.self) private var calls
     @Environment(\.openWindow) private var openWindow
     @AppStorage(SettingsKey.punctuation) private var punctuation = SettingsKey.Default.punctuation
     @AppStorage(SettingsKey.capitalization) private var capitalization = SettingsKey.Default.capitalization
     @AppStorage(SettingsKey.duckOutput) private var duckOutput = SettingsKey.Default.duckOutput
-    @AppStorage(SettingsKey.micPreferBuiltIn) private var micPreferBuiltIn = SettingsKey.Default.micPreferBuiltIn
+    @AppStorage(SettingsKey.voiceCommands) private var voiceCommands = SettingsKey.Default.voiceCommands
     @Bindable private var telemetry = Telemetry.shared
     @Bindable private var micChoice = MicChoice.shared
     private let launchAtLogin = LaunchAtLogin.shared
@@ -24,7 +23,6 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var model = model
-        @Bindable var calls = calls
         VStack(alignment: .leading, spacing: 22) {
             if let missing = missingPermission {
                 SettingsGroup {
@@ -58,15 +56,16 @@ struct SettingsView: View {
                         Button("Открыть") { launchAtLogin.openLoginItemsSettings() }.glassButtonStyle(prominent: false)
                     }
                 }
+            }
+            SettingsGroup("Текст") {
+                // As in the keyboard settings (macOS dictation's «Автопунктуация», iOS's «Автопрописные»).
+                SettingsToggle("Автопунктуация", isOn: $punctuation)
                 SettingsDivider()
-                SettingsToggle("Убирать «эээ» и слова-паразиты", isOn: $model.removeFillers)
+                SettingsToggle("Автопрописные", isOn: $capitalization)
                 SettingsDivider()
-                SettingsToggle("Ставить знаки препинания", isOn: $punctuation)
-                SettingsDivider()
-                SettingsToggle("Начинать с заглавной буквы", isOn: $capitalization)
-                SettingsDivider()
-                SettingsToggle("Приглушать звук во время диктовки", isOn: $duckOutput)
-                SettingsDivider()
+                SettingsToggle("Голосовые команды: «новая строка», «новый пункт»", isOn: $voiceCommands)
+            }
+            SettingsGroup("Звук") {
                 SettingsRow("Микрофон") {
                     Picker("Микрофон", selection: $micChoice.chosen) {
                         Text("Автоматически").tag(MicChoice.Mic?.none)
@@ -79,18 +78,8 @@ struct SettingsView: View {
                     .labelsHidden()
                     .fixedSize()
                 }
-                if micChoice.chosen == nil {
-                    SettingsDivider()
-                    SettingsToggle("Встроенный микрофон, если подключены наушники", isOn: $micPreferBuiltIn)
-                        .onChange(of: micPreferBuiltIn) { model.applyMicPreference() }
-                }
-            }
-            if Features.calls {
-                SettingsGroup("Звонки") {
-                    SettingsToggle("Показывать субтитры", isOn: $calls.captionsEnabled)
-                    SettingsDivider()
-                    SettingsToggle("Записывать звонки автоматически", isOn: $calls.autoStart)
-                }
+                SettingsDivider()
+                SettingsToggle("Приглушать звук во время диктовки", isOn: $duckOutput)
             }
             SettingsGroup("Языки") {
                 SettingsLanguages()
@@ -199,7 +188,7 @@ private struct SettingsGroup<Content: View>: View {
 private enum SettingsRowMetrics {
     static let cells = ChoiceCellMetrics(height: 42, inset: 14)
     /// Taller than the onboarding's 600: the page fits without scrolling (a missing permission row may scroll).
-    static let windowHeight: CGFloat = Features.calls ? 850 : 720
+    static let windowHeight: CGFloat = 800
 }
 
 private struct SettingsRow<Trailing: View>: View {
