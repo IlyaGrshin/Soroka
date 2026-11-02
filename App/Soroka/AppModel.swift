@@ -704,7 +704,7 @@ final class AppModel {
                 let inserter = inserter
                 let overlay = overlay
                 overlay.begin()
-                if UserDefaults.standard.bool(forKey: SettingsKey.duckOutput) { ducker.duck() }
+                if UserDefaults.standard.bool(forKey: SettingsKey.duckOutput) { ducker.duck(microphone: mic.device) }
                 // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
                 // field while the key is held; each segment's commit inserts only the rest (same final text).
                 let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials

@@ -70,6 +70,13 @@ public struct MetricKey: Sendable, Hashable, Comparable {
         // Recorded as 1 per occurrence (they used to reach reports as latency rows).
         "mic.silent_restart": .events,
         "mic.no_input": .events,
+        // The same by the kind of microphone (`MicHAL.kind`), and rebuilds for a stream that changed rate.
+        "mic.no_input_builtin": .events,
+        "mic.no_input_bluetooth": .events,
+        "mic.no_input_wired": .events,
+        "mic.no_input_virtual": .events,
+        "mic.no_input_other": .events,
+        "mic.format_rebuild": .events,
         "mic.zeros": .events,
         "mic.zeros_muted": .events,
         "mic.zeros_volume_zero": .events,

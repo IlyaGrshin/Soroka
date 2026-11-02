@@ -99,6 +99,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
         aggregate.merge([
             "mic.no_input": histogram([1, 1]), "mic.zeros_muted": histogram([1]), "model.ane_recompiled": histogram([1]),
             "dictation.voice_command": histogram([1, 1, 1]), "dictation.hotkey_wait_ms": histogram([2, 40_000]),
+            "mic.no_input_bluetooth": histogram([1, 1]), "mic.format_rebuild": histogram([1]),
         ], now: start)
         var withSettings = environment
         withSettings.settings = ["dictation.auto_punctuation": true, "mic.chosen_manually": false, "Мой секрет": true]
@@ -106,6 +107,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
         #expect(payload.counts["mic.no_input"] == 2) // a count now, not a latency row
         #expect(payload.latency["mic.no_input"] == nil)
         #expect(payload.counts["mic.zeros_muted"] == 1 && payload.counts["model.ane_recompiled"] == 1)
+        #expect(payload.counts["mic.no_input_bluetooth"] == 2 && payload.counts["mic.format_rebuild"] == 1)
         #expect(payload.counts["dictation.voice_command"] == 3)
         // Settings: once per report, and only well-formed keys.
         #expect(payload.shares["dictation.auto_punctuation"] == .init(n: 1, hits: 1))

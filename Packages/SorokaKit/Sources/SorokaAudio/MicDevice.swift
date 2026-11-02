@@ -40,17 +40,19 @@ public enum MicDevicePlan {
     ///   - inputRunning: whether the graph's IO is running (a configuration change stops AVAudioEngine).
     ///   - alwaysOn: `keepWarm == nil`, the input should be running even between captures.
     ///   - reconfigured: the graph's own unit reported a configuration change (not just the default device).
+    ///   - formatChanged: the device's stream now runs at another rate than the graph was connected with (a Bluetooth
+    ///     headset entering its call profile): the engine may keep "running" without ever delivering a buffer.
     public static func action(built: MicDeviceSignature?, current: MicDeviceSignature?, capturing: Bool,
-                              inputRunning: Bool, alwaysOn: Bool, reconfigured: Bool) -> Action {
+                              inputRunning: Bool, alwaysOn: Bool, reconfigured: Bool, formatChanged: Bool = false) -> Action {
         guard let built else { return .none }
         if capturing {
             guard current != nil else { return .endCapture }
-            return current != built || !inputRunning ? .rebuildAndResume : .none
+            return current != built || !inputRunning || formatChanged ? .rebuildAndResume : .none
         }
         guard current != nil else { return .markStale }
         if current != built { return .rebuild }
-        if alwaysOn && !inputRunning { return .rebuild }
-        return reconfigured ? .markStale : .none
+        if alwaysOn && (!inputRunning || formatChanged) { return .rebuild }
+        return reconfigured || formatChanged ? .markStale : .none
     }
 }
 
@@ -96,6 +98,32 @@ public enum MicHAL {
         var rate = Float64(0)
         guard HAL.get(device, kAudioDevicePropertyNominalSampleRate, &rate), rate > 0 else { return nil }
         return rate
+    }
+
+    /// The rate `device`'s first input stream delivers now (its virtual format), which the engine has to be connected
+    /// with. The nominal rate is not always it: AirPods Pro (2026-11-02) once reported 24 kHz nominal while the stream
+    /// the engine was connected to went 48 → 24 kHz, and that engine never delivered a buffer.
+    static func inputStreamRate(_ device: AudioDeviceID) -> Double? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioDevicePropertyScopeInput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(MemoryLayout<AudioStreamID>.size)
+        var stream = AudioStreamID(0)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &stream) == noErr, stream != 0 else { return nil }
+        var format = AudioStreamBasicDescription()
+        guard HAL.get(stream, kAudioStreamPropertyVirtualFormat, &format), format.mSampleRate > 0 else { return nil }
+        return format.mSampleRate
+    }
+
+    /// What kind of microphone `device` is, for the telemetry of inputs that give no audio (`mic.no_input_<kind>`).
+    static func kind(_ device: AudioDeviceID) -> String {
+        guard let transport = transportType(device) else { return "other" }
+        switch transport {
+        case kAudioDeviceTransportTypeBuiltIn: return "builtin"
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return "bluetooth"
+        case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate, kAudioDeviceTransportTypeAutoAggregate:
+            return "virtual"
+        default: return rankable(transport) ? "wired" : "other"
+        }
     }
 
     /// The input to record from and its rate now (nil: no input device): the default input, or with `preferBuiltIn`

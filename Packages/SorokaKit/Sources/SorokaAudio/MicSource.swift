@@ -11,8 +11,9 @@ import SorokaMetrics
 /// input runs only during captures plus `keepWarm` afterwards (`nil` = always on: instant start with pre-roll).
 ///
 /// Device changes (AirPods or a USB mic connected, the default input changed in System Settings, the device switching
-/// rate): the default-input listener and the input unit's own configuration change mark the graph stale and, after a
-/// short debounce, `MicDevicePlan` decides. Idle: the graph is rebuilt for the new device right away (or before the
+/// rate, a Bluetooth headset's stream changing rate under the engine as it enters its call profile): the default-input
+/// listener and the input unit's own configuration change mark the graph stale and, after a short debounce,
+/// `MicDevicePlan` decides. Idle: the graph is rebuilt for the new device right away (or before the
 /// next capture). Mid-capture: the graph is rebuilt and restarted on the new device and the *same* stream continues
 /// (sample positions keep counting; the audio during the switch, tens of ms, is missing). If that fails or no input
 /// device is left, the capture ends cleanly: what was captured is delivered and the stream finishes (dictation then
@@ -103,6 +104,9 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         var pending = false
         var reconfigured = false
         var changes = 0
+        /// Rebuilds for a changed stream rate since the last capture start (capped: a device whose rate never settles
+        /// must not rebuild in a loop).
+        var formatRebuilds = 0
     }
 
     private struct Graph {
@@ -166,6 +170,9 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         PerfRecorder.shared.record("mic.engine_start_ms", start.milliseconds(to: started))
     }
 
+    /// The device the microphone graph records from (nil: none built yet).
+    public var device: AudioDeviceID? { control.withLock { $0.graph?.signature?.device } }
+
     /// Whether the input device is running (IO active in any process ⇒ the menu-bar microphone indicator is on).
     public var inputDeviceRunning: Bool {
         MicHAL.defaultInputDevice().map(MicHAL.isRunningSomewhere) ?? false
@@ -187,6 +194,14 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         c.graph = graph
         c.stale = false
         return graph
+    }
+
+    /// The device's stream runs at another rate than `graph` was connected with: AirPods entering their call profile
+    /// went 48 → 24 kHz under a started engine, which then never delivered a buffer (its nominal rate, in the
+    /// signature, stayed the same). Unknown rate: no.
+    private func formatChanged(_ graph: Graph) -> Bool {
+        guard let device = graph.signature?.device, let rate = hardware.streamRate(device) else { return false }
+        return rate != graph.input.sampleRate
     }
 
     /// Caller holds `control`.
@@ -212,9 +227,12 @@ public final class MicSource: AudioSource, @unchecked Sendable {
     /// Caller holds `control`.
     private func beginCapture(_ c: inout Control, _ continuation: AsyncStream<AudioChunk>.Continuation) throws {
         // The input also follows the lid (closed: not the built-in microphone), which sends no event.
-        if let graph = c.graph, graph.signature != hardware.currentDevice(c.preferBuiltIn, c.ranking) { c.stale = true }
+        if let graph = c.graph, graph.signature != hardware.currentDevice(c.preferBuiltIn, c.ranking) || formatChanged(graph) {
+            c.stale = true
+        }
         let graph = try configure(&c)
         c.generation += 1
+        c.formatRebuilds = 0
         let wasRunning = graph.input.isRunning
         let requested = Timestamp.now()
         if !wasRunning {
@@ -256,7 +274,8 @@ public final class MicSource: AudioSource, @unchecked Sendable {
                     checked = base.written
                     heard = false
                 }
-                let window = Int(hardware.zeroWindow * graph.input.sampleRate)
+                let seconds = graph.signature?.bluetooth == true ? hardware.bluetoothZeroWindow : hardware.zeroWindow
+                let window = Int(seconds * graph.input.sampleRate)
                 let written = ring.totalWritten
                 guard written - base.written >= window else { continue }
                 // Everything since the last check (at least the window): a late tick skips no sound.
@@ -298,8 +317,10 @@ public final class MicSource: AudioSource, @unchecked Sendable {
                 return false
             }
             guard report else { return }
-            micLog.error("still no audio after rebuilding the input")
+            let kind = (self.control.withLock { $0.graph?.signature?.device }).map(self.hardware.kind) ?? "other"
+            micLog.error("still no audio after rebuilding the input (\(kind, privacy: .public))")
             PerfRecorder.shared.record("mic.no_input", 1)
+            PerfRecorder.shared.record("mic.no_input_" + kind, 1)
             self.onNoInput?()
         }
     }
@@ -307,7 +328,11 @@ public final class MicSource: AudioSource, @unchecked Sendable {
     /// Rebuilds the graph on the current device and continues `running`'s stream from it; on failure ends the
     /// capture. Caller holds `control`.
     private func restart(_ running: RingCapture, _ c: inout Control) -> Graph? {
-        dropGraph(&c)
+        // The old input goes only once the new one runs: released first, AirPods left their call profile and the new
+        // input asked for it again (another second without audio, the music jumping; 2026-11-03).
+        let old = c.graph
+        c.graph = nil
+        defer { old?.input.teardown() }
         do {
             let rebuilt = try configure(&c)
             try startInput(rebuilt)
@@ -345,11 +370,14 @@ public final class MicSource: AudioSource, @unchecked Sendable {
     }
 
     /// Turns the input (and the menu-bar microphone indicator) off `keepWarm` after the last capture, unless a capture
-    /// started (or the policy changed) meanwhile.
+    /// started (or the policy changed) meanwhile. A Bluetooth headset right away: the music stays in call quality while
+    /// its input runs, and the system keeps that profile 2 s after the input stops anyway (coreaudiod «HFP shim …
+    /// After 2sec», 2026-11-03), so a quick next dictation still finds it.
     private func scheduleIdleStop(generation: Int) {
         guard let keepWarm = keepWarm else { return }
+        let bluetooth = control.withLock { $0.graph?.signature?.bluetooth ?? false }
         let task = Task { [weak self] in
-            try? await Task.sleep(for: keepWarm)
+            if !bluetooth { try? await Task.sleep(for: keepWarm) }
             guard !Task.isCancelled, let self else { return }
             self.control.withLock { c in
                 guard c.generation == generation, c.keepWarm != nil, self.capture.withLock({ $0 == nil }),
@@ -400,16 +428,22 @@ public final class MicSource: AudioSource, @unchecked Sendable {
         guard let graph = c.graph else { return }
         let running = capture.withLock { $0 }
         let current = hardware.currentDevice(c.preferBuiltIn, c.ranking)
+        let formatChanged = c.formatRebuilds < 2 && formatChanged(graph)
         let action = MicDevicePlan.action(built: graph.signature, current: current, capturing: running != nil,
                                           inputRunning: graph.input.isRunning, alwaysOn: c.keepWarm == nil,
-                                          reconfigured: reconfigured)
-        if action != .none {
-            PerfRecorder.shared.record("mic.device_change", 1)
+                                          reconfigured: reconfigured, formatChanged: formatChanged)
+        if action != .none || reconfigured {
             micLog.info("""
                 device change: \(String(describing: graph.signature), privacy: .public) → \
-                \(String(describing: current), privacy: .public), capturing \(running != nil), action \
+                \(String(describing: current), privacy: .public), connected at \(graph.input.sampleRate) Hz, \
+                running \(graph.input.isRunning), reconfigured \(reconfigured), capturing \(running != nil), action \
                 \(String(describing: action), privacy: .public)
                 """)
+        }
+        if action != .none { PerfRecorder.shared.record("mic.device_change", 1) }
+        if formatChanged, action == .rebuild || action == .rebuildAndResume {
+            c.formatRebuilds += 1
+            PerfRecorder.shared.record("mic.format_rebuild", 1)
         }
         switch action {
         case .none:
@@ -426,8 +460,10 @@ public final class MicSource: AudioSource, @unchecked Sendable {
                 PerfRecorder.shared.record("mic.device_change_failed", 1)
             }
         case .rebuildAndResume:
-            guard let running else { break }
-            _ = restart(running, &c)
+            // The rebuilt input is watched like a fresh capture: silent → one more rebuild, then `onNoInput`.
+            guard let running, let fresh = restart(running, &c) else { break }
+            watchForSilence(running, ring: fresh.input.ring, since: fresh.input.ring.totalWritten, rebuilt: false,
+                            bluetooth: fresh.signature?.bluetooth ?? false)
         case .endCapture:
             dropGraph(&c)
             if let running { end(running) }
@@ -457,12 +493,22 @@ struct MicHardware: Sendable {
     var bluetoothSilenceTimeout: Duration = .seconds(5)
     /// Only zeros this long (seconds of input) → `MicSource.onDigitalSilence`.
     var zeroWindow: Double = 0.5
+    /// The same for a Bluetooth headset: AirPods send zeros for the first ≈ 0.8 s of their call profile (2026-11-03).
+    var bluetoothZeroWindow: Double = 2
     var zeroCheckInterval: Duration = .milliseconds(250)
     /// Why the input records zeros (nil: the device is unknown).
     var silenceCause: @Sendable (AudioDeviceID?) -> MicSilenceCause = { $0.map(MicHAL.silenceCause) ?? .unknown }
+    /// The rate the device's input stream delivers now (nil: unknown).
+    var streamRate: @Sendable (AudioDeviceID) -> Double? = MicHAL.inputStreamRate
+    /// builtin | bluetooth | wired | virtual | other (telemetry of a silent input).
+    var kind: @Sendable (AudioDeviceID) -> String = MicHAL.kind
 
     static let system = Self(
-        makeInput: { try EngineMicInput($0) },
+        // A Bluetooth headset on a bare AUHAL (`HALMicInput`), everything else on the engine.
+        makeInput: { context in
+            if let device = context.device, MicHAL.isBluetooth(device) { return try HALMicInput(context) }
+            return try EngineMicInput(context)
+        },
         currentDevice: { MicHAL.currentSignature(preferBuiltIn: $0, ranking: $1) },
         // The default input, and devices coming and going (a microphone higher in the user's order plugged in).
         watchDefaultInput: { handler in

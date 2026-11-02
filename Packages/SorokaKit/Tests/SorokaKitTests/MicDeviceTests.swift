@@ -58,6 +58,16 @@ import Testing
                                      alwaysOn: false, reconfigured: false) == .endCapture)
     }
 
+    @Test func streamRateChangeRebuilds() {
+        // AirPods entering their call profile: same device and nominal rate, the engine "running", no buffers.
+        #expect(MicDevicePlan.action(built: Self.headset, current: Self.headset, capturing: true, inputRunning: true,
+                                     alwaysOn: false, reconfigured: true, formatChanged: true) == .rebuildAndResume)
+        #expect(MicDevicePlan.action(built: Self.headset, current: Self.headset, capturing: false, inputRunning: false,
+                                     alwaysOn: false, reconfigured: true, formatChanged: true) == .markStale)
+        #expect(MicDevicePlan.action(built: Self.headset, current: Self.headset, capturing: false, inputRunning: true,
+                                     alwaysOn: true, reconfigured: true, formatChanged: true) == .rebuild)
+    }
+
     // MARK: MicSource with a fake input
 
     @Test func idleChangeRebuildsWithoutStartingTheInput() async throws {
@@ -204,6 +214,59 @@ import Testing
         mic.preferBuiltIn = false
         let stream = try await mic.startCapture()
         #expect(rig.inputs.last?.context.device == Self.headset.device)
+        await mic.stopCapture()
+        for await _ in stream {}
+    }
+
+    @Test func headsetChangingRateMidCaptureRebuildsAndContinues() async throws {
+        let rig = Rig()
+        rig.device = Self.headset
+        rig.rate = 48_000
+        rig.streamRate = 48_000
+        let mic = rig.source()
+        let stream = try await mic.startCapture()
+        let collected = Task { await Self.collect(stream) }
+        // The profile switch: the stream goes to another rate under the running engine, which reports a change.
+        rig.streamRate = 16_000
+        rig.rate = 16_000
+        rig.inputs[0].reconfigure()
+        mic.reconcileNow()
+        #expect(rig.inputs.count == 2)
+        #expect(rig.inputs[0].tornDown)
+        #expect(rig.inputs[1].isRunning && rig.inputs[1].sampleRate == 16_000)
+        rig.inputs[1].write(count: 1_600, value: 0.5)
+        // The new engine reports a change of its own once started: its rate matches, so no further rebuild.
+        rig.inputs[1].reconfigure()
+        mic.reconcileNow()
+        #expect(rig.inputs.count == 2)
+        await mic.stopCapture()
+        #expect(await collected.value.flatMap(\.samples).count == 1_600)
+    }
+
+    @Test func idleInputAtAStaleRateIsRebuiltBeforeTheCapture() async throws {
+        let rig = Rig()
+        rig.streamRate = 16_000
+        let mic = rig.source()
+        try mic.warmUp()
+        rig.streamRate = 48_000
+        rig.rate = 48_000
+        let stream = try await mic.startCapture()
+        #expect(rig.inputs.count == 2)
+        #expect(rig.inputs[1].isRunning && rig.inputs[1].sampleRate == 48_000)
+        await mic.stopCapture()
+        for await _ in stream {}
+    }
+
+    @Test func rateThatNeverSettlesRebuildsTwiceAtMost() async throws {
+        let rig = Rig()
+        rig.streamRate = 24_000 // every input is built at 16 kHz: always "changed"
+        let mic = rig.source()
+        let stream = try await mic.startCapture() // the start itself rebuilds nothing: no graph yet
+        for _ in 0..<5 {
+            rig.inputs.last?.reconfigure()
+            mic.reconcileNow()
+        }
+        #expect(rig.inputs.count == 3)
         await mic.stopCapture()
         for await _ in stream {}
     }
@@ -396,6 +459,7 @@ private final class Rig: @unchecked Sendable {
     private var _inputs: [FakeInput] = []
     private var _failStart = false
     private var _rate: Double = 16_000
+    private var _streamRate: Double?
     let debounce: Duration
     let silenceTimeout: Duration
 
@@ -418,6 +482,11 @@ private final class Rig: @unchecked Sendable {
         get { lock.withLock { _rate } }
         set { lock.withLock { _rate = newValue } }
     }
+    /// The rate the device's stream delivers now (nil: unknown, never a format change).
+    var streamRate: Double? {
+        get { lock.withLock { _streamRate } }
+        set { lock.withLock { _streamRate = newValue } }
+    }
 
     func source() -> MicSource {
         var hardware = MicHardware(
@@ -435,6 +504,8 @@ private final class Rig: @unchecked Sendable {
             silenceTimeout: silenceTimeout)
         hardware.zeroCheckInterval = .milliseconds(5)
         hardware.silenceCause = { _ in .muted }
+        hardware.streamRate = { [self] _ in streamRate }
+        hardware.kind = { _ in "builtin" }
         return MicSource(preRollSeconds: 0, pollInterval: .milliseconds(2), hardware: hardware)
     }
 }
