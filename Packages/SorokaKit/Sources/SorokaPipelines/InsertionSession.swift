@@ -67,8 +67,8 @@ public final class LiveInsertionPacer {
 public final class InsertionSession {
     public enum Live {
         case off
-        /// Policy per partial from what inserting into the frontmost app costs (the app).
-        case paced(LiveInsertionPacer)
+        /// Policy per partial from what inserting into the frontmost app costs (`pacer`; the app).
+        case paced
         /// One policy throughout (the bench).
         case fixed(LiveInsertionPolicy)
     }
@@ -101,6 +101,7 @@ public final class InsertionSession {
     private let field: any InsertionField
     private let presenter: (any InsertionPresenter)?
     private let live: Live
+    private let pacer: LiveInsertionPacer?
     private let captureText: Bool
     private let progress: ((Progress) -> Void)?
     private var cursor: LiveInsertionCursor
@@ -109,11 +110,13 @@ public final class InsertionSession {
     private var lastPartial: DictationPartial?
     private var summary = Summary()
 
+    /// `pacer`: learns what inserting into each app costs from every insertion, live or not (`.paced` reads it).
     public init(field: any InsertionField, presenter: (any InsertionPresenter)?, recipe: DictationTextRecipe, live: Live,
-                captureText: Bool = false, progress: ((Progress) -> Void)? = nil) {
+                pacer: LiveInsertionPacer? = nil, captureText: Bool = false, progress: ((Progress) -> Void)? = nil) {
         self.field = field
         self.presenter = presenter
         self.live = live
+        self.pacer = pacer
         self.captureText = captureText
         self.progress = progress
         let policy: LiveInsertionPolicy = switch live {
@@ -163,12 +166,12 @@ public final class InsertionSession {
     private func partialArrived(_ partial: DictationPartial) async {
         if !partial.isEmpty { lastPartial = partial }
         shown(.partial(partial))
-        if case .paced(let pacer) = live {
+        if case .paced = live {
             if field.insertsInApp {
                 cursor.policy = .fine
             } else {
                 let target = field.frontmost()
-                cursor.policy = pacer.policy(app: target.app, pasteboard: target.usesPasteboard)
+                cursor.policy = pacer?.policy(app: target.app, pasteboard: target.usesPasteboard) ?? .fine
             }
         }
         let before = partial.segment == cursor.segment ? cursor.insertedWords : 0
@@ -267,7 +270,7 @@ public final class InsertionSession {
         let start = Timestamp.now()
         let landing = await field.insert(text)
         guard landing.method != .inApp else { return (.inApp, landing.at) }
-        if case .paced(let pacer) = live { pacer.record(app: landing.app, ms: start.milliseconds(to: landing.at)) }
+        pacer?.record(app: landing.app, ms: start.milliseconds(to: landing.at))
         if landing.method == .pasteboard { summary.usedPasteboard = true }
         if captureText { summary.insertedText += text }
         return (landing.method, landing.at)

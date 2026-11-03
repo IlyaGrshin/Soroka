@@ -665,7 +665,7 @@ final class AppModel {
             // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
             // field while the key is held; each segment's commit inserts only the rest (same final text).
             let session = InsertionSession(field: DictationField(inserter: inserter, model: self), presenter: overlay,
-                                           recipe: recipe, live: settings.insertsLive ? .paced(livePacer) : .off,
+                                           recipe: recipe, live: settings.insertsLive ? .paced : .off, pacer: livePacer,
                                            captureText: DevTools.shared.captureEnabled)
             insertionTask?.cancel() // never two consumers inserting at once
             insertionTask = Task { @MainActor in await session.run(events) }

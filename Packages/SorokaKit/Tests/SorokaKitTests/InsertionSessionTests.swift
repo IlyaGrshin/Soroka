@@ -74,8 +74,10 @@ private let dictation: [DictationEvent] = [
 @Suite struct InsertionSessionTests {
     private func run(_ events: [DictationEvent], live: InsertionSession.Live, field: FakeField = FakeField(),
                      presenter: FakePresenter? = nil, recipe: DictationTextRecipe = DictationTextRecipe(),
+                     pacer: LiveInsertionPacer? = nil,
                      capture: Bool = false) async -> (text: String, summary: InsertionSession.Summary) {
-        let session = InsertionSession(field: field, presenter: presenter, recipe: recipe, live: live, captureText: capture)
+        let session = InsertionSession(field: field, presenter: presenter, recipe: recipe, live: live, pacer: pacer,
+                                       captureText: capture)
         let summary = await session.run(stream(events))
         return (field.text, summary)
     }
@@ -178,8 +180,16 @@ private let dictation: [DictationEvent] = [
         let pacer = LiveInsertionPacer()
         let field = FakeField()
         let off = await run(dictation, live: .off)
-        let paced = await run(dictation, live: .paced(pacer), field: field)
+        let paced = await run(dictation, live: .paced, field: field, pacer: pacer)
         #expect(paced.text == off.text)
+        #expect(pacer.pacing.costMs[field.app] != nil)
+    }
+
+    @Test func pacingLearnsAlsoWithoutLiveInsertion() async {
+        // Live insertion off (e.g. no streaming partials on a hot Mac): the cost is still learned for later.
+        let pacer = LiveInsertionPacer()
+        let field = FakeField()
+        _ = await run(dictation, live: .off, field: field, pacer: pacer)
         #expect(pacer.pacing.costMs[field.app] != nil)
     }
 }
