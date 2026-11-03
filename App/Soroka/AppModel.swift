@@ -80,7 +80,6 @@ final class AppModel {
     private var engine: (any ASREngine)?
     /// The RU dictation engine when it supports phrase boosting (GigaAM e2e_rnnt).
     private var biasEngine: GigaAMRNNTEngine?
-    private var lastBiasPhrases: [String] = []
     private var pipeline: DictationPipeline?
     private var hotkeyTask: Task<Void, Never>?
     private var pressTrace: TraceContext?
@@ -359,7 +358,6 @@ final class AppModel {
         pipeline = nil
         engine = nil
         biasEngine = nil
-        lastBiasPhrases = []
         modelDescription = "—"
         let began = Timestamp.now()
         await start()
@@ -775,11 +773,9 @@ final class AppModel {
         guard let biasEngine else { return }
         let phrases = vocabulary.phrases(context: context)
         let builtin = vocabulary.builtinPhrases
-        guard phrases + builtin != lastBiasPhrases else { return }
-        lastBiasPhrases = phrases + builtin
-        let rejected = await Task.detached(priority: .userInitiated) {
-            biasEngine.setBiasPhrases([(phrases, GigaAMRNNTEngine.defaultBiasWeight), (builtin, GigaAMRNNTEngine.builtinBiasWeight)])
-        }.value
+        guard let rejected = await Task.detached(priority: .userInitiated, operation: {
+            biasEngine.applyVocabulary(phrases: phrases, builtin: builtin)
+        }).value else { return }
         vocabulary.rejected = rejected
         vocabulary.activeCount = phrases.count - rejected.filter(phrases.contains).count
     }

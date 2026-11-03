@@ -119,8 +119,6 @@ final class CallController {
         var recognizers: CallRecognizers?
         /// RU engine (captions + calls).
         var russian: GigaAMRNNTEngine?
-        /// The phrase groups last set on `russian` (`setBiasPhrases` is skipped while the vocabulary is unchanged).
-        var russianBias: [[String]] = []
         /// EN engine (captions + calls).
         var english: ParakeetEngine?
         var nemotron: NemotronDiarizer?
@@ -234,17 +232,11 @@ final class CallController {
             let engine = try Routing.makeRNNT(route.choice)
             try await engine.prepare()
             engines.russian = engine
-            engines.russianBias = []
         }
         guard let engine = engines.russian else { return nil }
         // Same vocabulary as dictation (own terms + replacement sources, the built-in list at its lighter weight).
         let phrases = vocabulary.phrases(), builtin = vocabulary.builtinPhrases
-        if [phrases, builtin] != engines.russianBias {
-            engines.russianBias = [phrases, builtin]
-            let groups: [(phrases: [String], weight: Float)] = [(phrases, GigaAMRNNTEngine.defaultBiasWeight),
-                                                                (builtin, GigaAMRNNTEngine.builtinBiasWeight)]
-            _ = await Task.detached(priority: .userInitiated) { engine.setBiasPhrases(groups) }.value
-        }
+        _ = await Task.detached(priority: .userInitiated) { engine.applyVocabulary(phrases: phrases, builtin: builtin) }.value
         return engine
     }
 

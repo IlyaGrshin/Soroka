@@ -64,6 +64,9 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
     public var cpuBridge = true
     /// Swapped by `setBiasPhrases` from any thread; each decode takes one snapshot (tree states are per-tree indices).
     private let biasStorage = Mutex<PhraseBoostingTree?>(nil)
+    /// The vocabulary `applyVocabulary` last applied ([user's phrases, built-in list]); held while it builds, so two
+    /// updates never leave the older one in place.
+    private let appliedVocabulary = Mutex<[[String]]?>(nil)
 
     /// - Parameters:
     ///   - directory: the model directory (both assets and the front-end files).
@@ -144,6 +147,17 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         let tree = PhraseBoostingTree(phrases: sequences, tokenLength: { lengths[$0] }, inflectionSlack: inflectionSlack)
         biasStorage.withLock { $0 = tree.isEmpty ? nil : tree }
         return failed
+    }
+
+    /// The user's vocabulary (`phrases`, at `defaultBiasWeight`) and the built-in list (`builtin`, at
+    /// `builtinBiasWeight`), applied only when they differ from what this engine has. Returns the phrases that could
+    /// not be tokenized; nil when nothing changed.
+    public func applyVocabulary(phrases: [String], builtin: [String]) -> [String]? {
+        appliedVocabulary.withLock { applied in
+            guard applied != [phrases, builtin] else { return nil }
+            applied = [phrases, builtin]
+            return setBiasPhrases([(phrases, Self.defaultBiasWeight), (builtin, Self.builtinBiasWeight)])
+        }
     }
 
     /// Bonus per matched token for the user's terms (measured on rare names, `RESULTS_rnnt.md`).
