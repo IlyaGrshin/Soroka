@@ -101,12 +101,10 @@ final class AppModel {
     private var dictation: (settings: DictationConfig, recipe: DictationTextRecipe)?
     /// Live insertion pacing per app (measured insertion cost; pasteboard apps get bigger, rarer chunks).
     private let livePacer = LiveInsertionPacer()
-    /// The key is held before dictation works: the overlay says what it waits for (`waitNotice`).
-    private var waitNoticeShown = false
     /// The microphone delivers nothing or only zeros in this dictation: the overlay says so instead of dictated text.
     private var noInputShown = false
-    /// Hands-free dictation by a double press of the key (`TapToLock`).
-    private var gesture = TapToLock()
+    /// What each key event means now: start, hands-free (double press), end, cancel, or the "not ready" notice.
+    private var keyFlow = DictationKeyFlow()
     /// Key events and the gesture's timers, handled strictly one by one (`listenForHotkey`).
     private var keyInputs: AsyncStream<KeyInput>.Continuation?
     private var gestureTimer: Task<Void, Never>?
@@ -548,16 +546,45 @@ final class AppModel {
     }
 
     private func handle(_ input: KeyInput) async {
+        let now = Timestamp.now()
+        let flowInput: DictationKeyFlow.Input
         switch input {
         case let .key(event, queued):
             recordKeyWait(event, queued: queued)
-            await handle(event)
+            if case .pressed = event, pipeline != nil {
+                log.info("dictation key down (phase \(String(describing: self.phase), privacy: .public))")
+            }
+            flowInput = .key(event, now: now)
         case .gapEnded:
-            if gesture.timedOut(at: .now()) == .end { await endDictation(at: .now()) }
+            flowInput = .gapEnded(now: now)
         case .lockLimit:
-            guard gesture.isLocked else { return }
-            gesture.reset()
-            await endDictation(at: .now())
+            flowInput = .lockLimit(now: now)
+        }
+        let context = DictationKeyFlow.Context(engineReady: pipeline != nil, ready: phase == .ready,
+                                               listening: phase == .listening)
+        for command in keyFlow.handle(flowInput, context, notice: { waitNotice() }) {
+            await perform(command)
+        }
+    }
+
+    private func perform(_ command: DictationKeyFlow.Command) async {
+        switch command {
+        case .showNotice(let notice):
+            overlay.begin(notice: notice)
+        case .dismissNotice:
+            overlay.cancel()
+        case let .start(pressed, callback):
+            await startDictation(pressed: pressed, callback: callback)
+        case .lock:
+            lockDictation()
+        case .end(let time):
+            await endDictation(at: time)
+        case .cancel:
+            await cancelDictation()
+        case let .schedule(timer, seconds):
+            scheduleGestureTimer(timer == .gapEnded ? .gapEnded : .lockLimit, after: seconds)
+        case .stopTimer:
+            stopGestureTimer()
         }
     }
 
@@ -575,13 +602,11 @@ final class AppModel {
 
     /// A double press: the dictation goes on without the key held, until one more press (or Esc to cancel).
     private func lockDictation() {
-        guard phase == .listening else { return gesture.reset() }
         PerfRecorder.shared.record("dictation.hands_free", 1)
         if !noInputShown {
             overlay.hint(String(localized: "Говорите. Чтобы закончить, нажмите \(dictationKey.name)",
                                 comment: "Overlay at the caret: hands-free dictation started by a double press; «Fn», «правый ⌥»"))
         }
-        scheduleGestureTimer(.lockLimit, after: TapToLock.maxLocked)
     }
 
     private func scheduleGestureTimer(_ input: KeyInput, after seconds: Double) {
@@ -610,100 +635,57 @@ final class AppModel {
     /// The routed language (English with only the EN pack).
     private var dictationLanguage: Language { dictationRoute?.language.language ?? .ru }
 
-    /// Before dictation works a press shows `waitNotice` until the release. Returns true when it handled `event`.
-    private func handleBeforeReady(_ event: HotkeyEvent) -> Bool {
-        let pressed = if case .pressed = event { true } else { false }
-        if waitNoticeShown, !pressed {
-            // Released (or chorded) after the wait notice: no dictation was started, even if the engine is up now.
-            waitNoticeShown = false
+    /// A press with nothing running: start recording and inserting.
+    private func startDictation(pressed eventTime: Timestamp, callback callbackTime: Timestamp) async {
+        guard let pipeline else { return }
+        activity.hold()
+        // The hop from the hotkey thread to the main actor: App Nap would show up here, not in the
+        // event → callback metric. Recorded separately for the first press after ≥ 5 min without one.
+        let handlerTime = Timestamp.now()
+        PerfRecorder.shared.record("dictation.hotkey_main_ms", callbackTime.milliseconds(to: handlerTime))
+        if lastPress.milliseconds(to: eventTime) > Self.idleGap * 1_000 {
+            PerfRecorder.shared.record("dictation.hotkey_after_idle_ms", eventTime.milliseconds(to: handlerTime))
+        }
+        lastPress = eventTime
+        DevTools.shared.dictationBegan(fnDown: eventTime)
+        var trace = TraceContext()
+        trace.mark(.hotkeyDown, at: eventTime)
+        trace.mark(.hotkeyCallback, at: callbackTime)
+        pressTrace = trace
+        noInputShown = false
+        let settings = DictationConfig.current(language: dictationLanguage, route: dictationRoute)
+        let recipe = settings.recipe(replacements: vocabulary.replacements, keepCase: vocabulary.keepCase,
+                                     snippets: vocabulary.snippetExpander)
+        dictation = (settings, recipe)
+        await pipeline.setOptions(settings.options)
+        do {
+            let events = try await pipeline.begin(trace: trace)
+            let inserter = inserter
+            let overlay = overlay
+            overlay.begin()
+            if settings.duckOutput { ducker.duck(microphone: mic.device) }
+            // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
+            // field while the key is held; each segment's commit inserts only the rest (same final text).
+            let session = InsertionSession(field: DictationField(inserter: inserter, model: self), presenter: overlay,
+                                           recipe: recipe, live: settings.insertsLive ? .paced(livePacer) : .off,
+                                           captureText: DevTools.shared.captureEnabled)
+            insertionTask?.cancel() // never two consumers inserting at once
+            insertionTask = Task { @MainActor in await session.run(events) }
+            phase = .listening
+            corrections.began(inserter, enabled: vocabulary.learnsFromCorrections)
+            DevTools.shared.snapshotField(inserter)
+            // Names/terms from the field being edited (the first segment is ≥ 1.5 s away). Not awaited: the key
+            // release must not queue behind it, and the Accessibility read + extraction run off the main thread.
+            let useFieldText = vocabulary.useFieldText
+            Task { [weak self] in
+                let context = useFieldText ? await Self.fieldTerms(inserter) : []
+                await self?.updateBias(context: context)
+            }
+        } catch {
             overlay.cancel()
-            return true
-        }
-        guard pipeline == nil else { return false }
-        if pressed, let notice = waitNotice() {
-            waitNoticeShown = true
-            overlay.begin(notice: notice)
-        }
-        return true
-    }
-
-    private func handle(_ event: HotkeyEvent) async {
-        guard !handleBeforeReady(event), let pipeline else { return }
-        switch event {
-        case let .pressed(eventTime, callbackTime):
-            log.info("dictation key down (phase \(String(describing: self.phase), privacy: .public))")
-            switch gesture.pressed(at: eventTime) {
-            case .start:
-                guard phase == .ready else { return gesture.reset() }
-            case .lock:
-                return lockDictation()
-            case .end:
-                return await endDictation(at: eventTime)
-            default:
-                return
-            }
-            activity.hold()
-            // The hop from the hotkey thread to the main actor: App Nap would show up here, not in the
-            // event → callback metric. Recorded separately for the first press after ≥ 5 min without one.
-            let handlerTime = Timestamp.now()
-            PerfRecorder.shared.record("dictation.hotkey_main_ms", callbackTime.milliseconds(to: handlerTime))
-            if lastPress.milliseconds(to: eventTime) > Self.idleGap * 1_000 {
-                PerfRecorder.shared.record("dictation.hotkey_after_idle_ms", eventTime.milliseconds(to: handlerTime))
-            }
-            lastPress = eventTime
-            DevTools.shared.dictationBegan(fnDown: eventTime)
-            var trace = TraceContext()
-            trace.mark(.hotkeyDown, at: eventTime)
-            trace.mark(.hotkeyCallback, at: callbackTime)
-            pressTrace = trace
-            noInputShown = false
-            let settings = DictationConfig.current(language: dictationLanguage, route: dictationRoute)
-            let recipe = settings.recipe(replacements: vocabulary.replacements, keepCase: vocabulary.keepCase,
-                                         snippets: vocabulary.snippetExpander)
-            dictation = (settings, recipe)
-            await pipeline.setOptions(settings.options)
-            do {
-                let events = try await pipeline.begin(trace: trace)
-                let inserter = inserter
-                let overlay = overlay
-                overlay.begin()
-                if settings.duckOutput { ducker.duck(microphone: mic.device) }
-                // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
-                // field while the key is held; each segment's commit inserts only the rest (same final text).
-                let session = InsertionSession(field: DictationField(inserter: inserter, model: self), presenter: overlay,
-                                               recipe: recipe, live: settings.insertsLive ? .paced(livePacer) : .off,
-                                               captureText: DevTools.shared.captureEnabled)
-                insertionTask?.cancel() // never two consumers inserting at once
-                insertionTask = Task { @MainActor in await session.run(events) }
-                phase = .listening
-                corrections.began(inserter, enabled: vocabulary.learnsFromCorrections)
-                DevTools.shared.snapshotField(inserter)
-                // Names/terms from the field being edited (the first segment is ≥ 1.5 s away). Not awaited: the key
-                // release must not queue behind it, and the Accessibility read + extraction run off the main thread.
-                let useFieldText = vocabulary.useFieldText
-                Task { [weak self] in
-                    let context = useFieldText ? await Self.fieldTerms(inserter) : []
-                    await self?.updateBias(context: context)
-                }
-            } catch {
-                overlay.cancel()
-                DevTools.shared.dictationCancelled()
-                PerfRecorder.shared.recordError(error, area: "dictation")
-                phase = .failed(error.localizedDescription)
-            }
-        case let .released(eventTime, _):
-            switch gesture.released(at: eventTime) {
-            case .wait(let until):
-                scheduleGestureTimer(.gapEnded, after: Swift.max(0, Timestamp.now().milliseconds(to: until)) / 1_000)
-            case .end:
-                await endDictation(at: eventTime)
-            default:
-                break
-            }
-        case .cancelled:
-            await cancelDictation()
-        case .escape:
-            if gesture.escape() == .cancel { await cancelDictation() }
+            DevTools.shared.dictationCancelled()
+            PerfRecorder.shared.recordError(error, area: "dictation")
+            phase = .failed(error.localizedDescription)
         }
     }
 
@@ -711,7 +693,6 @@ final class AppModel {
     /// recording and insert the rest.
     private func endDictation(at eventTime: Timestamp) async {
         guard phase == .listening, let pipeline else { return }
-        stopGestureTimer()
         phase = .processing
         if noInputShown { overlay.cancel() } // the notice is not text: it must not pour into the caret
         var release = TraceContext()
@@ -750,15 +731,13 @@ final class AppModel {
             lastText = String(localized: "Ошибка: \(error.localizedDescription)", comment: "Dictation status")
         }
         phase = .ready
-        // Not awaited: the key loop stays free; a press meanwhile gets the «preparing» notice (`handleBeforeReady`).
+        // Not awaited: the key loop stays free; a press meanwhile gets the «preparing» notice (`DictationKeyFlow`).
         if restartPending { Task { await restartEngine() } }
     }
 
     /// Dictation key + another key (chord), or Esc during a hands-free dictation: stop capturing. Segments already
     /// inserted stay (the app's undo removes them).
     private func cancelDictation() async {
-        stopGestureTimer()
-        gesture.reset()
         guard phase == .listening, let pipeline else { return }
         do {
             _ = try await pipeline.end(trace: TraceContext())
@@ -771,7 +750,7 @@ final class AppModel {
         DevTools.shared.dictationCancelled()
         insertionTask = nil
         phase = .ready
-        // Not awaited: the key loop stays free; a press meanwhile gets the «preparing» notice (`handleBeforeReady`).
+        // Not awaited: the key loop stays free; a press meanwhile gets the «preparing» notice (`DictationKeyFlow`).
         if restartPending { Task { await restartEngine() } }
     }
 
