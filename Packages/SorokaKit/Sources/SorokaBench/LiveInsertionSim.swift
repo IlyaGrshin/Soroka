@@ -1,11 +1,14 @@
 import Foundation
 import SorokaCore
+import SorokaMetrics
+import SorokaPipelines
 import SorokaText
 
 /// Simulated text field for perf-dictation: caret at the end, insertion costs modeled after `TextInserter`.
 /// `ax`: Accessibility (each call `axMs`, read-back replacement supported); `pasteboard`: ⌘V (`pasteMs` until the
 /// text is in, then the clipboard restore keeps the inserter busy for `restoreMs`; no in-place replacement).
-struct SimulatedField {
+@MainActor
+final class SimulatedField: InsertionField {
     enum Target: String { case ax, pasteboard }
 
     var text: String
@@ -21,27 +24,31 @@ struct SimulatedField {
     }
 
     /// Text left of the caret, as `TextInserter.precedingText` (64 characters).
-    var preceding: String? { String(text.suffix(64)) }
+    func precedingText() -> String? { String(text.suffix(64)) }
 
-    /// Returns when the text is in the field; the caller stays busy until `busyUntil`.
-    mutating func insert(_ string: String) async -> (landed: Timestamp, method: Int) {
+    var insertsInApp: Bool { false }
+
+    func frontmost() -> (app: String?, usesPasteboard: Bool) { (nil, target == .pasteboard) }
+
+    /// Returns when the text is in the field; the caller stays busy until the clipboard is restored.
+    func insert(_ string: String) async -> InsertionLanding {
         calls += 1
         switch target {
         case .ax:
             try? await Task.sleep(for: .milliseconds(axMs))
             text += string
-            return (.now(), 0)
+            return InsertionLanding(method: .accessibility, at: .now())
         case .pasteboard:
             try? await Task.sleep(for: .milliseconds(pasteMs))
             text += string
             let landed = Timestamp.now()
             try? await Task.sleep(for: .milliseconds(restoreMs))
-            return (landed, 1)
+            return InsertionLanding(method: .pasteboard, at: landed)
         }
     }
 
     /// Selects `old` right before the caret and replaces it (AX only).
-    mutating func replaceBeforeCaret(_ old: String, with new: String) async -> Bool {
+    func replaceBeforeCaret(_ old: String, with new: String) async -> Bool {
         guard target == .ax, text.hasSuffix(old) else { return false }
         calls += 1
         try? await Task.sleep(for: .milliseconds(axMs * 2))
@@ -80,5 +87,42 @@ struct LiveInsertionBench {
         ["live_insert": policy.enabled ? "min_words=\(policy.minWords) min_interval=\(policy.minInterval) hold=\(policy.holdBack) punct_hold=\(policy.punctuationHold)"
              + (policy.confidentWords.map { " conf=\($0) conf_rc=\(policy.confidentRightContext) conf_agree=\(policy.confidentNeedsAgreement)" } ?? "") : "off",
          "insert_target": target.rawValue]
+    }
+}
+
+/// What perf-dictation measures around an insertion session: when words were shown and landed (`WordTiming.Display`),
+/// the segments, their commit latencies, and the shadow field that gets plain segment-wise insertion (identity check).
+@MainActor
+final class BenchInsertionLog {
+    private(set) var segments: [DictationSegment] = []
+    private(set) var display = WordTiming.Display()
+    private(set) var shadow: String
+    private let started: Timestamp
+    private let replacements: ReplacementMap
+
+    init(started: Timestamp, shadow: String, replacements: ReplacementMap) {
+        self.started = started
+        self.shadow = shadow
+        self.replacements = replacements
+    }
+
+    func record(_ progress: InsertionSession.Progress) {
+        switch progress {
+        case let .event(event, now):
+            display.apply(event, at: started.milliseconds(to: now))
+            guard case .segment(let segment) = event else { return }
+            // Today's behaviour, for the identity check.
+            shadow += InsertionFormatter.format(replacements.apply(segment.text), precedingText: String(shadow.suffix(64)))
+            PerfRecorder.shared.record("dictation.segment_ready_ms", segment.cutAt.milliseconds(to: now))
+            // Commit latency while the key is held: end of speech → final segment text ready.
+            if !segment.atRelease {
+                PerfRecorder.shared.record("dictation.speech_end_to_segment_ms", segment.speechEndedAt.milliseconds(to: now))
+            }
+            segments.append(segment)
+        case let .chunk(segment, inserted, at):
+            display.chunkInserted(segment: segment, words: WordTiming.words(inserted).count, at: started.milliseconds(to: at))
+        case let .landed(segment, at):
+            display.landed(segment: segment, at: started.milliseconds(to: at))
+        }
     }
 }

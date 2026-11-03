@@ -40,8 +40,6 @@ final class DevTools {
     let journal = DevJournal(directory: root.appending(path: "journal", directoryHint: .isDirectory))
     let capture = DevCapture(root: root.appending(path: "dataset", directoryHint: .isDirectory))
 
-    /// The dictation being recorded (between Fn down and the session's finish).
-    private var timeline = DictationWordTimeline()
     private var startedAt = Date()
     private var fieldBefore: (field: FocusedField, value: String)?
 
@@ -68,7 +66,6 @@ final class DevTools {
         guard enabled else { return }
         DevProbe.beginSession()
         DevProbe.mark(.fnDown, at: fnDown)
-        timeline = DictationWordTimeline()
         startedAt = Date()
         fieldBefore = nil
     }
@@ -84,53 +81,14 @@ final class DevTools {
         DevProbe.mark(.fnUp, at: time)
     }
 
-    /// Every pipeline event as the overlay/HUD shows it.
-    func shown(_ event: DictationEvent) {
-        guard DevProbe.isRecording else { return }
-        let now = Timestamp.now()
-        if case .partial(let partial) = event, !partial.isEmpty {
-            let stable = partial.stable.split(whereSeparator: \.isWhitespace).count
-            let volatile = partial.volatile.split(whereSeparator: \.isWhitespace).count
-            DevProbe.mark(.partialShown, at: now, a: stable, b: volatile, c: partial.text.count)
-        }
-        timeline.apply(event, at: now)
-    }
-
-    func insertionStarted(_ index: Int) {
-        DevProbe.mark(.insertStart, a: index)
-    }
-
-    /// `method`: 0 Accessibility, 1 pasteboard, 2 in-app (onboarding), 3 nothing left (live insertion put it all in).
-    func insertionEnded(_ index: Int, method: Int, at time: Timestamp) {
-        guard DevProbe.isRecording else { return }
-        DevProbe.mark(.insertEnd, at: time, a: index, b: method)
-        timeline.inserted(segment: index, at: time)
-    }
-
-    /// Live insertion: a chunk of stable words of segment `index` goes in; `words` = the segment's words in the field after it.
-    func chunkStarted(_ index: Int) {
-        DevProbe.mark(.chunkInsertStart, a: index)
-    }
-
-    func chunkEnded(_ index: Int, words: Int, method: Int, at time: Timestamp) {
-        guard DevProbe.isRecording else { return }
-        DevProbe.mark(.chunkInsertEnd, at: time, a: index, b: method, c: words)
-        timeline.inserted(segment: index, words: words, at: time)
-    }
-
-    /// A segment's final text did not continue its live chunks; `corrected`: replaced in place (AX read-back).
-    func liveDivergence(_ index: Int, corrected: Bool) {
-        DevProbe.mark(.liveDivergence, a: index, b: corrected ? 1 : 0)
-    }
-
     /// After the last insertion: saves this launch's metrics snapshot (`PerfSnapshotSharing`, tools on or off), then
     /// builds the waterfall (word alignment runs at utility priority off the main thread), appends the journal line
     /// and, if enabled, saves audio + text for the bench.
+    /// `timeline`: words shown and inserted over time (`InsertionSession.Summary`).
     func dictationFinished(pipeline: DictationPipeline, engine: (any ASREngine)?, result: DictationResult?,
-                           insertedText: String, labels: [String: String]) {
+                           insertedText: String, timeline: DictationWordTimeline, labels: [String: String]) {
         PerfSnapshotSharing.persist()
         guard enabled, let log = DevProbe.endSession() else { return }
-        let timeline = timeline
         let startedAt = startedAt
         let fieldBefore = fieldBefore
         self.fieldBefore = nil
@@ -208,14 +166,9 @@ final class DevTools {
     func dictationBegan(fnDown: Timestamp) {}
     func snapshotField(_ inserter: TextInserter) {}
     func fnReleased(at time: Timestamp) {}
-    func shown(_ event: DictationEvent) {}
-    func insertionStarted(_ index: Int) {}
-    func insertionEnded(_ index: Int, method: Int, at time: Timestamp) {}
-    func chunkStarted(_ index: Int) {}
-    func chunkEnded(_ index: Int, words: Int, method: Int, at time: Timestamp) {}
-    func liveDivergence(_ index: Int, corrected: Bool) {}
     func dictationFinished(pipeline: DictationPipeline, engine: (any ASREngine)?, result: DictationResult?,
-                           insertedText: @autoclosure () -> String, labels: @autoclosure () -> [String: String]) {}
+                           insertedText: @autoclosure () -> String, timeline: @autoclosure () -> DictationWordTimeline,
+                           labels: @autoclosure () -> [String: String]) {}
     func dictationCancelled() {}
 }
 #endif

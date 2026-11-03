@@ -65,9 +65,6 @@ final class AppModel {
     private let corrections = CorrectionReadback()
     /// Dev builds: the last read-back outcomes (Settings → Словарь).
     var correctionDiagnostics: CorrectionDiagnostics { corrections.diagnostics }
-    /// Some text of the current dictation went in with ⌘V (the field is not read back).
-    private var insertedViaPasteboard = false
-
     private let mic = MicSource()
     /// Turns music and videos down while the key is held (Settings → Звук).
     private let ducker = OutputDucker()
@@ -87,8 +84,8 @@ final class AppModel {
     private var pipeline: DictationPipeline?
     private var hotkeyTask: Task<Void, Never>?
     private var pressTrace: TraceContext?
-    /// Inserts finalized segments into the focused field while the key is held.
-    private var insertionTask: Task<Timestamp?, Never>?
+    /// Inserts the dictation into the focused field while the key is held (`InsertionSession`).
+    private var insertionTask: Task<InsertionSession.Summary, Never>?
     /// An engine restart requested while dictating; performed when the key is released.
     private var restartPending = false
     private var starting = false
@@ -101,9 +98,7 @@ final class AppModel {
     /// The dictation recognizer's main asset and compute unit (`PreparationEstimates` keys), when routed.
     private(set) var dictationAsset: (file: String, unit: String)?
     /// Live insertion pacing per app (measured insertion cost; pasteboard apps get bigger, rarer chunks).
-    private var livePacing = LiveInsertionPacing()
-    /// Developer tools: text inserted in the current dictation (Debug dataset capture only; never logged).
-    private var devInserted = ""
+    private let livePacer = LiveInsertionPacer()
     /// The key is held before dictation works: the overlay says what it waits for (`waitNotice`).
     private var waitNoticeShown = false
     /// The microphone delivers nothing or only zeros in this dictation: the overlay says so instead of dictated text.
@@ -690,12 +685,10 @@ final class AppModel {
             }
             lastPress = eventTime
             DevTools.shared.dictationBegan(fnDown: eventTime)
-            devInserted = ""
             var trace = TraceContext()
             trace.mark(.hotkeyDown, at: eventTime)
             trace.mark(.hotkeyCallback, at: callbackTime)
             pressTrace = trace
-            insertedViaPasteboard = false
             noInputShown = false
             let options = dictationOptions()
             await pipeline.setOptions(options)
@@ -708,145 +701,17 @@ final class AppModel {
                 // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
                 // field while the key is held; each segment's commit inserts only the rest (same final text).
                 let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials
-                let replacements = vocabulary.replacements
-                let snippets = vocabulary.snippetExpander
-                let commands = voiceCommands(options.language)
-                let style = textStyle()
                 let pipelineOptions = options
+                let recipe = DictationTextRecipe(fillers: { pipelineOptions.postProcess($0) },
+                                                 fillerPhrases: pipelineOptions.removedFillerPhrases,
+                                                 replacements: vocabulary.replacements, style: textStyle(),
+                                                 commands: voiceCommands(options.language),
+                                                 snippets: vocabulary.snippetExpander)
+                let session = InsertionSession(field: DictationField(inserter: inserter, model: self), presenter: overlay,
+                                               recipe: recipe, live: liveEnabled ? .paced(livePacer) : .off,
+                                               captureText: DevTools.shared.captureEnabled)
                 insertionTask?.cancel() // never two consumers inserting at once
-                insertionTask = Task { @MainActor in
-                    var lastInserted: Timestamp?
-                    var cursor = LiveInsertionCursor(policy: liveEnabled ? .fine : .off,
-                                                     fillers: { pipelineOptions.postProcess($0) },
-                                                     replacements: { replacements.apply($0) },
-                                                     replacementKeys: replacements.entries.map(\.from),
-                                                     fillerPhrases: pipelineOptions.removedFillerPhrases,
-                                                     style: style, commands: commands, snippets: snippets)
-                    /// The newest partial (overlay text for a chunk that goes in after the previous segment's commit).
-                    var lastPartial: DictationPartial?
-                    /// Chat style: the last sentence's period stays out of the field.
-                    var periodHold = FinalPeriodHold(enabled: style.dropsFinalPeriod)
-                    // Onboarding "try it": Soroka itself is the field.
-                    @MainActor func tryIt() -> Bool { self.tryItActive && NSApp.isActive }
-                    @MainActor func preceding() -> String? { tryIt() ? String(self.tryItText.suffix(64)) : inserter.precedingText() }
-                    /// `method`: 0 Accessibility, 1 pasteboard, 2 in-app.
-                    @MainActor func put(_ intended: String) async -> (method: Int, at: Timestamp) {
-                        let text = periodHold.insert(intended)
-                        guard !text.isEmpty else { return (2, .now()) } // only a period, held
-                        if tryIt() {
-                            self.tryItText += text
-                            return (2, .now())
-                        }
-                        let start = Timestamp.now()
-                        let result = await inserter.insert(text)
-                        self.livePacing.record(app: result.bundleID, ms: start.milliseconds(to: result.completedAt))
-                        if result.method == .pasteboard { self.insertedViaPasteboard = true }
-                        if DevTools.shared.captureEnabled { self.devInserted += text }
-                        return (result.method == .pasteboard ? 1 : 0, result.completedAt)
-                    }
-                    @MainActor func perform(_ steps: [LiveInsertionStep], segment: Int) async -> (method: Int, at: Timestamp)? {
-                        var last: (method: Int, at: Timestamp)?
-                        for step in steps {
-                            switch step {
-                            case .insert(let text):
-                                last = await put(text)
-                            case let .correct(intendedInserted, intendedFinal, fallback):
-                                let held = periodHold
-                                let (inserted, final) = periodHold.correct(inserted: intendedInserted, final: intendedFinal)
-                                var fixed = false
-                                if tryIt() {
-                                    if self.tryItText.hasSuffix(inserted) {
-                                        self.tryItText = String(self.tryItText.dropLast(inserted.count)) + final
-                                        fixed = true
-                                    }
-                                } else {
-                                    fixed = inserter.replaceBeforeCaret(inserted, with: final)
-                                }
-                                if fixed, DevTools.shared.captureEnabled, self.devInserted.hasSuffix(inserted) {
-                                    self.devInserted = String(self.devInserted.dropLast(inserted.count)) + final
-                                }
-                                DevTools.shared.liveDivergence(segment, corrected: fixed)
-                                PerfRecorder.shared.record("dictation.live_divergence_corrected", fixed ? 1 : 0)
-                                if fixed {
-                                    last = (0, .now())
-                                } else {
-                                    periodHold = held // nothing changed in the field
-                                    if !fallback.isEmpty { last = await put(fallback) }
-                                }
-                            }
-                        }
-                        return last
-                    }
-                    /// A live chunk: its words pour from the overlay into the caret as they go into the field.
-                    @MainActor func insertChunk(_ text: String, before: Int, show: Bool = true) async {
-                        let segment = cursor.segment, after = cursor.insertedWords
-                        if show, let partial = lastPartial, partial.segment == segment {
-                            overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before, pouring: after - before)
-                        }
-                        DevTools.shared.chunkStarted(segment)
-                        let (method, at) = await put(text)
-                        DevTools.shared.chunkEnded(segment, words: after, method: method, at: at)
-                        lastInserted = at
-                    }
-                    for await event in events {
-                        switch event {
-                        case .partial(let partial):
-                            if !partial.isEmpty { lastPartial = partial }
-                            DevTools.shared.shown(event)
-                            if liveEnabled {
-                                cursor.policy = tryIt() ? .fine : self.livePacing.policy(
-                                    app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-                                    pasteboard: inserter.frontmostUsesPasteboard())
-                            }
-                            let before = partial.segment == cursor.segment ? cursor.insertedWords : 0
-                            if !partial.isEmpty,
-                               let chunk = cursor.partial(segment: partial.segment, words: partial.words, agreed: partial.agreed,
-                                                          evidence: partial.evidence, now: Timestamp.now().seconds, preceding: preceding) {
-                                await insertChunk(chunk, before: before)
-                            } else {
-                                overlay.update(stable: partial.stable, volatile: partial.volatile, skipping: before)
-                            }
-                        case .segment(let segment):
-                            DevTools.shared.shown(event)
-                            DevTools.shared.insertionStarted(segment.index)
-                            // Context left of the cursor already includes earlier segments (spacing, capitalization).
-                            let before = segment.index == cursor.segment ? cursor.insertedWords : 0
-                            let steps = cursor.final(segment: segment.index, text: segment.text, preceding: preceding)
-                            if !tryIt() {
-                                var shown = "", first = before
-                                for step in steps {
-                                    switch step {
-                                    case .insert(let text): shown += text
-                                    case .correct(_, let final, _):
-                                        shown = final
-                                        first = 0
-                                    }
-                                }
-                                overlay.update(text: shown, final: true, firstIndex: first)
-                            }
-                            let result = await perform(steps, segment: segment.index)
-                            let landed = result?.at ?? .now()
-                            DevTools.shared.insertionEnded(segment.index, method: result?.method ?? 3, at: landed)
-                            if result != nil {
-                                PerfRecorder.shared.record("dictation.segment_insert_ms", segment.cutAt.milliseconds(to: landed))
-                                lastInserted = landed
-                            }
-                            // A partial of the next segment that arrived before this commit.
-                            if let chunk = cursor.resume(now: Timestamp.now().seconds, preceding: preceding) {
-                                await insertChunk(chunk, before: 0, show: false) // the previous text is still pouring
-                            }
-                        }
-                    }
-                    // Cancelled: the dictation failed. Nothing more goes into the field (not even into the next dictation's).
-                    if Task.isCancelled { return lastInserted }
-                    if let landed = await perform(cursor.finish(), segment: cursor.segment) { lastInserted = landed.at }
-                    periodHold.finish()
-                    if liveEnabled {
-                        PerfRecorder.shared.record("dictation.live_chunks", Double(cursor.chunks))
-                        PerfRecorder.shared.record("dictation.live_divergences", Double(cursor.divergences))
-                    }
-                    return lastInserted
-                }
+                insertionTask = Task { @MainActor in await session.run(events) }
                 phase = .listening
                 corrections.began(inserter, enabled: vocabulary.learnsFromCorrections)
                 DevTools.shared.snapshotField(inserter)
@@ -894,12 +759,13 @@ final class AppModel {
             var trace = result.trace
             // Segments were inserted as they were recognized; wait for the last one to land
             // (the overlay collapses into the caret meanwhile).
-            var last: Timestamp?
+            var insertion: InsertionSession.Summary?
             let pending = insertionTask
-            await overlay.finish { last = await pending?.value }
+            await overlay.finish { insertion = await pending?.value }
+            let last = insertion?.lastLanded
             if let last { trace.mark(.inserted, at: Swift.max(last, trace.time(of: .postProcessed) ?? last)) } else { trace.mark(.inserted) }
             insertionTask = nil
-            if last != nil { corrections.inserted(viaPasteboard: insertedViaPasteboard) } else { corrections.discard() }
+            if last != nil { corrections.inserted(viaPasteboard: insertion?.usedPasteboard ?? false) } else { corrections.discard() }
             PerfRecorder.shared.record(trace)
             PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
             let style = textStyle()
@@ -910,8 +776,9 @@ final class AppModel {
             recordFeatureUse(commands: commands.count(in: styled), snippets: vocabulary.snippetExpander.count(in: commanded))
             lastLatencyMs = trace.milliseconds(.endToEnd)
             metrics = PerfRecorder.shared.snapshot()
-            DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result, insertedText: devInserted,
-                                              labels: devLabels())
+            DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result,
+                                              insertedText: insertion?.insertedText ?? "",
+                                              timeline: insertion?.timeline ?? DictationWordTimeline(), labels: devLabels())
         } catch {
             // The segment stream is finished; stop the insertion task so it inserts nothing more.
             insertionTask?.cancel()

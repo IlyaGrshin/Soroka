@@ -50,7 +50,6 @@ public struct MetricKey: Sendable, Hashable, Comparable {
         "dictation.speculative_hit": .share,
         "dictation.turn_commit": .share,
         "dictation.live_divergence_corrected": .share,
-        "dictation.live_corrected": .share,
         "dictation.live_identical": .share,
         "dictation.first_word_ok": .share,
         "dictation.readback_corrected": .share,
