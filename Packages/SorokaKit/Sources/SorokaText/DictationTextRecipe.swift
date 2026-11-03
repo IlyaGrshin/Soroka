@@ -22,6 +22,14 @@ public struct DictationTextRecipe: Sendable {
         self.snippets = snippets
     }
 
+    /// The whole dictation's text as the menu shows it (no field context; fillers are already out): replacements,
+    /// style, voice commands, snippets. Also how many commands and snippets it used.
+    public func wholeText(_ text: String) -> (text: String, commands: Int, snippets: Int) {
+        let styled = style.applyToWhole(replacements.apply(text))
+        let commanded = commands.apply(styled, preceding: nil, capitalize: style.capitalization)
+        return (snippets.apply(commanded), commands.count(in: styled), snippets.count(in: commanded))
+    }
+
     /// A live insertion cursor that applies this recipe.
     public func cursor(policy: LiveInsertionPolicy) -> LiveInsertionCursor {
         let replacements = replacements

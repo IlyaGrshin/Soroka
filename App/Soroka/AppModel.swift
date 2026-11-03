@@ -97,6 +97,8 @@ final class AppModel {
     private var turnAttach: Task<Void, Never>?
     /// The dictation recognizer's main asset and compute unit (`PreparationEstimates` keys), when routed.
     private(set) var dictationAsset: (file: String, unit: String)?
+    /// The current dictation's settings and text recipe, read at the key press (`DictationConfig`).
+    private var dictation: (settings: DictationConfig, recipe: DictationTextRecipe)?
     /// Live insertion pacing per app (measured insertion cost; pasteboard apps get bigger, rarer chunks).
     private let livePacer = LiveInsertionPacer()
     /// The key is held before dictation works: the overlay says what it waits for (`waitNotice`).
@@ -598,26 +600,6 @@ final class AppModel {
     }
 
     /// Options for one dictation: settings, the Smart Turn text cue and the dictation route.
-    private func dictationOptions() -> DictationOptions {
-        var options = DictationOptions()
-        // The routed language (English with only the EN pack): fillers, the turn text cue and the engine follow it.
-        options.language = dictationLanguage
-        options.turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
-        options.turnThreshold = UserDefaults.standard.float(forKey: SettingsKey.turnThreshold)
-        // Text cue fused with Smart Turn (off by default, Tools/convert/smart_turn/RESULTS.md «Text cue»):
-        // `defaults write com.grshn.soroka turnTextCue -bool YES`; with it, unfinished phrases wait 0.7 s.
-        if UserDefaults.standard.bool(forKey: SettingsKey.turnTextCue) {
-            options.turnTextCue = true
-            options.turnTextThreshold = options.turnThreshold
-            options.incompletePause = 0.7
-        }
-        // Live text every ~0.3 s (default); `defaults write com.grshn.soroka streamingPartials -bool NO` → 1 s partials.
-        options.streamingPartials = UserDefaults.standard.object(forKey: SettingsKey.streamingPartials) as? Bool
-            ?? dictationRoute?.choice.bool("streamingPartials") ?? true
-        if let hop = dictationRoute?.choice.double("partialHop") { options.partialHop = hop }
-        return options
-    }
-
     /// Telemetry: voice commands and snippets a dictation used (counts only; settings go once per report,
     /// `Telemetry.environment`).
     private func recordFeatureUse(commands: Int, snippets: Int) {
@@ -627,21 +609,6 @@ final class AppModel {
 
     /// The routed language (English with only the EN pack).
     private var dictationLanguage: Language { dictationRoute?.language.language ?? .ru }
-
-    /// Settings → Текст → «Голосовые команды» (off: none) in the dictation's language.
-    private func voiceCommands(_ language: Language) -> VoiceCommands {
-        UserDefaults.standard.bool(forKey: SettingsKey.voiceCommands) ? .for(language) : .none
-    }
-
-    /// Settings → Текст → «Автопунктуация», «Автопрописные»: punctuation and capital letters; the user's vocabulary keeps its case (the set is built
-    /// when the vocabulary changes, not per dictation).
-    private func textStyle() -> TextStyle {
-        let defaults = UserDefaults.standard
-        var style = TextStyle(punctuation: defaults.bool(forKey: SettingsKey.punctuation),
-                              capitalization: defaults.bool(forKey: SettingsKey.capitalization))
-        style.keepCase = vocabulary.keepCase
-        return style
-    }
 
     /// Before dictation works a press shows `waitNotice` until the release. Returns true when it handled `event`.
     private func handleBeforeReady(_ event: HotkeyEvent) -> Bool {
@@ -690,25 +657,21 @@ final class AppModel {
             trace.mark(.hotkeyCallback, at: callbackTime)
             pressTrace = trace
             noInputShown = false
-            let options = dictationOptions()
-            await pipeline.setOptions(options)
+            let settings = DictationConfig.current(language: dictationLanguage, route: dictationRoute)
+            let recipe = settings.recipe(replacements: vocabulary.replacements, keepCase: vocabulary.keepCase,
+                                         snippets: vocabulary.snippetExpander)
+            dictation = (settings, recipe)
+            await pipeline.setOptions(settings.options)
             do {
                 let events = try await pipeline.begin(trace: trace)
                 let inserter = inserter
                 let overlay = overlay
                 overlay.begin()
-                if UserDefaults.standard.bool(forKey: SettingsKey.duckOutput) { ducker.duck(microphone: mic.device) }
+                if settings.duckOutput { ducker.duck(microphone: mic.device) }
                 // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
                 // field while the key is held; each segment's commit inserts only the rest (same final text).
-                let liveEnabled = UserDefaults.standard.bool(forKey: SettingsKey.liveInsertion) && options.streamingPartials
-                let pipelineOptions = options
-                let recipe = DictationTextRecipe(fillers: { pipelineOptions.postProcess($0) },
-                                                 fillerPhrases: pipelineOptions.removedFillerPhrases,
-                                                 replacements: vocabulary.replacements, style: textStyle(),
-                                                 commands: voiceCommands(options.language),
-                                                 snippets: vocabulary.snippetExpander)
                 let session = InsertionSession(field: DictationField(inserter: inserter, model: self), presenter: overlay,
-                                               recipe: recipe, live: liveEnabled ? .paced(livePacer) : .off,
+                                               recipe: recipe, live: settings.insertsLive ? .paced(livePacer) : .off,
                                                captureText: DevTools.shared.captureEnabled)
                 insertionTask?.cancel() // never two consumers inserting at once
                 insertionTask = Task { @MainActor in await session.run(events) }
@@ -768,12 +731,9 @@ final class AppModel {
             if last != nil { corrections.inserted(viaPasteboard: insertion?.usedPasteboard ?? false) } else { corrections.discard() }
             PerfRecorder.shared.record(trace)
             PerfRecorder.shared.record("dictation.audio_s", result.audioDuration) // telemetry: count + bucketed total
-            let style = textStyle()
-            let styled = style.applyToWhole(vocabulary.replacements.apply(result.text))
-            let commands = voiceCommands(dictationLanguage)
-            let commanded = commands.apply(styled, preceding: nil, capitalize: style.capitalization)
-            lastText = vocabulary.snippetExpander.apply(commanded)
-            recordFeatureUse(commands: commands.count(in: styled), snippets: vocabulary.snippetExpander.count(in: commanded))
+            let whole = dictation?.recipe.wholeText(result.text) ?? (text: result.text, commands: 0, snippets: 0)
+            lastText = whole.text
+            recordFeatureUse(commands: whole.commands, snippets: whole.snippets)
             lastLatencyMs = trace.milliseconds(.endToEnd)
             metrics = PerfRecorder.shared.snapshot()
             DevTools.shared.dictationFinished(pipeline: pipeline, engine: engine, result: result,
@@ -818,16 +778,11 @@ final class AppModel {
     /// Journal labels of a dictation for the developer tools (settings that change latency; no text). Release never
     /// calls it (`DevTools.dictationFinished` takes it as an autoclosure).
     private func devLabels() -> [String: String] {
-        let defaults = UserDefaults.standard
-        return [
-            "engine": modelDescription,
-            "lang": "ru",
-            "streaming_partials": String(defaults.object(forKey: SettingsKey.streamingPartials) as? Bool ?? true),
-            "turn_detection": String(defaults.bool(forKey: SettingsKey.turnDetection)),
-            "mic_keep_warm": MicKeepWarm.current.rawValue,
-            "live_insertion": String(defaults.bool(forKey: SettingsKey.liveInsertion)),
-            "app": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "",
-        ]
+        var labels = dictation?.settings.labels ?? [:]
+        labels["engine"] = modelDescription
+        labels["mic_keep_warm"] = MicKeepWarm.current.rawValue
+        labels["app"] = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        return labels
     }
 
     /// Names/terms in the focused field (Accessibility IPC to the app + extraction), off the main actor.
