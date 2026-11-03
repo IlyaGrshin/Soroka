@@ -1,6 +1,7 @@
 #if DEBUG
 import SorokaInference // previews only
 #endif
+import SorokaCore
 import SwiftUI
 
 // MARK: - Model preparation

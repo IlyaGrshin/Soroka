@@ -2,137 +2,53 @@ import Foundation
 import SorokaCore
 import SorokaRouter
 
-/// The first-run wait as the user sees it: one bar from «Скачать» to «Диктовка готова» (`SetupWait`: downloads, then
-/// the dictation recognizer prepared for this Mac), then at most a quiet line for the models still preparing in the
-/// background. Onboarding, the «Попробуйте» step and the menu all read it, so there is one ETA at a time.
-struct SetupReading: Equatable {
-    enum Stage: Equatable {
-        case downloading(current: Int, count: Int)
-        case unpacking(current: Int, count: Int)
-        case paused(current: Int, count: Int)
-        case downloadFailed(String)
-        /// Dictation recognizer being prepared (or about to be, right after the download).
-        case preparing
-        /// Models are in place, but a permission from the earlier steps is missing, so dictation can't start.
-        case waitingForSetup
-        case dictationFailed(String)
-        case ready
-    }
-
-    /// Models still preparing after dictation works (they never block it).
-    struct Background: Equatable {
-        var remaining: Double
-        var overdue: Bool
-        /// Only the dictation recognizer is left (it serves from the CPU until the Neural Engine takes over).
-        var onlyDictation: Bool
-    }
-
-    var stage: Stage
-    /// Drawn value: monotonic within one wait (`SetupMeter`).
-    var fraction: Double
-    var remaining: Double
-    var overdue: Bool
-    var background: Background?
-
-    var isWaiting: Bool {
-        switch stage {
-        case .ready, .waitingForSetup: false
-        default: true
-        }
-    }
-
-    var failed: Bool {
-        switch stage {
-        case .downloadFailed, .dictationFailed: true
-        default: false
-        }
-    }
-}
-
+/// The first-run wait (`SetupStatus`, `SetupReading`) read from this app's downloads and dictation state.
 @MainActor
 final class SetupProgress {
     static let shared = SetupProgress()
 
-    private var meter = SetupMeter()
-    private var wasWaiting = false
+    private var status = SetupStatus(visibleAfter: ModelPreparation.visibleAfter)
 
     /// What to show at `now`; nil when there is nothing to wait for (warm launches stay quiet).
     func reading(model: AppModel, delivery: ModelDelivery = .shared, preparation: ModelPreparation = .shared,
                  at now: Date) -> SetupReading? {
-        let steps = delivery.runSteps
-        var done: Int64 = 0
-        var finishedSteps = 0
-        var unpacking = false
-        for step in steps {
-            switch delivery.stages[step.id] {
-            case .installed?:
-                done += step.bytes
-                finishedSteps += 1
-            case .extracting?:
-                done += step.bytes
-                unpacking = true
-            case .downloading?, .waiting?:
-                done += min(step.bytes, delivery.progress[step.id]?.receivedBytes ?? 0)
-            case nil:
-                if delivery.isInstalled(step.id) {
-                    done += step.bytes
-                    finishedSteps += 1
-                }
-            }
-        }
-        let total = steps.map(\.bytes).reduce(0, +)
-        let starting = model.phase == .starting
-        let elapsed = starting ? model.startingSince.map { now.timeIntervalSince($0) } : nil
-        let wait = SetupWait(downloadTotalBytes: total, downloadDoneBytes: done, bytesPerSecond: delivery.measuredRate,
-                             preparationEstimate: dictationEstimate(model: model, delivery: delivery),
-                             preparationElapsed: elapsed, dictationReady: model.dictationWorks)
+        status.reading(snapshot(model: model, delivery: delivery, preparation: preparation, at: now), at: now)
+    }
 
-        let current = min(finishedSteps + 1, steps.count)
-        let stage: SetupReading.Stage
-        if wait.isDownloading {
-            switch delivery.activity {
-            case .failed(let message): stage = .downloadFailed(message)
-            case .paused: stage = .paused(current: current, count: steps.count)
-            case .idle, .running: stage = unpacking ? .unpacking(current: current, count: steps.count)
-                : .downloading(current: current, count: steps.count)
+    private func snapshot(model: AppModel, delivery: ModelDelivery, preparation: ModelPreparation,
+                          at now: Date) -> SetupSnapshot {
+        let steps = delivery.runSteps.map { step -> SetupSnapshot.Step in
+            let state: SetupSnapshot.StepState = switch delivery.stages[step.id] {
+            case .installed?: .installed
+            case .extracting?: .extracting
+            case .downloading?, .waiting?: .inFlight(receivedBytes: delivery.progress[step.id]?.receivedBytes ?? 0)
+            case nil: .untouched(installed: delivery.isInstalled(step.id))
             }
-        } else if model.dictationWorks {
-            stage = .ready
-        } else if case .failed(let message) = model.phase {
-            stage = .dictationFailed(message)
-        } else if starting {
-            // A warm start (cache hits) takes a fraction of a second: nothing to show for it.
-            guard !steps.isEmpty || (elapsed ?? 0) >= ModelPreparation.visibleAfter else { return finish(nil) }
-            stage = .preparing
-        } else if model.phase == .needsSetup, model.hasDictationModel, model.setupMissing {
-            guard !steps.isEmpty else { return finish(nil) }
-            stage = .waitingForSetup
-        } else if !steps.isEmpty, model.phase == .needsSetup {
-            // Downloaded; the recognizer starts within a second (`refreshSetup`).
-            stage = .preparing
-        } else {
-            stage = .ready
+            return SetupSnapshot.Step(bytes: step.bytes, state: state)
         }
-
+        let activity: SetupSnapshot.DownloadActivity = switch delivery.activity {
+        case .idle: .idle
+        case .running: .running
+        case .paused: .paused
+        case .failed(let message): .failed(message)
+        }
+        let phase: SetupSnapshot.Phase = switch model.phase {
+        case .starting: .starting
+        case .needsSetup: .needsSetup
+        case .failed(let message): .failed(message)
+        case .ready, .listening, .processing: .other
+        }
         var background: SetupReading.Background?
         if model.dictationWorks, let summary = preparation.summary(at: now) {
             let dictationFamily = model.dictationAsset.map { ModelFamily(file: $0.file) }
             let onlyDictation = preparation.rows(at: now).filter(\.isActive).allSatisfy { $0.family == dictationFamily }
             background = .init(remaining: summary.remaining, overdue: summary.overdue, onlyDictation: onlyDictation)
         }
-        if stage == .ready, steps.isEmpty, background == nil { return finish(nil) }
-
-        let waiting = stage != .ready && stage != .waitingForSetup
-        if waiting, !wasWaiting { meter.reset() } // a new wait, not the previous one continuing
-        wasWaiting = waiting
-        let fraction = waiting ? meter.show(wait) : 1
-        return SetupReading(stage: stage, fraction: fraction, remaining: wait.remaining,
-                            overdue: stage == .preparing && wait.overdue, background: background)
-    }
-
-    private func finish(_ reading: SetupReading?) -> SetupReading? {
-        wasWaiting = false
-        return reading
+        return SetupSnapshot(steps: steps, bytesPerSecond: delivery.measuredRate, activity: activity, phase: phase,
+                             startingSince: model.startingSince, dictationWorks: model.dictationWorks,
+                             hasDictationModel: model.hasDictationModel, setupMissing: model.setupMissing,
+                             preparationEstimate: dictationEstimate(model: model, delivery: delivery),
+                             background: background)
     }
 
     /// Seconds to dictation working once its recognizer loads: this Mac's measurement, else the seed. Before the
