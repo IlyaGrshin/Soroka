@@ -1,5 +1,6 @@
 # soroka-site: soroka.ilyagrshn.com. The landing is static (public/: / Russian, /en/ English, with the onboarding's
-# sky shader and dictation); the Worker adds the current version to its pages and serves the DMGs from the public R2
+# sky shader and dictation); the Worker adds the current version and the release notes («Что нового», from the appcast)
+# to its pages and serves the DMGs from the public R2
 # bucket `soroka-tail` (DMGs + appcast).
 #   /download        latest stable DMG (from appcast.xml, so every Tools/publish.sh updates it automatically)
 #   /download/beta   latest DMG including the beta channel

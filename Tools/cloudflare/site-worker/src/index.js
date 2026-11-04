@@ -3,6 +3,9 @@
 // appcast.xml (the Sparkle feed Tools/publish.sh uploads last), so a new release is live here the moment it is
 // published. No redirect: the file comes from this URL under its own name.
 
+// Notes for releases the feed no longer lists or lists without notes in a language (changelog).
+import archive from "./changelog-archive.json";
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -78,19 +81,109 @@ function prefersEnglish(request) {
   });
 }
 
-// A landing page with the current version under the download button (#version, labelled by its data-label).
+// A landing page with the current version under the download button (#version, labelled by its data-label) and the
+// release notes under the first screen (#changelog, hidden until there are notes to show).
 async function page(request, env) {
   const response = await env.ASSETS.fetch(request);
   const feed = response.ok ? await env.TAIL.get("appcast.xml") : null;
-  const version = feed && latestItem(await feed.text(), false)?.shortVersion;
-  if (!version) return response;
-  return new HTMLRewriter()
-    .on("#version", {
+  if (!feed) return response;
+  const xml = await feed.text();
+  const version = latestItem(xml, false)?.shortVersion;
+  const lang = new URL(request.url).pathname.startsWith("/en/") ? "en" : "ru";
+  const releases = await changelog(xml, lang, env);
+  const rewriter = new HTMLRewriter();
+  if (version) {
+    rewriter.on("#version", {
       element(el) {
         el.setInnerContent(`${el.getAttribute("data-label") ?? "Version"}\u00A0${version}`);
       },
-    })
-    .transform(response);
+    });
+  }
+  if (releases) {
+    rewriter
+      .on("#changelog", { element: (el) => el.removeAttribute("hidden") })
+      .on("#releases", { element: (el) => el.setInnerContent(releases, { html: true }) });
+  }
+  return rewriter.transform(response);
+}
+
+// Every stable release with notes in the page's language, newest first, as HTML; null when there are none. The notes
+// come from the feed (the item's sparkle:releaseNotesLink to Markdown: Soroka-<ver>.md is Russian, the xml:lang="en"
+// one English; Tools/publish.sh uploads both) or from changelog-archive.json, which wins: releases the feed no longer
+// lists or has no notes for in a language, and notes rewritten for this page. The feed's Markdown is what Sparkle shows:
+// a "# Soroka <ver>" title (dropped, the version is the heading here), "- " items, plain lines as paragraphs.
+async function changelog(xml, lang, env) {
+  const feed = [];
+  for (const [, item] of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    if (/<sparkle:channel>/.test(item)) continue;
+    const tag = (name) => new RegExp(`<sparkle:${name}>([^<]*)</sparkle:${name}>`).exec(item)?.[1];
+    const links = item.matchAll(/<sparkle:releaseNotesLink(?:\s+xml:lang="([^"]*)")?>([^<]*)<\/sparkle:releaseNotesLink>/g);
+    const link = [...links].find(([, linkLang]) => (linkLang ?? "ru") === lang)?.[2];
+    const version = tag("shortVersionString");
+    if (!link?.endsWith(".md") || !version || archive[version]?.[lang]) continue;
+    const [, day, month, year] = /(\d{1,2}) (\w{3}) (\d{4})/.exec(/<pubDate>([^<]*)<\/pubDate>/.exec(item)?.[1] ?? "") ?? [];
+    const m = MONTHS.indexOf(month);
+    const date = m < 0 ? null : `${year}-${String(m + 1).padStart(2, "0")}-${day.padStart(2, "0")}`;
+    feed.push({ version, date, key: new URL(link).pathname.slice(1) });
+  }
+  const notes = await Promise.all(feed.map(async ({ key }) => (await env.TAIL.get(key))?.text()));
+  const releases = feed.map(({ version, date }, i) => ({ version, date, body: notes[i] && notesHTML(notes[i]) }));
+  for (const [version, entry] of Object.entries(archive)) {
+    const items = entry[lang];
+    if (items) releases.push({ version, date: entry.date, body: `<ul>${items.map((t) => `<li>${escapeHTML(t)}</li>`).join("")}</ul>` });
+  }
+  const html = releases
+    .filter(({ body }) => body)
+    .sort((a, b) => compareVersions(b.version, a.version))
+    .map(({ version, date, body }) => {
+      const time = date ? `<time datetime="${date}">${releaseDate(date, lang)}</time>` : "";
+      return `<article><h3>${escapeHTML(version)}</h3>${time}${body}</article>`;
+    });
+  return html.length ? html.join("") : null;
+}
+
+function notesHTML(markdown) {
+  const html = [];
+  let list = false;
+  for (const line of markdown.split("\n").map((l) => l.trim())) {
+    if (!line || line.startsWith("#")) continue;
+    const item = /^[-*] (.*)$/.exec(line)?.[1];
+    if (item !== undefined && !list) html.push("<ul>");
+    if (item === undefined && list) html.push("</ul>");
+    list = item !== undefined;
+    html.push(list ? `<li>${escapeHTML(item)}</li>` : `<p>${escapeHTML(line)}</p>`);
+  }
+  if (list) html.push("</ul>");
+  return html.join("");
+}
+
+// "0.2.10" after "0.2.9".
+function compareVersions(a, b) {
+  const pa = a.split(".").map(Number);
+  const pb = b.split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_NAMES = {
+  ru: ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"],
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+    "December"],
+};
+
+// "2026-11-03" → «3 ноября 2026» / "November 3, 2026". A feed date is the pubDate's own day, where it was published.
+function releaseDate(iso, lang) {
+  const [year, month, day] = iso.split("-").map(Number);
+  const name = MONTH_NAMES[lang][month - 1];
+  return lang === "en" ? `${name} ${day}, ${year}` : `${day} ${name} ${year}`;
+}
+
+function escapeHTML(text) {
+  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 }
 
 // One Analytics Engine row per download started (a resumed or partial request past byte 0 is the same download):

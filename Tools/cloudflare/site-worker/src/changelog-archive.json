@@ -1,0 +1,161 @@
+{
+  "0.2.10": {
+    "date": "2026-11-03",
+    "ru": [
+      "Диктовка в микрофон AirPods и других Bluetooth-наушников начинается сразу после нажатия, без тишины и паузы до 6 с.",
+      "Если вы диктуете в наушники, в которых играет музыка, Soroka выключает в них звук на время диктовки.",
+      "После диктовки наушники возвращаются к обычному качеству звука примерно через 2 с."
+    ],
+    "en": [
+      "With AirPods as the microphone, dictation starts right after the key press, without a wait of up to 6 s. The same goes for other Bluetooth headphones.",
+      "If you dictate into headphones that play music, Soroka mutes them while you dictate.",
+      "After dictation, your headphones return to normal sound quality in about 2 s."
+    ]
+  },
+  "0.2.9": {
+    "date": "2026-10-30",
+    "ru": [
+      "Диктовка без рук: нажмите клавишу диктовки дважды и говорите. Ещё одно нажатие закончит запись, Esc отменит её.",
+      "Голосовые команды: «новая строка», «новый абзац», «новый пункт», «открой кавычки», «открой скобку». Выключите их в Настройках, в разделе «Текст», если они мешают.",
+      "Сниппеты: скажите «моя почта» или «моя подпись», и Soroka вставит заготовленный текст. Фразу можно сказать в любом падеже.",
+      "Сниппеты добавляются в новом окне «Словарь…» в Настройках.",
+      "Если микрофон заглушён или не передаёт звук, у курсора появится подсказка, что сделать.",
+      "Микрофон можно выбрать в Настройках, в разделе «Звук». С закрытой крышкой Soroka берёт подключённый проводной микрофон.",
+      "Вместо нескольких настроек текста остались две: «Автопунктуация» и «Автопрописные», как на клавиатуре iPhone. Слова-паразиты Soroka убирает всегда."
+    ],
+    "en": [
+      "Hands-free dictation: press the dictation key twice and speak. Press it once more to finish, or press Esc to cancel.",
+      "Voice commands: “new line”, “new paragraph”, “new item”, “open quote”, “open paren”. If they get in your way, turn them off in Settings under “Text”.",
+      "Snippets: say “my email” or “my signature”, and Soroka types the text you prepared. Russian phrases work in any grammatical case.",
+      "Add snippets in the new “Vocabulary…” window in Settings.",
+      "If the microphone is muted or sends no sound, a hint by the cursor tells you what to do.",
+      "Choose the microphone in Settings under “Sound”. With the lid closed, Soroka uses a connected wired microphone.",
+      "The text settings are down to two, “Auto-punctuation” and “Auto-capitalization”, as on the iPhone keyboard. Soroka always removes filler words."
+    ]
+  },
+  "0.2.8": {
+    "date": "2026-10-30",
+    "ru": [
+      "Клавиша диктовки срабатывает сразу, даже если приложение долго отвечает или модель перезапускается.",
+      "Если у вас стоит только английский пакет, Soroka убирает английские слова-паразиты.",
+      "Если вы включили технические метрики, в них появились время отклика клавиши диктовки и перезапуски моделей."
+    ],
+    "en": [
+      "The dictation key responds right away, even when an app is slow to respond or a model restarts.",
+      "If you have only the English pack, Soroka removes English filler words.",
+      "If you turned on technical metrics, they now include how fast the dictation key responds and model restarts."
+    ]
+  },
+  "0.2.7": {
+    "date": "2026-10-22",
+    "ru": [
+      "Подсказка у курсора переносит строки по одной, без скачков.",
+      "Если модели ещё скачиваются или готовятся, кнопка на последнем шаге знакомства называется «Готово» и закрывает окно. Как идёт подготовка, видно в меню.",
+      "Новое приветствие в знакомстве с приложением.",
+      "Новый фон окна, из которого Soroka переносят в «Программы»."
+    ],
+    "en": [
+      "The hint by the cursor moves lines up one at a time, without jumps.",
+      "While the models download or get ready, the last setup step has a “Done” button that closes the window. The menu shows how the preparation is going.",
+      "A new greeting when you set up the app.",
+      "A new background in the window you drag Soroka from into the Applications folder."
+    ]
+  },
+  "0.2.6": {
+    "date": "2026-10-21",
+    "ru": [
+      "Новая иконка: сорока на фоне неба, в светлом и тёмном варианте.",
+      "С AirPods и другими Bluetooth-наушниками Soroka записывает встроенный микрофон Mac. Звук в наушниках не портится, и диктовка начинается сразу. Это можно выключить в Настройках.",
+      "Пока вы держите клавишу диктовки, Soroka приглушает музыку и видео. Это тоже выключается в Настройках.",
+      "Если микрофон не передаёт звук, Soroka перезапускает его и подсказывает, что сделать.",
+      "Если нажать клавишу, пока модели ещё готовятся, Soroka скажет, сколько осталось ждать.",
+      "Слова в подсказке у курсора появляются плавно и встают на место без скачков."
+    ],
+    "en": [
+      "A new icon: a magpie against the sky, in light and dark versions.",
+      "With AirPods and other Bluetooth headphones, Soroka records the Mac’s built-in microphone. Your headphones keep their sound quality, and dictation starts right away. You can turn this off in Settings.",
+      "While you hold the dictation key, Soroka turns down music and video. You can turn this off in Settings too.",
+      "If the microphone sends no sound, Soroka restarts it and tells you what to do.",
+      "If you press the key while the models are still getting ready, Soroka tells you how long is left.",
+      "Words in the hint by the cursor fade in and settle into place without jumps."
+    ]
+  },
+  "0.2.5": {
+    "date": "2026-10-10",
+    "ru": [
+      "Знакомство с приложением стало короче и выглядит как настройка macOS.",
+      "Все Настройки на одной странице: клавиша, языки, словарь и технические метрики.",
+      "В настройках текста можно выключить знаки препинания и заглавную букву в начале фразы.",
+      "Soroka открывается при входе в систему. Это можно выключить в Настройках.",
+      "Встроенный словарь для дизайна и разработки: Soroka точнее распознаёт Figma, API, деплой и ещё около 200 слов.",
+      "Распознавание работает на Core ML на macOS 15, 26 и 27, с одинаковой скоростью."
+    ],
+    "en": [
+      "Setting up the app takes fewer steps and looks like macOS setup.",
+      "All of Settings fits on one page: the key, languages, vocabulary and technical metrics.",
+      "In the text settings, you can turn off punctuation and the capital letter at the start of a phrase.",
+      "Soroka opens when you log in. You can turn this off in Settings.",
+      "A built-in vocabulary for design and development: Soroka recognizes Figma, API, deploy and about 200 more words more accurately.",
+      "Recognition runs on Core ML on macOS 15, 26 and 27, at the same speed."
+    ]
+  },
+  "0.2.4": {
+    "date": "2026-10-09",
+    "ru": [
+      "Soroka учится на ваших исправлениях: если вы дважды поправили одно слово после диктовки, она запомнит замену.",
+      "Выученные замены видны в словаре, в списке «Добавлено автоматически». Обучение можно выключить там же.",
+      "Вставка через ⌘V заканчивается, как только приложение приняло текст. Буфер обмена Soroka восстанавливает в фоне.",
+      "На macOS 27 модели тоже работают на Core ML. Нужные файлы Soroka скачивает сама."
+    ],
+    "en": [
+      "Soroka learns from your corrections: if you fix the same word after two dictations, it remembers the replacement.",
+      "Learned replacements are in the vocabulary under “Added automatically”. You can turn learning off there too.",
+      "Pasting with ⌘V finishes as soon as the app has taken the text. Soroka restores the clipboard in the background.",
+      "On macOS 27 the models run on Core ML too. Soroka downloads the files it needs on its own."
+    ]
+  },
+  "0.2.3": {
+    "date": "2026-10-09",
+    "ru": [
+      "Soroka работает на macOS 15."
+    ],
+    "en": [
+      "Soroka runs on macOS 15."
+    ]
+  },
+  "0.2.2": {
+    "date": "2026-10-09",
+    "ru": [
+      "Soroka обновляет установленные модели в фоне. В режиме энергосбережения и при нехватке места на диске загрузка ждёт.",
+      "На macOS 26 первая подготовка моделей занимает примерно вдвое меньше времени."
+    ],
+    "en": [
+      "Soroka updates installed models in the background. Downloads wait in Low Power Mode and when your disk is low on space.",
+      "On macOS 26 the models get ready for the first time in about half the time."
+    ]
+  },
+  "0.2.1": {
+    "date": "2026-10-09",
+    "ru": [
+      "Soroka работает на macOS 26.",
+      "Если вы выбрали другой микрофон в системе, Soroka переходит на него.",
+      "Вы можете разрешить отправку технических метрик: задержек и счётчиков, без текста и звука."
+    ],
+    "en": [
+      "Soroka runs on macOS 26.",
+      "If you choose another microphone in the system, Soroka switches to it.",
+      "You can allow Soroka to send technical metrics: latencies and counts, never text or audio."
+    ]
+  },
+  "0.2.0": {
+    "date": "2026-10-06",
+    "ru": [
+      "Первая версия Soroka: держите клавишу и говорите, и текст появится в любом приложении. Soroka понимает русский и английский.",
+      "Soroka распознаёт речь на самом Mac, без аккаунта и интернета. Для работы нужна macOS 27."
+    ],
+    "en": [
+      "The first version of Soroka: hold a key and speak, and the text appears in any app. Soroka understands Russian and English.",
+      "Soroka recognizes speech on the Mac itself, with no account or internet. It requires macOS 27."
+    ]
+  }
+}
