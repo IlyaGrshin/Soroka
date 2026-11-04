@@ -240,23 +240,40 @@ public final class CoreMLRunner: Sendable {
         // `.fastPrediction` on the CPU, the default strategy on the ANE (a third to a half of the cold compile).
         CoreMLSpecialization.policy(units: units).apply(to: configuration)
         if name != "main" { configuration.functionName = name } // "main" = a single-function model
-        guard units != .cpuOnly else { return LoadedModel(try await MLModel.load(contentsOf: url, configuration: configuration)) }
+        let function = "\(url.lastPathComponent)/\(name)"
+        guard units != .cpuOnly else { return try await loadLogged(function, on: "CPU", url: url, configuration: configuration) }
         do {
+            // A hang shows in the log as «waiting» (another compile holds the gate) or «loading» with no «loaded».
+            modelsLog.info("\(function, privacy: .public) on the Neural Engine: waiting for the compile gate")
             let model = try await aneLoadGate.run {
-                LoadedModel(try await MLModel.load(contentsOf: url, configuration: configuration))
+                try await loadLogged(function, on: "the Neural Engine", url: url, configuration: configuration)
             }
             ANECompileLog.shared.record(url: url, function: name, units: units)
             return model
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            modelsLog.error("""
+                \(function, privacy: .public) failed on the Neural Engine, using the CPU: \
+                \(ModelLoadEvents.loggable(String(describing: error)), privacy: .public)
+                """)
             if ProcessInfo.processInfo.environment["SOROKA_DEBUG"] != nil {
                 print("Core ML \(url.lastPathComponent)/\(name) failed on \(units.rawValue), using the CPU:", error)
             }
             PerfRecorder.shared.record("model.coreml_ane_failed", 1)
             configuration.computeUnits = .cpuOnly
-            return LoadedModel(try await MLModel.load(contentsOf: url, configuration: configuration))
+            return try await loadLogged(function, on: "CPU", url: url, configuration: configuration)
         }
+    }
+
+    /// `MLModel.load` between «loading» and «loaded in … ms» lines (`modelsLog`).
+    private static func loadLogged(_ function: String, on unit: String, url: URL,
+                                   configuration: MLModelConfiguration) async throws -> LoadedModel {
+        let start = Timestamp.now()
+        modelsLog.info("\(function, privacy: .public) on \(unit, privacy: .public): loading")
+        let model = LoadedModel(try await MLModel.load(contentsOf: url, configuration: configuration))
+        modelsLog.info("\(function, privacy: .public) on \(unit, privacy: .public): loaded in \(Int(start.milliseconds(to: .now()))) ms")
+        return model
     }
 
     /// Loads (and so compiles for the ANE and caches) each model in the background, one at a time; the models are

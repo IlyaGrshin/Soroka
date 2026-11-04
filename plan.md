@@ -3369,6 +3369,11 @@ P95 0.27). Вставка во время речи придерживает сл
   чужие (Core ML, звук, Sparkle) только error и fault, последние 5000. Значения без `privacy: .public` остаются
   `<private>`. logd отвечает 2–5 с даже для одного процесса, поэтому кнопка показывает индикатор, а тест чтения
   включается только с `SOROKA_LOG_TESTS=1`.
+- Загрузка моделей в журнале (0.2.12, после жалобы «висит на "Preparing models…"» на 0.2.10): категория `models`,
+  каждое событие `ModelLoadEvents` (ассет, устройство, источник, мс) и каждая функция в `CoreMLRunner.loadFunction`
+  («waiting for the compile gate» → «loading» → «loaded in N ms», отказ ANE с ошибкой, домашняя папка заменена на `~`).
+  Зависание видно как «loading» без «loaded» или «waiting» за чужой компиляцией. В разделе Models отчёта ещё
+  `ModelLoadEvents.inProgress`: какие загрузки идут и сколько секунд.
 - Ограничение: журнал только с последнего запуска. Если после сбоя приложение перезапускали, нужен Терминал
   (`log show --last 1h --info --predicate 'subsystem == "com.grshn.soroka" OR process == "Soroka"'`).
 - Код: `SorokaMetrics/SupportReport` (фильтр, обрезка, текст, сбои, тесты `SupportReportTests`),

@@ -1,5 +1,10 @@
 import Foundation
+import os
 import Synchronization
+
+/// Model loads in the system log (and so in the support report): asset and function names, compute units, times and
+/// Core ML's errors with the home folder shortened to `~`. Never text or audio.
+let modelsLog = Logger(subsystem: "com.grshn.soroka", category: "models")
 
 /// One model load by `CoreMLRunner` (a runner's init or a prewarm request): the asset and its compute unit.
 public struct ModelLoad: Sendable, Hashable, Identifiable {
@@ -93,6 +98,16 @@ public enum ModelLoadEvents {
 
     public static func emit(_ load: ModelLoad, _ kind: ModelLoadEvent.Kind) {
         let event = ModelLoadEvent(load: load, kind: kind)
+        let name = "\(load.file) on \(load.unit) #\(load.id)"
+        switch kind {
+        case .queued: modelsLog.info("\(name, privacy: .public): queued")
+        case .started: modelsLog.info("\(name, privacy: .public): started")
+        case .cpuBridged: modelsLog.info("\(name, privacy: .public): serving from the CPU while the Neural Engine compiles")
+        case .ready(let source, let milliseconds):
+            modelsLog.info("\(name, privacy: .public): ready (\(source.rawValue, privacy: .public)) in \(Int(milliseconds)) ms")
+        case .failed(let reason):
+            modelsLog.error("\(name, privacy: .public): failed: \(loggable(reason), privacy: .public)")
+        }
         state.withLock { state in
             if event.isFinal { state.active[load.id] = nil } else { state.active[load.id] = event }
             for continuation in state.subscribers.values { continuation.yield(event) }
@@ -119,5 +134,12 @@ public struct ModelPrewarmRequest: Sendable, Hashable {
         self.url = url
         self.computeUnit = computeUnit
         self.only = only
+    }
+}
+
+extension ModelLoadEvents {
+    /// `text` with the home folder as `~` (Core ML's errors carry model paths, and the path carries the user name).
+    static func loggable(_ text: String) -> String {
+        text.replacingOccurrences(of: NSHomeDirectory(), with: "~")
     }
 }

@@ -1,6 +1,7 @@
 import AppKit
 import os
 import SorokaDelivery
+import SorokaInference
 import SorokaMetrics
 import SorokaTelemetry
 
@@ -71,7 +72,7 @@ private let supportLog = Logger(subsystem: "com.grshn.soroka", category: "suppor
         let channel = Telemetry.shared.channel
         let state = appSection(model, launchedAt: launchedAt, channel: channel)
         let permissions = permissionsSection(model)
-        let delivery = deliveryLines()
+        let delivery = deliveryLines() + loadLines(now: now)
         let settings = settingsSection()
         let metrics = PerfSnapshotExport(metrics: PerfRecorder.shared.snapshot(),
                                          environment: .current(launchedAt: launchedAt, now: now),
@@ -138,6 +139,15 @@ private let supportLog = Logger(subsystem: "com.grshn.soroka", category: "suppor
             "Downloads: \(String(describing: delivery.activity))\(delivery.notice.map { ", \($0)" } ?? "")",
             "Free space: \(delivery.freeBytes.map { $0.formatted(.byteCount(style: .file)) } ?? "—")",
         ] + (delivery.unavailableReason.map { ["Unavailable: \($0)"] } ?? [])
+    }
+
+    /// Model loads still running (a hung Neural Engine compile is one that has been «started» for minutes).
+    private static func loadLines(now: Date) -> [String] {
+        let loads = ModelLoadEvents.inProgress
+        guard !loads.isEmpty else { return ["Loads in progress: none"] }
+        return loads.map { event in
+            "Loading: \(event.load.file) on \(event.load.unit), \(event.kind) for \(Int(now.timeIntervalSince(event.date))) s"
+        }
     }
 
     /// Settings that change how dictation and calls run; raw values, as `defaults read` would show them.
