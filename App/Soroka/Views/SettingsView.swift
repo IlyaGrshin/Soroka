@@ -14,7 +14,6 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.capitalization) private var capitalization = SettingsKey.Default.capitalization
     @AppStorage(SettingsKey.duckOutput) private var duckOutput = SettingsKey.Default.duckOutput
     @AppStorage(SettingsKey.voiceCommands) private var voiceCommands = SettingsKey.Default.voiceCommands
-    @AppStorage(SettingsKey.animation) private var animation = SettingsKey.Default.animation
     @Bindable private var telemetry = Telemetry.shared
     @Bindable private var micChoice = MicChoice.shared
     private let launchAtLogin = LaunchAtLogin.shared
@@ -51,9 +50,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                SettingsDivider()
-                // Off: as macOS «Уменьшить движение», in Soroka only (`ReduceMotion`).
-                SettingsToggle("Анимация", isOn: $animation)
+                // «Анимация» (`SettingsKey.animation`, `ReduceMotion`) is hidden until it works: 0.2.11.
                 SettingsDivider()
                 SettingsToggle("Открывать при входе в систему", isOn: Binding(
                     get: { launchAtLogin.isOn }, set: { launchAtLogin.set($0) }))
