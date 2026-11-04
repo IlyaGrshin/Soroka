@@ -8,20 +8,22 @@
 // links; it is not DRM — the key ships inside the app. Integrity is separate (signed manifest + per-pack hashes).
 // Supports GET/HEAD and Range (resumable downloads).
 //
-// The one other route: POST /t/v1, opt-in anonymous technical metrics (src/telemetry.js: the HMAC also covers the
-// body hash, strict schema, Analytics Engine; no IP, headers or bodies are stored or logged).
+// Two other routes, where the HMAC also covers the body hash and no IP, headers or bodies are logged:
+// POST /t/v1, opt-in anonymous technical metrics (src/telemetry.js: strict schema, Analytics Engine), and
+// POST /support/v1, a support report the user sent (src/support.js: forwarded to Telegram, answers with a code).
 
 import { checkHeaders } from "./headers.js";
+import { handleSupport } from "./support.js";
 import { handleTelemetry } from "./telemetry.js";
 
 export default {
   async fetch(request, env) {
     const notFound = () => new Response("Not found", { status: 404 });
     const url = new URL(request.url);
-    if (request.method === "POST" && url.pathname === "/t/v1") {
-      return handleTelemetry(request, env, url, async (message, signature) =>
-        timingSafeEqual(await hmacHex(env.NEST_HMAC_KEY, message), signature.toLowerCase()));
-    }
+    const auth = async (message, signature) =>
+      timingSafeEqual(await hmacHex(env.NEST_HMAC_KEY, message), signature.toLowerCase());
+    if (request.method === "POST" && url.pathname === "/t/v1") return handleTelemetry(request, env, url, auth);
+    if (request.method === "POST" && url.pathname === "/support/v1") return handleSupport(request, env, url, auth);
     if (request.method !== "GET" && request.method !== "HEAD") return notFound();
 
     const key = decodeURIComponent(url.pathname.replace(/^\/+/, ""));

@@ -240,7 +240,7 @@ struct CaptionsView: View {
     let model: CaptionsModel
     var preparation = ModelPreparation.shared
     @State private var hovering = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     /// Height of the lines' stack; a growth that is not a new line (the current line wrapped) is absorbed by `lift`
     /// and eased away, so the text scrolls up smoothly instead of jumping a whole line.
     @State private var contentHeight: CGFloat = 0

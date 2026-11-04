@@ -1,7 +1,9 @@
 # soroka-nest: model packs for the Soroka app, served from the private R2 bucket `soroka-nest`.
 # Deploy: npx wrangler@latest deploy   (from this directory)
 # Secret: NEST_HMAC_KEY (hex) — the same key is embedded in the app; set with `npx wrangler secret put NEST_HMAC_KEY`.
-# Routes: GET/HEAD model packs from R2; POST /t/v1 opt-in technical metrics → Analytics Engine (src/telemetry.js).
+# Secrets TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID: where support reports go (as files); without them /support/v1 → 503.
+# Routes: GET/HEAD model packs from R2; POST /t/v1 opt-in technical metrics → Analytics Engine (src/telemetry.js);
+# POST /support/v1 support reports the user sends → Telegram (src/support.js).
 name = "soroka-nest"
 main = "src/index.js"
 compatibility_date = "2026-10-01"
@@ -16,6 +18,12 @@ bucket_name = "soroka-nest"
 [[analytics_engine_datasets]]
 binding = "TELEMETRY"
 dataset = "soroka_telemetry"
+
+# Support reports, all senders together: 20 a minute, so a leaked key cannot flood the chat.
+[[ratelimits]]
+name = "SUPPORT_LIMIT"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
 
 # No Workers Logs / traces: request bodies and client addresses are never kept.
 [observability]

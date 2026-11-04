@@ -36,6 +36,8 @@ enum SettingsKey {
     static let duckOutput = "duckOutput"
     /// Carry out «новая строка», «новый пункт», «открой кавычки»… (`VoiceCommands`, default on).
     static let voiceCommands = "voiceCommands"
+    /// Motion in Soroka (default on; off: as macOS «Уменьшить движение», which counts too: `ReduceMotion`).
+    static let animation = "animation"
     /// The microphone chosen in Settings → Звук → «Микрофон»: `["uid": …, "name": …]`; absent: automatic
     /// (`MicChoice`).
     static let micChoice = "micChoice"
@@ -91,6 +93,7 @@ enum SettingsKey {
         static let liveInsertion = true
         static let duckOutput = true
         static let voiceCommands = true
+        static let animation = true
         static let turnDetection = false
         static let turnThreshold = 0.7
         static let turnTextCue = false
@@ -110,6 +113,7 @@ enum SettingsKey {
             liveInsertion: Default.liveInsertion,
             duckOutput: Default.duckOutput,
             voiceCommands: Default.voiceCommands,
+            animation: Default.animation,
             turnDetection: Default.turnDetection,
             turnThreshold: Float(Default.turnThreshold),
             turnTextCue: Default.turnTextCue,

@@ -3,7 +3,7 @@ import SwiftUI
 /// Experimental animated Metal background for onboarding (`OnboardingBackground.metal`).
 struct OnboardingBackground: View {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     /// Not the key window (the user is in System Settings granting a permission): the clouds hold still, so the
     /// window costs nothing to redraw.
     @Environment(\.controlActiveState) private var activeState

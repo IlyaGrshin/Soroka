@@ -19,7 +19,7 @@ App/Soroka/              menu-bar app: dictation (AppModel), calls (CallControll
 App/SorokaTestHost/      text field that timestamps insertions (automated latency stand)
 Packages/SorokaKit/      all logic, SwiftPM:
   SorokaCore             timestamps, languages, transcription types, App Nap activity holder, first-run setup status
-  SorokaMetrics          TraceContext, latency histograms, signposts, budgets, perf reports
+  SorokaMetrics          TraceContext, latency histograms, signposts, budgets, perf reports, support report
   SorokaAudio            warm mic with pre-roll, process-tap capture, event-driven call monitor, VAD, ring buffer, tee
   SorokaInference        `CoreMLRunner`s (`.mlmodelc`, shared per asset, CPU bridge while the
                          ANE compiles, step sessions on preallocated MLMultiArrays), log-mel frontend,

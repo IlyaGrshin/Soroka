@@ -14,12 +14,15 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.capitalization) private var capitalization = SettingsKey.Default.capitalization
     @AppStorage(SettingsKey.duckOutput) private var duckOutput = SettingsKey.Default.duckOutput
     @AppStorage(SettingsKey.voiceCommands) private var voiceCommands = SettingsKey.Default.voiceCommands
+    @AppStorage(SettingsKey.animation) private var animation = SettingsKey.Default.animation
     @Bindable private var telemetry = Telemetry.shared
     @Bindable private var micChoice = MicChoice.shared
     private let launchAtLogin = LaunchAtLogin.shared
     private let updates = Updates.shared
     /// The page is scrolled down: the app bar gets its blur and hairline (at the top it is just the title on the sky).
     @State private var scrolled = false
+    /// The support report is being collected (logd answers in a few seconds) and sent.
+    @State private var savingReport = false
 
     var body: some View {
         @Bindable var model = model
@@ -48,6 +51,9 @@ struct SettingsView: View {
                         }
                     }
                 }
+                SettingsDivider()
+                // Off: as macOS «Уменьшить движение», in Soroka only (`ReduceMotion`).
+                SettingsToggle("Анимация", isOn: $animation)
                 SettingsDivider()
                 SettingsToggle("Открывать при входе в систему", isOn: Binding(
                     get: { launchAtLogin.isOn }, set: { launchAtLogin.set($0) }))
@@ -94,6 +100,20 @@ struct SettingsView: View {
                 SettingsToggle("Отправлять технические метрики", isOn: Binding(
                     get: { telemetry.consent == .granted }, set: { telemetry.choose($0) }))
                     .disabled(!telemetry.isAvailable && telemetry.consent != .granted)
+                SettingsDivider()
+                SettingsRow("Отчёт для поддержки") {
+                    if savingReport { ProgressView() }
+                    Button("Отправить…") {
+                        guard let note = SupportReportSharing.confirmSending() else { return }
+                        savingReport = true
+                        Task {
+                            await SupportReportSharing.send(note: note, model: model)
+                            savingReport = false
+                        }
+                    }
+                    .glassButtonStyle(prominent: false)
+                    .disabled(savingReport)
+                }
             }
             HStack(spacing: 12) {
                 Text(verbatim: "\(AppInfo.name) \(AppInfo.version)").onboardingSecondary()
@@ -188,7 +208,7 @@ private struct SettingsGroup<Content: View>: View {
 private enum SettingsRowMetrics {
     static let cells = ChoiceCellMetrics(height: 42, inset: 14)
     /// Taller than the onboarding's 600: the page fits without scrolling (a missing permission row may scroll).
-    static let windowHeight: CGFloat = 800
+    static let windowHeight: CGFloat = 887
 }
 
 private struct SettingsRow<Trailing: View>: View {

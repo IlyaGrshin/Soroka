@@ -75,7 +75,7 @@ struct OnboardingView: View {
     /// Direction of the last step change: the new page comes in from the trailing edge going forward, from the
     /// leading edge going back.
     @State private var forward = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
     @AppStorage(SettingsKey.onboardingCompleted) private var completed = false
 
     /// Starts on the first unfinished required step when re-opened after setup went missing.
@@ -660,7 +660,7 @@ struct DictationStatus: View {
 private struct StepSymbol: View {
     let name: String
     @State private var shown = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .topLeading) {

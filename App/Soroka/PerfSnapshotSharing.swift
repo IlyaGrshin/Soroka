@@ -1,11 +1,11 @@
-#if DEBUG
 import AppKit
 import Foundation
 import SorokaMetrics
 import UniformTypeIdentifiers
 
-/// Human labels of `PerfRecorder` metrics (developer settings → Диагностика and exports; not localized). The engine
-/// variant of a key (`asr.decode_ms[<variant>]`) is not part of the label: the screen shows it as a secondary line.
+/// Human labels of `PerfRecorder` metrics (developer settings → Диагностика, exports and the support report; not
+/// localized). The engine variant of a key (`asr.decode_ms[<variant>]`) is not part of the label: the screen shows it
+/// as a secondary line.
 enum MetricLabels {
     static func title(_ key: MetricKey) -> String {
         if let metric = Metric(rawValue: key.base) { return title(metric) }
@@ -89,6 +89,7 @@ enum MetricLabels {
     }
 }
 
+#if DEBUG
 /// The per-launch metrics snapshot as a file: developer settings → Диагностика «Экспортировать…» / «Скопировать», and
 /// a copy in `~/Library/Application Support/Soroka-Dev/perf/` that survives relaunch. Metrics only.
 @MainActor enum PerfSnapshotSharing {

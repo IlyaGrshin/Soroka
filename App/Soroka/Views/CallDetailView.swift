@@ -39,7 +39,7 @@ struct CallDetailView: View {
     @State private var matches: [FindMatch] = []
     @State private var current = 0
     @FocusState private var findFocused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     private var shown: CallTranscript { transcript ?? call }
     private var activeQuery: String? {

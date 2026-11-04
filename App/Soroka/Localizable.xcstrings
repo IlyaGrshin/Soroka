@@ -3706,6 +3706,147 @@
           }
         }
       }
+    },
+    "Анимация" : {
+      "comment" : "Settings → Dictation: toggle for motion in Soroka (off: as Reduce Motion)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animation"
+          }
+        }
+      }
+    },
+    "Отчёт для поддержки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Support report"
+          }
+        }
+      }
+    },
+    "В отчёте журнал работы Soroka с последнего запуска, замеры скорости, разрешения и модели. Текста диктовок, звонков и звука в нём нет." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The report has Soroka’s log since it was last opened, speed measurements, permissions and models. It contains no dictated text, calls or audio."
+          }
+        }
+      }
+    },
+    "Отправить…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send…"
+          }
+        }
+      }
+    },
+    "Отправить отчёт разработчику?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send the report to the developer?"
+          }
+        }
+      }
+    },
+    "Опишите, что случилось, если хотите." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Describe what happened, if you like."
+          }
+        }
+      }
+    },
+    "Что случилось?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What happened?"
+          }
+        }
+      }
+    },
+    "Отправить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send"
+          }
+        }
+      }
+    },
+    "Отменить" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "Не удалось отправить отчёт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t send the report"
+          }
+        }
+      }
+    },
+    "Проверьте подключение к интернету и отправьте ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check your internet connection and send it again."
+          }
+        }
+      }
+    },
+    "Отчёт отправлен" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report sent"
+          }
+        }
+      }
+    },
+    "Код отчёта: %@. Назовите его, когда будете писать о проблеме." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report code: %@. Mention it when you write about the problem."
+          }
+        }
+      }
+    },
+    "Скопировать код" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Code"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

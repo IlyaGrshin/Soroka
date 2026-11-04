@@ -49,7 +49,7 @@ final class CaretOverlayView: NSView {
     private var collapsed = true
     /// Below the caret's line for this phrase (`OverlayLayout.placement`, decided when the bubble opens).
     private var dropped = false
-    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private var reduceMotion: Bool { ReduceMotion.isOn }
 
     private let shapeView = LayerHostView()
     private var hosting: NSHostingView<OverlayTextView>!

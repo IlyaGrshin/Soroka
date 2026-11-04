@@ -5,7 +5,7 @@ import SwiftUI
 /// Stored calls (text only): the "Звонки" tab. Adapts `CallController` to the browser.
 struct CallsView: View {
     @Environment(CallController.self) private var calls
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     var body: some View {
         CallsBrowser(library: .live(calls))

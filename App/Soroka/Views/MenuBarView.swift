@@ -71,7 +71,7 @@ struct MenuBarView: View {
 /// tinted circle, the phase as the headline, the app's name under it.
 struct StatusHeader: View {
     let phase: AppModel.Phase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     var body: some View {
         VStack(spacing: 8) {
@@ -266,7 +266,7 @@ struct SetupSummary: View {
 /// Call recording controls in the menu bar window.
 struct CallSection: View {
     @Environment(CallController.self) private var calls
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -426,7 +426,7 @@ struct MenuBarIcon: View {
     /// `AppModel.menuBarSymbol`.
     let symbol: String
     @State private var tick = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     /// Reduce Motion: the symbol stays still (full value).
     private var animated: Bool { (phase == .listening || phase == .processing) && !reduceMotion }

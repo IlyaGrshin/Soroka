@@ -25,7 +25,7 @@ enum SetupState {
 struct SetupStatusLabel: View {
     let state: SetupState
     let text: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ReduceMotion private var reduceMotion
 
     /// `text` is shown as is: pass an already localized string.
     init(state: SetupState, text: String) {
