@@ -22,31 +22,32 @@ import pyarrow.parquet as pq
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 HF = "https://huggingface.co/datasets"
+# parquet-convert commits pinned 2026-11-06 (refs/convert/parquet moves); data.sha256 holds the resulting files
 
 SETS = {
     "fleurs_ru_test": {
-        "urls": [f"{HF}/google/fleurs/resolve/refs%2Fconvert%2Fparquet/ru_ru/test/0000.parquet"],
+        "urls": [f"{HF}/google/fleurs/resolve/168de341b3db6859a9bac1c50a2ef5e3b47647e0/ru_ru/test/0000.parquet"],
         "text": "transcription", "punct": "raw_transcription", "domain": "fleurs", "sample": None,
     },
     "golos_crowd_test_1k": {
-        "urls": [f"{HF}/bond005/sberdevices_golos_10h_crowd/resolve/refs%2Fconvert%2Fparquet/default/test/000{i}.parquet"
+        "urls": [f"{HF}/bond005/sberdevices_golos_10h_crowd/resolve/c534260970a8b77054552c528ebd23943f4019de/default/test/000{i}.parquet"
                  for i in range(2)],
         "text": "transcription", "punct": None, "domain": "golos_crowd", "sample": 1000,
     },
     "golos_farfield_test": {
-        "urls": [f"{HF}/bond005/sberdevices_golos_100h_farfield/resolve/refs%2Fconvert%2Fparquet/default/test/0000.parquet"],
+        "urls": [f"{HF}/bond005/sberdevices_golos_100h_farfield/resolve/49e78e61175ea78264c8078aa151ed743b1d4e13/default/test/0000.parquet"],
         "text": "transcription", "punct": None, "domain": "golos_farfield", "sample": None,
     },
     "fleurs_en_test": {
-        "urls": [f"{HF}/google/fleurs/resolve/refs%2Fconvert%2Fparquet/en_us/test/0000.parquet"],
+        "urls": [f"{HF}/google/fleurs/resolve/168de341b3db6859a9bac1c50a2ef5e3b47647e0/en_us/test/0000.parquet"],
         "text": "transcription", "punct": "raw_transcription", "domain": "fleurs", "sample": None, "lang": "en",
     },
     "librispeech_clean_test_500": {
-        "urls": [f"{HF}/openslr/librispeech_asr/resolve/refs%2Fconvert%2Fparquet/clean/test/0000.parquet"],
+        "urls": [f"{HF}/openslr/librispeech_asr/resolve/2b9f39377850ffce6bf6358257ae9f84b2349497/clean/test/0000.parquet"],
         "text": "text", "punct": None, "domain": "librispeech_clean", "sample": 500, "lang": "en",
     },
     "librispeech_other_test_500": {
-        "urls": [f"{HF}/openslr/librispeech_asr/resolve/refs%2Fconvert%2Fparquet/other/test/0000.parquet"],
+        "urls": [f"{HF}/openslr/librispeech_asr/resolve/2b9f39377850ffce6bf6358257ae9f84b2349497/other/test/0000.parquet"],
         "text": "text", "punct": None, "domain": "librispeech_other", "sample": 500, "lang": "en",
     },
 }
