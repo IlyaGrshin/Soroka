@@ -6,7 +6,7 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "coremltools",
     "torch==2.13.0",
-    "silero-vad>=6.2.3,<6.3",
+    "silero-vad>=6.3,<6.4",
     "numpy",
     "soundfile",
     "scikit-learn",

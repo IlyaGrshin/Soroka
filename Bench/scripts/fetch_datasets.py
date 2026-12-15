@@ -22,11 +22,13 @@ import pyarrow.parquet as pq
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw"
 HF = "https://huggingface.co/datasets"
-# parquet-convert commits pinned 2026-11-06 (refs/convert/parquet moves); data.sha256 holds the resulting files
+# parquet-convert commits (refs/convert/parquet moves, and Hugging Face drops the old convert commits): FLEURS and
+# Golos farfield re-pinned 2026-12-15 (same parquet bytes for FLEURS; Golos farfield repacked, every wav still matches);
+# the others pinned 2026-11-06. data.sha256 holds the resulting files
 
 SETS = {
     "fleurs_ru_test": {
-        "urls": [f"{HF}/google/fleurs/resolve/168de341b3db6859a9bac1c50a2ef5e3b47647e0/ru_ru/test/0000.parquet"],
+        "urls": [f"{HF}/google/fleurs/resolve/d5f215a493cfee7cb1c6cf53fca907904cd02f61/ru_ru/test/0000.parquet"],
         "text": "transcription", "punct": "raw_transcription", "domain": "fleurs", "sample": None,
     },
     "golos_crowd_test_1k": {
@@ -35,11 +37,11 @@ SETS = {
         "text": "transcription", "punct": None, "domain": "golos_crowd", "sample": 1000,
     },
     "golos_farfield_test": {
-        "urls": [f"{HF}/bond005/sberdevices_golos_100h_farfield/resolve/49e78e61175ea78264c8078aa151ed743b1d4e13/default/test/0000.parquet"],
+        "urls": [f"{HF}/bond005/sberdevices_golos_100h_farfield/resolve/1a2a022bc74b056732c5757db25ac5b5742a5140/default/test/0000.parquet"],
         "text": "transcription", "punct": None, "domain": "golos_farfield", "sample": None,
     },
     "fleurs_en_test": {
-        "urls": [f"{HF}/google/fleurs/resolve/168de341b3db6859a9bac1c50a2ef5e3b47647e0/en_us/test/0000.parquet"],
+        "urls": [f"{HF}/google/fleurs/resolve/d5f215a493cfee7cb1c6cf53fca907904cd02f61/en_us/test/0000.parquet"],
         "text": "transcription", "punct": "raw_transcription", "domain": "fleurs", "sample": None, "lang": "en",
     },
     "librispeech_clean_test_500": {

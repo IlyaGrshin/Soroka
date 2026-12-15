@@ -45,6 +45,9 @@ public struct DictationOptions: Sendable {
     public var turnTextThreshold: Float = 0.7
     /// Fused: the text gives no clue → wait `incompletePause` (true) or `minPause` (false); never commits early.
     public var turnHoldOnNeutral = true
+    /// Slow AGC on the VAD input only (`VADInputNormalizer`, as in calls): a quiet microphone is heard as speech, so a
+    /// tail the VAD would call silence is not dropped. Recognition always gets the original audio.
+    public var normalizeVADInput = true
 
     public init() {}
 
@@ -209,6 +212,7 @@ public actor DictationPipeline {
         var releasing = false
         /// Next sample index the VAD has not seen (frames are processed exactly once, in order).
         var vadPosition = 0
+        var vadNormalizer = VADInputNormalizer()
         var finished: [Int: Transcription] = [:]
         var nextToEmit = 0
         /// Sample index at which the last partial pass was started.
@@ -384,7 +388,9 @@ public actor DictationPipeline {
         let turnCheckPause = Int(options.turnCheckPause * 16_000)
         let incompletePause = Int(options.incompletePause * 16_000)
         while position + frame <= samples.count {
-            let p = try await vad.speechProbability(Array(samples[position..<position + frame]))
+            var window = Array(samples[position..<position + frame])
+            if options.normalizeVADInput { window = session.vadNormalizer.process(window) }
+            let p = try await vad.speechProbability(window)
             if p >= 0.5 {
                 if !session.devInSpeech, DevProbe.isRecording {
                     session.devInSpeech = true

@@ -119,6 +119,43 @@ final class ScriptedAudioSource: AudioSource, Sendable {
             #expect(await collector.value == 0)
         }
     }
+
+    /// Hears only frames above a fixed level, as Silero barely fires on speech far below normal level.
+    struct FixedLevelVAD: VoiceActivityDetector {
+        let frameSize = 512
+        func speechProbability(_ frame: [Float]) async throws -> Float {
+            (frame.map { $0 * $0 }.reduce(0, +) / Float(frame.count)).squareRoot() > 0.02 ? 1 : 0
+        }
+        func reset() async {}
+    }
+
+    /// Says whether the segment it got holds the quiet tone.
+    final class QuietToneEngine: ASREngine, Sendable {
+        let descriptor = EngineDescriptor(id: "quiet", languages: [.ru], backend: .system, quantization: "none",
+                                          sizeBytes: 0, streaming: false)
+        func prepare() async throws {}
+        func transcribe(_ samples: [Float], language: Language?) async throws -> Transcription {
+            Transcription(text: samples.contains { abs($0) > 0.005 } ? "Тихо." : "", audioDuration: Double(samples.count) / 16_000)
+        }
+    }
+
+    /// A quiet microphone (speech at about −43 dBFS): without the VAD input AGC the VAD hears no speech and the tail
+    /// is not recognized at all; with it the phrase is kept. Recognition gets the original (quiet) audio either way.
+    @Test(arguments: [false, true]) func quietSpeechIsKeptWithVADInputNormalization(normalize: Bool) async throws {
+        var audio = [Float](repeating: 0.0001, count: 8_000)
+        audio += (0..<32_000).map { Float(sin(Double($0) * 0.3)) * 0.01 }
+        audio += [Float](repeating: 0.0001, count: 8_000)
+        var options = DictationOptions()
+        options.normalizeVADInput = normalize
+        options.removeFillers = false
+        let pipeline = DictationPipeline(engine: QuietToneEngine(), source: ScriptedAudioSource(samples: audio),
+                                         vad: FixedLevelVAD(), options: options)
+        let stream = try await pipeline.begin(trace: TraceContext())
+        let drain = Task { for await _ in stream {} }
+        let result = try await pipeline.end(trace: TraceContext())
+        await drain.value
+        #expect(result.text == (normalize ? "Тихо." : ""))
+    }
 }
 
 @Suite struct PartialEventTests {

@@ -2,6 +2,8 @@
 
 > **0.2.5:** the Core AI exporter (`.aimodel`, coreai-torch / coreai-opt) was removed; the model ships as Core ML only (`coreml/export.py`, see `../README.md`). Numbers and commands below that concern `.aimodel` are historical; scripts they name may no longer exist.
 
+> **2026-12-15:** the exporter now takes `silero-vad` 6.3: same network and IO, new weights (upstream: short pauses and quiet speech detected better, fewer false positives). `coreml/export.py` parity vs the 6.3 JIT: max |Δp| 9.5e-7. The parity and latency tables below were measured on 6.2.3. Dictation A/B: `plan.md` «Silero VAD 6.3 и АРУ на входе VAD в диктовке».
+
 Source: `silero-vad` 6.2.3 (PyPI, MIT). Weights and network come from the bundled `silero_vad.jit`, using the 16 kHz branch.
 Toolchain: `coreai-torch` 0.4.3, `coreai-opt` 0.3.0, `coreai-core` 1.0.0b3, torch 2.13.0 (macOS 27, M4).
 `apple/coreai-models` has no Silero/VAD recipe. Only the generic state pattern was reused: state is a buffer mutated with `copy_`, which the converter maps through `state_names=`.

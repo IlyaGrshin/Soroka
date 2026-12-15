@@ -39,6 +39,7 @@
 | WER / CER FLEURS‑ru (775) | 4.44 / 1.48 | — | `soroka-bench asr --engine gigaam-rnnt --compute ane --model <rnnt> --step-dir <fused> --manifest Bench/manifests/fleurs_ru_test.jsonl` → `score.py` | `Bench/results/ab_runtime_1009/asr_g_fleurs_ml`, 2026-10-09, `plan.md` «Core AI против Core ML: сравнение в одной сессии» |
 | WER / CER Golos farfield (1915) | 5.82 / 2.08 | — | то же, `golos_farfield_test.jsonl` | `Bench/results/ab_runtime_1009/asr_g_farfield_ml`, 2026-10-09, `plan.md` «Core AI против Core ML: сравнение в одной сессии» |
 | WER / CER / пунктуация F1, FLEURS‑ru 100, pal6_v2 | 4.95 / 1.67 / 84.7 | — | то же, `fleurs_ru_test_100.jsonl` | `Bench/results/gigaam_v2_1006`, 2026-10-06 |
+| WER диктовки через конвейер (нарезка VAD, хвост), FLEURS‑ru 100 / то же −30 дБ / Golos farfield 100 | 5.52 / 6.15 / 6.79 (Silero 6.3 + АРУ на входе VAD); шум без речи, 7 видов: 0 слов | — | `soroka-bench perf-dictation --engine gigaam-rnnt --compute cpu --model <rnnt> --step-dir <fused> --vad <silero> --manifest … --speed 50 --warmup 1 --repeat 1` → `score.py` | `Bench/results/silero63_1215`, 2026-12-15, `plan.md` «Silero VAD 6.3 и АРУ на входе VAD в диктовке» |
 | Пунктуация F1, FLEURS‑ru (775) | 86.5 | — | `score.py` | `Bench/results/apple_dictation_1007/gigaam_pal6_v2`, 2026-10-07 (pal6_v2; машина делилась с другим агентом) |
 | Определение языка RU/EN (каскад, ~1300 фраз, 9 наборов) | 92.7 / 97.9 / 99.7 / 99.9 % на 0.5 / 1 / 2 / 3 с; счёт P50 18.5 / P95 70 мс | — | `soroka-bench lid …` → `lid_eval.py` | `plan.md` «Автоматический язык RU/EN», 2026-10-06 |
 | LID, русский с английскими терминами | 65 % на 1 с, 100 % на 2 с | — | то же, `tts_codeswitch_ru.jsonl` | то же |
@@ -183,7 +184,7 @@ batch: весь клип одним буфером, пресет `.longDictation
 | GigaAM v3 e2e_rnnt | pal6_v2 (6-бит LUT, корзины 5–30 с) + шаг decoder/joint fp16 + веса Swift-декодера | 169.4 + 3.2 + 3.2 МБ (`cells.json`, `plan.md` «Чистка моделей, этап 2») | FLEURS‑ru 4.44 / farfield 5.82 (полные наборы, Core ML) | ANE (энкодер), CPU (декодер) | диктовка, субтитры, звонки RU |
 | Parakeet Unified EN v3 | один ANE-ассет pal6: корзины 5/15/30 с + поток 560 мс; step fp16 | 576 МБ с шагом (`RESULTS_split.md` v3) | офлайн FLEURS‑en 4.13 / LS clean 1.56 / other 3.41; поток 6.12 / 2.26 / 4.15 | ANE, CPU (шаг) | диктовка, субтитры, звонки EN |
 | Nemotron 3 Diarization | very_low_pal6 (0.64 с) для живых меток и после звонка (решение пользователя 2026-10-07; до этого low_pal6, 1.04 с) | 79 МБ | DER YT‑RU 12.3 живые метки / 9.3 после звонка | ANE | спикеры |
-| Silero VAD v6 | fp32 explicit | 1.2 МБ | бенча точности нет; 0 ложной речи на шумах | CPU, 35 мкс на окно | паузы, нарезка |
+| Silero VAD v6.3 | fp32 explicit | 1.2 МБ | WER диктовки через конвейер (§1); 0 ложной речи на шумах (диктовка и звонки) | CPU, 35 мкс на окно | паузы, нарезка |
 | Smart Turn v3.2 | fp16 | 15 МБ | конец речи → сегмент P50 352 → 232 мс | ANE, 2.0 мс на вызов (модель + фронтенд) | конец фразы (по умолчанию выкл.) |
 | Определение языка | без модели: уверенность декодеров GigaAM и Parakeet + логистическая регрессия | 0 | 97.9 % на 1 с | — | субтитры, звонки |
 

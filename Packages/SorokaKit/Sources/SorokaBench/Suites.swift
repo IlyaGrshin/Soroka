@@ -207,6 +207,7 @@ enum DictationPerfSuite {
                 options.incremental = incremental
                 options.speculativeTail = !args.flag("no-speculative")
                 options.minPause = args.double("min-pause", default: options.minPause)
+                options.normalizeVADInput = args.int("vad-normalize", default: 1) != 0
                 options.turnDetection = turnDetector != nil
                 options.turnThreshold = Float(args.double("turn-threshold", default: Double(options.turnThreshold)))
                 options.turnCheckPause = args.double("turn-pause", default: options.turnCheckPause)
@@ -340,7 +341,8 @@ enum DictationPerfSuite {
                                    "streaming_partials": args.string("streaming-partials", default: "1"),
                                    "partial_hop": args.string("partial-hop", default: "0.32"),
                                    "lead_in": args.string("lead-in", default: "file"),
-                                   "drop_start_ms": args.string("drop-start-ms", default: "0")]
+                                   "drop_start_ms": args.string("drop-start-ms", default: "0"),
+                                   "vad_normalize": args.string("vad-normalize", default: "1")]
                               .merging(liveBench.labels) { a, _ in a },
                           hypotheses: hypotheses)
     }
