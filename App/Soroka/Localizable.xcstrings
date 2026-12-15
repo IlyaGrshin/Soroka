@@ -3847,6 +3847,67 @@
           }
         }
       }
+    },
+    "Хватает доступа «Обход защиты системы и приложений», «Мониторинг ввода» не нужен." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System & App Protection Override is enough, no Input Monitoring needed."
+          }
+        }
+      }
+    },
+    "Soroka нужен доступ к микрофону, чтобы слышать вас, и к другим приложениям, чтобы вставлять в них текст." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soroka needs access to the microphone to hear you, and to other apps to type text into them."
+          }
+        }
+      }
+    },
+    "Обход защиты системы и приложений" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System & App Protection Override"
+          }
+        }
+      }
+    },
+    "Нужен доступ «Обход защиты системы и приложений»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System & App Protection Override access needed"
+          }
+        }
+      }
+    },
+    "Чтобы вставлять текст туда, где стоит курсор. macOS предупредит о доступе ко всем данным, но звук и текст остаются на этом Mac." : {
+      "comment" : "Onboarding: why System & App Protection Override (macOS 27.3+)",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To insert text where the cursor is. macOS warns about access to all your data, but audio and text stay on this Mac."
+          }
+        }
+      }
+    },
+    "В **Системных настройках** нажмите **Обойти защиту системы**, **OK** у каждого пункта, затем **Разрешить обход защиты системы и приложений**." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In **System Settings**, click **Override System Protections**, **OK** on each item, then **Allow System & App Protection Override**."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

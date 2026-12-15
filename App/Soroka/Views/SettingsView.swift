@@ -168,7 +168,11 @@ struct SettingsView: View {
     /// The first permission dictation lacks (one row at the top; the others follow once it's granted).
     private var missingPermission: (title: LocalizedStringKey, allow: () -> Void)? {
         if !model.micGranted { return ("Нужен доступ к микрофону", { Task { await model.requestMicrophone() } }) }
-        if !model.accessibilityGranted { return ("Нужен Универсальный доступ", { model.requestAccessibility() }) }
+        if !model.accessibilityGranted {
+            let title: LocalizedStringKey = AccessibilityGrant.isProtectionOverride
+                ? "Нужен доступ «Обход защиты системы и приложений»" : "Нужен Универсальный доступ"
+            return (title, { model.requestAccessibility() })
+        }
         if model.dictationKey.needsInputMonitoring, !model.inputMonitoringGranted {
             return ("Нужен Мониторинг ввода", { model.requestInputMonitoring() })
         }

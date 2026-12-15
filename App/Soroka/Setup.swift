@@ -152,7 +152,12 @@ extension DictationKey: Identifiable {
     var detail: String {
         switch self {
         case .fn: String(localized: "Нужен доступ «Мониторинг ввода» и настройка клавиши 🌐.")
-        case .rightOption, .rightCommand: String(localized: "Хватает Универсального доступа, «Мониторинг ввода» не нужен.")
+        case .rightOption, .rightCommand:
+            if AccessibilityGrant.isProtectionOverride {
+                String(localized: "Хватает доступа «Обход защиты системы и приложений», «Мониторинг ввода» не нужен.")
+            } else {
+                String(localized: "Хватает Универсального доступа, «Мониторинг ввода» не нужен.")
+            }
         }
     }
 
@@ -260,6 +265,16 @@ enum SystemSettingsPane {
     }
 
     @MainActor func open() { NSWorkspace.shared.open(url) }
+}
+
+/// Where the Accessibility grant lives. macOS 27.3 renamed its list «Обход защиты системы и приложений» and puts two
+/// warning sheets in front of it; «Универсальный доступ» there is a new list only for designated assistive apps.
+/// `Privacy_Accessibility` still opens the renamed list.
+enum AccessibilityGrant {
+    static let isProtectionOverride: Bool = {
+        if #available(macOS 27.3, *) { return true }
+        return false
+    }()
 }
 
 /// Permission state read without prompting.

@@ -257,7 +257,10 @@ struct SetupSummary: View {
         var items: [String] = []
         if !model.micGranted { items.append(String(localized: "Микрофон")) }
         if model.dictationKey.needsInputMonitoring, !model.inputMonitoringGranted { items.append(String(localized: "Мониторинг ввода для Fn")) }
-        if !model.accessibilityGranted { items.append(String(localized: "Универсальный доступ")) }
+        if !model.accessibilityGranted {
+            items.append(AccessibilityGrant.isProtectionOverride
+                ? String(localized: "Обход защиты системы и приложений") : String(localized: "Универсальный доступ"))
+        }
         if !model.hasDictationModel { items.append(String(localized: "Модели не установлены")) }
         return items
     }

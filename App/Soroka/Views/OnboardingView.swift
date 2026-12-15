@@ -306,7 +306,11 @@ struct OnboardingPage<Content: View>: View {
         case .dictationKey:
             String(localized: "Удерживайте её, пока говорите. Изменить клавишу можно в настройках.")
         case .permissions:
-            String(localized: "Soroka нужен доступ к микрофону, чтобы слышать вас, и Универсальный доступ, чтобы вставлять текст в поля.")
+            if AccessibilityGrant.isProtectionOverride {
+                String(localized: "Soroka нужен доступ к микрофону, чтобы слышать вас, и к другим приложениям, чтобы вставлять в них текст.")
+            } else {
+                String(localized: "Soroka нужен доступ к микрофону, чтобы слышать вас, и Универсальный доступ, чтобы вставлять текст в поля.")
+            }
         case .metrics:
             String(localized: "Раз в день Soroka может отправлять обезличенные замеры скорости. Так мы узнаем, где её ускорить.")
         case .tryIt:
@@ -412,13 +416,28 @@ private struct PermissionsStep: View {
                 Text("Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Микрофон**.")
             }
             Divider()
-            PermissionRow(symbol: "accessibility.fill", title: "Универсальный доступ",
-                          reason: String(localized: "Чтобы вставлять текст туда, где стоит курсор.", comment: "Onboarding: why Accessibility"),
-                          granted: model.accessibilityGranted,
-                          asked: UserDefaults.standard.bool(forKey: SettingsKey.accessibilityRequested)) {
-                model.requestAccessibility()
-            } hint: {
-                Text("Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ**.")
+            if AccessibilityGrant.isProtectionOverride {
+                // macOS 27.3+: the grant sits behind two warning sheets; say what to press before they scare people off.
+                PermissionRow(symbol: "accessibility.fill", title: "Обход защиты системы и приложений",
+                              reason: String(
+                                  localized: "Чтобы вставлять текст туда, где стоит курсор. macOS предупредит о доступе ко всем данным, но звук и текст остаются на этом Mac.",
+                                  comment: "Onboarding: why System & App Protection Override (macOS 27.3+)"),
+                              granted: model.accessibilityGranted,
+                              asked: UserDefaults.standard.bool(forKey: SettingsKey.accessibilityRequested)) {
+                    model.requestAccessibility()
+                } hint: {
+                    // The row title names the pane and «Разрешить» opens it: only the buttons to press.
+                    Text("В **Системных настройках** нажмите **Обойти защиту системы**, **OK** у каждого пункта, затем **Разрешить обход защиты системы и приложений**.")
+                }
+            } else {
+                PermissionRow(symbol: "accessibility.fill", title: "Универсальный доступ",
+                              reason: String(localized: "Чтобы вставлять текст туда, где стоит курсор.", comment: "Onboarding: why Accessibility"),
+                              granted: model.accessibilityGranted,
+                              asked: UserDefaults.standard.bool(forKey: SettingsKey.accessibilityRequested)) {
+                    model.requestAccessibility()
+                } hint: {
+                    Text("Включите Soroka: **Системные настройки** → **Конфиденциальность и безопасность** → **Универсальный доступ**.")
+                }
             }
             if model.dictationKey.needsInputMonitoring {
                 Divider()
