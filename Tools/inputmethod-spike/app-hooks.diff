@@ -1,0 +1,130 @@
+diff --git a/App/Soroka/AppModel.swift b/App/Soroka/AppModel.swift
+index e5efe2e..53a918f 100644
+--- a/App/Soroka/AppModel.swift
++++ b/App/Soroka/AppModel.swift
+@@ -660,6 +660,7 @@ final class AppModel {
+             let events = try await pipeline.begin(trace: trace)
+             let inserter = inserter
+             let overlay = overlay
++            await InputMethodBridge.shared.begin() // developer experiment; nothing unless switched on
+             overlay.begin()
+             if settings.duckOutput { ducker.duck(microphone: mic.device) }
+             // Live insertion (Settings → Диктовка → «Вставлять текст во время речи»): stable words go into the
+@@ -681,6 +682,7 @@ final class AppModel {
+             }
+         } catch {
+             overlay.cancel()
++            InputMethodBridge.shared.end()
+             DevTools.shared.dictationCancelled()
+             PerfRecorder.shared.recordError(error, area: "dictation")
+             phase = .failed(error.localizedDescription)
+@@ -728,6 +730,7 @@ final class AppModel {
+             PerfRecorder.shared.recordError(error, area: "dictation")
+             lastText = String(localized: "Ошибка: \(error.localizedDescription)", comment: "Dictation status")
+         }
++        InputMethodBridge.shared.end()
+         phase = .ready
+         // Not awaited: the key loop stays free; a press meanwhile gets the «preparing» notice (`DictationKeyFlow`).
+         if restartPending { Task { await restartEngine() } }
+@@ -744,6 +747,7 @@ final class AppModel {
+             insertionTask?.cancel()
+         }
+         overlay.cancel()
++        InputMethodBridge.shared.end()
+         corrections.discard()
+         DevTools.shared.dictationCancelled()
+         insertionTask = nil
+diff --git a/App/Soroka/DevTools/DeveloperSettingsView.swift b/App/Soroka/DevTools/DeveloperSettingsView.swift
+index ed78e4d..e9a9e9a 100644
+--- a/App/Soroka/DevTools/DeveloperSettingsView.swift
++++ b/App/Soroka/DevTools/DeveloperSettingsView.swift
+@@ -77,6 +77,7 @@ struct DictationSettings: View {
+     @AppStorage(SettingsKey.dictationEngine) private var engine = SettingsKey.Default.dictationEngine
+     @AppStorage(SettingsKey.turnDetection) private var turnDetection = SettingsKey.Default.turnDetection
+     @AppStorage(SettingsKey.liveInsertion) private var liveInsertion = SettingsKey.Default.liveInsertion
++    @AppStorage(SettingsKey.inputMethodInsertion) private var inputMethodInsertion = false
+     @AppStorage(SettingsKey.turnThreshold) private var turnThreshold = SettingsKey.Default.turnThreshold
+     @AppStorage(SettingsKey.micKeepWarm) private var micKeepWarm = SettingsKey.Default.micKeepWarm
+     private let smartTurnInstalled = ModelLocator.smartTurn() != nil
+@@ -104,6 +105,8 @@ struct DictationSettings: View {
+ 
+             Section {
+                 Toggle("Вставлять текст во время речи" as String, isOn: $liveInsertion)
++                Toggle("Вставка через метод ввода (эксперимент)" as String, isOn: $inputMethodInsertion)
++                    .disabled(!InputMethodBridge.isInstalled && !inputMethodInsertion)
+                 LabeledContent("Вид у каретки" as String) {
+                     Button("Демо диктовки…" as String) { openWindow(id: "overlay-demo") }
+                 }
+@@ -111,6 +114,7 @@ struct DictationSettings: View {
+                 Text(verbatim: "Текст")
+             } footer: {
+                 Text(verbatim: "Устоявшиеся слова попадают в поле примерно через 0,5\u{00A0}с, не дожидаясь паузы. Итоговый текст не меняется. В приложениях без поддержки Универсального доступа (например, на Electron) текст вставляется реже и крупными кусками.")
++                Text(verbatim: "Метод ввода: на время диктовки раскладка переключается на прототип Soroka Spike (~/Library/Input Methods), он вставляет текст и сообщает каретку без «Обхода защиты системы и приложений».")
+             }
+ 
+             Section {
+diff --git a/App/Soroka/DictationField.swift b/App/Soroka/DictationField.swift
+index 6620607..fa9ba90 100644
+--- a/App/Soroka/DictationField.swift
++++ b/App/Soroka/DictationField.swift
+@@ -23,6 +23,11 @@ final class DictationField: InsertionField {
+             model.tryItText += text
+             return InsertionLanding(method: .inApp, at: .now())
+         }
++        let bridge = InputMethodBridge.shared
++        if bridge.isActive, await bridge.insert(text) {
++            // Developer experiment; counted as Accessibility so live pacing and metrics stay comparable.
++            return InsertionLanding(method: .accessibility, at: .now(), app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
++        }
+         let result = await inserter.insert(text)
+         return InsertionLanding(method: result.method == .pasteboard ? .pasteboard : .accessibility,
+                                 at: result.completedAt, app: result.bundleID)
+@@ -34,16 +39,19 @@ final class DictationField: InsertionField {
+             model.tryItText = String(model.tryItText.dropLast(old.count)) + new
+             return true
+         }
++        if InputMethodBridge.shared.isActive { return await InputMethodBridge.shared.replaceBeforeCaret(old, with: new) }
+         return inserter.replaceBeforeCaret(old, with: new)
+     }
+ 
+     func precedingText() -> String? {
+         if insertsInApp, let model { return String(model.tryItText.suffix(64)) }
++        if InputMethodBridge.shared.isActive { return InputMethodBridge.shared.precedingText }
+         return inserter.precedingText()
+     }
+ 
+     func frontmost() -> (app: String?, usesPasteboard: Bool) {
+-        (NSWorkspace.shared.frontmostApplication?.bundleIdentifier, inserter.frontmostUsesPasteboard())
++        let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
++        return (app, !InputMethodBridge.shared.isActive && inserter.frontmostUsesPasteboard())
+     }
+ }
+ 
+diff --git a/App/Soroka/Setup.swift b/App/Soroka/Setup.swift
+index 03c34b6..13544dd 100644
+--- a/App/Soroka/Setup.swift
++++ b/App/Soroka/Setup.swift
+@@ -9,6 +9,8 @@ enum SettingsKey {
+     static let dictationEngine = "dictationEngine"
+     /// Insert stable words while the user is still speaking (default on; off: each phrase goes in at its pause).
+     static let liveInsertion = "liveInsertion"
++    /// Soroka Dev experiment: insert through the prototype input method instead of Accessibility (`InputMethodBridge`).
++    static let inputMethodInsertion = "inputMethodInsertion"
+     static let turnDetection = "turnDetection"
+     static let turnThreshold = "turnThreshold"
+     /// End of phrase also from the hypothesis text (. ? ! / comma, «и», «на»…), fused with Smart Turn. Off by default.
+diff --git a/App/Soroka/Views/CaretOverlay/CaretOverlay.swift b/App/Soroka/Views/CaretOverlay/CaretOverlay.swift
+index dbee576..3bd9e9c 100644
+--- a/App/Soroka/Views/CaretOverlay/CaretOverlay.swift
++++ b/App/Soroka/Views/CaretOverlay/CaretOverlay.swift
+@@ -328,7 +328,9 @@ final class CaretOverlay {
+     }()
+ 
+     private nonisolated static func locate(_ options: CaretLocator.Options) async -> CaretLocation? {
+-        await Task.detached(priority: .userInitiated) { CaretLocator.shared.locate(options) }.value
++        // Developer experiment: the input method knows the caret without Accessibility.
++        if let found = await InputMethodBridge.shared.locate() { return found }
++        return await Task.detached(priority: .userInitiated) { CaretLocator.shared.locate(options) }.value
+     }
+ }
+ 
