@@ -88,7 +88,7 @@ cd Soroka
 xcodegen generate
 xcodebuild -project Soroka.xcodeproj -target Soroka -configuration Debug ARCHS=arm64 \
   SYMROOT="$PWD/build.noindex" OBJROOT="$PWD/build.noindex/obj" \
-  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO build
 ```
 
 The result is `build.noindex/Debug/Soroka Dev.app`. It is signed for this Mac only, so macOS forgets the permissions you

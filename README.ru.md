@@ -87,7 +87,7 @@ cd Soroka
 xcodegen generate
 xcodebuild -project Soroka.xcodeproj -target Soroka -configuration Debug ARCHS=arm64 \
   SYMROOT="$PWD/build.noindex" OBJROOT="$PWD/build.noindex/obj" \
-  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= ENABLE_HARDENED_RUNTIME=NO build
 ```
 
 Получится `build.noindex/Debug/Soroka Dev.app`. Подпись действует только на этом Mac, поэтому после каждой пересборки
