@@ -6,17 +6,17 @@
 /// (`LiveInsertionStep.correct`) is translated to what is really before the caret (`correct`).
 public struct FinalPeriodHold: Sendable, Equatable {
     public let enabled: Bool
-    /// A period that belongs at the end of the field's text but was not inserted.
-    public private(set) var holding = false
+    /// The period (of the text's script: «.», «。», «।») that belongs at the end of the field's text but was not inserted.
+    private var held: Character?
+    public var holding: Bool { held != nil }
 
     public init(enabled: Bool) { self.enabled = enabled }
 
     /// What to insert for `text`: the held period first, `text` without its own final period (held now).
     public mutating func insert(_ text: String) -> String {
         guard enabled, !text.isEmpty else { return text }
-        var out = holding ? "." + text : text
-        holding = Self.endsWithPeriod(out)
-        if holding { out.removeLast() }
+        var out = held.map { String($0) + text } ?? text
+        held = Self.endsWithPeriod(out) ? out.removeLast() : nil
         return out
     }
 
@@ -26,17 +26,21 @@ public struct FinalPeriodHold: Sendable, Equatable {
         guard enabled else { return (inserted, final) }
         var inField = inserted
         if holding, Self.endsWithPeriod(inField) { inField.removeLast() }
-        holding = false
+        held = nil
         return (inField, insert(final))
     }
 
     /// The key is up: a held period was the last one and stays out.
-    public mutating func finish() { holding = false }
+    public mutating func finish() { held = nil }
+
+    private static let periods: Set<Character> = ["。", "۔", "।", "။", "។", "።", "։"]
 
     /// A sentence period, not «...» (an ellipsis is meant). An abbreviation at the very end («и т.д.») loses its last
     /// point like a sentence.
     static func endsWithPeriod(_ text: String) -> Bool {
-        guard text.last == "." else { return false }
+        guard let last = text.last else { return false }
+        if periods.contains(last) { return true }
+        guard last == "." else { return false }
         return !text.dropLast().hasSuffix(".")
     }
 }

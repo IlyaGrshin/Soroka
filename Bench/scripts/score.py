@@ -10,7 +10,7 @@ from pathlib import Path
 
 import jiwer
 
-from textnorm import normalize, punct_tokens
+from textnorm import normalize, punct_tokens, UNSPACED
 
 
 def punct_f1(refs: list[str], hyps: list[str]) -> float | None:
@@ -58,6 +58,8 @@ def score(records: list[dict]) -> dict:
         "rtfx": round(audio / compute, 1) if compute else None,
         "mean_compute_ms": round(1000 * compute / max(len(records), 1), 1),
     }
+    if all(r.get("lang") in UNSPACED for r in records):
+        out["wer"] = None  # no words to count
     if any(punct_refs):
         pairs = [(p, r["hyp"]) for p, r in zip(punct_refs, records) if p]
         f1 = punct_f1([p for p, _ in pairs], [h for _, h in pairs])
@@ -84,7 +86,7 @@ def main(run: Path) -> None:
     o = result["overall"]
     print(f"{result.get('engine')}: WER {o['wer']}  CER {o['cer']}  punctF1 {o.get('punct_f1')}  RTFx {o['rtfx']}  n={o['n']}")
     for d, s in result["by_domain"].items():
-        print(f"  {d:<20} WER {s['wer']:>6}  CER {s['cer']:>6}  n={s['n']}")
+        print(f"  {d:<20} WER {s['wer'] or '—':>6}  CER {s['cer'] or '—':>6}  n={s['n']}")
 
 
 if __name__ == "__main__":

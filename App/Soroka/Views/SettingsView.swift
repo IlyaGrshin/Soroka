@@ -278,6 +278,18 @@ private struct SettingsDivider: View {
 private struct SettingsLanguages: View {
     @Environment(AppModel.self) private var model
     var delivery = ModelDelivery.shared
+    @State private var adding = false
+
+    /// Ticked and suggested languages, and one with a downloaded model that nothing ticked uses (its row deletes it).
+    private var rows: [ModelDelivery.LanguageChoice] {
+        let choices = delivery.languageChoices
+        let used = Set(choices.filter { delivery.selection.contains($0.id) }.map(\.pack.id))
+        let suggested = Set(LanguageNames.suggestions.suggested.map(\.rawValue))
+        return LanguageNames.ordered(choices.filter {
+            delivery.selection.contains($0.id) || suggested.contains(ModelDelivery.language(of: $0.id))
+                || !used.contains($0.pack.id) && delivery.isInstalled($0.pack.id) && !delivery.isDevelopmentInstall($0.pack.id)
+        })
+    }
 
     var body: some View {
         // The list lives in files and defaults: `installed` and `selection` are read so that it follows them.
@@ -288,16 +300,35 @@ private struct SettingsLanguages: View {
                 Picker("Язык диктовки", selection: $model.dictationLanguageChoice) {
                     Text("Автоматически").tag(Language?.none)
                     Divider()
-                    ForEach(languages, id: \.self) { Text(verbatim: LanguageTilesSection.endonym($0.rawValue)).tag(Optional($0)) }
+                    ForEach(languages, id: \.self) { Text(verbatim: LanguageNames.endonym($0.rawValue)).tag(Optional($0)) }
                 }
                 .labelsHidden()
                 .fixedSize()
             }
             SettingsDivider()
         }
-        ForEach(Array(delivery.languageChoices.enumerated()), id: \.element.id) { index, choice in
-            if index > 0 { SettingsDivider() }
+        ForEach(rows) { choice in
             SettingsLanguageRow(choice: choice, delivery: delivery)
+            SettingsDivider()
+        }
+        SettingsRow("Другие языки") {
+            Button("Добавить язык…") { adding = true }
+                .glassButtonStyle(prominent: false)
+                .sheet(isPresented: $adding) {
+                    VStack(spacing: 0) {
+                        LanguageList(delivery: delivery, height: 420) {
+                            LanguageTilesSection.startIfNeeded(delivery)
+                            model.dictationLanguagesChanged()
+                        }
+                        Divider()
+                        HStack {
+                            Spacer()
+                            Button("Готово") { adding = false }.keyboardShortcut(.defaultAction)
+                        }
+                        .padding(12)
+                    }
+                    .frame(width: 400)
+                }
         }
         .task { await delivery.refresh() }
     }
@@ -316,7 +347,8 @@ private struct SettingsLanguageRow: View {
     var body: some View {
         let pack = choice.pack
         let removable = delivery.canRemove(pack.id)
-        ChoiceCell(leading: LanguageTilesSection.flag(choice.id), title: LanguageTilesSection.endonym(choice.id),
+        ChoiceCell(leading: LanguageNames.flag(choice.id), title: LanguageNames.endonym(choice.id),
+                   secondary: LanguageNames.translated(choice.id),
                    subtitle: LanguageTilesSection.quality(choice, delivery),
                    selected: delivery.selection.contains(choice.id)) {
             delivery.toggle(choice)

@@ -30,7 +30,39 @@ _hesitation_re = re.compile(r"(?<![\w-])(?:э+(?:-э+)*|а-а+(?:-а+)*|а{2,}|�
                             re.IGNORECASE)
 
 
+# Languages scored before 2026-12-29 keep `normalize`'s first path, so their numbers stay comparable.
+FIRST_LANGUAGES = {None, "ru", "en", "uk", "de", "fr", "es", "it", "pt"}
+# Written without spaces between words: scored per character (CER), spaces ignored.
+UNSPACED = {"zh", "zh-Hans", "zh-Hant", "yue", "ja", "th", "lo", "km", "my"}
+
+
+# FLEURS writes Serbian now in Cyrillic, now in Latin: both sides are compared in Latin.
+_SERBIAN = dict(zip("абвгдђежзијклљмнњопрстћуфхцчџш", ["a", "b", "v", "g", "d", "đ", "e", "ž", "z", "i", "j", "k", "l", "lj", "m",
+                "n", "nj", "o", "p", "r", "s", "t", "ć", "u", "f", "h", "c", "č", "dž", "š"]))
+
+
+def normalize_any_script(text: str, lang: str) -> str:
+    """Case, punctuation and symbols, whitespace. Combining marks stay: they are vowels in Indic, Thai, Khmer and
+    Burmese; only Arabic and Hebrew vowel points go, which are optional in writing."""
+    text = unicodedata.normalize("NFKC", text or "").lower()
+    if lang in ("sr", "sr-Latn"):
+        text = "".join(_SERBIAN.get(ch, ch) for ch in text)
+    out = []
+    for ch in text:
+        kind = unicodedata.category(ch)
+        if kind == "Cf" or (kind == "Mn" and (0x0591 <= ord(ch) <= 0x05C7 or 0x0610 <= ord(ch) <= 0x0670)):
+            continue
+        if ch in "'’ʻʼ‘`":  # Uzbek oʻ, Ukrainian-style apostrophes: one form
+            out.append("'")
+        else:
+            out.append(" " if kind[0] in "PSZC" else ch)
+    text = re.sub(r"(?<!\w)'|'(?!\w)", " ", "".join(out))
+    return "".join(text.split()) if lang in UNSPACED else _space_re.sub(" ", text).strip()
+
+
 def normalize(text: str, lang: str | None = None) -> str:
+    if lang not in FIRST_LANGUAGES:
+        return normalize_any_script(text, lang)
     text = unicodedata.normalize("NFC", text or "")
     text = _hesitation_re.sub(" ", text)
     # Hyphenated compounds ("Премьер-лиги", "экспресс-заезда") compare equal to spaced forms.

@@ -50,7 +50,8 @@ public final class TinyASREngine: ASREngine, @unchecked Sendable {
         PerfRecorder.shared.record("asr.segment_ms[\(descriptor.variantKey)]", elapsed)
         DevProbe.asrCompute(encoderMs: elapsed, decoderMs: 0)
         if elapsed > 0 { PerfRecorder.shared.record("asr.rtfx[\(descriptor.variantKey)]", duration * 1000 / elapsed) }
-        return Transcription(text: Self.text(words), language: language, audioDuration: duration)
+        let text = Self.text(words)
+        return Transcription(text: self.language == .uz ? UzbekLatin.official(text) : text, language: language, audioDuration: duration)
     }
 
     // MARK: Library calls (on `queue`)
@@ -79,7 +80,7 @@ public final class TinyASREngine: ASREngine, @unchecked Sendable {
     private func decode(_ samples: [Float]) throws -> [Word] {
         guard let models else { throw SorokaError.invalidModel("TinyASREngine.prepare() not called") }
         var error = [CChar](repeating: 0, count: 512)
-        guard let file = tinyasr_file_new(models, language.rawValue, 0, &error, error.count) else {
+        guard let file = tinyasr_file_new(models, language.tinyASRCode, 0, &error, error.count) else {
             throw SorokaError.invalidModel("\(modelURL.lastPathComponent): \(Self.message(error))")
         }
         defer { tinyasr_file_free(file) }

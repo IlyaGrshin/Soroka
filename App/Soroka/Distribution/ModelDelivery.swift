@@ -152,8 +152,7 @@ final class ModelDelivery {
             selection = Set(saved)
         } else {
             let present = ModelLocator.installedLanguages
-            let english = Locale.preferredLanguages.first?.hasPrefix("en") == true
-            selection = present.isEmpty ? (english ? ["ru", "en"] : ["ru"]) : present
+            selection = present.isEmpty ? Set(LanguageNames.suggestions.preselected.map(\.rawValue)) : present
         }
     }
 

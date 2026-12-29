@@ -1,6 +1,66 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Найти язык" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find a language"
+          }
+        }
+      }
+    },
+    "Такого языка пока нет" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No such language yet"
+          }
+        }
+      }
+    },
+    "Чаще ошибается" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Makes more mistakes"
+          }
+        }
+      }
+    },
+    "Другие языки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other languages"
+          }
+        }
+      }
+    },
+    "Добавить язык…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Language\u2026"
+          }
+        }
+      }
+    },
+    "Курдский (курманджи)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurdish (Kurmanji)"
+          }
+        }
+      }
+    },
     "Лицензии" : {
       "localizations" : {
         "en" : {
@@ -954,12 +1014,12 @@
         }
       }
     },
-    "Всё установлено" : {
+    "Выбранные языки установлены" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Everything is installed"
+            "value" : "Selected languages are installed"
           }
         }
       }

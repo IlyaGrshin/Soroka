@@ -265,8 +265,10 @@ struct OnboardingPage<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             // the header (picture, title, body) is centered; the step's controls stay leading.
             VStack(spacing: 0) {
-                picture
-                    .frame(width: OnboardingLayout.column, height: OnboardingLayout.pictureHeight, alignment: .top)
+                if step != .languages { // its long list needs the room
+                    picture
+                        .frame(width: OnboardingLayout.column, height: OnboardingLayout.pictureHeight, alignment: .top)
+                }
                 Text(step.title)
                     .font(.system(size: 17, weight: .heavy)) // heavier over the sky
                     .padding(.top, OnboardingLayout.titleGap)

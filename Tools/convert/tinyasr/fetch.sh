@@ -7,9 +7,17 @@ REVISION=0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239
 HERE=${0:A:h}
 OUT=$HERE/out
 mkdir -p $OUT
-for file in en-ru-uk.tzf fr-de.tzf en-es-it-pt.tzf silero_vad.onnx; do
-  [[ -s $OUT/$file ]] && continue
-  curl -fsSL "https://huggingface.co/TelegramMessenger/TinyASR/resolve/$REVISION/models/$file.gz" | gunzip > $OUT/$file.part
-  mv $OUT/$file.part $OUT/$file
+# Four downloads at a time; a finished file is kept.
+fetch() {
+  [[ -s $OUT/$1 ]] && return
+  curl -fsSL --retry 5 --retry-all-errors --speed-limit 20000 --speed-time 15 -C - -o $OUT/$1.gz.part \
+    "https://huggingface.co/TelegramMessenger/TinyASR/resolve/$REVISION/models/$1.gz"
+  gunzip -c $OUT/$1.gz.part > $OUT/$1.part && mv $OUT/$1.part $OUT/$1 && command rm -f $OUT/$1.gz.part
+}
+files=(silero_vad.onnx {am,ar,be,bg-sr-hr-bs-sl-mk,bn,el,en-es-it-pt,en-km,en-ru-uk,fa,fr-de,gu-bn-pa-si-or-as,he,hi-mr-ur,hu-fi-et,id-ms,ja,ka-hy,kk-ky,ko,ku,lt-lv,mn,my,nl-sv-no-da-is-af,pl-cs-sk,ro-sq,ta-te-kn-ml,tg,th-lo,tk,tr-az,tt-ba,uz,vi,yue,zh}.tzf)
+while (( $#files )); do
+  for file in $files[1,4]; do fetch $file & done
+  wait
+  files=($files[5,-1])
 done
 (cd $OUT && shasum -a 256 -c $HERE/sha256.txt)

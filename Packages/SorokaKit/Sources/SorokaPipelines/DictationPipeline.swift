@@ -153,7 +153,7 @@ public struct DictationPartial: Sendable, Equatable {
         self.evidence = evidence
     }
 
-    public var text: String { stable.isEmpty ? volatile : volatile.isEmpty ? stable : stable + " " + volatile }
+    public var text: String { TextSpacing.join(stable, volatile) }
     public var isEmpty: Bool { stable.isEmpty && volatile.isEmpty }
 }
 
@@ -323,7 +323,7 @@ public actor DictationPipeline {
         flushSegments()
         segmentContinuation?.finish()
 
-        let raw = results.map(\.text).filter { !$0.isEmpty }.joined(separator: " ")
+        let raw = results.map(\.text).reduce("", TextSpacing.join)
         let text = postProcess(raw)
         trace.mark(.postProcessed)
         DevProbe.mark(.postProcessed)

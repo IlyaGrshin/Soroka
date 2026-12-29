@@ -33,7 +33,13 @@ public enum RouteTask: String, Sendable, Codable, CaseIterable, Hashable {
 /// with `auto` resolves to the default language (RU, then EN) — language ID itself picks per speaker between the
 /// RU and EN routes (`SorokaInference.CallRecognizers`).
 public enum RouteLanguage: String, Sendable, Codable, CaseIterable, Hashable {
-    case ru, en, uk, de, fr, es, it, pt, auto
+    case auto
+    // `Language`, case by case (`RouterTests` compares them).
+    case ru, en, uk, de, fr, es, it, pt
+    case af, am, ar, `as`, az, ba, be, bg, bn, bs, ckb, cs, da, el, et, fa, fi, gu, he, hi, hr, hu, hy, id, `is`, ja
+    case ka, kk, km, kn, ko, ku, ky, lo, lt, lv, mk, ml, mn, mr, ms, my, nb, nl, nn, or, pa, pl, ro, si, sk, sl, sq
+    case sr, srLatn = "sr-Latn", sv, ta, te, tg, th, tk, tr, tt, ur, uz, uzCyrl = "uz-Cyrl", vi, yue
+    case zhHans = "zh-Hans", zhHant = "zh-Hant"
 
     public init(_ language: Language?) {
         self = language.flatMap { Self(rawValue: $0.rawValue) } ?? .auto

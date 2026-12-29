@@ -11,7 +11,7 @@ Inputs:
 Per cell (task, language) and condition (normal | lowPower | hot | lowMemory):
   1. best[set] = lowest error among the cell's candidates on each test set;
   2. a candidate qualifies if it was measured on at least one of the cell's sets and is within δ of best[set] on
-     every set it was measured on (WER δ = 0.5 pp, DER δ = 1 pp);
+     every set it was measured on (WER and CER δ = 0.5 pp, DER δ = 1 pp);
   3. objective "latency" (normal, lowPower, hot): lowest mean P95 latency / compute cost; latencies within
      `latencyTie` (10%) of the fastest are a tie, broken by size. Objective "size" (lowMemory): smallest, then fastest;
   4. a pin in cells.json overrides the pick (the rule's pick and the reason stay in the evidence);
@@ -54,8 +54,8 @@ def load_runs(results: Path) -> list[dict]:
         labels = p.get("labels", {})
         label = s.get("engine") or labels.get("engine")
         manifest = labels.get("manifest")
-        wer = s.get("overall", {}).get("wer")
-        if not label or not manifest or wer is None:
+        wer, cer = (s.get("overall", {}).get(k) for k in ("wer", "cer"))  # no WER for scripts without spaces
+        if not label or not manifest or (wer is None and cer is None):
             continue
         metrics = p.get("metrics", {})
         key = f"asr.segment_ms[{label}]" if suite == "asr" else next((k for k in metrics if k.startswith("live.hop_ms")), None)
@@ -63,7 +63,7 @@ def load_runs(results: Path) -> list[dict]:
         runs.append({
             "run": str(run.relative_to(results)), "name": run.name, "suite": suite, "engine": label,
             "sizeBytes": int(s.get("size_bytes") or labels.get("size_bytes") or 0),
-            "set": Path(manifest).stem, "wer": wer, "latency": latency,
+            "set": Path(manifest).stem, "wer": wer, "cer": cer, "latency": latency,
         })
     return runs
 
@@ -92,17 +92,17 @@ def measure(cell: dict, cand: dict, cfg: dict, runs: list[dict]) -> dict[str, di
     metric, kind, sets = cell.get("metric"), cell.get("latency"), cell.get("sets", [])
     params = cand.get("parameters", {})
     out: dict[str, dict] = {}
-    if metric == "wer":
+    if metric in ("wer", "cer"):
         suite = "asr" if kind == "asr" else "asr-stream"
         matchers = cand.get("bench") or cfg["models"][cand["model"]].get("bench", [])
         for run in sorted(runs, key=lambda r: r["name"]):
-            if run["suite"] != suite or run["set"] not in sets or not any(matches(m, run, params) for m in matchers):
+            if run[metric] is None or run["suite"] != suite or run["set"] not in sets or not any(matches(m, run, params) for m in matchers):
                 continue
             latency = run["latency"]
             if kind == "stream" and latency is not None:
                 hop = float(params["hop"]) if "hop" in params else cell.get("hopSeconds", {}).get(params.get("latency"))
                 latency = round(latency / hop, 1) if hop else None
-            out[run["set"]] = {"value": run["wer"], "latency": latency, "run": run["run"]}  # newest wins
+            out[run["set"]] = {"value": run[metric], "latency": latency, "run": run["run"]}  # newest wins
     for m in cfg.get("measurements", []):
         if m["model"] != cand["model"] or m["set"] not in sets or m["set"] in out:
             continue

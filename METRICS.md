@@ -130,6 +130,74 @@ Silero VAD, Smart Turn, Nemotron very_low_pal6, Parakeet Unified EN v3: `<имя
 | FLEURS-it | en-es-it-pt | 5.56 / 1.57 | 66.9 |
 | FLEURS-pt | en-es-it-pt | 7.39 / 3.17 | 78.8 |
 
+Остальные языки: `Bench/results/tinyasr_langs_1229`, 2026-12-29, первые 100 фраз теста FLEURS (`fleurs_<код>_head_100`).
+У языков без пробелов между словами только CER; у сербского обе стороны сравниваются латиницей. Узбекский: после перевода
+в официальный алфавит (`UzbekLatin`). Нет записей и замера: ba, ku, nn, si, sq, tk, tt, uz-Cyrl, zh-Hant.
+
+| Язык | Файл | WER / CER |
+|---|---|---|
+| af | nl-sv-no-da-is-af | 18.07 / 7.38 |
+| am | am | 17.24 / 5.12 |
+| ar | ar | 4.65 / 1.73 |
+| as | gu-bn-pa-si-or-as | 20.31 / 5.62 |
+| az | tr-az | 9.37 / 2.53 |
+| be | be | 12.29 / 5.45 |
+| bg | bg-sr-hr-bs-sl-mk | 8.73 / 2.76 |
+| bn | bn | 13.38 / 3.87 |
+| bs | bg-sr-hr-bs-sl-mk | 8.26 / 2.24 |
+| ckb | ku | 31.63 / 8.32 |
+| cs | pl-cs-sk | 8.87 / 2.88 |
+| da | nl-sv-no-da-is-af | 14.97 / 6.04 |
+| el | el | 11.15 / 5.3 |
+| et | hu-fi-et | 9.83 / 1.97 |
+| fa | fa | 10.26 / 3.22 |
+| fi | hu-fi-et | 8.79 / 2.46 |
+| gu | gu-bn-pa-si-or-as | 18.71 / 5.03 |
+| he | he | 19.1 / 8.88 |
+| hi | hi-mr-ur | 10.61 / 5.56 |
+| hr | bg-sr-hr-bs-sl-mk | 7.35 / 2.1 |
+| hu | hu-fi-et | 13.46 / 3.73 |
+| hy | ka-hy | 8.01 / 1.99 |
+| id | id-ms | 5.4 / 1.83 |
+| is (46 фраз) | nl-sv-no-da-is-af | 10.94 / 4.34 |
+| ja | ja | — / 7.11 |
+| ka | ka-hy | 12.49 / 3.07 |
+| kk | kk-ky | 8.15 / 1.93 |
+| km | en-km | — / 8.63 |
+| kn | ta-te-kn-ml | 16.55 / 4.33 |
+| ko | ko | 13.91 / 5.03 |
+| ky | kk-ky | 10.21 / 3.31 |
+| lo | th-lo | — / 11.34 |
+| lt | lt-lv | 11.52 / 6.49 |
+| lv | lt-lv | 6.96 / 2.07 |
+| mk | bg-sr-hr-bs-sl-mk | 6.26 / 2.01 |
+| ml | ta-te-kn-ml | 19.77 / 5.37 |
+| mn | mn | 13.82 / 5.57 |
+| mr | hi-mr-ur | 20.97 / 9.07 |
+| ms | id-ms | 7.71 / 2.35 |
+| my | my | — / 6.8 |
+| nb | nl-sv-no-da-is-af | 10.29 / 4.64 |
+| nl | nl-sv-no-da-is-af | 11.8 / 3.47 |
+| or | gu-bn-pa-si-or-as | 21.74 / 5.28 |
+| pa | gu-bn-pa-si-or-as | 17.74 / 6.87 |
+| pl | pl-cs-sk | 7.94 / 2.67 |
+| ro | ro-sq | 11.21 / 3.62 |
+| sk | pl-cs-sk | 5.17 / 1.87 |
+| sl | bg-sr-hr-bs-sl-mk | 12.58 / 5.46 |
+| sr | bg-sr-hr-bs-sl-mk | 6.11 / 2.39 |
+| sr-Latn | bg-sr-hr-bs-sl-mk | 6.11 / 2.46 |
+| sv | nl-sv-no-da-is-af | 14.21 / 4.12 |
+| ta | ta-te-kn-ml | 28.17 / 10.46 |
+| te | ta-te-kn-ml | 20.34 / 5.09 |
+| tg | tg | 12.2 / 5.12 |
+| th | th-lo | — / 10.23 |
+| tr | tr-az | 6.08 / 1.48 |
+| ur | hi-mr-ur | 14.81 / 5.31 |
+| uz | uz | 10.51 / 2.68 |
+| vi | vi | 6.12 / 3.25 |
+| yue | yue | — / 11.61 |
+| zh-Hans | zh | — / 8.99 |
+
 | Метрика | Сейчас | Источник, дата |
 |---|---|---|
 | Распознавание фразы, FLEURS-en 100 (`asr.segment_ms`) | P50 51.5 / P95 115.4 мс | `latency_en`, 2026-12-29 |

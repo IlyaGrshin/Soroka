@@ -207,4 +207,8 @@ import SorokaCore
         #expect(nothing.route(task: .endOfTurn)?.choice.engine == "pause")
         #expect(nothing.route(task: .dictation, language: .ru) == nil)
     }
+
+    @Test func everyLanguageHasARouteLanguage() {
+        #expect(Set(Language.allCases.map(\.rawValue)) == Set(RouteLanguage.allCases.map(\.rawValue)).subtracting(["auto"]))
+    }
 }

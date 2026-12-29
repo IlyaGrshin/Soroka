@@ -92,6 +92,8 @@ extension EnvironmentValues {
 struct ChoiceCell<Detail: View>: View {
     var leading: String?
     let title: String
+    /// Grey, on the title's line.
+    var secondary: String?
     var subtitle: String?
     let selected: Bool
     let action: () -> Void
@@ -104,7 +106,11 @@ struct ChoiceCell<Detail: View>: View {
             HStack(spacing: 8) {
                 if let leading { Text(verbatim: leading).font(.system(size: 15)) }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(OnboardingFont.text)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(title).font(OnboardingFont.text)
+                        if let secondary { Text(secondary).font(OnboardingFont.detail).onboardingSecondary() }
+                    }
+                    .lineLimit(1)
                     if let subtitle { Text(subtitle).font(OnboardingFont.detail).onboardingSecondary() }
                 }
                 Spacer(minLength: 8)
@@ -137,8 +143,8 @@ struct ChoiceCell<Detail: View>: View {
 }
 
 extension ChoiceCell where Detail == EmptyView {
-    init(leading: String? = nil, title: String, subtitle: String? = nil, selected: Bool, action: @escaping () -> Void) {
-        self.init(leading: leading, title: title, subtitle: subtitle, selected: selected, action: action) { EmptyView() }
+    init(leading: String? = nil, title: String, secondary: String? = nil, subtitle: String? = nil, selected: Bool, action: @escaping () -> Void) {
+        self.init(leading: leading, title: title, secondary: secondary, subtitle: subtitle, selected: selected, action: action) { EmptyView() }
     }
 }
 

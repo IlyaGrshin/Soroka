@@ -1,3 +1,5 @@
+import SorokaCore
+
 /// How dictated text is written (Settings → Диктовка): punctuation and sentence capitalization, applied by
 /// `InsertionFormatter` to every piece of a segment, so live insertion and the final text agree.
 ///
@@ -111,6 +113,11 @@ public struct TextStyle: Sendable, Equatable {
             return chars[i] == ":" && isWord(i - 1) && i + 1 < chars.count && chars[i + 1] == "/"
         }
         for (i, ch) in chars.enumerated() {
+            if marks.contains(ch), TextSpacing.isUnspaced(ch) {
+                // «你好，世界» → «你好 世界»: a space where the mark was, not at the start.
+                if !out.isEmpty, out.last != " ", out.last != "\n" { out.append(" ") }
+                continue
+            }
             if marks.contains(ch), !isPartOfToken(i) { continue }
             // Spaces collapse; none before a line break or at the start of a line.
             if ch == " " || ch == "\t" {
@@ -126,7 +133,8 @@ public struct TextStyle: Sendable, Equatable {
     }
 
     /// Marks dropped with punctuation off (kept inside a token, see `strippingPunctuation`).
-    static let marks: Set<Character> = [".", ",", "!", "?", ";", ":", "…", "¡", "¿", "-", "–", "—"]
+    static let marks: Set<Character> = TextSpacing.sentenceEnds.union(
+        ["…", ",", ";", ":", "¡", "¿", "-", "–", "—", "、", "，", "；", "：", "،", "؛", "၊", "፣", "፤"])
 
     /// The word without the punctuation around it: «(Москва),» → «Москва».
     static func core<S: StringProtocol>(_ word: S) -> Substring {

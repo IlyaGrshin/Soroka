@@ -156,13 +156,14 @@ import Testing
 
     @Test func bundledCatalogDeclaresCoreMLOrTinyASRFiles() throws {
         let catalog = try PackCatalog.bundled()
-        #expect(catalog.packs.map(\.id) == ["core", "ru", "en", "tiny-en-uk", "tiny-de-fr", "tiny-es-it-pt"])
+        let first = ["tiny-en-uk", "tiny-de-fr", "tiny-es-it-pt"] // shipped in 0.2.15, the other languages later
+        #expect(catalog.packs.map(\.id).starts(with: ["core", "ru", "en"] + first))
         for pack in catalog.packs {
             let tiny = pack.id.hasPrefix("tiny-")
             #expect(pack.files.contains { $0.hasSuffix(tiny ? ".tzf" : ".mlmodelc") }, "\(pack.id)")
             #expect(!pack.files.contains { $0.contains(".aimodel") }, "\(pack.id)")
             // Only apps with the Core ML runtime and step sessions (TinyASR: with its library) can use them.
-            #expect(pack.minAppVersion == (tiny ? "0.2.15" : "0.2.1"), "\(pack.id)")
+            #expect(pack.minAppVersion == (first.contains(pack.id) ? "0.2.15" : tiny ? "0.2.16" : "0.2.1"), "\(pack.id)")
         }
     }
 }

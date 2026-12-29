@@ -3,6 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 @testable import SorokaDelivery
+import SorokaCore
 import SorokaNest
 
 // MARK: - Mock host
@@ -264,7 +265,9 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
         #expect(catalog.packIDs(for: ["ru", "en.compact"]) == ["core", "ru", "tiny-en-uk"])
         #expect(catalog.packIDs(for: ["ru.compact"]) == ["core", "tiny-en-uk"])
         #expect(catalog.packIDs(for: ["de"]) == ["core", "tiny-de-fr"])
-        #expect(catalog.languages == ["ru", "en", "ru.compact", "en.compact", "uk", "de", "fr", "es", "it", "pt"])
+        #expect(catalog.packIDs(for: ["sr-Latn", "zh-Hant"]) == ["core", "tiny-bg-sr-hr-bs-sl-mk", "tiny-zh"])
+        // Every language has exactly one pack, plus the small Russian and English models.
+        #expect(catalog.languages.sorted() == (Language.allCases.map(\.rawValue) + ["ru.compact", "en.compact"]).sorted())
     }
 
     @Test func catalogGlobs() throws {

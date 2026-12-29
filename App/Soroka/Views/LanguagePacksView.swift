@@ -1,3 +1,4 @@
+import SorokaCore
 import SorokaDelivery
 import SwiftUI
 
@@ -91,7 +92,7 @@ struct LanguagePacksSection: View {
             if delivery.selection.isEmpty {
                 Text(verbatim: "Выберите хотя бы один язык").foregroundStyle(.secondary)
             } else if let plan, plan.isEmpty, delivery.activity == .idle {
-                SetupStatusLabel(state: .done, text: "Всё установлено")
+                SetupStatusLabel(state: .done, text: "Выбранные языки установлены")
             }
         }
     }
@@ -191,7 +192,7 @@ private struct PackProgress: View {
 }
 #endif
 
-private struct PackStatus: View {
+struct PackStatus: View {
     let id: String
     let delivery: ModelDelivery
     /// In a language cell: the mark and the size, without the word.
@@ -270,15 +271,7 @@ struct LanguageTilesSection: View {
         VStack(alignment: .leading, spacing: 14) {
             ChoiceCellGroup {
                 // The page doesn't scroll (`OnboardingView`), the list does: the half-visible row says there is more.
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(Array(delivery.languageChoices.enumerated()), id: \.element.id) { index, choice in
-                            if index > 0 { Divider().padding(.leading, 12) }
-                            cell(choice)
-                        }
-                    }
-                }
-                .frame(height: metrics.twoLineHeight * 2.5)
+                LanguageList(delivery: delivery, height: metrics.twoLineHeight * 4.5)
             }
             status
             SetupStatusLine()
@@ -286,31 +279,6 @@ struct LanguageTilesSection: View {
         .font(OnboardingFont.text)
         .task { await delivery.refresh() }
         .onChange(of: delivery.installed) { model.refreshSetup() }
-    }
-
-    private func cell(_ choice: ModelDelivery.LanguageChoice) -> some View {
-        ChoiceCell(leading: Self.flag(choice.id), title: Self.endonym(choice.id), subtitle: Self.quality(choice, delivery),
-                   selected: delivery.selection.contains(choice.id)) {
-            delivery.toggle(choice)
-        } detail: {
-            PackStatus(id: choice.pack.id, delivery: delivery, compact: true, showsSize: Self.quality(choice, delivery) == nil).fixedSize()
-        }
-        .disabled(delivery.isRunning)
-    }
-
-    /// Flag emoji in front of the language name.
-    static func flag(_ code: String) -> String? {
-        switch ModelDelivery.language(of: code) {
-        case "ru": "🇷🇺"
-        case "en": "🇺🇸"
-        case "uk": "🇺🇦"
-        case "de": "🇩🇪"
-        case "fr": "🇫🇷"
-        case "es": "🇪🇸"
-        case "it": "🇮🇹"
-        case "pt": "🇵🇹"
-        default: nil
-        }
     }
 
     /// One state at a time: nothing chosen, the retry notice while running, all installed, an error with a retry,
@@ -324,7 +292,7 @@ struct LanguageTilesSection: View {
                 Label(notice, systemImage: "arrow.clockwise").onboardingSecondary()
             }
         } else if delivery.plan(delivery.selection)?.steps.isEmpty ?? (download == 0) {
-            SetupStatusLabel(state: .done, localized: "Всё установлено")
+            SetupStatusLabel(state: .done, localized: "Выбранные языки установлены")
         } else if case .failed(let message) = delivery.activity {
             ErrorRow(message: message) { delivery.apply() }
         } else if let message = delivery.manifestState.failureText {
@@ -343,21 +311,18 @@ struct LanguageTilesSection: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// A cell's second line, only when a language has two models to choose from: what the model's size means, and the size.
+    /// A cell's second line: what the model's size means, when a language has two to choose from, or a warning about a
+    /// language recognized noticeably worse than the others.
     static func quality(_ choice: ModelDelivery.LanguageChoice, _ delivery: ModelDelivery) -> String? {
         let language = ModelDelivery.language(of: choice.id)
-        guard delivery.languageChoices.count(where: { ModelDelivery.language(of: $0.id) == language }) > 1 else { return nil }
+        guard delivery.languageChoices.contains(where: { $0.id == ModelDelivery.compactCode(language) }) else {
+            return Language(rawValue: language)?.isLessAccurate == true
+                ? String(localized: "Чаще ошибается", comment: "Language cell: recognition of this language makes noticeably more mistakes") : nil
+        }
         let size = delivery.installedSize(choice.pack.id).fileSize
         return choice.id == ModelDelivery.compactCode(language)
             ? String(localized: "Маленькая модель, чуть хуже (\(size))", comment: "Language cell: the small recognition model; the argument is its size")
             : String(localized: "Большая модель, точнее (\(size))", comment: "Language cell: the large recognition model; the argument is its size")
-    }
-
-    /// The language in its own name: «Русский», «English».
-    static func endonym(_ code: String) -> String {
-        let code = ModelDelivery.language(of: code)
-        let locale = Locale(identifier: code)
-        return locale.localizedString(forLanguageCode: code)?.capitalized(with: locale) ?? code
     }
 
     /// «Продолжить» on «Языки»: downloads what the selection is missing. Nothing when the selection is empty or
