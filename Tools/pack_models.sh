@@ -85,13 +85,14 @@ case $cmd in
     # Parts already on the host (same size) are skipped: versions are content hashes, so a path never changes meaning.
     missing=$(SOROKA_NEST_HMAC="$hmac" tool missing --base "$BASE" --manifest "$manifest")
     unset hmac
+    limit=(); command -v timeout >/dev/null && limit=(timeout 300)  # some connections stall: drop them and retry
     put() {  # key file content-type
       echo "put $BUCKET/$1 ($(du -h "$2" | cut -f1))"
       (( dry )) && return 0
       # Large single PUTs through the Cloudflare API drop now and then («fetch failed»): retry with a pause.
       local attempt
       for attempt in 1 2 3 4 5; do
-        npx --yes wrangler@latest r2 object put "$BUCKET/$1" --file "$2" --ct "$3" --remote >/dev/null 2>&1 && return 0
+        $limit npx --yes wrangler@latest r2 object put "$BUCKET/$1" --file "$2" --ct "$3" --remote >/dev/null 2>&1 && return 0
         echo "  attempt $attempt failed, retrying in $((attempt * 5)) s" >&2
         sleep $((attempt * 5))
       done
@@ -103,13 +104,14 @@ case $cmd in
       [[ -f "$OUT/$key" ]] || { echo "FAIL: $key is not on the host and not in $OUT (rebuild with --force)" >&2; exit 1; }
     done
     (( dry )) || npx --yes wrangler@latest --version >/dev/null  # fill the npx cache before the parallel runs
-    while (( ${#keys} )); do  # four parts at a time; any failure stops before the manifest
-      pids=()
-      for key in ${keys[1,4]}; do put "$key" "$OUT/$key" application/octet-stream & pids+=($!); done
-      keys=(${keys[5,-1]})
-      for pid in $pids; do wait $pid || failed=1; done
-      (( ! ${failed:-0} )) || { echo "FAIL: manifest not uploaded" >&2; exit 1; }
+    pids=()
+    for key in $keys; do  # four parts at a time; any failure stops before the manifest
+      while (( ${#jobstates} >= 4 )); do sleep 0.5; done
+      put "$key" "$OUT/$key" application/octet-stream & pids+=($!)
     done
+    failed=0
+    for pid in $pids; do wait $pid || failed=1; done
+    (( ! failed )) || { echo "FAIL: manifest not uploaded" >&2; exit 1; }
     if [[ -z "$missing" ]]; then echo "all parts already on the host"; fi
     # The manifest last: clients see a new version only when every part is there.
     put "${prefix}manifest/latest.json" "$manifest" application/json
