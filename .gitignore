@@ -11,6 +11,7 @@ xcuserdata/
 .swiftpm/
 DerivedData/
 DerivedData.noindex/
+build.noindex/
 Bench/data/
 Bench/results/
 Bench/.venv/

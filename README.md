@@ -1,71 +1,144 @@
 # Soroka
 
-Private, on-device dictation (hold Fn → text appears in any app while you speak) and call transcription for macOS 15 and later.
-Russian first, English second. Audio and text never leave the Mac: every model runs locally on Apple Core ML
-(macOS 15, 26 and 27; Core AI was removed in 0.2.5), on the ANE / CPU / GPU. Network access: the Sparkle update check (Release builds, daily, no system profile) and the model
-packs the user picks in «Языки» (signed manifest + encrypted archives from `soroka-nest`, no identifiers), and,
-only if the user agreed, one anonymous technical-metrics report a day (latency percentiles, counts, Mac model and
-versions; never text, audio or identifiers) to `soroka-nest` `/t/v1` (plan.md «Технические метрики от пользователей»).
+English | [Русский](README.ru.md)
 
-Current metrics (latency, quality, sizes, with sources): [`METRICS.md`](METRICS.md).
-Plan, decisions and benchmark results: [`plan.md`](plan.md). Benchmark how-to and ANE / export findings: [`Bench/README.md`](Bench/README.md).
+Soroka is a dictation app for Mac. Hold a key and speak, and the text appears in whatever app you are typing in, while
+you are still talking. Speech is recognized on the Mac itself, without an account.
 
-## Layout
+**[Download for macOS](https://soroka.ilyagrshn.com/download)** · [Website](https://soroka.ilyagrshn.com/en/)
 
-```
-App/Soroka/              menu-bar app: dictation (AppModel), calls (CallController), HUD, captions, calls list,
-                         vocabulary learned from corrections (Vocabulary, CorrectionReadback);
-                         Distribution/: Sparkle updates, move to /Applications, settings migration
-App/SorokaTestHost/      text field that timestamps insertions (automated latency stand)
-Packages/SorokaKit/      all logic, SwiftPM:
-  SorokaCore             timestamps, languages, transcription types, App Nap activity holder, first-run setup status
-  SorokaMetrics          TraceContext, latency histograms, signposts, budgets, perf reports, support report
-  SorokaAudio            warm mic with pre-roll, process-tap capture, event-driven call monitor, VAD, ring buffer, tee
-  SorokaInference        `CoreMLRunner`s (`.mlmodelc`, shared per asset, CPU bridge while the
-                         ANE compiles, step sessions on preallocated MLMultiArrays), log-mel frontend,
-                         engines: GigaAM e2e_rnnt, Parakeet Unified EN (offline + streaming), Apple SpeechTranscriber (26+),
-                         TinyASR (CPU, small models: RU/EN alternative + UK, DE, FR, ES, IT, PT),
-                         Silero VAD, Smart Turn, Nemotron 3 Diarization, RU/EN language ID from decoder confidence
-  SorokaPipelines        push-to-talk pipeline: incremental segments, speculative tail, live events; per-press
-                         dictation config; the insertion session (live insertion into the field, app and bench)
-  SorokaCalls            per-role call transcription, post-call pass, live captions, storage, export
-  SorokaText             filler removal, insertion formatting, replacements, insertion read-back, correction diff
-                         (CorrectionLearning: word pairs from the user's edits, sounds-alike filter, counts, block list)
-  SorokaInput            dictation key monitor (Fn or right ⌥/⌘) and what each key event means, text insertion
-                         (AX → pasteboard), caret locator
-  SorokaRouter           routing.json (task × language × condition → model), ModelRouter, power/thermal/memory monitor
-  SorokaDelivery         model packs: packs.json, signed manifest, install plan, AEA archives, ModelDownloader,
-                         migration of packs an app up to 0.2.3 installed for Core AI → their `coreml` variant
-  SorokaTelemetry        opt-in technical metrics: daily aggregate of PerfRecorder values, schema 1, consent-gated send
-  SorokaNest             model host requests shared by delivery and telemetry: HMAC signer, session configuration, hex
-  SorokaPack             soroka-pack CLI: builds / verifies / test-installs packs (Tools/pack_models.sh)
-  SorokaBench            soroka-bench CLI
-Tools/release.sh         signed + notarized DMG and appcast (Tools/RELEASE.md); Tools/publish.sh uploads it
-Tools/convert/<model>/   Core ML exporters (<model>/coreml, coremltools) + parity probes vs PyTorch + RESULTS.md
-Bench/                   manifests, scripts (fetch, score, summarize, gates), results (gitignored)
-```
+It is for people who write a lot in Russian or English and don't want to send their voice to a server. Six more languages
+have a small model.
 
-## Build & run
+## Features
+
+- Dictation into any text field with a held key: Fn, right ⌥ or right ⌘. Press the key twice to dictate hands-free.
+- Text goes in as you speak, phrase by phrase. Words still being recognized show next to the cursor.
+- Punctuation and capital letters, each of which you can turn off. Filler words are removed.
+- Voice commands such as “new line” and “open quote”.
+- Snippets: say “my email” and Soroka types the address you saved.
+- A vocabulary for names and terms, a built-in one for design and development, and learning from your corrections.
+- Other sound is turned down while you dictate.
+
+The code also has call recording with a transcript for each speaker, and live captions. Both are unfinished and only
+appear in Debug builds, not in the app you download.
+
+## Languages
+
+| Language | Model | Word error rate | Installed size |
+|---|---|---:|---:|
+| Russian | GigaAM v3 | 4.44% | 178.3 MB |
+| English | Parakeet Unified EN | 4.13% | 561.3 MB |
+| Russian, small model | TinyASR | 5.47% | 40.5 MB, with English and Ukrainian |
+| English, small model | TinyASR | 8.26% | same file |
+| Ukrainian | TinyASR | 7.51% | same file |
+| German | TinyASR | 7.77% | 39.2 MB, with French |
+| French | TinyASR | 9.15% | same file |
+| Spanish | TinyASR | 5.26% | 39.1 MB, with Italian and Portuguese |
+| Italian | TinyASR | 5.56% | same file |
+| Portuguese | TinyASR | 7.39% | same file |
+
+A common pack of 102.8 MB is installed as well. Word error rate is the share of words recognized wrongly, lower is
+better. It was measured on the test part of FLEURS, clear read speech: 775 phrases for GigaAM and 100 for every other row.
+Expect more errors with a distant microphone, above all from the small models. All measurements, with their conditions,
+are in [METRICS.md](METRICS.md) (in Russian).
+
+You choose the dictation language in Settings. Dictation does not detect it while you speak. The interface is in Russian
+and English.
+
+## Privacy
+
+Recognition runs on the Mac. Your audio, the recognized text and your keystrokes are never sent anywhere, and dictation
+audio is not saved to disk. Soroka reads the text around the cursor to continue your sentence correctly and, if learning
+from corrections is on, to see which words you fixed. This stays on the Mac too.
+
+The app connects to the internet for these things only:
+
+| What | When | What is sent |
+|---|---|---|
+| Models | when you pick a language, and about once a day to check for new versions | the Soroka version |
+| App updates ([Sparkle](https://sparkle-project.org)) | once a day; can be turned off | a normal web request, without a system profile |
+| Technical metrics | once a day, only if you agree | delays, counters and error codes, the Mac model, chip and memory, macOS and Soroka versions, interface language, installed packs. No text, audio, app names or persistent identifier |
+| Support report | only when you send it from Settings | your note, Soroka's log since its last launch, speed measurements, permissions, settings and model state. No dictated text or audio. It reaches the developer as a file in Telegram |
+
+As with any web request, the server sees your IP address. The code for the
+[model and metrics server](Tools/cloudflare/nest-worker) does not store or log it.
+
+Debug builds have developer tools that can save dictations to the Mac's disk for benchmarks. They are off by default and
+missing from the released app.
+
+## Requirements
+
+- macOS 15 or later
+- a Mac with Apple silicon
+- an internet connection to download the models once
+
+macOS asks for access to the microphone and for Accessibility, which Soroka uses to insert text. On macOS 27.3 and later,
+Accessibility is called System & App Protection Override. The Fn key also needs Input Monitoring. After the first
+download, macOS prepares the large models for the Neural Engine. Dictation runs on the CPU until that is done.
+
+## Build from source
+
+You need Xcode 27, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and, optionally, SwiftLint. Checked with Xcode 27.3.
 
 ```sh
+brew install xcodegen
+git clone https://github.com/IlyaGrshin/Soroka.git
+cd Soroka
 xcodegen generate
-xcodebuild -project Soroka.xcodeproj -scheme Soroka build       # app
-(cd Packages/SorokaKit && swift test && swift build -c release) # package + soroka-bench
-zsh Tools/install_dev_models.sh                                 # link the Core ML exports for the app
-zsh Tools/pack_models.sh build && zsh Tools/pack_models.sh publish  # model packs → R2 (Tools/RELEASE.md «Модели»)
+xcodebuild -project Soroka.xcodeproj -target Soroka -configuration Debug ARCHS=arm64 \
+  SYMROOT="$PWD/build.noindex" OBJROOT="$PWD/build.noindex/obj" \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build
 ```
 
-Bundle ID `com.grshn.soroka` (was `com.soroka.app`: settings are migrated on first launch, macOS permissions must be
-granted once more). Debug builds are a separate app "Soroka Dev" (`com.grshn.soroka.dev`, `/Applications/Soroka Dev.app`) with own permissions and settings: `defaults write com.grshn.soroka.dev <key> …`.
+The result is `build.noindex/Debug/Soroka Dev.app`. It is signed for this Mac only, so macOS forgets the permissions you
+granted after each rebuild. To keep them, sign with your own team: replace the last line with
+`DEVELOPMENT_TEAM=<your team ID> build`.
 
-## Release
+Your build cannot download model packs: the keys to the model server are not in the repository. The TinyASR models are
+public, so you can fetch them (about 120 MB) and link them into the app's models folder:
 
 ```sh
-zsh Tools/release.sh 0.2.0 [--beta] [--skip-notarize]   # archive → Developer ID → notarize → DMG → appcast, into dist/
-zsh Tools/publish.sh 0.2.0 [--dry-run]                   # upload DMG + appcast to R2 bucket soroka-tail
+zsh Tools/convert/tinyasr/fetch.sh
+zsh Tools/install_dev_models.sh
 ```
 
-Details, Sparkle keys and the update/model hosts (`soroka-tail` / `soroka-nest` on `SOROKA_HOST_DOMAIN`):
-[`Tools/RELEASE.md`](Tools/RELEASE.md).
+The script reports the models it did not find, which is expected. The large models have to be exported to Core ML first:
+see [Tools/convert](Tools/convert/README.md).
 
-Models are produced by `Tools/convert/*` (see each `RESULTS.md`); large files are not in git.
+The tests need no models:
+
+```sh
+cd Packages/SorokaKit && swift test
+```
+
+## Repository
+
+| Folder | Contents |
+|---|---|
+| `App/Soroka` | the menu bar app: interface, dictation and call control, updates |
+| `App/SorokaTestHost` | a test app that records when text was inserted |
+| `Packages/SorokaKit` | all the logic, the tests and the `soroka-bench` and `soroka-pack` tools |
+| `Bench` | benchmark manifests, scripts and baselines |
+| `Tools/convert` | export of the models from PyTorch to Core ML |
+| `Tools/cloudflare` | the model and metrics server, and the website |
+
+The modules, the signed build and the release steps are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+`METRICS.md`, `plan.md` and `Tools/RELEASE.md` are working documents in Russian.
+
+## Credits
+
+| Component | Author | License |
+|---|---|---|
+| [GigaAM v3](https://huggingface.co/ai-sage/GigaAM-v3) | SaluteDevices | MIT |
+| [Parakeet Unified EN 0.6B](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) | NVIDIA | NVIDIA Open Model License |
+| [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) | NVIDIA | OpenMDW 1.1 |
+| [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), models and library | Telegram | Apache 2.0 |
+| [Silero VAD](https://github.com/snakers4/silero-vad) | Silero Team | MIT |
+| [Smart Turn v3.2](https://github.com/pipecat-ai/smart-turn) | Daily | BSD 2-Clause |
+| [Sparkle](https://sparkle-project.org) | Sparkle contributors | MIT, with parts under other permissive licenses |
+
+The full license texts are in [App/Soroka/Licenses.txt](App/Soroka/Licenses.txt). The benchmark texts have
+[their own licenses](Bench/manifests/README.md).
+
+Soroka itself has no license yet: you can read the code, but no permission to reuse it has been given.
