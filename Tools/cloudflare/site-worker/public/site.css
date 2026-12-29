@@ -118,6 +118,7 @@ main:has(+ .changelog:not([hidden])) { min-height: calc(100svh - 9rem); }
 .changelog ul, .changelog p { margin: 0.75rem 0 0; color: rgba(255, 255, 255, 0.78); font-size: 1rem; }
 .changelog ul { padding-left: 1.125rem; }
 .changelog li + li { margin-top: 0.5rem; }
+.changelog li a, .changelog p a { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
 .changelog li::marker { color: rgba(255, 255, 255, 0.4); }
 
 .language {

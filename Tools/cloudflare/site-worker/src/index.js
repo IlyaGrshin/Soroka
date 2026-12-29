@@ -151,7 +151,7 @@ function notesHTML(markdown) {
     if (item !== undefined && !list) html.push("<ul>");
     if (item === undefined && list) html.push("</ul>");
     list = item !== undefined;
-    html.push(list ? `<li>${escapeHTML(item)}</li>` : `<p>${escapeHTML(line)}</p>`);
+    html.push(list ? `<li>${inlineHTML(item)}</li>` : `<p>${inlineHTML(line)}</p>`);
   }
   if (list) html.push("</ul>");
   return html.join("");
@@ -235,4 +235,9 @@ function parseRange(header) {
   if (m[1] === "") return { suffix: Number(m[2]) };
   const offset = Number(m[1]);
   return m[2] === "" ? { offset } : { offset, length: Number(m[2]) - offset + 1 };
+}
+
+// Escaped text with its [label](https://…) links; anything else stays text.
+function inlineHTML(text) {
+  return escapeHTML(text).replace(/\[([^\]]+)\]\((https:\/\/[^\s()"'<>]+)\)/g, '<a href="$2">$1</a>');
 }
