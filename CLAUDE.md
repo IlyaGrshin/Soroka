@@ -2,10 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Soroka is a native macOS 15+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; Core ML is the only model runtime, Core AI was removed in 0.2.5): hold a key to dictate into any app. Russian first,
+Soroka is a native macOS 15+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; the large models run on Core ML, the small ones on TinyASR on the CPU; Core AI was removed in 0.2.5): hold a key to dictate into any app. Russian first,
 English second, everything on-device.
 `README.md` is for people outside the project; `METRICS.md` is the current scoreboard of product metrics (latest value + source);
-decisions, traps, the UI glossary and the backlog are below; `Bench/README.md` has benchmark how-to and the ANE / export findings; `Tools/RELEASE.md` covers signing,
+decisions, traps and the backlog are below; `App/CLAUDE.md` has the rules for interface copy and the UI glossary; `Bench/README.md` has benchmark how-to and the ANE / export findings; `Tools/RELEASE.md` covers signing,
 packs, hosts and keys. The user writes in Russian; answer in Russian.
 
 ## Commands
@@ -33,45 +33,7 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
   the target does not. Bundle ID before 0.1.0 was `com.soroka.app` (settings are migrated on first launch).
 - Network tools (wrangler, notarytool, `soroka-pack install`) fail inside the sandbox («fetch failed»): run them
   unsandboxed. Cloudflare API uploads are capped at 100 MB, hence 95 MiB pack parts and upload retries.
-- Workers: `Tools/cloudflare/nest-worker` (soroka-nest: HMAC + custom UA, models; POST /t/v1 opt-in technical metrics →
-  Analytics Engine; POST /support/v1 support reports the user sends → Telegram as files; `node --test test/*.test.mjs`) and `Tools/cloudflare/site-worker` (soroka.ilyagrshn.com: the
-  static landing in `public/`, `/` Russian and `/en/` English, the onboarding's sky shader and dictation ported to
-  WebGL2/JS in `sky.js`/`dictation.js`, version and «Что нового» (the stable releases' `Soroka-<ver>{,.en}.md` notes) injected from the appcast; `/download`: latest DMG by appcast).
-  Deploy with `npx wrangler@latest deploy` from the directory.
-
-## Layout
-
-```
-App/Soroka/              menu-bar app: dictation (AppModel), HUD, caret overlay, onboarding, settings,
-                         vocabulary learned from corrections (Vocabulary, CorrectionReadback);
-                         Distribution/: Sparkle updates, move to /Applications, settings migration
-App/SorokaTestHost/      text field that timestamps insertions (automated latency stand)
-Packages/SorokaKit/      all logic, SwiftPM:
-  SorokaCore             timestamps, languages, transcription types, App Nap activity holder, first-run setup status
-  SorokaMetrics          TraceContext, latency histograms, signposts, budgets, perf reports, support report
-  SorokaAudio            warm mic with pre-roll, VAD, ring buffer, ducking other sound while dictating
-  SorokaInference        `CoreMLRunner`s (`.mlmodelc`, shared per asset, CPU bridge while the
-                         ANE compiles, step sessions on preallocated MLMultiArrays), log-mel frontend,
-                         engines: GigaAM e2e_rnnt, Parakeet Unified EN, Apple SpeechTranscriber (26+),
-                         TinyASR (CPU, small models: RU/EN alternative + every other language),
-                         Silero VAD, Smart Turn
-  SorokaPipelines        push-to-talk pipeline: incremental segments, speculative tail, live events; per-press
-                         dictation config; the insertion session (live insertion into the field, app and bench)
-  SorokaText             filler removal, insertion formatting, replacements, insertion read-back, correction diff
-                         (CorrectionLearning: word pairs from the user's edits, sounds-alike filter, counts, block list)
-  SorokaInput            dictation key monitor (Fn or right ⌥/⌘) and what each key event means, text insertion
-                         (AX → pasteboard), caret locator
-  SorokaRouter           routing.json (task × language × condition → model), ModelRouter, power/thermal/memory monitor
-  SorokaDelivery         model packs: packs.json, signed manifest, install plan, AEA archives, ModelDownloader,
-                         migration of packs an app up to 0.2.3 installed for Core AI → their `coreml` variant
-  SorokaTelemetry        opt-in technical metrics: daily aggregate of PerfRecorder values, schema 1, consent-gated send
-  SorokaNest             model host requests shared by delivery and telemetry: HMAC signer, session configuration, hex
-  SorokaPack             soroka-pack CLI: builds / verifies / test-installs packs (Tools/pack_models.sh)
-  SorokaBench            soroka-bench CLI
-Tools/release.sh         signed + notarized DMG and appcast (Tools/RELEASE.md); Tools/publish.sh uploads it
-Tools/convert/<model>/   Core ML exporters (<model>/coreml, coremltools) + parity probes vs PyTorch + RESULTS.md
-Bench/                   manifests, scripts (fetch, score, summarize, gates), results (gitignored)
-```
+- Cloudflare Workers (model host, landing): `Tools/cloudflare/CLAUDE.md`.
 
 ## Architecture (big picture)
 
@@ -130,7 +92,7 @@ Bench/                   manifests, scripts (fetch, score, summarize, gates), re
 ## Rules that aren't obvious from the code
 
 - Deployment target is macOS 15: anything newer goes behind `if #available`. Liquid Glass via `App/Soroka/Views/GlassCompat.swift`
-  (`glassBackground`, `glassButtonStyle`, `makeGlassPanelBackground`: materials and bordered buttons on 15); Apple
+  (`glassButtonStyle`: bordered buttons on 15); Apple
   SpeechTranscriber is 26+ (`SpeechTranscriberEngine.isSupported` is false on 15, English then needs the EN pack).
 - ANE: compile models one at a time (Core ML loads on the ANE go through one gate; in scripts and bench runs start one
   cold compile at a time, under a timeout); a full-graph ANE compile can hang the whole Mac, and after a forced reboot
@@ -143,7 +105,7 @@ Bench/                   manifests, scripts (fetch, score, summarize, gates), re
   `App/Soroka/Generated/NestSecrets.swift` at build time (`SOROKA_NEST_KEYS=NO`: empty keys, downloads off). These
   keys ship in every release and only keep scrapers away; trust in a pack comes from the manifest's signature and SHA-256. Key generation and `rm` are done by the user: give them a
   `! …` command.
-- UI copy follows the writing guidelines and the glossary under «Interface copy» (no em dash as punctuation, NBSP before units, errors say what to do). System Settings names must match
+- UI copy follows the rules and glossary in `App/CLAUDE.md`: read it before writing any user-facing string, also outside `App/` (no em dash as punctuation, NBSP before units, errors say what to do). System Settings names must match
   macOS 27 exactly (verify against the loctables in `/System/Library/ExtensionKit/Extensions/*Settings*.appex`).
 - Motion: the user prefers the existing caret-overlay animation and onboarding steps with a short push (2026-10-10, asked for "simple, smooth"). Ask before adding or changing animations.
 - Don't publish a release (`publish.sh`) or packs without the user's go-ahead; tag releases `v<version>`.
@@ -194,7 +156,7 @@ What was decided and why, where the code alone doesn't say. Change one only with
   end of phrases, since a tail without detected speech is not recognized.
 
 **Models**
-- Core ML everywhere, no second runtime: equal latency within 5 %, and one corrupt entry in the system-wide ANE cache broke
+- Core ML for the large models on every macOS version, no Core AI next to it: equal latency within 5 %, and one corrupt entry in the system-wide ANE cache broke
   the model for every app on Core AI.
 - The GigaAM decoder stays `hybrid` (token-identical to the model); an LSTM in Swift was 1.2 ms faster but changed texts.
 - The CPU bridge covers all functions; its compiled programs (2–4 GB) are deleted after the switch to the ANE
@@ -230,36 +192,6 @@ What was decided and why, where the code alone doesn't say. Change one only with
 - Never tested on a real macOS 15 or 26, nor on M1–M3: the ANE compiler, the Core ML cache layout and the names in System
   Settings may differ there.
 - No AirPods studio-quality recording on the Mac: `bluetoothHighQualityRecording` is unavailable on macOS.
-
-## Interface copy
-
-Russian: address the user as «вы», imperative for actions, up to ~20 words per sentence, no «просто / очень / легко». No dash or
-hyphen as punctuation (only in ranges «5–10»), «…» for waiting states, NBSP before units («200 мс»), «ёлочки», bold only for names
-of interface elements. An error says what happened and what to do.
-English: the same rules; sentence case for labels, toggles and headings, title case for buttons and menu items (“Check for
-Updates…”); buttons are verbs; curly quotes for element names, bold for System Settings paths.
-
-| Term | English | Meaning / not used |
-|---|---|---|
-| диктовка, клавиша диктовки | dictation, dictation key | |
-| расшифровка | transcript | not «транскрипт» |
-| модели, языки | models, languages | what gets downloaded; not «пакеты» |
-| слова-паразиты | filler words | |
-| конец фразы | end of phrase | Smart Turn |
-| Словарь, Замены, Имена и термины | Vocabulary, Replacements, Names and terms | |
-| Автопунктуация, Автопрописные | see the catalog | as in Apple's keyboard settings |
-| Neural Engine | Neural Engine | not «нейронный движок» |
-| технические метрики | technical metrics | not «телеметрия», «аналитика», «статистика» |
-| папка «Программы» | Applications folder | |
-| Системные настройки → Конфиденциальность и безопасность | System Settings → Privacy & Security | |
-| Универсальный доступ, «Мониторинг ввода», «Микрофон» | Accessibility, Input Monitoring, Microphone | 27.3+: see above |
-| «Запись экрана и системного звука» → «Только запись системного звука» | Screen & System Audio Recording → System Audio Recording Only | |
-| Клавиатура → «Нажатие клавиши 🌐» → «действие не требуется» | Keyboard → Press 🌐 key to → Do Nothing | |
-
-Localization details: Xcode adds new strings to the catalogs when it builds; from the command line, build and then run `xcrun
-xcstringstool sync <catalog> --stringsdata <OBJROOT>/…/*.stringsdata`. Plurals are catalog variations, units and durations use
-`FormatStyle`, never a hard-coded «мс» or a fixed locale. Pack titles come from `packs.json` (`titles` / `details`). The interface
-language is independent of the dictation language. Show the app's name as `AppInfo.name` (Soroka or Soroka Dev).
 
 ## Backlog
 

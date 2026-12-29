@@ -1,0 +1,7 @@
+# Cloudflare Workers
+
+- Workers: `Tools/cloudflare/nest-worker` (soroka-nest: HMAC + custom UA, models; POST /t/v1 opt-in technical metrics →
+  Analytics Engine; POST /support/v1 support reports the user sends → Telegram as files; `node --test test/*.test.mjs`) and `Tools/cloudflare/site-worker` (soroka.ilyagrshn.com: the
+  static landing in `public/`, `/` Russian and `/en/` English, the onboarding's sky shader and dictation ported to
+  WebGL2/JS in `sky.js`/`dictation.js`, version and «Что нового» (the stable releases' `Soroka-<ver>{,.en}.md` notes) injected from the appcast; `/download`: latest DMG by appcast).
+  Deploy with `npx wrangler@latest deploy` from the directory.
