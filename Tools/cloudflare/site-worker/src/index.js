@@ -20,6 +20,7 @@ export default {
     }
     if (url.pathname === "/" || url.pathname === "/en/") return page(request, env);
     const path = url.pathname.replace(/\/+$/, "") || "/";
+    if (path === "/android") return android(request, env);
     if (path !== "/download" && path !== "/download/beta") return env.ASSETS.fetch(request);
 
     const feed = await env.TAIL.get("appcast.xml");
@@ -28,34 +29,47 @@ export default {
     if (!latest) return new Response("No release yet", { status: 503 });
 
     const key = new URL(latest.url).pathname.replace(/^\/+/, "");
-    const range = parseRange(request.headers.get("Range"));
-    const object = request.method === "HEAD"
-      ? await env.TAIL.head(key)
-      : await env.TAIL.get(key, range ? { range } : {});
-    if (!object) return new Response("Release file missing", { status: 502 });
-    if (request.method === "GET" && !(range?.offset > 0) && !range?.suffix) countDownload(request, env, path, latest);
-
-    const headers = new Headers({
-      "Content-Type": "application/x-apple-diskimage",
-      "Content-Disposition": `attachment; filename="${key.split("/").pop()}"`,
-      "Accept-Ranges": "bytes",
-      // The name behind /download changes with each release; the DMG itself never does.
-      "Cache-Control": "public, max-age=300",
-      "X-Soroka-Version": latest.shortVersion,
-      // The file is not a page: kept out of search results.
-      "X-Robots-Tag": "noindex",
-      ETag: object.httpEtag,
-    });
-    if (range && object.range) {
-      const { offset, length } = object.range;
-      headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
-      headers.set("Content-Length", String(length));
-      return new Response(object.body, { status: 206, headers });
-    }
-    headers.set("Content-Length", String(object.size));
-    return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
+    return file(request, env, key, "application/x-apple-diskimage", latest.shortVersion, path === "/download/beta" ? "beta" : "stable");
   },
 };
+
+// The APK that Tools/android_release.sh published last, named by android/latest.json; the app looks for updates there too.
+async function android(request, env) {
+  const list = await env.TAIL.get("android/latest.json");
+  if (!list) return new Response("No release yet", { status: 503 });
+  const latest = await list.json();
+  return file(request, env, `android/${latest.file}`, "application/vnd.android.package-archive", latest.versionName, "android");
+}
+
+// A release file from the bucket under this address.
+async function file(request, env, key, type, version, channel) {
+  const range = parseRange(request.headers.get("Range"));
+  const object = request.method === "HEAD"
+    ? await env.TAIL.head(key)
+    : await env.TAIL.get(key, range ? { range } : {});
+  if (!object) return new Response("Release file missing", { status: 502 });
+  if (request.method === "GET" && !(range?.offset > 0) && !range?.suffix) countDownload(request, env, channel, version);
+
+  const headers = new Headers({
+    "Content-Type": type,
+    "Content-Disposition": `attachment; filename="${key.split("/").pop()}"`,
+    "Accept-Ranges": "bytes",
+    // The name behind the address changes with each release; the file itself never does.
+    "Cache-Control": "public, max-age=300",
+    "X-Soroka-Version": version,
+    // The file is not a page: kept out of search results.
+    "X-Robots-Tag": "noindex",
+    ETag: object.httpEtag,
+  });
+  if (range && object.range) {
+    const { offset, length } = object.range;
+    headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
+    headers.set("Content-Length", String(length));
+    return new Response(object.body, { status: 206, headers });
+  }
+  headers.set("Content-Length", String(object.size));
+  return new Response(request.method === "HEAD" ? null : object.body, { status: 200, headers });
+}
 
 // Languages whose readers get the Russian page at /. A visitor whose browser asks for none of them is sent to /en/,
 // unless they picked a language with the switch in the corner (the `lang` cookie, set by landing.js), or they are in
@@ -189,7 +203,7 @@ function escapeHTML(text) {
 // One Analytics Engine row per download started (a resumed or partial request past byte 0 is the same download):
 // blobs channel, version, country, the landing it came from ("ru" / "en" / "" for a direct link), "bot" for
 // crawlers and link checkers. No IP, User-Agent or other request data is stored.
-function countDownload(request, env, path, latest) {
+function countDownload(request, env, channel, version) {
   let from = "";
   try {
     const referer = new URL(request.headers.get("Referer") ?? "");
@@ -197,8 +211,8 @@ function countDownload(request, env, path, latest) {
   } catch {}
   env.DOWNLOADS?.writeDataPoint({
     blobs: [
-      path === "/download/beta" ? "beta" : "stable",
-      latest.shortVersion,
+      channel,
+      version,
       request.cf?.country ?? "",
       from,
       PREVIEW_BOTS.test(request.headers.get("User-Agent") ?? "") ? "bot" : "",
