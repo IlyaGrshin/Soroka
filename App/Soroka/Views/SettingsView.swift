@@ -7,7 +7,7 @@ import SwiftUI
 
 /// Settings window (⌘,): one page for everyday use (plan.md «Простые настройки»), in the onboarding's look (its width,
 /// sky background and cells, roomier rows) and sized to fit without scrolling. Everything else (model choice, live
-/// insertion, the microphone between dictations, Smart Turn, every call setting for now, storage, models,
+/// insertion, the microphone between dictations, Smart Turn, models,
 /// diagnostics, beta updates) is in `DeveloperSettingsView`, opened from the bottom in Soroka Dev only.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -706,7 +706,6 @@ private struct LearnedVocabularySection: View {
 #Preview("Настройки") {
     SettingsView()
         .environment(AppModel(autoStart: false))
-        .environment(CallController())
 }
 
 private extension View {

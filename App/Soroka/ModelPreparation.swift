@@ -177,8 +177,6 @@ final class ModelPreparation {
         var overdue: Bool
         var readyCount: Int
         var total: Int
-        /// Some model is still bridged on the CPU and none is preparing from scratch.
-        var bridgedOnly: Bool
     }
 
     func summary(at now: Date) -> Summary? {
@@ -191,18 +189,17 @@ final class ModelPreparation {
         let started = running.filter { $0.elapsed(at: now) != nil }
         return Summary(fraction: weight > 0 ? done / weight : 0, remaining: remaining,
                        overdue: remaining < 1 && !started.isEmpty && started.allSatisfy { $0.isOverdue(at: now) },
-                       readyCount: rows.count - running.count, total: rows.count,
-                       bridgedOnly: running.allSatisfy { if case .bridged = $0.state { true } else { false } })
+                       readyCount: rows.count - running.count, total: rows.count)
     }
 }
 
 /// What a model asset is, for the user (and its seed estimate).
 enum ModelFamily: Equatable {
-    case russian, english, compact, speakers, endOfTurn, voiceActivity, other
+    case russian, english, compact, endOfTurn, voiceActivity, other
 
     init(file: String) {
         let f = file.lowercased()
-        self = f.contains("gigaam") ? .russian : f.contains("parakeet") ? .english : f.hasSuffix(".tzf") ? .compact : f.contains("nemotron") ? .speakers
+        self = f.contains("gigaam") ? .russian : f.contains("parakeet") ? .english : f.hasSuffix(".tzf") ? .compact
             : f.contains("smart_turn") ? .endOfTurn : f.contains("silero") ? .voiceActivity : .other
     }
 
@@ -211,7 +208,6 @@ enum ModelFamily: Equatable {
         case .russian: String(localized: "Русский · GigaAM", comment: "Model being prepared: purpose · model name")
         case .english: String(localized: "Английский · Parakeet", comment: "Model being prepared: purpose · model name")
         case .compact: String(localized: "Маленькая · TinyASR", comment: "Model being prepared: purpose · model name")
-        case .speakers: String(localized: "Собеседники · Nemotron", comment: "Model being prepared: purpose · model name")
         case .endOfTurn: String(localized: "Конец фразы · Smart Turn", comment: "Model being prepared: purpose · model name")
         case .voiceActivity: String(localized: "Паузы в речи · Silero", comment: "Model being prepared: purpose · model name")
         case .other: String(localized: "Модель", comment: "Model being prepared, unknown kind")
@@ -221,7 +217,6 @@ enum ModelFamily: Equatable {
     var symbol: String {
         switch self {
         case .russian, .english, .compact: "character.bubble"
-        case .speakers: "person.2.wave.2"
         case .endOfTurn: "text.bubble"
         case .voiceActivity: "waveform"
         case .other: "cpu"
@@ -233,23 +228,21 @@ enum ModelFamily: Equatable {
         case .russian: 0
         case .english: 1
         case .compact: 2
-        case .speakers: 3
-        case .endOfTurn: 4
-        case .voiceActivity: 5
-        case .other: 6
+        case .endOfTurn: 3
+        case .voiceActivity: 4
+        case .other: 5
         }
     }
 
     /// Cold preparation time, Neural Engine (Core ML, M4 on macOS 27.0, 2026-10-09, plan.md «Core ML везде»): with the
     /// default specialization on the ANE (`CoreMLSpecialization.policy`) GigaAM 58 s (5 buckets), Parakeet EN 70 s
-    /// (4 functions), Nemotron 11 s, Smart Turn 0.5 s; Silero is CPU only. Approximate, shown with «≈»; replaced by this
+    /// (4 functions), Smart Turn 0.5 s; Silero is CPU only. Approximate, shown with «≈»; replaced by this
     /// Mac's own measurement after the first preparation.
     func seedSeconds(unit: String) -> Double {
         let ane = unit == "neuralEngine" || unit == "default"
         switch self {
         case .russian: return ane ? 58 : 2
         case .english: return ane ? 70 : 3
-        case .speakers: return ane ? 11 : 1
         case .endOfTurn: return ane ? 1 : 1
         case .voiceActivity, .compact: return 1
         case .other: return ane ? 60 : 5

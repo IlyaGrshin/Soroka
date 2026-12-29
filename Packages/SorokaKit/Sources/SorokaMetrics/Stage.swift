@@ -25,8 +25,6 @@ public enum Metric: String, Sendable, Codable, CaseIterable, Hashable {
     case asrSegment = "asr.segment_ms"
     case asrRTFx = "asr.rtfx"
 
-    case livePartialLatency = "live.partial_latency_ms"
-
     case modelLoad = "model.load_ms"
     case modelWarmup = "model.warmup_ms"
 
@@ -40,7 +38,7 @@ public enum Metric: String, Sendable, Codable, CaseIterable, Hashable {
         case .postProcess: (.asrTailDone, .postProcessed)
         case .insert: (.postProcessed, .inserted)
         case .endToEnd: (.hotkeyUp, .inserted)
-        case .asrSegment, .asrRTFx, .livePartialLatency, .modelLoad, .modelWarmup: nil
+        case .asrSegment, .asrRTFx, .modelLoad, .modelWarmup: nil
         }
     }
 }

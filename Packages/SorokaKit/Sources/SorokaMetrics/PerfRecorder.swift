@@ -33,7 +33,7 @@ public final class PerfRecorder: Sendable {
     }
 
     /// Counts one failure under `error.<area>[<code>]`: the error's type and case (or NSError domain and code), never
-    /// its message (`ErrorCode`). `area` is a fixed word: "dictation", "engine", "calls", "captions", "delivery".
+    /// its message (`ErrorCode`). `area` is a fixed word: "dictation", "engine", "delivery".
     public func recordError(_ error: any Error, area: StaticString) {
         record("error.\(area)[\(ErrorCode.of(error))]", 1)
     }

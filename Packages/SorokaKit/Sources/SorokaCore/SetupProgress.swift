@@ -1,7 +1,7 @@
 /// First-run setup as one wait, from «Скачать» to «Диктовка готова»: the model downloads, then the dictation
 /// recognizer prepared for this Mac. Both stages are measured in estimated seconds, so the bar moves at the pace of
 /// the clock and the time left is their sum from the first second (a seed throughput until one is measured).
-/// Models that only calls and captions need are not part of it: they prepare in the background afterwards.
+/// Models dictation can do without for now are not part of it: they prepare in the background afterwards.
 public struct SetupWait: Sendable, Equatable {
     /// Assumed throughput before the first measurement (typical broadband, ~20 MB/s): the ETA is known at once.
     public static let seedBytesPerSecond: Double = 20_000_000

@@ -213,7 +213,7 @@ public final class CoreMLRunner: Sendable {
         return orderedFunctions(wanted)
     }
 
-    /// Load and compile order: streaming windows first (captions and live partials wait for them; a prewarm of the
+    /// Load and compile order: streaming windows first (live text waits for them; a prewarm of the
     /// whole Parakeet asset used to compile them last, after ~2.5 min of offline buckets), then the rest with numeric
     /// parts compared as numbers (encoder_5s < encoder_10s < … < encoder_30s), then by name.
     static func orderedFunctions(_ names: [String]) -> [String] {

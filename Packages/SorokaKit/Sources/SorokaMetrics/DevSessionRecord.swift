@@ -36,7 +36,7 @@ public struct DevPoint: Sendable, Codable, Hashable {
 /// `metrics` are per-session scalars, `samples` per-event values (pooled across sessions for P50/P95).
 public struct DevSessionRecord: Sendable, Codable, Identifiable {
     public var id: String
-    /// `dictation`, `captions`, `call`.
+    /// `dictation` (older journals also have `captions` and `call`).
     public var kind: String
     public var date: Date
     public var labels: [String: String]

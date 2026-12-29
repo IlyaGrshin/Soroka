@@ -2,14 +2,12 @@ import SwiftUI
 
 /// Granted / missing / optional status, shown in onboarding and Settings.
 enum SetupState {
-    case done, missing, optional, unknown
+    case done, missing
 
     var symbol: String {
         switch self {
         case .done: "checkmark.circle.fill"
         case .missing: "exclamationmark.circle.fill"
-        case .optional: "circle.dashed"
-        case .unknown: "questionmark.circle"
         }
     }
 
@@ -17,7 +15,6 @@ enum SetupState {
         switch self {
         case .done: .green
         case .missing: .orange
-        case .optional, .unknown: .secondary
         }
     }
 }

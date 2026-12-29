@@ -40,9 +40,7 @@ final class SetupProgress {
         }
         var background: SetupReading.Background?
         if model.dictationWorks, let summary = preparation.summary(at: now) {
-            let dictationFamily = model.dictationAsset.map { ModelFamily(file: $0.file) }
-            let onlyDictation = preparation.rows(at: now).filter(\.isActive).allSatisfy { $0.family == dictationFamily }
-            background = .init(remaining: summary.remaining, overdue: summary.overdue, onlyDictation: onlyDictation)
+            background = .init(remaining: summary.remaining, overdue: summary.overdue)
         }
         return SetupSnapshot(steps: steps, bytesPerSecond: delivery.measuredRate, activity: activity, phase: phase,
                              startingSince: model.startingSince, dictationWorks: model.dictationWorks,
@@ -100,14 +98,9 @@ extension SetupReading.Stage {
 }
 
 extension SetupReading.Background {
-    /// «Модели для звонков и субтитров готовятся в фоне, осталось ≈ 3 мин».
+    /// «Диктовка ускорится через ≈ 1 мин».
     var text: String {
-        if onlyDictation || !Features.calls {
-            return overdue ? String(localized: "Диктовка ускорится чуть позже: подготовка идёт дольше обычного", comment: "Background preparation")
-                : String(localized: "Диктовка ускорится через \(ApproxDuration.text(remaining))", comment: "Background preparation, e.g. «≈ 1 min»")
-        }
-        return overdue ? String(localized: "Модели для звонков и субтитров готовятся в фоне дольше обычного", comment: "Background preparation")
-            : String(localized: "Модели для звонков и субтитров готовятся в фоне, осталось \(ApproxDuration.text(remaining))",
-                     comment: "Background preparation, e.g. «≈ 3 min left»")
+        overdue ? String(localized: "Диктовка ускорится чуть позже: подготовка идёт дольше обычного", comment: "Background preparation")
+            : String(localized: "Диктовка ускорится через \(ApproxDuration.text(remaining))", comment: "Background preparation, e.g. «≈ 1 min»")
     }
 }

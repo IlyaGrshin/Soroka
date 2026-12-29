@@ -245,9 +245,9 @@ public final class OutputDucker: Sendable {
     static func othersPlayingNoCall() -> Bool {
         let me = getpid()
         var playing = false
-        for object in CallDetector.processObjects() where CallDetector.pid(object) != me {
-            if CallDetector.isRunningInput(object) { return false }
-            if CallDetector.isRunningOutput(object) { playing = true }
+        for object in AudioProcesses.objects() where AudioProcesses.pid(object) != me {
+            if AudioProcesses.isRunningInput(object) { return false }
+            if AudioProcesses.isRunningOutput(object) { playing = true }
         }
         return playing
     }

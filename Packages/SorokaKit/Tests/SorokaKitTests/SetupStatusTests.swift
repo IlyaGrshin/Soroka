@@ -81,7 +81,7 @@ import SorokaCore
 
     @Test func backgroundPreparationShowsOnlyOnceDictationWorks() {
         var status = status()
-        let background = SetupReading.Background(remaining: 90, overdue: false, onlyDictation: true)
+        let background = SetupReading.Background(remaining: 90, overdue: false)
         #expect(status.reading(SetupSnapshot(dictationWorks: true, background: background), at: now)?.background == background)
         let starting = SetupSnapshot(phase: .starting, startingSince: now.addingTimeInterval(-5), background: background)
         #expect(status.reading(starting, at: now)?.background == nil)

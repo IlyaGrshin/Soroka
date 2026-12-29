@@ -135,8 +135,7 @@ final class AppModel {
     /// whether onboarding opens (`SorokaApp`).
     var setupMissing: Bool { permissionsMissing || !hasDictationModel }
 
-    /// A permission dictation needs is missing (Input Monitoring only for the Fn key; system audio is asked when
-    /// captions or a recording first start).
+    /// A permission dictation needs is missing (Input Monitoring only for the Fn key).
     var permissionsMissing: Bool {
         !micGranted || (dictationKey.needsInputMonitoring && !inputMonitoringGranted) || !accessibilityGranted
     }
@@ -283,15 +282,11 @@ final class AppModel {
         return Routing.dictationRoute()?.choice.model == current.choice.model
     }
 
-    /// After the recognizer: the models dictation can do without for now, in `PreparationOrder` (end of phrase,
-    /// the other language's recognizer, speaker labels), one at a time in the background. Starting captions or a
-    /// call then finds them ready instead of waiting for the first Neural Engine compile.
+    /// After the recognizer: the model dictation can do without for now (`PreparationOrder`: end of phrase, when
+    /// enabled), in the background.
     private func prepareInBackground() {
         let turnDetection = UserDefaults.standard.bool(forKey: SettingsKey.turnDetection)
-        let languages = Set(ModelLocator.installedLanguages.compactMap(RouteLanguage.init(rawValue:)))
-        let items = PreparationOrder.background(dictation: dictationRoute?.language ?? .ru, languages: languages,
-                                                turnDetection: turnDetection)
-            .filter { Features.calls || ($0.task != .captions && $0.task != .speakersLive) } // call-only models
+        let items = PreparationOrder.background(dictation: dictationRoute?.language ?? .ru, turnDetection: turnDetection)
         let dictationFiles = Set(dictationRoute?.choice.files ?? [])
         var seen = Set<URL>()
         let requests = items.compactMap { item -> ModelPrewarmRequest? in
@@ -315,12 +310,10 @@ final class AppModel {
         guard !bridgeLeftoversChecked else { return }
         bridgeLeftoversChecked = true
         var models = Set<URL>()
-        for task in [RouteTask.dictation, .captions, .postCall] {
-            for language in [RouteLanguage.ru, .en] {
-                guard let route = Routing.route(task, language), Routing.computeUnit(route.choice) == .neuralEngine,
-                      !route.choice.files.isEmpty else { continue }
-                models.insert(Routing.url(route.choice))
-            }
+        for language in [RouteLanguage.ru, .en] {
+            guard let route = Routing.route(.dictation, language), Routing.computeUnit(route.choice) == .neuralEngine,
+                  !route.choice.files.isEmpty else { continue }
+            models.insert(Routing.url(route.choice))
         }
         Task.detached(priority: .utility) { [models] in
             let freed = await CoreMLRunner.removeCPUBridgeLeftovers(models: Array(models))

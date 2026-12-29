@@ -10,9 +10,9 @@ private let updateLog = Logger(subsystem: "com.grshn.soroka", category: "deliver
 /// hour old), then every day while running and after waking from sleep, it fetches the small signed manifest. A newer
 /// version of an installed pack (its Core ML variant, for this app version) is
 /// downloaded in the background between sessions, outside Low Power Mode, on a network that is neither expensive nor
-/// constrained and with room on disk (`PackAutoUpdate` decides). A call or Low Power Mode pauses the download (the
-/// bytes stay for the next try); the files are swapped only when no dictation, recognizer load, call or captions is
-/// running, then `modelPacksChanged` rebuilds the engines (`AppModel`, `CallController`). Nothing is installed or
+/// constrained and with room on disk (`PackAutoUpdate` decides). Low Power Mode pauses the download (the bytes stay
+/// for the next try); the files are swapped only when no dictation or recognizer load is running, then
+/// `modelPacksChanged` rebuilds the engines (`AppModel`). Nothing is installed or
 /// removed in the background, nothing shows outside Settings → Модели, and first-run setup is left alone.
 ///
 /// Exception, the runtime migration (`ModelDelivery.migrateRuntimeIfNeeded`): packs an app up to 0.2.3 installed for
@@ -48,7 +48,6 @@ final class PackUpdater {
     static let intervalKey = "packUpdateInterval"
 
     @ObservationIgnored private weak var model: AppModel?
-    @ObservationIgnored private weak var calls: CallController?
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     /// The last background transfer was refused on an expensive or constrained network.
@@ -71,11 +70,10 @@ final class PackUpdater {
         return PackAutoUpdate.Schedule()
     }
 
-    /// Starts the schedule (once, at launch). `model` and `calls` tell when a session is running.
-    func start(model: AppModel, calls: CallController) {
+    /// Starts the schedule (once, at launch). `model` tells when a session is running.
+    func start(model: AppModel) {
         guard loop == nil else { return }
         self.model = model
-        self.calls = calls
         lastCheck = UserDefaults.standard.object(forKey: Self.lastCheckKey) as? Date
         ModelDelivery.removeCoreAILeftovers()
         loop = Task { [weak self] in
@@ -125,15 +123,10 @@ final class PackUpdater {
         case .listening?, .processing?, .starting?: true
         default: false
         }
-        var call = calls?.startingSince != nil
-        switch calls?.phase {
-        case .recording?, .captioning?, .processing?: call = true
-        default: break
-        }
         let restricted = restrictedAt.map { now.timeIntervalSince($0) < schedule.tick * 0.9 } ?? false
         return PackAutoUpdate.Conditions(
             setupComplete: UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) && (model?.hasDictationModel ?? false),
-            dictationActive: dictation, callActive: call,
+            dictationActive: dictation,
             deliveryBusy: delivery.activity == .running || delivery.activity == .paused,
             lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled, restrictedNetwork: restricted,
             freeBytes: ModelDelivery.freeSpace())
@@ -196,7 +189,7 @@ final class PackUpdater {
         status = .updating
         pauseReason = nil
         lastResult = "downloading \(plan.steps.map(\.id))"
-        // A call or Low Power Mode pauses the transfer (not the extraction or the wait for the swap).
+        // Low Power Mode pauses the transfer (not the extraction or the wait for the swap).
         let watch = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))

@@ -102,7 +102,6 @@ import Testing
         #expect(decide(.init(setupComplete: false)) == .deferred(.setup))
         #expect(decide(.init(deliveryBusy: true)) == .deferred(.busy))
         #expect(decide(.init(dictationActive: true)) == .deferred(.session))
-        #expect(decide(.init(callActive: true)) == .deferred(.session))
         #expect(decide(.init(lowPowerMode: true)) == .deferred(.lowPower))
         #expect(decide(.init(restrictedNetwork: true)) == .deferred(.restrictedNetwork))
         #expect(decide(.init(freeBytes: plan.requiredFreeBytes - 1)) == .deferred(.lowDisk))
@@ -113,13 +112,12 @@ import Testing
         #expect(!Auto.canCheck(.init(setupComplete: false)) && !Auto.canCheck(.init(deliveryBusy: true)))
     }
 
-    @Test func callsAndLowPowerPauseADownloadDictationOnlyHoldsTheSwap() {
+    @Test func lowPowerPausesADownloadDictationOnlyHoldsTheSwap() {
         #expect(Auto.shouldPause(.init()) == nil)
         #expect(Auto.shouldPause(.init(dictationActive: true)) == nil)
-        #expect(Auto.shouldPause(.init(callActive: true)) == .session)
         #expect(Auto.shouldPause(.init(lowPowerMode: true)) == .lowPower)
         #expect(Auto.canSwap(.init(lowPowerMode: true, restrictedNetwork: true)))
-        #expect(!Auto.canSwap(.init(dictationActive: true)) && !Auto.canSwap(.init(callActive: true)))
+        #expect(!Auto.canSwap(.init(dictationActive: true)))
     }
 
     // MARK: Downloader

@@ -8,8 +8,8 @@ import SorokaRouter
 private let routingLog = Logger(subsystem: "com.grshn.soroka", category: "routing")
 
 /// The app's model routing: `routing.json` (generated from the bench) + installed models (`ModelLocator`) + runtime
-/// conditions (power, thermal state, memory pressure). One place decides which model serves dictation, captions,
-/// post-call recognition, speakers, VAD and end of turn.
+/// conditions (power, thermal state, memory pressure). One place decides which model serves dictation, VAD and
+/// end of turn.
 enum Routing {
     /// Empty table if the bundled one can't be read: every route is then nil and callers use their old defaults.
     static let table: RoutingTable = {
@@ -81,7 +81,7 @@ enum Routing {
                              stepDirectory: choice.string("stepDirectory").map { ModelLocator.resolve($0) ?? ModelLocator.modelsDirectory.appending(path: $0) })
     }
 
-    /// Parakeet Unified EN (offline and streaming from one asset).
+    /// Parakeet Unified EN.
     static func makeParakeet(_ choice: ModelChoice) throws -> ParakeetEngine {
         try ParakeetEngine(modelURL: url(choice), quantization: choice.variant, encoderUnit: computeUnit(choice))
     }

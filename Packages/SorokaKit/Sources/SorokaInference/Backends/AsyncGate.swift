@@ -2,11 +2,11 @@ import Foundation
 import Synchronization
 
 /// Async mutex for model calls. Concurrent `run` calls into one model on the Neural Engine can hang inside the
-/// runtime (seen with Parakeet: 15 overlapping encoder calls from `CallTranscriber` segments + language ID, 0 % CPU,
+/// runtime (seen with Parakeet: 15 overlapping encoder calls from call segments + language ID, both removed since, 0 % CPU,
 /// never returning; seen on Core AI, kept for Core ML), so `CoreMLRunner.run` passes through a gate: one call at a time.
 ///
 /// Waiters are served in arrival order, except that urgent ones (task priority ≥ `.userInitiated`: dictation segments
-/// and the speculative tail) go ahead of the rest (live partial passes, call segments). A waiter whose task is
+/// and the speculative tail) go ahead of the rest (live partial passes). A waiter whose task is
 /// cancelled leaves the queue at once and throws `CancellationError`, so an obsolete pass never occupies the model.
 public final class AsyncGate: Sendable {
     private struct Waiter {

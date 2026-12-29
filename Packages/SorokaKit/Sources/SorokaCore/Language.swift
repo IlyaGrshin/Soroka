@@ -17,20 +17,3 @@ public enum Language: String, Sendable, Codable, CaseIterable, Hashable {
         }
     }
 }
-
-/// What a model is used for; routing decisions are made per task.
-public enum SpeechTask: String, Sendable, Codable, CaseIterable, Hashable {
-    case dictation
-    case liveCaptions
-    case callTranscription
-}
-
-/// Coarse latency requirement used as a routing dimension.
-public enum LatencyClass: String, Sendable, Codable, CaseIterable, Hashable {
-    /// Push-to-talk: the user is waiting for the text.
-    case interactive
-    /// Live captions: partial results within ~500 ms.
-    case streaming
-    /// Post-call processing: throughput matters, latency does not.
-    case batch
-}

@@ -118,8 +118,8 @@ public struct TelemetryPayload: Codable, Sendable, Equatable {
         public var dictations: Int
         /// Total dictated audio, minutes, as a bucket: 0, 1, 5, 15, 30, 60, 120, 240.
         public var dictationMinutes: Int
+        /// Always 0: calls were removed after 0.2.15, but the Worker's schema 1 rejects a report without these fields.
         public var calls: Int
-        /// Total recorded call time, minutes, as a bucket: 0, 15, 30, 60, 120, 240, 480, 960.
         public var callMinutes: Int
 
         enum CodingKeys: String, CodingKey {
@@ -164,8 +164,7 @@ public enum TelemetryRules {
     public static let ramSizes = [8, 16, 18, 24, 32, 36, 48, 64, 96, 128, 192, 256, 512]
 
     /// Metric families that may leave the Mac (all are timings, counts or 0/1 flags; bench-only families are not).
-    public static let metricFamilies = ["dictation.", "asr.", "live.", "lid.", "mic.", "model.", "smart_turn.",
-                                        "diarization.", "calls.", "insert.", "post.", "storage."]
+    public static let metricFamilies = ["dictation.", "asr.", "mic.", "model.", "smart_turn.", "insert."]
 
     static var modelPattern: some RegexComponent { /^[A-Za-z]{2,16}[0-9]{1,3},[0-9]{1,3}$/ }
     static var chipPattern: some RegexComponent { /^Apple M[0-9]{1,2}( (Pro|Max|Ultra))?$/ }
@@ -221,7 +220,6 @@ public enum TelemetryRules {
     }
 
     public static let dictationMinuteBuckets = [0, 1, 5, 15, 30, 60, 120, 240]
-    public static let callMinuteBuckets = [0, 15, 30, 60, 120, 240, 480, 960]
 }
 
 extension TelemetryPayload {

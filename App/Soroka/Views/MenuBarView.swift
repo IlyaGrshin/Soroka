@@ -1,9 +1,8 @@
-import SorokaAudio
 import SorokaInput
 import SwiftUI
 
-/// Menu bar window: what is needed right now (dictation status, the last dictation, the call and its captions) and
-/// navigation; settings are in Settings.
+/// Menu bar window: what is needed right now (dictation status, the last dictation) and navigation; settings are in
+/// Settings.
 struct MenuBarView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -21,16 +20,7 @@ struct MenuBarView: View {
                 LastDictation(text: model.lastText, latencyMs: model.lastLatencyMs)
             }
             Divider()
-            if Features.calls {
-                CallSection()
-                Divider()
-            }
             HStack(spacing: 8) {
-                if Features.calls {
-                    Button { open("calls") } label: {
-                        Label("Звонки", systemImage: "text.bubble").frame(maxWidth: .infinity)
-                    }
-                }
                 Button { openSettings(); NSApp.activate() } label: {
                     Label("Настройки", systemImage: "gearshape").frame(maxWidth: .infinity)
                 }
@@ -130,7 +120,7 @@ struct ErrorDetailsButton: View {
                     HStack {
                         Text("Текст ошибки").font(.headline)
                         Spacer()
-                        CopyButton(title: "Скопировать текст ошибки", copied: $copied) { TurnView.copy(details) }
+                        CopyButton(title: "Скопировать текст ошибки", copied: $copied) { Clipboard.copy(details) }
                     }
                     ScrollView {
                         Text(details)
@@ -193,7 +183,7 @@ struct LastDictation: View {
             HStack {
                 Text("Последняя диктовка").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
-                CopyButton(title: "Скопировать текст", copied: $copied) { TurnView.copy(text) }
+                CopyButton(title: "Скопировать текст", copied: $copied) { Clipboard.copy(text) }
             }
             Text(text)
                 .lineLimit(4)
@@ -208,28 +198,6 @@ struct LastDictation: View {
         }
         .padding(12)
         .background(.fill.quaternary, in: .rect(cornerRadius: 14))
-    }
-}
-
-/// A switch row: icon and title on the left, the switch at the trailing edge.
-struct MenuToggle: View {
-    let title: LocalizedStringKey
-    let symbol: String
-    @Binding var isOn: Bool
-
-    var body: some View {
-        Toggle(isOn: $isOn) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20)
-                Text(title)
-                Spacer(minLength: 8)
-            }
-        }
-        .toggleStyle(.switch)
-        .controlSize(.small)
-        .tint(.green) // as in Settings
     }
 }
 
@@ -263,162 +231,6 @@ struct SetupSummary: View {
         }
         if !model.hasDictationModel { items.append(String(localized: "Модели не установлены")) }
         return items
-    }
-}
-
-/// Call recording controls in the menu bar window.
-struct CallSection: View {
-    @Environment(CallController.self) private var calls
-    @ReduceMotion private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Звонок").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            switch calls.phase {
-            case .idle, .failed:
-                if let call = calls.detected {
-                    let name = call.displayName
-                    Button {
-                        Task { await calls.start(call) }
-                    } label: {
-                        Label("Записать звонок · \(name)", systemImage: "record.circle")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .glassButtonStyle(prominent: true)
-                    .tint(.red)
-                    .controlSize(.large)
-                } else if let since = calls.startingSince {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small).frame(width: 20)
-                        Text("Готовлю распознавание…")
-                        Spacer()
-                        ElapsedText(since: since).foregroundStyle(.secondary)
-                    }
-                } else {
-                    HStack(spacing: 8) {
-                        Image(systemName: "phone.badge.waveform").frame(width: 20)
-                        Text("Звонок не обнаружен")
-                        Spacer()
-                    }
-                    .foregroundStyle(.secondary)
-                    // Anything that plays audio (a video, a webinar in the browser…): live captions only, or a recording.
-                    HStack(spacing: 8) {
-                        Menu {
-                            let apps = Self.captureCandidates()
-                            if apps.isEmpty { Text("Нет подходящих приложений") }
-                            ForEach(apps, id: \.app) { item in
-                                Button(Self.menuTitle(item)) {
-                                    let app = item.app
-                                    Task { await calls.startCaptions(app) }
-                                }
-                            }
-                        } label: {
-                            Label("Субтитры", systemImage: "captions.bubble").frame(maxWidth: .infinity)
-                        }
-                        .help("Субтитры к…")
-                        Menu {
-                            let apps = Self.captureCandidates()
-                            if apps.isEmpty { Text("Нет подходящих приложений") }
-                            ForEach(apps, id: \.app) { item in
-                                Button(Self.menuTitle(item)) {
-                                    let app = item.app
-                                    Task { await calls.start(app) }
-                                }
-                            }
-                        } label: {
-                            Label("Записать", systemImage: "record.circle").frame(maxWidth: .infinity)
-                        }
-                        .help("Записать…")
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                }
-                if case .failed(let message) = calls.phase {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label("Запись или субтитры остановились с ошибкой. Попробуйте ещё раз.",
-                              systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                            .fixedSize(horizontal: false, vertical: true)
-                        ErrorDetailsButton(details: message)
-                            .padding(.leading, 22)
-                    }
-                    .font(.caption)
-                }
-            case .recording(let app):
-                HStack(spacing: 8) {
-                    Image(systemName: "record.circle.fill")
-                        .foregroundStyle(.red)
-                        .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
-                        .frame(width: 20)
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Text("Идёт запись")
-                            ElapsedText(since: calls.startedAt).foregroundStyle(.secondary)
-                        }
-                        Text(app).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Стоп", systemImage: "stop.fill") { Task { await calls.stop() } }
-                        .glassButtonStyle(prominent: true)
-                        .tint(.red)
-                }
-                if calls.systemAudioSilent { SystemAudioSilentNotice() }
-                if calls.captionsEnabled { CaptionsClickThroughToggle() }
-            case .captioning(let app):
-                HStack(spacing: 8) {
-                    Image(systemName: "captions.bubble.fill").foregroundStyle(.tint).frame(width: 20)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Субтитры")
-                        Text("\(app) · без записи").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Стоп", systemImage: "stop.fill") { Task { await calls.stopCaptions() } }
-                        .buttonStyle(.bordered)
-                }
-                if calls.systemAudioSilent { SystemAudioSilentNotice() }
-                CaptionsClickThroughToggle()
-            case .processing:
-                if let status = calls.postCall {
-                    PostCallProgressView(status: status, compact: true)
-                } else {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small).frame(width: 20)
-                        Text("Обрабатываю звонок…")
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// The app channel has stayed silent: most likely system audio recording is not allowed.
-struct SystemAudioSilentNotice: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Soroka не слышит звук приложения", systemImage: "speaker.slash.fill")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.orange)
-            Text("Если в приложении уже говорят, разрешите Soroka запись системного звука и начните запись заново.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Открыть Системные настройки") { SystemSettingsPane.systemAudio.open() }
-                .controlSize(.small)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.orange.opacity(0.12), in: .rect(cornerRadius: 12))
-    }
-}
-
-/// Lets the captions panel be moved and resized while a call is recorded.
-struct CaptionsClickThroughToggle: View {
-    @AppStorage(SettingsKey.captionsClickThrough) private var clickThrough = SettingsKey.Default.captionsClickThrough
-
-    var body: some View {
-        MenuToggle(title: "Перемещать субтитры", symbol: "arrow.up.and.down.and.arrow.left.and.right",
-                   isOn: Binding(get: { !clickThrough }, set: { clickThrough = !$0 }))
     }
 }
 
@@ -472,32 +284,4 @@ struct MenuBarIcon: View {
 #Preview {
     MenuBarView()
         .environment(AppModel(autoStart: false))
-        .environment(CallController())
-}
-
-extension CallSection {
-    /// "Safari", or "Safari · сейчас тихо" for an app that plays nothing at the moment.
-    static func menuTitle(_ item: (app: CallDetector.ActiveCall, playing: Bool)) -> String {
-        let name = item.app.displayName
-        return item.playing ? name : String(localized: "\(name) · сейчас тихо", comment: "Capture menu item: the app is silent right now")
-    }
-}
-
-extension CallSection {
-    /// Apps to caption or record: those playing audio now, then running browsers and call apps that are silent at
-    /// the moment (a paused video still has to be selectable — the tap starts capturing as soon as sound plays).
-    static func captureCandidates() -> [(app: CallDetector.ActiveCall, playing: Bool)] {
-        let playing = CallDetector.playingApps()
-        var seen = Set(playing.map(\.bundleID))
-        var result = playing.map { (app: $0, playing: true) }
-        let me = Bundle.main.bundleIdentifier
-        for running in NSWorkspace.shared.runningApplications where running.activationPolicy == .regular {
-            guard let id = running.bundleIdentifier, id != me,
-                  CallDetector.isBrowser(id) || CallDetector.knownApps.contains(where: { id.hasPrefix($0) }) else { continue }
-            let key = CallDetector.browsers.first { id.hasPrefix($0) } ?? id
-            guard seen.insert(key).inserted else { continue }
-            result.append((app: CallDetector.ActiveCall(bundleID: key, pid: running.processIdentifier), playing: false))
-        }
-        return result
-    }
 }

@@ -96,7 +96,7 @@ final class ModelDelivery {
     /// The running run is a background update (`PackUpdater`): it adds nothing to the setup progress, shows no error
     /// and announces the replaced packs once at the end.
     private(set) var isBackgroundRun = false
-    /// The background run was paused by `PackUpdater` (a call, Low Power Mode), not by the user.
+    /// The background run was paused by `PackUpdater` (Low Power Mode), not by the user.
     @ObservationIgnored private var pausedByUpdater = false
     /// Packs of the running run that replace installed files (updates).
     @ObservationIgnored private var replacing: Set<String> = []
@@ -325,7 +325,7 @@ final class ModelDelivery {
                 runComplete = false
             }
             do {
-                // An update installed from here also waits for the running dictation or call to end before its files
+                // An update installed from here also waits for the running dictation to end before its files
                 // are swapped (`PackUpdater.canSwapNow`).
                 try await install(plan, with: downloader)
                 runComplete = true
@@ -462,7 +462,7 @@ final class ModelDelivery {
         return outcome
     }
 
-    /// `PackUpdater`: a call or Low Power Mode began while a background update downloads; the bytes stay for later.
+    /// `PackUpdater`: Low Power Mode began while a background update downloads; the bytes stay for later.
     func pauseForUpdater() {
         guard isBackgroundRun else { return }
         pausedByUpdater = true

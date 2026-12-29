@@ -82,10 +82,6 @@ public struct TelemetryAggregate: Codable, Sendable, Equatable {
                 usage.dictations += histogram.count
                 usage.dictationMinutes = TelemetryRules.bucket(histogram.sum / 60, TelemetryRules.dictationMinuteBuckets)
                 continue
-            case "calls.duration_s":
-                usage.calls += histogram.count
-                usage.callMinutes = TelemetryRules.bucket(histogram.sum / 60, TelemetryRules.callMinuteBuckets)
-                continue
             default: break
             }
             if metric.base.hasPrefix("error.") {

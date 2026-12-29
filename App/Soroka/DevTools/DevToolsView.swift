@@ -14,7 +14,6 @@ struct DevToolsView: View {
             if tools.enabled {
                 TabView {
                     Tab("Водопад" as String, systemImage: "chart.bar.doc.horizontal") { WaterfallTab() }
-                    Tab("Субтитры и звонки" as String, systemImage: "captions.bubble") { CaptionsTab() }
                     Tab("Ресурсы" as String, systemImage: "cpu") { ResourcesTab() }
                     Tab("Данные" as String, systemImage: "tray.full") { DataTab() }
                 }
@@ -272,141 +271,12 @@ enum DevMetricTitle {
         "cpu_max_pct": "CPU максимум, %",
         "footprint_mb": "память (footprint), МБ",
         "dropped_events": "потеряно событий",
-        "duration_s": "длительность, с",
-        "captions": "строк субтитров",
-        "speakers": "собеседников в субтитрах",
-        "live.hop_ms": "счёт прохода субтитров",
-        "live.word_first_seen_ms": "слово сказано → впервые видно",
-        "live.word_committed_ms": "слово сказано → зафиксировано",
-        "live.en_commit_lag_ms": "EN: звук пришёл → текст (очередь + счёт)",
-        "live.compute_ms_per_audio_s": "счёт субтитров на 1\u{00A0}с звука",
-        "live.audio_s": "звук субтитров, с",
-        "live.speaker_label_ms": "конец реплики → метка собеседника",
-        "live.speaker_step_ms": "шаг Nemotron (живые метки)",
-        "live.lid_ms": "язык: решение (счёт)",
-        "live.lid_speech_s": "язык: речи до решения, с",
-        "live.lid_decided_at_s": "язык: решён на секунде",
-        "live.lid_confidence": "язык: уверенность",
-        "live.lid_switch_at_s": "язык: переключение на секунде",
-        "live.lid_speaker_ms": "язык: проверка собеседника (счёт)",
-        "post.diarize_ms": "после звонка: диаризация (с загрузкой)",
-        "post.lid_ms": "после звонка: язык реплик",
-        "post.asr_ms[ru]": "после звонка: распознавание RU",
-        "post.asr_ms[en]": "после звонка: распознавание EN",
-        "post.turns[ru]": "после звонка: реплик RU",
-        "post.turns[en]": "после звонка: реплик EN",
-        "post.audio_s": "после звонка: звук, с",
-        "post.total_ms": "после звонка: всего",
     ]
 
     static func title(_ key: String) -> String {
         if let t = titles[key] { return t }
         if key.hasPrefix("cpu_pct[") { return "CPU % · " + key.dropFirst(8).dropLast() }
         return key
-    }
-}
-
-// MARK: - Субтитры и звонки
-
-/// Captions-only sessions and call recordings (`DevCapture.captionsSession`): one row per session, its metrics,
-/// and P50/P95 across sessions.
-private struct CaptionsTab: View {
-    @Environment(DevTools.self) private var tools
-    @State private var selection: String?
-
-    private var sessions: [DevSessionRecord] { tools.sessions.filter { $0.kind == "captions" || $0.kind == "call" } }
-    private var selected: DevSessionRecord? { sessions.first { $0.id == selection } ?? sessions.first }
-
-    var body: some View {
-        if sessions.isEmpty {
-            ContentUnavailableView("Сессий субтитров пока нет" as String, systemImage: "captions.bubble",
-                                   description: Text(verbatim: "Включите субтитры или запишите звонок. Здесь появятся задержки слов, счёт, метки собеседников, язык и стадии после звонка."))
-        } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    GroupBox("Сессии (щёлкните строку)" as String) {
-                        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 4) {
-                            GridRow {
-                                Text(verbatim: "Время"); Text(verbatim: "Вид"); Text(verbatim: "Язык"); Text(verbatim: "Длит., с"); Text(verbatim: "Слово → видно P50/P95")
-                                Text(verbatim: "→ зафикс. P95"); Text(verbatim: "Счёт, мс/с"); Text(verbatim: "Метка P95"); Text(verbatim: "После звонка, мс")
-                            }
-                            .font(.callout.weight(.semibold))
-                            Divider()
-                            ForEach(sessions) { session in
-                                CaptionsSessionRow(record: session, selected: session.id == selected?.id)
-                                    .contentShape(.rect)
-                                    .onTapGesture { selection = session.id }
-                            }
-                        }
-                        .font(.callout)
-                    }
-                    if let selected {
-                        GroupBox("\(selected.kind == "call" ? "Звонок" : "Субтитры") \(selected.date.formatted(date: .omitted, time: .standard))" as String) {
-                            MetricsGrid(record: selected)
-                        }
-                    }
-                    GroupBox("По всем сессиям (\(sessions.count)): P50 / P95" as String) {
-                        SummaryTable(rows: DevStats.summary(sessions))
-                    }
-                }
-                .padding()
-            }
-        }
-    }
-}
-
-private struct CaptionsSessionRow: View {
-    let record: DevSessionRecord
-    let selected: Bool
-
-    private func p(_ key: String, _ q: Double) -> String { fmt(DevStats.percentile(record.values(key), q)) }
-
-    var body: some View {
-        GridRow {
-            Text(record.date.formatted(date: .omitted, time: .standard))
-            Text(verbatim: record.kind == "call" ? "звонок" : "субтитры")
-            Text(record.labels["lid_language"].map { "\(record.labels["lang"] ?? "") → \($0)" } ?? record.labels["lang"] ?? "—")
-            Text(fmt(record.metrics["duration_s"]))
-            Text(verbatim: "\(p("live.word_first_seen_ms", 50)) / \(p("live.word_first_seen_ms", 95))")
-            Text(p("live.word_committed_ms", 95))
-            Text(p("live.compute_ms_per_audio_s", 50))
-            Text(p("live.speaker_label_ms", 95))
-            Text(p("post.total_ms", 50))
-        }
-        .monospacedDigit()
-        .fontWeight(selected ? .semibold : .regular)
-    }
-}
-
-/// Per-session scalars, per-event distributions and labels.
-private struct MetricsGrid: View {
-    let record: DevSessionRecord
-
-    var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
-            ForEach(record.metrics.keys.sorted(), id: \.self) { key in
-                GridRow {
-                    Text(DevMetricTitle.title(key)).foregroundStyle(.secondary)
-                    Text(record.metrics[key]!, format: .number.precision(.fractionLength(0...1))).monospacedDigit().contentTransition(.numericText())
-                }
-            }
-            ForEach(record.samples.keys.sorted(), id: \.self) { key in
-                let values = record.samples[key]!
-                GridRow {
-                    Text(DevMetricTitle.title(key)).foregroundStyle(.secondary)
-                    Text(values.count == 1 ? fmt(values[0])
-                         : "n=\(values.count)  P50 \(fmt(DevStats.percentile(values, 50)))  P95 \(fmt(DevStats.percentile(values, 95)))  max \(fmt(values.max()))")
-                        .monospacedDigit()
-                }
-            }
-            ForEach(record.labels.keys.sorted(), id: \.self) { key in
-                GridRow {
-                    Text(key).foregroundStyle(.secondary)
-                    Text(record.labels[key]!).textSelection(.enabled)
-                }
-            }
-        }
-        .font(.callout)
     }
 }
 

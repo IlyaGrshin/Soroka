@@ -21,8 +21,8 @@ import SorokaCore
         RoutingCell(task: .dictation, language: .en, condition: .normal, choices: [choice("unified_pal6"), choice("ultra")]),
         RoutingCell(task: .vad, language: .auto, condition: .normal,
                     choices: [choice("silero"), choice("energy", files: [])]),
-        RoutingCell(task: .speakersOffline, language: .auto, condition: .normal, choices: [choice("nemotron_offline")]),
-        RoutingCell(task: .speakersOffline, language: .auto, condition: .lowMemory, choices: [choice("nemotron_pal6")]),
+        RoutingCell(task: .endOfTurn, language: .auto, condition: .normal, choices: [choice("turn")]),
+        RoutingCell(task: .endOfTurn, language: .auto, condition: .lowMemory, choices: [choice("turn_small")]),
     ])
 
     func router(_ installed: Set<String>) -> ModelRouter {
@@ -58,10 +58,8 @@ import SorokaCore
         let r = router(["rnnt_pal6"]).route(task: .dictation, language: .ru, conditions: [.lowMemory])
         #expect(r?.choice.model == "rnnt_pal6")
         #expect(r?.cellCondition == .normal)
-        let offline = router(["nemotron_offline"]).route(task: .speakersOffline, conditions: [.lowMemory])
-        #expect(offline?.choice.model == "nemotron_offline")
-        #expect(router(["nemotron_offline", "nemotron_pal6"]).route(task: .speakersOffline, conditions: [.lowMemory])?
-            .choice.model == "nemotron_pal6")
+        #expect(router(["turn"]).route(task: .endOfTurn, conditions: [.lowMemory])?.choice.model == "turn")
+        #expect(router(["turn", "turn_small"]).route(task: .endOfTurn, conditions: [.lowMemory])?.choice.model == "turn_small")
     }
 
     @Test func languageLookup() {
@@ -73,7 +71,6 @@ import SorokaCore
         #expect(r.route(task: .vad, language: .ru)?.choice.model == "silero")
         #expect(RouteLanguage(Language.en) == .en)
         #expect(RouteLanguage(nil) == .auto)
-        #expect(RouteLanguage(setting: "whatever") == .auto)
     }
 
     @Test func builtinChoiceIsAlwaysInstalled() {
@@ -94,7 +91,7 @@ import SorokaCore
     @Test func activeRoutesCoverEveryTaskLanguage() {
         let routes = router(["rnnt_pal6", "silero"]).activeRoutes()
         #expect(routes.map { "\($0.task.rawValue)/\($0.language.rawValue)" }
-            == ["dictation/ru", "dictation/en", "speakers.offline/auto", "vad/auto"])
+            == ["dictation/ru", "dictation/en", "vad/auto", "endOfTurn/auto"])
         #expect(routes.first { $0.task == .dictation && $0.language == .en }?.route == nil)
     }
 
@@ -172,22 +169,8 @@ import SorokaCore
             #expect(!cell.choices.isEmpty, "\(cell.task)/\(cell.language)/\(cell.condition)")
             #expect(cell.evidence?.summary.isEmpty == false)
         }
-        for language in [RouteLanguage.ru, .en] {
-            for task in [RouteTask.dictation, .captions, .postCall] {
-                for condition in RouteCondition.allCases {
-                    #expect(table.cell(task, language, condition) != nil, "\(task)/\(language)/\(condition)")
-                }
-            }
-        }
         let everything = ModelRouter(table: table, availability: InstalledModels(Set(table.cells.flatMap { $0.choices.map(\.model) })))
         #expect(everything.route(task: .dictation, language: .ru)?.choice.model == "gigaam_v3_e2e_rnnt_pal6")
-        #expect(everything.route(task: .captions, language: .en)?.choice.string("latency") == "560ms")
-        #expect(everything.route(task: .captions, language: .ru)?.choice.double("hop") == 0.32)
-        #expect(everything.route(task: .captions, language: .ru, conditions: [.hot])?.choice.double("hop") == 0.64)
-        #expect(everything.route(task: .speakersLive)?.choice.model == "nemotron_diar_very_low_pal6")
-        #expect(everything.route(task: .speakersOffline)?.choice.model == "nemotron_diar_very_low_pal6")
-        #expect(everything.route(task: .speakersOffline)?.choice.double("bridge") == 1.0)
-        #expect(everything.route(task: .speakersOffline, conditions: [.lowMemory])?.choice.model == "nemotron_diar_very_low_pal6")
         #expect(everything.route(task: .vad, language: .ru)?.choice.engine == "silero_vad")
         // Every language has a dictation route; English prefers the large model, the small one is its fallback.
         for language in Language.allCases {

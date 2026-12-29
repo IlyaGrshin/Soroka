@@ -43,7 +43,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
         "insert.pasteboard": histogram([1]),
         "mic.device_change": histogram([1, 1]),
         "dictation.audio_s": histogram([30, 200, 100]), // 5.5 min → bucket 5
-        "calls.duration_s": histogram([1800, 900]),     // 45 min → bucket 30
+        "calls.duration_s": histogram([1800, 900]),     // left over from a version with calls: dropped
         "error.dictation[SorokaError.audio]": histogram([1, 1]),
         // Never collected: bench-only family, a key with free text, an error without a code.
         "whisper.encoder_ms[large]": histogram([100]),
@@ -83,7 +83,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
         #expect(payload.counts["insert.accessibility"] == 3)
         #expect(payload.counts["insert.pasteboard"] == 1)
         #expect(payload.counts["mic.device_change"] == 2)
-        #expect(payload.usage == .init(dictations: 3, dictationMinutes: 5, calls: 2, callMinutes: 30))
+        #expect(payload.usage == .init(dictations: 3, dictationMinutes: 5, calls: 0, callMinutes: 0))
         #expect(payload.errors == ["dictation.SorokaError.audio": 2])
         // Usage totals are buckets only, never their exact durations.
         #expect(payload.latency["dictation.audio_s"] == nil && payload.latency["calls.duration_s"] == nil)
@@ -129,7 +129,6 @@ private func sampleDrain() -> [String: LatencyHistogram] {
         #expect(TelemetryRules.ramGB(bytes: 25_000_000_000) == 24)
         #expect(TelemetryRules.bucket(0.4, TelemetryRules.dictationMinuteBuckets) == 0)
         #expect(TelemetryRules.bucket(14.9, TelemetryRules.dictationMinuteBuckets) == 5)
-        #expect(TelemetryRules.bucket(10_000, TelemetryRules.callMinuteBuckets) == 960)
     }
 
     @Test func sparseHistogramRoundTrips() throws {

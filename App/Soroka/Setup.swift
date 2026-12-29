@@ -14,21 +14,6 @@ enum SettingsKey {
     static let turnThreshold = "turnThreshold"
     /// End of phrase also from the hypothesis text (. ? ! / comma, «и», «на»…), fused with Smart Turn. Off by default.
     static let turnTextCue = "turnTextCue"
-    static let captionsEnabled = "captionsEnabled"
-    /// Live captions language ("auto" — detected per speaker, default | "ru" | "en"), read by the captions pipeline.
-    static let captionsLanguage = "captionsLanguage"
-    /// Captions panel lets clicks through to the window below (then it cannot be moved or resized).
-    static let captionsClickThrough = "captionsClickThrough"
-    /// Captions text size: `CaptionsTextSize` raw value.
-    static let captionsTextSize = "captionsTextSize"
-    static let autoStartCallRecording = "autoStartCallRecording"
-    /// Set once the user asked for system audio access (macOS reports no status for it).
-    static let systemAudioRequested = "systemAudioRequested"
-    /// System audio recording is known to work: the user confirmed it, or a capture delivered sound
-    /// (macOS reports no status for it).
-    static let systemAudioConfirmed = "systemAudioConfirmed"
-    /// The last capture delivered only silence for `SystemAudioCheck.silenceLimit`: access was probably denied.
-    static let systemAudioSilent = "systemAudioSilent"
     /// Push-to-talk key: `DictationKey` raw value ("fn" default, "rightOption", "rightCommand").
     static let dictationKey = "dictationKey"
     /// The user confirmed "Press 🌐 key to → Do Nothing" when the preference can't be read.
@@ -60,10 +45,6 @@ enum SettingsKey {
     static let inputMonitoringRequested = "inputMonitoringRequested"
     /// Live text every ~0.3 s (absent: the dictation route's choice, else on); `defaults write` only, NO → 1 s partials.
     static let streamingPartials = "streamingPartials"
-    /// RU captions hop in seconds, overriding the `captions/ru` route; `defaults write` only.
-    static let captionsHop = "captionsHop"
-    /// Diagnostic: tap a browser's audio processes by bundle ID instead of all system audio; `defaults write` only.
-    static let captionsBundleTap = "captionsBundleTap"
 
     // `Vocabulary`: own terms (one per line), own replacements («from → to», one per line), terms from the edited
     // field, learning from corrections and the learned pairs, the built-in list and the built-in entries switched off.
@@ -103,10 +84,6 @@ enum SettingsKey {
         static let turnDetection = false
         static let turnThreshold = 0.7
         static let turnTextCue = false
-        static let captionsEnabled = true
-        static let captionsLanguage = "auto"
-        static let captionsClickThrough = true
-        static let captionsTextSize = "medium"
         static let micKeepWarm = MicKeepWarm.off.rawValue
         static let dictationKey = DictationKey.fn.rawValue
     }
@@ -124,10 +101,6 @@ enum SettingsKey {
             turnDetection: Default.turnDetection,
             turnThreshold: Float(Default.turnThreshold),
             turnTextCue: Default.turnTextCue,
-            captionsEnabled: Default.captionsEnabled,
-            captionsLanguage: Default.captionsLanguage,
-            captionsClickThrough: Default.captionsClickThrough,
-            captionsTextSize: Default.captionsTextSize,
             micKeepWarm: Default.micKeepWarm,
             dictationKey: Default.dictationKey,
         ])
@@ -173,25 +146,8 @@ extension DictationKey: Identifiable {
     }
 }
 
-/// Parts of the app that ship. Calls (recording, live captions, call detection, the archive) stay in Soroka Dev until
-/// they are good enough (2026-10-21): Release shows nothing of them and starts none of their work.
-enum Features {
-    #if DEBUG
-    static let calls = true
-    #else
-    static let calls = false
-    #endif
-}
-
-/// One honest sentence per permission: what Soroka uses it for and what it never does. Release shows only the system
-/// audio one (the access prompt); the developer settings add the others. The Info.plist usage descriptions in
-/// project.yml repeat the microphone and system audio lines.
-enum PermissionCopy {
-    static let systemAudio = String(localized: "Soroka слышит собеседников через звук выбранного приложения, только пока идёт запись или субтитры, и не сохраняет звук.")
-}
-
 extension MicSource {
-    /// Settings → Диктовка → «Микрофон», for dictation and «Я» in calls.
+    /// Settings → Диктовка → «Микрофон».
     @MainActor func applyPreference() {
         // Bluetooth headphones as the input: record from the Mac (AirPods give no sound for a short phrase, plan.md
         // «AirPods…»); chosen in «Микрофон», they are recorded.
@@ -276,15 +232,13 @@ enum ModelPack {
 
 /// Deep links into System Settings.
 enum SystemSettingsPane {
-    case microphone, inputMonitoring, accessibility, systemAudio, keyboard
+    case microphone, inputMonitoring, accessibility, keyboard
 
     var url: URL {
         let string = switch self {
         case .microphone: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
         case .inputMonitoring: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
         case .accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-        // "Screen & System Audio Recording" (its "System Audio Recording Only" list is where Soroka appears).
-        case .systemAudio: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
         case .keyboard: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
         }
         return URL(string: string)!

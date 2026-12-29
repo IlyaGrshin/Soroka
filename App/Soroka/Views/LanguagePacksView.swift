@@ -22,7 +22,7 @@ struct LanguagePacksSection: View {
         } header: {
             Text(verbatim: "Языки распознавания")
         } footer: {
-            Text(verbatim: "Модели пауз в речи, конца фразы и собеседников устанавливаются всегда. Без английского пакета английские субтитры и звонки распознаёт встроенная модель macOS: качество ниже, зато ничего не нужно скачивать.")
+            Text(verbatim: "Модели пауз в речи и конца фразы устанавливаются всегда.")
         }
 
         Section {
@@ -127,7 +127,7 @@ private struct LanguageRow: View {
     }
 }
 
-/// Always-installed pack (VAD, end of turn, speakers).
+/// Always-installed pack (VAD, end of turn).
 private struct RequiredPackRow: View {
     let pack: PackSpec
     let delivery: ModelDelivery
@@ -336,9 +336,7 @@ struct LanguageTilesSection: View {
 
     private func downloadLine(_ download: Int64) -> some View {
         let size = (delivery.sizesAreExact ? "" : "≈\u{00A0}") + download.fileSize
-        let line: LocalizedStringKey = Features.calls ? "Скачается \(size) вместе с моделями пауз в речи и собеседников."
-            : "Скачается \(size) вместе с моделями пауз в речи."
-        return Text(line)
+        return Text("Скачается \(size) вместе с моделями пауз в речи.")
             .onboardingSecondary()
             .fixedSize(horizontal: false, vertical: true)
     }
