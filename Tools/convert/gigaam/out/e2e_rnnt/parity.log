@@ -102,4 +102,4 @@ W1005 13:09:35.450000 24686 torch/utils/_pytree.py:630] <enum 'ScaleCalculationM
   20s: static 142.2 ms
   30s: static 222.8 ms
 
-summary -> /Users/grshn/Documents/GitHub/Soroka/Tools/convert/gigaam/out/e2e_rnnt/parity_rnnt_results.json
+summary -> Tools/convert/gigaam/out/e2e_rnnt/parity_rnnt_results.json

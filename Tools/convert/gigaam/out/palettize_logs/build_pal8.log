@@ -21,5 +21,5 @@ W1005 15:14:59.873000 48077 torch/utils/_pytree.py:630] <enum 'ScaleCalculationM
   [pal8] exported encoder_30s in 4s
 coreai-torch 0.4.3: converting 5 program(s) to Core AI
   [pal8] to_coreai in 2s
-[pal8] saved /Users/grshn/Documents/GitHub/Soroka/Tools/convert/gigaam/out/e2e_rnnt_pal8/gigaam_v3_e2e_rnnt_fp16_ane.aimodel
+[pal8] saved Tools/convert/gigaam/out/e2e_rnnt_pal8/gigaam_v3_e2e_rnnt_fp16_ane.aimodel
 build exit 0

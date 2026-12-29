@@ -28,4 +28,4 @@ W1005 15:52:08.001000 61184 torch/utils/_pytree.py:630] <enum 'KernelPreference'
 W1005 15:52:08.001000 61186 torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
 W1005 15:52:08.001000 61188 torch/utils/_pytree.py:630] <enum 'KernelPreference'> is an Enum subclass and is now natively supported by torch.compile as an opaque value type. Calling register_constant() on Enum subclasses is deprecated and will be an error in a future release.
   [pal4g] palettize_weights in 195s
-[pal4g] saved /Users/grshn/Documents/GitHub/Soroka/Tools/convert/gigaam/out/e2e_rnnt_pal4g/gigaam_v3_e2e_rnnt_fp16_ane.aimodel
+[pal4g] saved Tools/convert/gigaam/out/e2e_rnnt_pal4g/gigaam_v3_e2e_rnnt_fp16_ane.aimodel

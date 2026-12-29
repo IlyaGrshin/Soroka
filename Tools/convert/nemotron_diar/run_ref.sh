@@ -1,8 +1,11 @@
 #!/bin/zsh
 # NeMo reference runs (CPU): zsh run_ref.sh <config> <set> [<set> …]  → out/ref/<config>/<set>/, logs in out/logs/
+# Big outputs and the NeMo environment live in the main checkout, also when this runs from a git worktree.
+MAIN=$(git -C "${0:A:h}" rev-parse --path-format=absolute --git-common-dir)
+MAIN=${MAIN:h}/Tools/convert/nemotron_diar
 cd "${0:A:h}"
-PY=/Users/grshn/Documents/GitHub/Soroka/Tools/convert/nemotron_diar/.venv/bin/python
-LOGS=/Users/grshn/Documents/GitHub/Soroka/Tools/convert/nemotron_diar/out/logs
+PY=$MAIN/.venv/bin/python
+LOGS=$MAIN/out/logs
 mkdir -p $LOGS
 config=$1; shift
 for s in "$@"; do
