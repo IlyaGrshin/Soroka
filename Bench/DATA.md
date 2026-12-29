@@ -27,7 +27,6 @@ commit in place of `main` in the curl loop. Every source file at these commits w
 | bond005/sberdevices_golos_10h_crowd | `c534260970a8b77054552c528ebd23943f4019de` | `e634b6b810e4d30c81b4c6d8262379fe8b9f708c` |
 | bond005/sberdevices_golos_100h_farfield | `49e78e61175ea78264c8078aa151ed743b1d4e13` | `c93949f7140beef4adc404e7b54841e957f81c54` |
 | openslr/librispeech_asr | `2b9f39377850ffce6bf6358257ae9f84b2349497` | `71cacbfb7e2354c4226d01e70d77d5fca3d04ba1` |
-| leshinsky/ru-youtube-diarization | — | `e3aaa8a28211afe56c913fcacb26db029b1fb10e` |
 
 ## Steps
 

@@ -61,10 +61,11 @@ Checkpoints are downloaded on first use. From a worktree, point the exporters at
   `decode.py`; `parakeet/coreml_probe/asr.py torch`; `nemotron_diar/coreml_probe/stream_parity.py` vs `torch_ref.py`;
   `smart_turn/coreml_probe/parity.py` vs the ONNX fp32 reference; `silero_vad/coreml_probe/parity.py` vs
   `silero_vad.jit`. Wrap a first Neural Engine load in `watchdog.py` and run one at a time.
+* Nemotron is exported only because the published `core` pack still contains it; the app no longer loads it.
 * PyTorch references against the original frameworks: `parakeet/ref_check.py`, `parakeet/nemo_ref.py`,
   `nemotron_diar/nemo_ref.py` + `check_torch.py` (NeMo env, `nemotron_diar/.venv`), `smart_turn/reference.py`
   (onnxruntime env). `parakeet/` keeps its own uv project for `ref_check.py` / `ane_compare.py`.
-* Bench helpers: `nemotron_diar/run_swift.sh`, `run_ref.sh`, `score.sh`, `postproc.py`, `tune_postproc.py`, `der.py`;
+* Bench helpers: `nemotron_diar/run_ref.sh`, `postproc.py`, `tune_postproc.py`, `der.py`;
   `smart_turn/run_eval.sh` (perf-dictation sweep on the installed models), `analyze.py`, `make_eval_sets.py`,
   `qualitative.py` (`uv run --project coreml …` from `smart_turn/`).
 

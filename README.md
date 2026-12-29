@@ -20,9 +20,6 @@ languages have a small model.
 - A vocabulary for names and terms, a built-in one for design and development, and learning from your corrections.
 - Other sound is turned down while you dictate.
 
-The code also has call recording with a transcript for each speaker, and live captions. Both are unfinished and only
-appear in Debug builds, not in the app you download.
-
 ## Languages
 
 | Language | Model | Word error rate | Installed size |
@@ -121,7 +118,7 @@ cd Packages/SorokaKit && swift test
 
 | Folder | Contents |
 |---|---|
-| `App/Soroka` | the menu bar app: interface, dictation and call control, updates |
+| `App/Soroka` | the menu bar app: interface, dictation control, updates |
 | `App/SorokaTestHost` | a test app that records when text was inserted |
 | `Packages/SorokaKit` | all the logic, the tests and the `soroka-bench` and `soroka-pack` tools |
 | `Bench` | benchmark manifests, scripts and baselines |

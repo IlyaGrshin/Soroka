@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Soroka is a native macOS 15+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; Core ML is the only model runtime, Core AI was removed in 0.2.5): hold a key to dictate into any app, live captions and per-speaker transcripts of calls. Russian first,
+Soroka is a native macOS 15+ menu-bar app (Swift 6, SwiftUI + AppKit, Apple M-series; Core ML is the only model runtime, Core AI was removed in 0.2.5): hold a key to dictate into any app. Russian first,
 English second, everything on-device.
 `README.md` is for people outside the project; `METRICS.md` is the current scoreboard of product metrics (latest value + source);
 decisions, traps, the UI glossary and the backlog are below; `Bench/README.md` has benchmark how-to and the ANE / export findings; `Tools/RELEASE.md` covers signing,
@@ -42,22 +42,21 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
 ## Layout
 
 ```
-App/Soroka/              menu-bar app: dictation (AppModel), calls (CallController), HUD, captions, calls list,
+App/Soroka/              menu-bar app: dictation (AppModel), HUD, caret overlay, onboarding, settings,
                          vocabulary learned from corrections (Vocabulary, CorrectionReadback);
                          Distribution/: Sparkle updates, move to /Applications, settings migration
 App/SorokaTestHost/      text field that timestamps insertions (automated latency stand)
 Packages/SorokaKit/      all logic, SwiftPM:
   SorokaCore             timestamps, languages, transcription types, App Nap activity holder, first-run setup status
   SorokaMetrics          TraceContext, latency histograms, signposts, budgets, perf reports, support report
-  SorokaAudio            warm mic with pre-roll, process-tap capture, event-driven call monitor, VAD, ring buffer, tee
+  SorokaAudio            warm mic with pre-roll, VAD, ring buffer, ducking other sound while dictating
   SorokaInference        `CoreMLRunner`s (`.mlmodelc`, shared per asset, CPU bridge while the
                          ANE compiles, step sessions on preallocated MLMultiArrays), log-mel frontend,
-                         engines: GigaAM e2e_rnnt, Parakeet Unified EN (offline + streaming), Apple SpeechTranscriber (26+),
+                         engines: GigaAM e2e_rnnt, Parakeet Unified EN, Apple SpeechTranscriber (26+),
                          TinyASR (CPU, small models: RU/EN alternative + every other language),
-                         Silero VAD, Smart Turn, Nemotron 3 Diarization, RU/EN language ID from decoder confidence
+                         Silero VAD, Smart Turn
   SorokaPipelines        push-to-talk pipeline: incremental segments, speculative tail, live events; per-press
                          dictation config; the insertion session (live insertion into the field, app and bench)
-  SorokaCalls            per-role call transcription, post-call pass, live captions, storage, export
   SorokaText             filler removal, insertion formatting, replacements, insertion read-back, correction diff
                          (CorrectionLearning: word pairs from the user's edits, sounds-alike filter, counts, block list)
   SorokaInput            dictation key monitor (Fn or right ⌥/⌘) and what each key event means, text insertion
@@ -77,7 +76,7 @@ Bench/                   manifests, scripts (fetch, score, summarize, gates), re
 ## Architecture (big picture)
 
 - **App ↔ package split.** `App/Soroka` is orchestration and UI only: `AppModel` (dictation lifecycle, hotkey loop,
-  engine prepare, background prewarm), `CallController` (calls, captions, post-call pass), `ModelDelivery` (pack
+  engine prepare, background prewarm), `ModelDelivery` (pack
   installs), `ModelPreparation` + `SetupProgress` (one first-run wait: download + Neural Engine preparation). All logic
   lives in `Packages/SorokaKit`; the bench CLI runs the same pipelines as the app, so measure there.
 - **Routing.** `Bench/cells.json` (measured cells) → `Bench/scripts/make_routing.py` →
@@ -85,9 +84,8 @@ Bench/                   manifests, scripts (fetch, score, summarize, gates), re
   compute unit; pick the fastest variant within δ of the best quality. Change the cell, regenerate, update
   RouterTests. `App/Soroka/Routing.swift` maps a route to engine files via `ModelLocator`/`ModelLayout`
   (`models/<path>` dev symlinks win over `models/<pack>/<path>` downloaded packs).
-- **Shipped models:** GigaAM v3 e2e_rnnt pal6_v2 (RU, ANE, Swift hybrid decoder), Parakeet Unified EN v3 (one shared
-  ANE asset: offline + 560 ms streaming), Nemotron 3 Diarization very_low_pal6 (0.64 s; live + post-call speakers), Silero VAD,
-  Smart Turn (off by default). Language ID comes from recognizer confidence. Exporters: `Tools/convert/<model>/coreml/`
+- **Shipped models:** GigaAM v3 e2e_rnnt pal6_v2 (RU, ANE, Swift hybrid decoder), Parakeet Unified EN v3 (one ANE
+  asset; its 560 ms streaming function is unused), Silero VAD, Smart Turn (off by default). Exporters: `Tools/convert/<model>/coreml/`
   (uv, coremltools → `<name>.mlmodelc`, `--only aux` writes the side files), parity probes against PyTorch in
   `coreml_probe/` (Tools/convert/README.md). The Core AI-only reference models (Whisper, pyannote, LS-EEND, GigaAM CTC)
   went with Core AI in 0.2.5; their results stay in `Tools/convert/*/RESULTS.md`.
@@ -114,9 +112,9 @@ Bench/                   manifests, scripts (fetch, score, summarize, gates), re
 - **Hotkey.** `FnKeyMonitor`: Fn via IOHIDManager (Apple top-case usage page 0xFF/0x03, needs Input Monitoring;
   macOS 27 sends no CGEvent when 🌐 is set to «действие не требуется»), right ⌥/⌘ via an active CGEvent tap that needs
   only Accessibility.
-- **Calls.** System audio uses the global process tap (a per-bundle-ID tap gets no audio from browsers); mic = «Я»,
-  tap = собеседники. Only text is stored (`CallStore`, FTS index); audio spools to a temp file and is deleted after
-  the post-call pass.
+- **Calls and captions** were removed after 0.2.15 (never on in Release; last commit with them: tag `v0.2.15`). Leftovers on
+  purpose: Nemotron in the published `core` pack and its exporter, `calls`/`call_minutes` = 0 in technical metrics (the Worker
+  requires them), users' old files in `~/Library/Application Support/Soroka/calls/` (never delete them).
 - **Delivery.** `SorokaDelivery/Resources/packs.json` declares packs (core / ru / en / tiny-*) and their files;
   `soroka-pack build` publishes them as each pack's `runtimes.coreml` variant (own version and archive, `minAppVersion`)
   in an Ed25519-signed manifest, and copies each pack's legacy base entry (the frozen Core AI files that apps up to
@@ -145,11 +143,9 @@ Bench/                   manifests, scripts (fetch, score, summarize, gates), re
   `App/Soroka/Generated/NestSecrets.swift` at build time (`SOROKA_NEST_KEYS=NO`: empty keys, downloads off). These
   keys ship in every release and only keep scrapers away; trust in a pack comes from the manifest's signature and SHA-256. Key generation and `rm` are done by the user: give them a
   `! …` command.
-- UI copy follows the writing guidelines and the glossary under «Interface copy» (собеседники, расшифровка, субтитры,
-  «Кратко»; no em dash as punctuation, NBSP before units, errors say what to do). System Settings names must match
+- UI copy follows the writing guidelines and the glossary under «Interface copy» (no em dash as punctuation, NBSP before units, errors say what to do). System Settings names must match
   macOS 27 exactly (verify against the loctables in `/System/Library/ExtensionKit/Extensions/*Settings*.appex`).
-- Motion: the user prefers the existing caret-overlay animation and onboarding steps with a short push (2026-10-10, asked for "simple, smooth"); captions animate only
-  the grey→black word solidify. Ask before adding or changing animations.
+- Motion: the user prefers the existing caret-overlay animation and onboarding steps with a short push (2026-10-10, asked for "simple, smooth"). Ask before adding or changing animations.
 - Don't publish a release (`publish.sh`) or packs without the user's go-ahead; tag releases `v<version>`.
 - A new measurement updates its row in `METRICS.md` (value, date, source run); the old value and the
   story behind the change go in the commit message, not there. Never put an estimate in `METRICS.md`.
@@ -159,7 +155,7 @@ Bench/                   manifests, scripts (fetch, score, summarize, gates), re
 What was decided and why, where the code alone doesn't say. Change one only with a new measurement or the owner's word.
 
 **Product**
-- Dictation quality comes first; calls are secondary and Debug-only (`Features.calls`). Never tune a shared setting for calls alone.
+- Dictation is the product: its quality comes first.
 - GigaAM and Parakeet stay the first choice over TinyASR: on a distant microphone (Golos farfield) TinyASR makes about
   twice the errors. A small and a large model of one language exclude each other; the ticked one is used.
 - No on-the-fly language detection in dictation: the user picks the dictation language. Unticking a language keeps its
@@ -203,7 +199,6 @@ What was decided and why, where the code alone doesn't say. Change one only with
 - The GigaAM decoder stays `hybrid` (token-identical to the model); an LSTM in Swift was 1.2 ms faster but changed texts.
 - The CPU bridge covers all functions; its compiled programs (2–4 GB) are deleted after the switch to the ANE
   (`CoreMLProgramCache`). Low disk space makes macOS purge the Core ML cache too: the next launch then recompiles.
-- Speaker labels: Nemotron at 0.64 s, live and post-call, one asset. Same-speaker gaps under 1 s are bridged only post-call.
 - Smart Turn and the text cue (`turnTextCue`) stay off until tested on real hesitations; all test ones were synthetic.
 - No LLM edits dictated text: up to 1.7B they broke meaning or, behind a guard, gained 1 point over a word list for ~1 GB
   (`Tools/convert/textmodel/results.md`).
@@ -247,13 +242,7 @@ Updates…”); buttons are verbs; curly quotes for element names, bold for Syst
 | Term | English | Meaning / not used |
 |---|---|---|
 | диктовка, клавиша диктовки | dictation, dictation key | |
-| запись звонка, записать звонок | call recording, record a call | |
 | расшифровка | transcript | not «транскрипт» |
-| реплика | line | one line of a transcript |
-| субтитры | captions | not «живые субтитры» |
-| собеседник, собеседники | the other people on the call; labels: Others, Speaker 1 | not «говорящий», «спикер» |
-| участник | participant | any voice, including «Я» / Me |
-| кратко | Summary | not «саммари» |
 | модели, языки | models, languages | what gets downloaded; not «пакеты» |
 | слова-паразиты | filler words | |
 | конец фразы | end of phrase | Smart Turn |
@@ -281,10 +270,6 @@ Checked against the code when `CLAUDE.md` took this list over; "verify" means a 
   dictation; a press while the previous dictation is processed is lost.
 - **Insertion:** Rectangle resets `AXEnhancedUserInterface` in Chromium (verify); the ⌘V key code is fixed, wrong on Dvorak; show
   which app holds Secure Input; how single-line fields take `\n` is untested.
-- **Calls (Dev):** a crash mid-call leaves the audio in `tmp/soroka-call-*.f32` and loses live segments, which breaks "only text is
-  stored"; changing the output device mid-call; no echo cancellation; `CallSession` refactoring.
-- **«Кратко»:** summaries with LFM3-1.7B, post-call, in the background, as a separate ~1 GB pack. Quality first: 0 critical errors
-  on 3 synthetic and 2–3 real calls. Qwen3-4B passed but is too big (~2.3 GB).
 - **Settings → «Анимация»** (`SettingsKey.animation`) is hidden: turning it off did not stop the animations.
 - **Voice editing** («удали последнее»); rich text and variables in snippets.
 - **Refactoring:** a model provider in SorokaKit (route + models root → engine).

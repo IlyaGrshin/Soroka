@@ -26,10 +26,6 @@ uv run --with jiwer --with num2words scripts/score_bias.py results/<run> …   #
 #   [--replacements <"from → to" file>] (replacements are applied to each hypothesis; time in text.replace_ms)
 python3 scripts/make_it_set.py                       # IT/design TTS set (+ collision sentences) → manifests/tts_it_ru.jsonl
 uv run --with jiwer --with num2words scripts/score_it.py results/<run> … [-v]   # exact written-form term accuracy + WER
-# live captions (buffered streaming, simulated real time): WER of the committed text + latency/flicker/compute per hop
-soroka-bench asr-stream --model …/parakeet_unified_en_ane_pal6.mlmodelc --latency 560ms [--volatile 0|1] --manifest …  # EN
-soroka-bench asr-stream --engine gigaam-rnnt --model …/gigaam_v3_e2e_rnnt --step-dir …/gigaam_v3_e2e_rnnt_fused --hop 0.32 \
-                        --vad <silero .mlmodelc> --manifest …   # RU → live.{partial,first_seen,committed}_ms, live.hop_ms, live.flicker_per_min
 # latency
 soroka-bench perf-dictation --engine … --manifest … [--no-incremental] [--no-speculative] [--release-delay 250]
                             [--vad energy|<silero explicit .mlmodelc>] [--speed 50] --warmup 1 --repeat 10
@@ -48,45 +44,17 @@ soroka-bench mic-start [--cycles 20] [--io 256] [--gap 1.0] [--level-seconds 3]
                             #   needs mic permission; also mic.output_running (output device woken), level of a 3 s capture
                             #   (score with `uv run --project coreml analyze.py` in Tools/convert/smart_turn; sets: manifests/turn_*_ru.jsonl)
 uv run scripts/perf_gate.py results/<run>/perf.json  # budgets + regression vs baselines/<suite>.json
-# calls: quiet speakers through the live path (CallTranscriber: Silero → ASR) and the post-call pass (Nemotron → per turn)
+# quiet microphone
 uv run --with numpy --with soundfile scripts/make_quiet_set.py manifests/fleurs_ru_test_100.jsonl --db -30   # → *_q30
-soroka-bench call-vad --manifest … --engine gigaam-rnnt --model … --vad <silero> [--diarize <nemotron_diar dir>] [--normalize 0]
-                      # utterances joined into 10-utterance calls → hypotheses.jsonl (live), final/hypotheses.jsonl
-soroka-bench call-vad --noise-only true --engine … --vad … [--diarize …]   # false speech on silence/noise
-# live speaker labels for captions (simulated real time, 100 ms tap chunks): DER (collar 0.25), change P/R/F1,
-# flips/min, label latency, compute per audio second. Sets: manifests/diar_{ytru,ru,ami}.jsonl
-python3 scripts/make_ytru_set.py      # real RU YouTube talks (leshinsky/ru-youtube-diarization, Apache-2.0) → 16 × 5 min
-uv run --with pyarrow --with soundfile --with numpy --with librosa scripts/make_ru_dialogs.py   # RuLS dialogs mf/mm/ff/3spk
-soroka-bench live-diarize --manifest manifests/diar_ytru.jsonl --out results/live_diar/<run> --nemotron-dir <nemotron_diar> \
-                          [--min-turn 0.5]   # the app's labeller (the LS-EEND / pyannote labellers went with Core AI)
-zsh scripts/score_live_diar.sh ytru <run> [<run> …] [-v]
-# calls list load (metadata from the index vs decoding every transcript)
-soroka-bench calls-list [--calls 1000] [--segments 300]
-# call detection as the app does it (Core Audio listeners) or the old 3 s poll: prints each change, scans, event → detected
-soroka-bench call-watch [--mode events|poll] [--seconds 600]   # idle wake-ups: top -l 1 -stats pid,command,idlew -pid <pid>
 # model load path as the app does it (CoreMLRunner): compile/load per function, Core ML cache size; run under a fresh
 # binary name for a cold cache (Core ML caches per process name), one cold ANE compile at a time
 soroka-bench runner-load --model <x.mlmodelc> --compute ane [--per-function 0 --cpu-bridge]   # compile per function, bridge
-                        [--calls 40 --gap-ms 300 --priority utility]   # + warm latency of every function (idle gap = dictation/captions pattern)
+                        [--calls 40 --gap-ms 300 --priority utility]   # + warm latency of every function (idle gap = dictation pattern)
 # Core ML specialization (CoreMLSpecialization.policy): default on the ANE, fast on CPU-only loads;
 # SOROKA_COREML_SPECIALIZATION=fast|default applies one to every load (A/B); a fresh binary name per cold run
 soroka-bench step-profile --model <…_step_fp16.mlmodelc> [--burst 30 --idle 20] [--functions decoder,joint]
                           [--stateful 1]   # where an RNN-T decoder step's time goes (buffer patterns)
-# language ID (RU/EN) from the recognizers' confidence: features + cascade decision on 0.5/1/2/3 s of speech
 python3 scripts/make_codeswitch_set.py               # RU sentences with English terms (Milena) → manifests/tts_codeswitch_ru.jsonl
-soroka-bench lid --ru-model <gigaam e2e_rnnt> --step-dir <…_fused> --en-model <parakeet_unified_en_ane_pal6.mlmodelc> \
-                 --vad <silero> --manifest a.jsonl,b.jsonl… [--limit 200] [--durations 0.5,1,2,3]
-uv run --with numpy --with scikit-learn scripts/lid_eval.py <run>/features.jsonl   # CV accuracy, cascade, weights
-# mixed RU/EN calls: live channels, post-call pass (Nemotron → per-speaker language), auto captions
-uv run --with pyarrow --with soundfile --with numpy scripts/make_mixed_calls.py --ruls <ruls_test.parquet> \
-       --libri <data/raw/librispeech_clean_test_500>    # → data/calls_mix, manifests/calls_mix.jsonl (8 calls, 30 min)
-soroka-bench call-mix --manifest manifests/calls_mix.jsonl --vad <silero> --asr auto --ru-model … --step-dir … \
-       --en-model … --diarizer nemotron --nemotron-dir <dir> [--nemotron-file nemotron_diar_very_low_pal6.mlmodelc] \
-       [--captions true --captions-mode auto|ru|en]
-uv run --with jiwer --with num2words scripts/score_call_mix.py <run>   # WER per language, language accuracy, timing
-# post-call diarization as the app runs it: --normalize (AGC input) --exclusive (non-overlapping turns)
-soroka-bench diarize --dir <nemotron_diar> --file nemotron_diar_very_low_pal6.mlmodelc --bridge 0.5 \
-       --normalize --exclusive --manifest manifests/diar_ytru.jsonl --out <run>
 # developer data from the Debug app (Settings → Диагностика → Инструменты разработчика; nothing in Release builds)
 python3 scripts/journal_report.py [~/Library/Application\ Support/Soroka-Dev/journal] [--label engine=…]  # P50/P95 per stage
 python3 scripts/journal_report.py --compare <journal A> <journal B>   # ±10% regressions (perf_gate rules), exit 1
@@ -95,7 +63,7 @@ soroka-bench asr --manifest dev --engine gigaam-rnnt --model … --step-dir … 
 # gates
 uv run scripts/check_budget.py --app <Soroka.app>    # app ≤ 40 MB, release packs ≤ 1.5 GB, debug ≤ 20 GB
 python3 scripts/make_routing.py [--check]          # cells.json + results/** → SorokaRouter/Resources/routing.json
-                            # per cell: fastest variant within δ of the best (WER 0.5 pp, DER 1 pp), lowMemory: lightest;
+                            # per cell: fastest variant within δ of the best (WER and CER 0.5 pp), lowMemory: lightest;
                             # manual measurements/pins in cells.json; evidence (run ids, sources) in the JSON
 ```
 

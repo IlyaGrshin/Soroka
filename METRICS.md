@@ -94,10 +94,7 @@ Silero VAD, Smart Turn, Nemotron very_low_pal6, Parakeet Unified EN v3: `<имя
 |---|---|---|
 | Silero: мкс на окно P50 / P95 | 35.5 / 39.5 (медианы 3 прогонов) (2026-10-09, `Bench/results/ab_runtime_1009`) | тогда `runtime-parity --kind vad` (удалён в 0.2.5); перемер: `soroka-bench step-profile --model <silero_vad_v6_fp32_explicit.mlmodelc> --functions main` |
 | Smart Turn: вызов P50 / P95 (модель + фронтенд) | 2.00 / 2.16 мс; модель 1.40 / 1.52, фронтенд 0.61 / 0.66 (2026-10-09, `Bench/results/ab_runtime_1009`) | тогда `runtime-parity --kind turn` (удалён в 0.2.5); модель: `soroka-bench runner-load --model <smart_turn_v3_2_fp16.mlmodelc> --compute ane --calls 200` |
-| Nemotron: DER после звонка / живых меток, YT‑RU 16 × 5 мин | 9.3 / 12.3 (2026-10-09, `Bench/results/ab_runtime_1009`) | команды §3 → `score.sh ytru` |
-| Nemotron: шаг 0.48 с P50 / P95 | 18.7 / 20.5 мс, медианы 3 прогонов (2026-10-09, `Bench/results/ab_runtime_1009`) | `soroka-bench diarize --dir <nemotron_diar> --manifest Bench/manifests/diar_ytru.jsonl --out <run>`, `step_ms_p50/p95` |
 | Parakeet: WER офлайн FLEURS‑en / LS clean / LS other (по 100) | 4.13 / 1.56 / 3.41 (2026-10-09, `Bench/results/ab_runtime_1009`) | `soroka-bench asr --engine parakeet --model <…_ane_pal6.mlmodelc> --manifest …` → `score.py` |
-| Parakeet: WER потока 560 мс, те же наборы | 6.12 / 2.26 / 4.15 (2026-10-09, `Bench/results/ab_runtime_1009`) | `soroka-bench asr-stream --model <…> --latency 560ms --manifest …` |
 | Parakeet поток, FLEURS‑en 100: слово видно P50 / P95; зафиксировано P50 / P95; шаг P50 / P95 | 94.6 / 175; 734 / 1220; 14.0 / 14.9 мс, 3 прогона (2026-10-09, `Bench/results/ab_runtime_1009`) | то же |
 | Parakeet: энкодер подряд P50, 5 / 15 / 30 с / окно потока | 9.23 / 26.5 / 61.5 / 12.3 мс; окно через 560 мс простоя 25.0; медианы 3 прогонов (2026-10-09, `Bench/results/ab_runtime_1009`) | `soroka-bench runner-load --model <…_ane_pal6.mlmodelc> --compute ane --calls 50 [--gap-ms 560]` |
 | perf-dictation EN (Parakeet, tts_smoke_en, Silero, 1+10): Fn↑ → текст P50 / P95; partial P50 / P95 | 44.8 / 68.1; 31.3 / 43.1 мс, 3 прогона (2026-10-09, `Bench/results/ab_runtime_1009`) | `perf-dictation --engine parakeet --model <…> --vad <silero> --manifest Bench/manifests/tts_smoke_en.jsonl --streaming-partials 1 --warmup 1 --repeat 10` |
@@ -215,39 +212,7 @@ batch: весь клип одним буфером, пресет `.longDictation
 | WER / CER Golos farfield (1915) | 31.52 / 23.63 (250 пустых ответов на тихих клипах); с `--pad 0.5 --normalize 0.5` 15.78 / 8.61 (GigaAM на том же входе 5.87 / 2.04) | — | то же | то же |
 | WER / CER / пунктуация F1, FLEURS‑en 100 | `DictationTranscriber` 11.41 / 5.22 / 33.9; `SpeechTranscriber` 6.77 / 2.96 / 74.0 | — | `asr --engine apple-dictation --lang en` / `--engine apple --lang en`, `fleurs_en_test_100.jsonl` | `apple_dictation_1007`, 2026-10-07 |
 
-## 2. Субтитры
-
-Симуляция реального времени, `soroka-bench asr-stream`. Задержки от конца слова.
-
-| Метрика | Сейчас | Цель/бюджет | Как мерить | Источник, дата |
-|---|---|---|---|---|
-| RU (GigaAM, шаг 0.32 с), FLEURS‑ru 100: слово появилось / уже верным | P50 0 / P95 373 мс; верным P50 222 / P95 811 мс | partial ≤ 300 / 500 мс | `asr-stream --engine gigaam-rnnt --hop 0.32 --vad <silero> --manifest fleurs_ru_test_100.jsonl` | `Bench/results/router_conditions_1006`, 2026-10-06 (машина делилась) |
-| RU: слово зафиксировано | P50 961 / P95 1172 мс | final ≤ 1.2 / 2 с | то же | то же |
-| RU: мерцание | 78 слов/мин (Golos farfield 98) | ≤ N/мин (базовая линия) | то же | то же |
-| RU: streaming WER FLEURS‑ru 100 / Golos farfield 100 / ru30 | 5.89 / 7.26 / 3.66 | — | то же | `router_conditions_1006` 2026-10-06; ru30: `Bench/results/remeasure_1005_2128/live_ru`, 2026-10-05 |
-| RU: счёт на 1 с звука, FLEURS / farfield | 45.7 / 28.3 мс/с | счёт / длительность ≤ 0.2 | то же | `router_conditions_1006`, 2026-10-06 |
-| EN (Parakeet v3, 560 мс), FLEURS‑en 100: слово впервые видно | P50 94.6 / P95 175 мс | partial ≤ 300 / 500 мс | `asr-stream --model <parakeet_unified_en_ane_pal6.mlmodelc> --latency 560ms --volatile 1 --manifest fleurs_en_test_100.jsonl` | `Bench/results/ab_runtime_1009/stream_en_fleurs_ml_*`, 2026-10-09 |
-| EN: слово зафиксировано | P50 734 / P95 1220 мс | final ≤ 1.2 / 2 с | то же | то же (2026-10-09, `Bench/results/ab_runtime_1009`) |
-| EN: streaming WER FLEURS‑en / LS clean / LS other (по 100) | 6.12 / 2.26 / 4.15 | — | то же | `Bench/results/ab_runtime_1009/stream_en_*_ml*`, 2026-10-09 |
-| EN: счёт на шаг 160 мс | P50 14.0 / P95 14.9 мс | счёт / длительность ≤ 0.2 | то же, `live.hop_ms` | `Bench/results/ab_runtime_1009/stream_en_fleurs_ml_*`, 2026-10-09 |
-| Язык субтитров (auto) в 8 смешанных звонках | верно в 8/8, 100 % реплик к концу; первое решение ~1.5–2 с | — | `soroka-bench call-mix --captions true --captions-mode auto …` | замер 2026-10-06 |
-
-## 3. Звонки
-
-| Метрика | Сейчас | Цель/бюджет | Как мерить | Источник, дата |
-|---|---|---|---|---|
-| WER после звонка RU / EN (8 смешанных звонков, auto + Nemotron offline_fp16) | 7.24 / 2.19; язык верен 99.6 % | — | `soroka-bench call-mix --manifest Bench/manifests/calls_mix.jsonl --asr auto --diarizer nemotron …` → `score_call_mix.py` | замер 2026-10-06 |
-| WER живой «Я» / «Собеседники», RU и EN | RU 6.16 / 9.05; EN 1.73 / 5.07 | — | то же | то же |
-| DER после звонка, YT‑RU 16 × 5 мин (режим приложения), Nemotron very_low_pal6 (в продукте, мост 1.0 с) | 9.3 % (conf 3.0) | — | `soroka-bench diarize --file nemotron_diar_very_low_pal6.mlmodelc --bridge 1.0 --normalize --exclusive --dir <nemotron_diar> --manifest Bench/manifests/diar_ytru.jsonl --out <run>` → `score.sh ytru` | `Bench/results/ab_runtime_1009/diar_post_ml`, 2026-10-09 |
-| Живые метки, Nemotron very_low_pal6 (поток 0.64 с), DER YT‑RU (метки как в субтитрах: `NemotronLabeller`) | 12.3 % (miss 8.1 / FA 1.8 / conf 2.4); смены P/R/F1 0.69 / 0.85 / 0.76 | — | `soroka-bench live-diarize --nemotron-dir <models>/nemotron_diar --manifest Bench/manifests/diar_ytru.jsonl --out <run>` → `zsh Tools/convert/nemotron_diar/score.sh ytru <run>` | `Bench/results/nemotron_postproc_1007/live_labeller`, 2026-10-07 |
-| Живые метки: задержка метки / счёт | метка видна через 0.74 с (P50; P95 по файлам до 1.76 с: сглаживание держит спорную смену до 1.5 с); шаг 18.9 мс (P95 21.7) на 0.48 с; 39.9 мс на 1 с звука; 5.0 смены метки/мин (в эталоне 4.1) | смена метки ≤ 1 с | `live-diarize` выше, `score.sh` (lat50, lat95, flips/min, ms/s); шаг — `diarize` | `Bench/results/nemotron_postproc_1007/live_labeller`; шаг — `Bench/results/nemotron_very_low_1007`, 2026-10-07 |
-| Диаризация после звонка, время на 1 ч звука (very_low_pal6) | ≈ 151 с (42.0 мс на 1 с) | весь проход ≤ 30 с/ч | `diarize` выше, `ms_per_audio_s` | `Bench/results/nemotron_very_low_1007`, 2026-10-07 |
-| Распознавание после звонка, время на 1 ч | 36 с | — | `call-mix` | замер 2026-10-06 |
-| Поиск FTS5 по 1000 звонкам × 300 реплик | P50 0.34–0.36 / P95 1.43–1.55 мс (2 прогона); индекс строится за 20.0–20.5 с | ≤ 50 мс P95 | `soroka-bench search --manifest Bench/manifests/golos_farfield_test.jsonl` | замер 2026-10-07 |
-| Детекция звонка в покое: idle wake-ups / переключения контекста за 300 с | 1 / 105 (опрос раз в 3 с был 22 / 5 882) | ≈ 0 в покое | `soroka-bench call-watch --mode events\|poll --seconds 330` + `top -l 1 -stats pid,command,idlew,csw -pid <pid>` в начале и через 300 с | замер 2026-10-07 |
-| Список 1000 звонков | 14 мс вне главного потока | холодный запуск окна истории ≤ 400 мс | `soroka-bench calls-list --calls 1000 --segments 300` | замер 2026-10-05 |
-| Хранение текста | ~100–130 КБ на час плотного разговора | ≤ 100 КБ/ч | — | замер 2026-10-05 |
-| Ложная речь на тишине и шумах | 0 кадров, 0 слов | 0 | `soroka-bench call-vad --noise-only true …` | замер 2026-10-05 |
+Разделы 2 (субтитры) и 3 (звонки) убраны вместе с функциями; последние значения в теге `v0.2.15`.
 
 ## 4. Ресурсы
 
@@ -263,21 +228,19 @@ batch: весь клип одним буфером, пресет `.longDictation
 | DMG | 5.0 МБ | ≤ 40 МБ | `Tools/release.sh` | release 0.2.0 |
 | Подготовка для Neural Engine при первом запуске (M4, 26A428, Core ML, специализация default) | GigaAM 57.7 с, Parakeet 70.2 с, Nemotron 10.8 с, Smart Turn 0.46 с | в фоне, не на критическом пути | `SOROKA_COREML_SPECIALIZATION=default soroka-bench runner-load --model <x.mlmodelc> --compute ane` под новым именем бинаря (= первый запуск: своих программ ANE в системном кэше у Core ML нет) | замер 2026-10-09 |
 | Диктовка до готовности ANE (мост на CPU), GigaAM | первый ответ через 1.6 с, вызов на 5 с звука 53 мс; ANE через 125 с | готово ≤ 2 с | `runner-load --model <…_fp16_ane.mlmodelc> --compute ane --per-function 0 --cpu-bridge 2000` под новым именем бинаря | замер 2026-10-08 |
-| Тесты SorokaKit | 417 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-12-29 |
+| Тесты SorokaKit | 388 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-12-29 |
 
 ## 5. Модели в продукте
 
 Совпадает с `Packages/SorokaKit/Sources/SorokaRouter/Resources/routing.json` (ячейки normal; lowPower/hot меняют
-только шаг partials/субтитров) и `SorokaDelivery/Resources/packs.json`.
+только шаг partials) и `SorokaDelivery/Resources/packs.json`.
 
 | Модель | Вариант, файлы | Размер | Качество | Вычислитель | Где |
 |---|---|---|---|---|---|
-| GigaAM v3 e2e_rnnt | pal6_v2 (6-бит LUT, корзины 5–30 с) + шаг decoder/joint fp16 + веса Swift-декодера | 169.4 + 3.2 + 3.2 МБ (`cells.json`) | FLEURS‑ru 4.44 / farfield 5.82 (полные наборы, Core ML) | ANE (энкодер), CPU (декодер) | диктовка, субтитры, звонки RU |
-| Parakeet Unified EN v3 | один ANE-ассет pal6: корзины 5/15/30 с + поток 560 мс; step fp16 | 576 МБ с шагом (`RESULTS_split.md` v3) | офлайн FLEURS‑en 4.13 / LS clean 1.56 / other 3.41; поток 6.12 / 2.26 / 4.15 | ANE, CPU (шаг) | диктовка, субтитры, звонки EN |
-| Nemotron 3 Diarization | very_low_pal6 (0.64 с) для живых меток и после звонка (решение пользователя 2026-10-07; до этого low_pal6, 1.04 с) | 79 МБ | DER YT‑RU 12.3 живые метки / 9.3 после звонка | ANE | спикеры |
-| Silero VAD v6.3 | fp32 explicit | 1.2 МБ | WER диктовки через конвейер (§1); 0 ложной речи на шумах (диктовка и звонки) | CPU, 35 мкс на окно | паузы, нарезка |
+| GigaAM v3 e2e_rnnt | pal6_v2 (6-бит LUT, корзины 5–30 с) + шаг decoder/joint fp16 + веса Swift-декодера | 169.4 + 3.2 + 3.2 МБ (`cells.json`) | FLEURS‑ru 4.44 / farfield 5.82 (полные наборы, Core ML) | ANE (энкодер), CPU (декодер) | диктовка RU |
+| Parakeet Unified EN v3 | один ANE-ассет pal6: корзины 5/15/30 с + поток 560 мс; step fp16 | 576 МБ с шагом (`RESULTS_split.md` v3) | офлайн FLEURS‑en 4.13 / LS clean 1.56 / other 3.41; поток 6.12 / 2.26 / 4.15 | ANE, CPU (шаг) | диктовка EN |
+| Silero VAD v6.3 | fp32 explicit | 1.2 МБ | WER диктовки через конвейер (§1); 0 ложной речи на шумах (диктовка) | CPU, 35 мкс на окно | паузы, нарезка |
 | Smart Turn v3.2 | fp16 | 15 МБ | конец речи → сегмент P50 352 → 232 мс | ANE, 2.0 мс на вызов (модель + фронтенд) | конец фразы (по умолчанию выкл.) |
-| Определение языка | без модели: уверенность декодеров GigaAM и Parakeet + логистическая регрессия | 0 | 97.9 % на 1 с | — | субтитры, звонки |
 
 ## 6. Не измерено / устарело
 
@@ -288,13 +251,8 @@ batch: весь клип одним буфером, пресет `.longDictation
 | Задержка клавиши (CGEvent → callback, ≤ 2 / 5 мс) | в бенче нажатие синтетическое (0.001 мс) | `journal_report.py` по журналу Debug |
 | WER на своих диктовках | набора нет | включить «Данные для бенча» в Soroka Dev, затем `soroka-bench asr --manifest dev --engine gigaam-rnnt …` |
 | Задержки EN-диктовки на FLEURS‑en (слово видно, конец речи → сегмент) | perf-dictation EN мерили только на 6 фразах tts_smoke_en (§1d) | `soroka-bench perf-dictation --engine parakeet --model <parakeet_unified_en_ane_pal6.mlmodelc> --vad <silero> --manifest Bench/manifests/fleurs_en_test_100.jsonl --streaming-partials 1` |
-| WER и время после звонка с моделями продукта (Nemotron very_low_pal6, Parakeet v3) | `call-mix` мерили с offline_fp16 и старым Parakeet; по умолчанию бенч теперь берёт very_low_pal6 | `soroka-bench call-mix … --diarizer nemotron --nemotron-dir <models>/nemotron_diar --nemotron-file nemotron_diar_very_low_pal6.mlmodelc` → `score_call_mix.py` |
-| Живые метки Nemotron в настоящем приложении (задержка с очередью и счётом) | `live-diarize` подаёт файл в симулированном реальном времени | `live.speaker_label_ms` в журнале Debug |
-| Пиковая RAM (диктовка ≤ 300 МБ, звонок ≤ 500 МБ), CPU в покое и во время звонка, энергия | не мерили | `/usr/bin/time -l .build/release/soroka-bench perf-dictation …` (max RSS); вкладка «Ресурсы» Инструментов разработчика; `sudo powermetrics --samplers cpu_power,ane_power,tasks -i 1000` |
-| Дрейф и память за 60 мин субтитров | долгого прогона не было | `soroka-bench asr-stream` на часовом файле (max RSS через `/usr/bin/time -l`) |
+| Пиковая RAM (диктовка ≤ 300 МБ), CPU в покое, энергия | не мерили | `/usr/bin/time -l .build/release/soroka-bench perf-dictation …` (max RSS); вкладка «Ресурсы» Инструментов разработчика; `sudo powermetrics --samplers cpu_power,ane_power,tasks -i 1000` |
 | Запуск → готово к диктовке (тёплый кэш ≤ 500 мс), выход из сна (≤ 300 мс) | не мерили | журнал Debug (источники загрузки моделей) или Instruments |
-| Кадр панели субтитров (≤ 8 мс), зависания главного потока | не мерили | Instruments (`xctrace`, шаблон Animation Hitches / Hangs) |
-| Субтитры под нагрузкой (во время Zoom), батарея и `thermalState` | условия lowPower/hot мерили только как меньший шаг, не на батарее | `asr-stream` / `perf-dictation` на батарее и под нагрузкой |
+| Диктовка под нагрузкой, батарея и `thermalState` | условия lowPower/hot мерили только как меньший шаг, не на батарее | `perf-dictation` на батарее и под нагрузкой |
 | WER / CER Golos crowd (990) | на Core ML не мерили; прежний замер (Core AI, 2026-10-07): 9.81 / 5.49 | `soroka-bench asr --engine gigaam-rnnt … --manifest Bench/manifests/golos_crowd_test_1k.jsonl` → `score.py` |
-| Субтитры EN: мерцание | на Core ML не считали; прежний замер (Core AI, 2026-10-09, FLEURS‑en): 61 слово/мин | `asr-stream` §2 → `score.py`, `live.flicker_per_min` |
 | Устарело: perf-gate baselines | `perf-dictation-gigaam-rnnt*.json` сняты 2026-10-05 с pal6 v1 на Core AI (ключи `@coreai:`, новые прогоны пишут `@coreml:`, гейт их не сопоставит); `perf-dictation-gigaam.json` (ctc) и `perf-dictation-parakeet.json` (Ultra) относятся к моделям, которых нет в продукте | перезапустить perf-dictation с pal6_v2 (1 прогрев + 10 повторов) и обновить baseline отдельным коммитом |
