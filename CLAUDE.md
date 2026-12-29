@@ -53,7 +53,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaInference        `CoreMLRunner`s (`.mlmodelc`, shared per asset, CPU bridge while the
                          ANE compiles, step sessions on preallocated MLMultiArrays), log-mel frontend,
                          engines: GigaAM e2e_rnnt, Parakeet Unified EN (offline + streaming), Apple SpeechTranscriber (26+),
-                         TinyASR (CPU, small models: RU/EN alternative + UK, DE, FR, ES, IT, PT),
+                         TinyASR (CPU, small models: RU/EN alternative + every other language),
                          Silero VAD, Smart Turn, Nemotron 3 Diarization, RU/EN language ID from decoder confidence
   SorokaPipelines        push-to-talk pipeline: incremental segments, speculative tail, live events; per-press
                          dictation config; the insertion session (live insertion into the field, app and bench)
@@ -93,7 +93,12 @@ Bench/                   manifests, scripts (fetch, score, summarize, gates), re
   went with Core AI in 0.2.5; their results stay in `Tools/convert/*/RESULTS.md`.
 - **TinyASR** (`TinyASREngine`, from 0.2.15): the one non-Core ML runtime, a CPU library in `Packages/SorokaKit/Vendor`
   (`Tools/build_tinyasr.sh`, weights: `Tools/convert/tinyasr/fetch.sh`). Dictation only: small RU/EN models offered instead
-  of the large ones (selection codes `ru.compact`, `en.compact`) and UK/DE/FR/ES/IT/PT. `Routing.dictationRoute()` picks the language.
+  of the large ones (selection codes `ru.compact`, `en.compact`) and the only model
+  of every other language (`Language`: raw value = locale identifier, script variants are separate cases, `tinyASRCode` = the
+  library's code). `Routing.dictationRoute()` picks the language. A new language needs: `Language`, `RouteLanguage`, a pack in
+  `packs.json`, a model and a cell in `Bench/cells.json`, its routing cells. Splice new cells into `routing.json`: a wholesale
+  `make_routing.py` run changes old cells, whose runs are gone. `Language.isLessAccurate` («Чаще ошибается») follows the measured
+  WER (≥ 15%, or CER ≥ 10% without spaces). `LanguageSuggestions` preselects from system languages and keyboards.
 - **Inference.** Core ML only (Core AI removed in 0.2.5): `CoreMLRunner.shared`
   hands out runners (`.mlmodelc`; routing and engines name the `.mlmodelc` directly). Specialization: `.standard` on the
   Neural Engine, `.fastPrediction` on CPU-only loads (`CoreMLSpecialization`). Shared runner per asset, serialized

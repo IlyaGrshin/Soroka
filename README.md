@@ -7,8 +7,8 @@ you are still talking. Speech is recognized on the Mac itself, without an accoun
 
 **[Download for macOS](https://soroka.ilyagrshn.com/download)** · [Website](https://soroka.ilyagrshn.com/en/)
 
-It is for people who write a lot in Russian or English and don't want to send their voice to a server. Six more languages
-have a small model.
+It is for people who write a lot in Russian or English and don't want to send their voice to a server. Another 73
+languages have a small model.
 
 ## Features
 
@@ -37,11 +37,16 @@ appear in Debug builds, not in the app you download.
 | Spanish | TinyASR | 5.26% | 39.1 MB, with Italian and Portuguese |
 | Italian | TinyASR | 5.56% | same file |
 | Portuguese | TinyASR | 7.39% | same file |
+| 67 more languages, from Arabic to Vietnamese | TinyASR | see below | about 40–55 MB per file |
 
 A common pack of 102.8 MB is installed as well. Word error rate is the share of words recognized wrongly, lower is
 better. It was measured on the test part of FLEURS, clear read speech: 775 phrases for GigaAM and 100 for every other row.
 Expect more errors with a distant microphone, above all from the small models. All measurements, with their conditions,
 are in [METRICS.md](METRICS.md) (in Russian).
+
+The 67 other languages come with 0.2.16. Of the 60 we could measure, those written with spaces between words range from 5% of
+wrong words (Arabic, Slovak, Indonesian) to 32% (Sorani Kurdish). The app marks the weakest ones “Makes more mistakes”. There
+were no recordings to measure Albanian, Bashkir, Kurmanji Kurdish, Norwegian Nynorsk, Sinhala, Tatar and Turkmen.
 
 You choose the dictation language in Settings. Dictation does not detect it while you speak. The interface is in Russian
 and English.
