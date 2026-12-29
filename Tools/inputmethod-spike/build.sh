@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "${0:A:h}"
 OUT=${1:-build}
-ID="Apple Development: grishinilja@gmail.com (BVHHXJ6FBX)"
+ID=${CODESIGN_IDENTITY:-Apple Development}  # a name or SHA-1 from `security find-identity -v -p codesigning`
 APP="$OUT/SorokaSpike.app/Contents"
 mkdir -p "$APP/MacOS" "$APP/Resources"
 cp Info.plist "$APP/Info.plist"
