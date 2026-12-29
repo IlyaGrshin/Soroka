@@ -3,14 +3,14 @@ import PackageDescription
 
 let package = Package(
     name: "SorokaKit",
-    // User-facing messages (errors, speaker labels, export headings, routing names) are written in Russian and
+    // User-facing messages (errors, routing names) are written in Russian and
     // translated in each target's Resources/Localizable.xcstrings; logs and `description` stay English.
     defaultLocalization: "ru",
     platforms: [.macOS("15.0")],
     products: [
         .library(name: "SorokaKit", targets: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
-            "SorokaRouter", "SorokaText", "SorokaInput", "SorokaPipelines", "SorokaCalls", "SorokaDelivery",
+            "SorokaRouter", "SorokaText", "SorokaInput", "SorokaPipelines", "SorokaDelivery",
             "SorokaTelemetry", "SorokaNest",
         ]),
         .executable(name: "soroka-bench", targets: ["SorokaBench"]),
@@ -42,16 +42,13 @@ let package = Package(
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
             "SorokaRouter", "SorokaText", "SorokaInput",
         ]),
-        .target(name: "SorokaCalls", dependencies: ["SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference", "SorokaText"],
-                resources: [.process("Resources/Localizable.xcstrings")]),
         .executableTarget(name: "SorokaBench", dependencies: [
-            "SorokaCalls",
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
             "SorokaRouter", "SorokaText", "SorokaPipelines",
         ]),
         .testTarget(name: "SorokaKitTests", dependencies: [
             "SorokaCore", "SorokaMetrics", "SorokaAudio", "SorokaInference",
-            "SorokaRouter", "SorokaText", "SorokaPipelines", "SorokaCalls", "SorokaInput",
+            "SorokaRouter", "SorokaText", "SorokaPipelines", "SorokaInput",
             "SorokaDelivery", "SorokaTelemetry", "SorokaNest",
         ]),
     ],

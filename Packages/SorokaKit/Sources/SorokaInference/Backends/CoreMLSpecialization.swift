@@ -6,7 +6,7 @@ import Foundation
 /// `.fastPrediction` roughly doubles or triples a cold Neural Engine compile (M4, 2026-10-09: GigaAM 5 buckets
 /// 133 vs 52 s, Parakeet 4 functions 190 vs 71 s) and bought nothing measurable on the ANE: with the default strategy
 /// the GigaAM 5 s bucket (back to back, and every 320 ms at utility priority as the partials run) and Parakeet's
-/// streaming window (back to back, and every 560 ms as captions call it) stay within 2.5 % (3 + 3 processes,
+/// streaming window (back to back, and every 560 ms, as live captions called it) stay within 2.5 % (3 + 3 processes,
 /// interleaved, 2026-10-09), and cold compiles are shorter. So every Neural Engine load uses the default strategy;
 /// CPU-only loads (decoder/joint steps, Silero, the CPU bridge) keep `.fastPrediction`, where it pays (decoder step
 /// 0.04 vs 0.2 ms in the dictation pattern) and compiling costs nothing. `SOROKA_COREML_SPECIALIZATION=fast|default`

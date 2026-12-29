@@ -1,7 +1,7 @@
 import Accelerate
 import Synchronization
 
-/// One capture's delivery from a real-time ring into an `AsyncStream` (microphone, process tap): a poller drains the
+/// One capture's delivery from a real-time ring into an `AsyncStream` (microphone): a poller drains the
 /// ring every `interval`; `stop` cancels the poller and waits for it before the final drain, then finishes the stream.
 /// The ring and the resampler have a single consumer, so drains never overlap: each one runs under `source`, which
 /// also lets a device change swap the ring mid-capture (`switchSource`) and end the stream without awaiting
@@ -30,16 +30,6 @@ public final class RingCapture: Sendable {
         source = Mutex(Source(drainer: drainer))
         if !preRoll.isEmpty { continuation.yield(AudioChunk(samples: preRoll, startSample: 0)) }
         state = Mutex(State(continuation: continuation, delivered: preRoll.count, onFirstDelivery: onFirstDelivery))
-    }
-
-    /// A capture of `ring` (device rate, `channels` interleaved) delivered as 16 kHz mono into a new stream.
-    public static func make(ring: AudioRingBuffer, resampler: StreamingResampler, channels: Int = 1,
-                            pollInterval: Duration) -> (RingCapture, AsyncStream<AudioChunk>) {
-        let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
-        let capture = RingCapture(drainer: RingDrainer(ring: ring, resampler: resampler, channels: channels),
-                                  continuation: continuation)
-        capture.start(pollInterval: pollInterval)
-        return (capture, stream)
     }
 
     func start(pollInterval: Duration) {

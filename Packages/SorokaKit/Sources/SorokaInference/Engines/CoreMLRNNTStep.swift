@@ -8,7 +8,7 @@ import Foundation
 /// made every `prediction` ~15 µs slower (48 vs 33 µs back to back on M4, 230 vs 147 µs in bursts after idle;
 /// `soroka-bench step-profile`). Calls are synchronous, serialized per step model by `lock`.
 final class CoreMLRNNTStep {
-    /// Serializes synchronous predictions on shared step models (dictation and calls decode concurrently).
+    /// Serializes synchronous predictions on shared step models (concurrent sessions).
     final class StepLock: Sendable {
         let lock = NSLock()
     }

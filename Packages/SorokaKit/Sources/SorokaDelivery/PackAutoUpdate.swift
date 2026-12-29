@@ -65,8 +65,6 @@ public enum PackAutoUpdate {
         public var setupComplete: Bool
         /// A dictation is running, or the dictation recognizer is loading.
         public var dictationActive: Bool
-        /// A call is being recorded or processed, or captions are running or starting.
-        public var callActive: Bool
         /// A download the user started (running, paused or failed) owns the downloader.
         public var deliveryBusy: Bool
         public var lowPowerMode: Bool
@@ -75,12 +73,11 @@ public enum PackAutoUpdate {
         /// Free space on the models volume; nil = unknown (the downloader checks again before downloading).
         public var freeBytes: Int64?
 
-        public init(setupComplete: Bool = true, dictationActive: Bool = false, callActive: Bool = false,
+        public init(setupComplete: Bool = true, dictationActive: Bool = false,
                     deliveryBusy: Bool = false, lowPowerMode: Bool = false, restrictedNetwork: Bool = false,
                     freeBytes: Int64? = nil) {
             self.setupComplete = setupComplete
             self.dictationActive = dictationActive
-            self.callActive = callActive
             self.deliveryBusy = deliveryBusy
             self.lowPowerMode = lowPowerMode
             self.restrictedNetwork = restrictedNetwork
@@ -125,25 +122,22 @@ public enum PackAutoUpdate {
         guard !plan.steps.isEmpty else { return .upToDate }
         if !conditions.setupComplete { return .deferred(.setup) }
         if conditions.deliveryBusy { return .deferred(.busy) }
-        if conditions.dictationActive || conditions.callActive { return .deferred(.session) }
+        if conditions.dictationActive { return .deferred(.session) }
         if conditions.lowPowerMode { return .deferred(.lowPower) }
         if conditions.restrictedNetwork { return .deferred(.restrictedNetwork) }
         if let free = conditions.freeBytes, free < plan.requiredFreeBytes { return .deferred(.lowDisk) }
         return .download(plan)
     }
 
-    /// A running background download should stop (keeping its bytes for the next run): a call or captions started,
-    /// or Low Power Mode came on. A dictation does not pause it: dictations are short, and the files are only swapped
+    /// A running background download should stop (keeping its bytes for the next run): Low Power Mode came on. A dictation does not pause it: dictations are short, and the files are only swapped
     /// between sessions (`canSwap`).
     public static func shouldPause(_ conditions: Conditions) -> Deferral? {
-        if conditions.callActive { return .session }
         if conditions.lowPowerMode { return .lowPower }
         return nil
     }
 
-    /// Downloaded files of an update may replace the installed ones now: no dictation, recognizer load, call or
-    /// captions is using them.
+    /// Downloaded files of an update may replace the installed ones now: no dictation or recognizer load is using them.
     public static func canSwap(_ conditions: Conditions) -> Bool {
-        !conditions.dictationActive && !conditions.callActive
+        !conditions.dictationActive
     }
 }

@@ -46,7 +46,6 @@ public struct MetricKey: Sendable, Hashable, Comparable {
     /// Keys whose suffix does not tell the unit (flags, events, factors).
     static let explicitUnits: [String: MetricUnit] = [
         "asr.rtfx": .ratio,
-        "diarization.ms_per_audio_s": .count,
         "dictation.speculative_hit": .share,
         "dictation.turn_commit": .share,
         "dictation.live_divergence_corrected": .share,
@@ -59,8 +58,6 @@ public struct MetricKey: Sendable, Hashable, Comparable {
         "model.cpu_bridge": .events,
         "model.ane_bridge_failed": .events,
         "model.prewarm_failed": .events,
-        "lid.cascade_short": .events,
-        "live.lid_switches": .events,
         "insert.accessibility": .events,
         "insert.pasteboard": .events,
         "insert.failed": .events,
@@ -91,7 +88,6 @@ public struct MetricKey: Sendable, Hashable, Comparable {
         "dictation.auto_capitals": .share,
         "dictation.voice_commands_on": .share,
         "mic.chosen_manually": .share,
-        "calls.post_s_per_audio_h": .seconds,
     ]
 
     /// Base key first, then variant (a stable order for the screen and exports).

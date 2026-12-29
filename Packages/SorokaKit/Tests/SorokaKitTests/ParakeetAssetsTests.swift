@@ -34,30 +34,4 @@ import Testing
         #expect(assets.encoder == url && assets.step == url)
         #expect(assets.all == [url])
     }
-
-    /// Stream word times: token at frame f of a range starting at sample s → (s + 1280 f) / 16000 s; a word spans its
-    /// first token's frame to its last token's frame + 80 ms; the last word stays open until the next one starts.
-    @Test func streamWordTimesFromEmissionFrames() {
-        var words = ParakeetEngine.WordAssembler()
-        let hop1 = 70 * 1280  // decoded range starts after 70 frames of left context (5.6 s)
-        words.add(piece: "▁Yes", frame: 0, offsetSamples: hop1)
-        words.add(piece: ",", frame: 1, offsetSamples: hop1)
-        #expect(words.takeCommitted().isEmpty)  // "Yes," may continue
-        #expect(words.open == StreamWord(text: "Yes,", start: 5.6, end: 5.6 + 0.16))
-        let hop2 = hop1 + 2 * 1280
-        words.add(piece: nil, frame: 0, offsetSamples: hop2)  // special token: skipped
-        words.add(piece: "▁I", frame: 1, offsetSamples: hop2)
-        let done = words.takeCommitted()
-        #expect(done.count == 1 && done[0].text == "Yes,")
-        #expect(abs(done[0].start - 5.6) < 1e-9 && abs(done[0].end - 5.76) < 1e-9)
-        var tail = words.openTail()
-        tail.add(piece: "▁do", frame: 3, offsetSamples: hop2)
-        tail.close()
-        let guess = tail.takeCommitted()
-        #expect(guess.map(\.text) == ["I", "do"])
-        #expect(abs(guess[1].start - (5.76 + 0.24)) < 1e-9)
-        #expect(words.open?.text == "I")  // the scratch tail does not touch the stream's words
-        words.close()
-        #expect(words.takeCommitted().map(\.text) == ["I"])
-    }
 }

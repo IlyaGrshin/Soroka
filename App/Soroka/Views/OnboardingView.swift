@@ -4,7 +4,6 @@ import SorokaInput
 import SwiftUI
 
 enum OnboardingStep: Int, CaseIterable, Identifiable {
-    // System audio is not here: Soroka asks for it when captions or a call recording first start.
     case welcome, languages, dictationKey, permissions, metrics, tryIt
 
     var id: Int { rawValue }
@@ -299,11 +298,7 @@ struct OnboardingPage<Content: View>: View {
         case .welcome:
             String(localized: "Диктовка, которая успевает за вами. Прямо на этом Mac.")
         case .languages:
-            if Features.calls {
-                String(localized: "Выберите языки диктовки и звонков. Модели скачаются один раз и дальше работают без сети.")
-            } else {
-                String(localized: "Выберите языки диктовки. Модели скачаются один раз и дальше работают без сети.")
-            }
+            String(localized: "Выберите языки диктовки. Модели скачаются один раз и дальше работают без сети.")
         case .dictationKey:
             String(localized: "Удерживайте её, пока говорите. Изменить клавишу можно в настройках.")
         case .permissions:

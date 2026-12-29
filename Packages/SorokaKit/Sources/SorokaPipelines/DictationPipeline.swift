@@ -45,7 +45,7 @@ public struct DictationOptions: Sendable {
     public var turnTextThreshold: Float = 0.7
     /// Fused: the text gives no clue → wait `incompletePause` (true) or `minPause` (false); never commits early.
     public var turnHoldOnNeutral = true
-    /// Slow AGC on the VAD input only (`VADInputNormalizer`, as in calls): a quiet microphone is heard as speech, so a
+    /// Slow AGC on the VAD input only (`VADInputNormalizer`): a quiet microphone is heard as speech, so a
     /// tail the VAD would call silence is not dropped. Recognition always gets the original audio.
     public var normalizeVADInput = true
 

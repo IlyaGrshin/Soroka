@@ -117,16 +117,11 @@ struct ModelPackFiles: Identifiable, Sendable {
     /// All models the app knows about, installed or not.
     static func all() -> [Self] {
         let rnnt = ModelLocator.gigaAMRNNT().map { [$0, ModelLocator.gigaAMRNNTFused] } ?? []
-        let nemotron = [ModelLocator.nemotronDiarizationStep(),
-                        ModelLocator.nemotronOfflineDiarization().map { $0.appending(path: ModelLocator.nemotronOfflineFile) }]
-            .compactMap(\.self)
         return [
-            Self(id: "gigaam-rnnt", name: "GigaAM v3 RNN-T", purpose: "Русский: диктовка, субтитры, звонки",
+            Self(id: "gigaam-rnnt", name: "GigaAM v3 RNN-T", purpose: "Русский: диктовка",
                  urls: rnnt.filter { FileManager.default.fileExists(atPath: $0.path) }),
-            Self(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: "Английский: диктовка, субтитры, звонки",
+            Self(id: "parakeet-unified", name: "Parakeet Unified EN", purpose: "Английский: диктовка",
                  urls: ModelLocator.parakeetUnified().map { ParakeetEngine.Assets.resolve($0.url).all } ?? []),
-            Self(id: "nemotron-diar", name: "Nemotron 3 Diarization", purpose: "Собеседники в субтитрах и после звонка",
-                 urls: nemotron),
             Self(id: "silero", name: "Silero VAD", purpose: "Определение речи и пауз",
                  urls: ModelLocator.sileroVAD().map { [$0] } ?? []),
             Self(id: "smart-turn", name: "Smart Turn v3.2", purpose: "Смысловой конец фразы",

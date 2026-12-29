@@ -203,7 +203,7 @@ struct SetupETAText: View {
     }
 }
 
-/// «Модели для звонков и субтитров готовятся в фоне, осталось ≈ 3 мин»: secondary, no bar (nothing waits for it).
+/// «Диктовка ускорится через ≈ 1 мин»: secondary, no bar (nothing waits for it).
 struct BackgroundPreparationLine: View {
     let background: SetupReading.Background
 
@@ -219,7 +219,7 @@ struct BackgroundPreparationLine: View {
         .font(.callout)
         .foregroundStyle(.secondary)
         .monospacedDigit()
-        .help("Первая подготовка моделей под этот Mac. Диктовка уже работает. Если начать звонок раньше, субтитры могут появиться не сразу.")
+        .help("Первая подготовка моделей под этот Mac. Диктовка уже работает.")
     }
 }
 
@@ -289,114 +289,6 @@ struct SetupStatusLine: View {
     }
 }
 
-// MARK: - Post-call processing
-
-/// «Обрабатываю звонок…»: stage, bar and time left (menu: compact; calls window: full).
-struct PostCallProgressView: View {
-    let status: PostCallStatus
-    var compact = false
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            if compact {
-                compactBody(at: context.date)
-            } else {
-                fullBody(at: context.date)
-            }
-        }
-    }
-
-    /// Menu (≈ 300 pt): title and elapsed time; the bar; the stage and the time left. Every line stays one line.
-    private func compactBody(at date: Date) -> some View {
-        let remaining = status.remaining(at: date)
-        let elapsed = ApproxDuration.elapsed(max(date.timeIntervalSince(status.startedAt), 0))
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                ProgressView().controlSize(.small).frame(width: 20)
-                Text("Обрабатываю звонок…").lineLimit(1)
-                Spacer(minLength: 4)
-                Text(elapsed)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .fixedSize()
-            }
-            bar
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(status.stage.title)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .help(status.stage.title)
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: status.stage.title)
-                Spacer(minLength: 4)
-                if let remaining {
-                    let text = String(localized: "осталось \(ApproxDuration.text(remaining))", comment: "Time left, e.g. «≈ 40 s left»")
-                    Text(text)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                        .contentTransition(.numericText(countsDown: true))
-                        .animation(.snappy, value: text)
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder private var bar: some View {
-        if let fraction = status.fraction {
-            ProgressView(value: min(max(fraction, 0), 1))
-                .progressViewStyle(.linear)
-                .controlSize(compact ? .small : .regular)
-                .animation(.smooth, value: fraction)
-        } else {
-            ProgressView().progressViewStyle(.linear).controlSize(compact ? .small : .regular)
-        }
-    }
-
-    private func fullBody(at date: Date) -> some View {
-        let remaining = status.remaining(at: date)
-        let elapsed = ApproxDuration.elapsed(max(date.timeIntervalSince(status.startedAt), 0))
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Обрабатываю звонок…")
-                    Text(status.stage.title)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                        .animation(.snappy, value: status.stage.title)
-                }
-                Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 1) {
-                    if let remaining {
-                        let text = String(localized: "осталось \(ApproxDuration.text(remaining))", comment: "Time left, e.g. «≈ 40 s left»")
-                        Text(text)
-                            .contentTransition(.numericText(countsDown: true))
-                            .animation(.snappy, value: text)
-                    }
-                    Text(elapsed)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .contentTransition(.numericText())
-                }
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-            }
-            bar
-            Text("\(ApproxDuration.spent(status.audioSeconds)) звука · обычно \(ApproxDuration.text(status.expectedTotal)) на этом Mac")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .monospacedDigit()
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
 // MARK: - Changing numbers
 
 extension View {
@@ -406,23 +298,6 @@ extension View {
         monospacedDigit()
             .contentTransition(.numericText(countsDown: countsDown))
             .animation(.snappy, value: value)
-    }
-}
-
-// MARK: - Elapsed
-
-/// «0:12» since `since`, ticking once a second (waits without an estimate).
-struct ElapsedText: View {
-    let since: Date
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let text = ApproxDuration.elapsed(context.date.timeIntervalSince(since))
-            Text(text)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .animation(.snappy, value: text)
-        }
     }
 }
 
@@ -442,8 +317,7 @@ private func samplePreparation(bridged: Bool = false) -> ModelPreparation {
     if bridged {
         prep.apply(ModelLoadEvent(load: load(2, "gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc"), kind: .cpuBridged, date: now.addingTimeInterval(-38)))
     }
-    prep.apply(ModelLoadEvent(load: load(3, "nemotron_diar_very_low_pal6.mlmodelc"), kind: .queued, date: now.addingTimeInterval(-40)))
-    prep.apply(ModelLoadEvent(load: load(4, "parakeet_unified_en_ane_pal6.mlmodelc"), kind: .queued, date: now.addingTimeInterval(-40)))
+    prep.apply(ModelLoadEvent(load: load(3, "parakeet_unified_en_ane_pal6.mlmodelc"), kind: .queued, date: now.addingTimeInterval(-40)))
     return prep
 }
 
@@ -451,17 +325,5 @@ private func samplePreparation(bridged: Bool = false) -> ModelPreparation {
     Form { ModelPreparationSection(preparation: samplePreparation(bridged: true), dictationWorks: true) }
         .formStyle(.grouped)
         .frame(width: 560, height: 420)
-}
-
-#Preview("Обработка звонка") {
-    let status = PostCallStatus(stage: .recognizing(.ru, done: 14, total: 52), audioSeconds: 2400,
-                                startedAt: .now.addingTimeInterval(-9), fraction: 0.4, passFraction: 0.3,
-                                passStartedAt: .now.addingTimeInterval(-6), expectedTotal: 29)
-    VStack(spacing: 20) {
-        PostCallProgressView(status: status, compact: true).frame(width: 300)
-        Divider()
-        PostCallProgressView(status: status).frame(width: 460)
-    }
-    .padding()
 }
 #endif

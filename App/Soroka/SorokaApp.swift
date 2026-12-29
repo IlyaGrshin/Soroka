@@ -77,7 +77,6 @@ import SwiftUI
 struct SorokaApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model: AppModel
-    @State private var calls: CallController
     @AppStorage(SettingsKey.hideMenuBarIcon) private var hideMenuBarIcon = SettingsKey.Default.hideMenuBarIcon
     /// Onboarding opens at launch until completed, and again whenever required setup is missing.
     private let showOnboarding: Bool
@@ -92,11 +91,8 @@ struct SorokaApp: App {
         #endif
         _ = ModelPreparation.shared // listens to model loads from the first one
         let model = AppModel()
-        // Restores the stored captions and auto-recording switches; boosts dictation's vocabulary.
-        let calls = CallController(vocabulary: model.vocabulary)
-        PackUpdater.shared.start(model: model, calls: calls) // background updates of installed model packs
+        PackUpdater.shared.start(model: model) // background updates of installed model packs
         _model = State(initialValue: model)
-        _calls = State(initialValue: calls)
         model.refreshPermissions()
         var onboarding = !UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) || model.setupMissing
         #if DEBUG
@@ -112,21 +108,10 @@ struct SorokaApp: App {
         MenuBarExtra(isInserted: Binding(get: { !hideMenuBarIcon }, set: { hideMenuBarIcon = !$0 })) {
             MenuBarView()
                 .environment(model)
-                .environment(calls)
         } label: {
             MenuBarIcon(phase: model.phase, symbol: model.menuBarSymbol)
         }
         .menuBarExtraStyle(.window)
-
-        #if DEBUG // `Features.calls`
-        Window("Звонки", id: "calls") {
-            CallsView()
-                .environment(calls)
-                .frame(minWidth: 720, minHeight: 440)
-        }
-        .defaultSize(width: 1040, height: 700)
-        .defaultLaunchBehavior(.suppressed)
-        #endif
 
         Window("Настройка \(AppInfo.name)", id: "onboarding") {
             OnboardingView()
@@ -167,7 +152,6 @@ struct SorokaApp: App {
         Window(Text(verbatim: "Настройки для разработчиков"), id: "developer-settings") {
             DeveloperSettingsView()
                 .environment(model)
-                .environment(calls)
         }
         .windowResizability(.contentSize)
         .restorationBehavior(.disabled)
@@ -177,7 +161,6 @@ struct SorokaApp: App {
         Settings {
             SettingsView()
                 .environment(model)
-                .environment(calls)
         }
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar) // the onboarding's look

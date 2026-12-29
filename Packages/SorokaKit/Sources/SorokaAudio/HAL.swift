@@ -29,7 +29,7 @@ enum HAL {
 
 /// A HAL property listener (block form) on `object`, removed by `cancel()` (idempotent, any thread) or deinit. The
 /// handler runs on `queue`, never on the real-time thread. Removal needs the very block and queue that were added.
-final class HALPropertyListener: AudioListenerToken, @unchecked Sendable {
+final class HALPropertyListener: @unchecked Sendable {
     private let object: AudioObjectID
     private let address: AudioObjectPropertyAddress
     private let queue: DispatchQueue
@@ -52,9 +52,38 @@ final class HALPropertyListener: AudioListenerToken, @unchecked Sendable {
     func cancel() {
         guard removed.withLock({ removed in defer { removed = true }; return !removed }) else { return }
         var address = address
-        // A process object that already went away returns an error: nothing left to remove.
+        // An object that already went away returns an error: nothing left to remove.
         _ = AudioObjectRemovePropertyListenerBlock(object, &address, queue, block)
     }
 
     deinit { cancel() }
+}
+
+/// Core Audio's processes: which play and which record (`OutputDucker` leaves the volume alone during a call).
+enum AudioProcesses {
+    static func objects() -> [AudioObjectID] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else { return [] }
+        var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &objects) == noErr else { return [] }
+        return objects
+    }
+
+    static func isRunningInput(_ object: AudioObjectID) -> Bool {
+        var value: UInt32 = 0
+        return HAL.get(object, kAudioProcessPropertyIsRunningInput, &value) && value != 0
+    }
+
+    static func isRunningOutput(_ object: AudioObjectID) -> Bool {
+        var value: UInt32 = 0
+        return HAL.get(object, kAudioProcessPropertyIsRunningOutput, &value) && value != 0
+    }
+
+    static func pid(_ object: AudioObjectID) -> pid_t {
+        var value: pid_t = 0
+        _ = HAL.get(object, kAudioProcessPropertyPID, &value)
+        return value
+    }
 }

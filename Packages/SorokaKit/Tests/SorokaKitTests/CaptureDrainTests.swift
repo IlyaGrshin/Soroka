@@ -52,8 +52,10 @@ import Testing
     /// one contiguous, duplicate-free run of what was written, with everything written before `stop` in it.
     @Test(arguments: 0..<20) func stopDrainsAfterThePoller(round: Int) async throws {
         let ring = AudioRingBuffer(capacity: 1 << 16)
-        let (capture, stream) = RingCapture.make(ring: ring, resampler: try StreamingResampler(inputRate: 16_000),
-                                                 pollInterval: .microseconds(200))
+        let (stream, continuation) = AsyncStream<AudioChunk>.makeStream()
+        let capture = RingCapture(drainer: RingDrainer(ring: ring, resampler: try StreamingResampler(inputRate: 16_000)),
+                                  continuation: continuation)
+        capture.start(pollInterval: .microseconds(200))
         let writer = Writer(ring: ring)
         let producer = Thread { writer.run() }
         producer.start()

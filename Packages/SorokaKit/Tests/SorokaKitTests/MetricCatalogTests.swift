@@ -20,8 +20,7 @@ import SorokaMetrics
         ("model.cpu_bridge", .events),
         ("asr.rtfx[gigaam_v3_e2e_rnnt@coreml:fp16_ane]", .ratio),
         ("dictation.partial_ms", .milliseconds),
-        ("live.lid_speech_s", .seconds),
-        ("diarization.ms_per_audio_s", .count),
+        ("dictation.audio_s", .seconds),
     ])
     func unitsAreNeverMillisecondsForCountsAndFlags(key: String, unit: MetricUnit) {
         #expect(MetricKey(key).unit == unit)

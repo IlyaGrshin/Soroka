@@ -2,12 +2,11 @@ import CoreML
 import Foundation
 import SorokaCore
 
-/// Parakeet's prediction network + joint on the step asset (`decoder` + `joint`, CPU). The state is a value: the
-/// streaming lookahead decodes from a copy that is thrown away.
+/// Parakeet's prediction network + joint on the step asset (`decoder` + `joint`, CPU). The state is a value.
 ///
 /// One set of preallocated fp16 `MLMultiArray`s per session (inputs written in place, outputs via
 /// `outputBackings`), synchronous `prediction`s (~0.1 ms decoder, ~0.02 ms joint on the CPU) serialized per step model
-/// by the runner's `stepLock` (dictation and captions decode concurrently on one shared step runner). The state is
+/// by the runner's `stepLock` (decodes may overlap on one shared step runner). The state is
 /// plain fp16 arrays, copied in and out per decoder call (2 × 2 × 640 values).
 final class CoreMLTransducerStep: @unchecked Sendable {
     struct State {
@@ -99,9 +98,9 @@ final class CoreMLTransducerStep: @unchecked Sendable {
         return State(decoderOut: Self.load(decoderOut, hidden), h: Self.load(hOut, stateCount), c: Self.load(cOut, stateCount))
     }
 
-    /// `joint` for one encoder frame (fp16 row, `hidden` values) against the state's decoder output: argmax token,
-    /// argmax duration index (TDT; nil without `duration_logits`) and the token logits when `logits` is set.
-    func joint(_ values: ArraySlice<Float16>, _ state: State, logits: Bool) throws -> (token: Int, duration: Int?, logits: [Float]?) {
+    /// `joint` for one encoder frame (fp16 row, `hidden` values) against the state's decoder output: argmax token
+    /// and argmax duration index (TDT; nil without `duration_logits`).
+    func joint(_ values: ArraySlice<Float16>, _ state: State) throws -> (token: Int, duration: Int?) {
         lock.lock.lock()
         defer { lock.lock.unlock() }
         Self.store(values, into: frame)
@@ -114,7 +113,7 @@ final class CoreMLTransducerStep: @unchecked Sendable {
             try CoreMLBuffers.settle(result, "duration_logits", into: durationLogits)
             duration = durationLogits.withUnsafeBytes { Self.argmax($0.bindMemory(to: Float16.self).baseAddress!, count: durationCount) }
         }
-        return (k, duration, logits ? CoreMLBuffers.floats16(tokenLogits, count: vocab) : nil)
+        return (k, duration)
     }
 
     /// Index of the largest of `count` fp16 values (ties keep the first index).

@@ -96,19 +96,14 @@ import Testing
 }
 
 @Suite struct PreparationOrderTests {
-    @Test func dictationFirstThenEndOfPhraseThenOtherLanguageThenSpeakers() {
-        let items = PreparationOrder.items(dictation: .ru, languages: [.ru, .en], turnDetection: true)
-        #expect(items == [.init(.dictation, .ru), .init(.endOfTurn), .init(.captions, .en), .init(.speakersLive)])
-        #expect(PreparationOrder.background(dictation: .ru, languages: [.ru, .en], turnDetection: true) == Array(items.dropFirst()))
+    @Test func dictationFirstThenEndOfPhrase() {
+        let items = PreparationOrder.items(dictation: .ru, turnDetection: true)
+        #expect(items == [.init(.dictation, .ru), .init(.endOfTurn)])
+        #expect(PreparationOrder.background(dictation: .ru, turnDetection: true) == [.init(.endOfTurn)])
     }
 
-    @Test func smartTurnOffAndOneLanguage() {
-        #expect(PreparationOrder.items(dictation: .ru, languages: [.ru], turnDetection: false)
-            == [.init(.dictation, .ru), .init(.speakersLive)])
-        // English only: English dictation, no other recognizer.
-        #expect(PreparationOrder.items(dictation: .en, languages: [.en], turnDetection: false)
-            == [.init(.dictation, .en), .init(.speakersLive)])
-        #expect(PreparationOrder.background(dictation: .en, languages: [.en, .ru], turnDetection: false)
-            == [.init(.captions, .ru), .init(.speakersLive)])
+    @Test func smartTurnOffLeavesOnlyDictation() {
+        #expect(PreparationOrder.items(dictation: .en, turnDetection: false) == [.init(.dictation, .en)])
+        #expect(PreparationOrder.background(dictation: .en, turnDetection: false).isEmpty)
     }
 }

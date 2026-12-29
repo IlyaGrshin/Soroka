@@ -14,7 +14,7 @@ private let supportLog = Logger(subsystem: "com.grshn.soroka", category: "suppor
 @MainActor enum SupportReportSharing {
     private static let contents = String(localized: """
         В отчёте журнал работы Soroka с последнего запуска, замеры скорости, разрешения и модели. \
-        Текста диктовок, звонков и звука в нём нет.
+        Текста диктовок и звука в нём нет.
         """)
 
     /// What the user wants to add («Что случилось?», may be empty); nil when they cancel.
@@ -118,16 +118,12 @@ private let supportLog = Logger(subsystem: "com.grshn.soroka", category: "suppor
     }
 
     private static func permissionsSection(_ model: AppModel) -> SupportReport.Section {
-        let defaults = UserDefaults.standard
-        return .init("Permissions", [
+        .init("Permissions", [
             "Microphone: \(String(describing: model.micStatus))",
             "Accessibility: \(yesNo(model.accessibilityGranted))",
             "Input Monitoring: \(yesNo(model.inputMonitoringGranted))",
             "Dictation key: \(model.dictationKey.rawValue)",
             "🌐 key does nothing: \(yesNo(model.fnKeyDoesNothing)) (AppleFnUsageType \(Permissions.fnKeyUsage.map(String.init) ?? "absent"))",
-            "System audio: requested \(yesNo(defaults.bool(forKey: SettingsKey.systemAudioRequested))), "
-                + "confirmed \(yesNo(defaults.bool(forKey: SettingsKey.systemAudioConfirmed))), "
-                + "silent \(yesNo(defaults.bool(forKey: SettingsKey.systemAudioSilent)))",
         ])
     }
 
@@ -150,14 +146,13 @@ private let supportLog = Logger(subsystem: "com.grshn.soroka", category: "suppor
         }
     }
 
-    /// Settings that change how dictation and calls run; raw values, as `defaults read` would show them.
+    /// Settings that change how dictation runs; raw values, as `defaults read` would show them.
     private static func settingsSection() -> SupportReport.Section {
         let defaults = UserDefaults.standard
         let keys = [
             SettingsKey.onboardingCompleted, SettingsKey.dictationEngine, SettingsKey.liveInsertion,
             SettingsKey.punctuation, SettingsKey.capitalization, SettingsKey.voiceCommands, SettingsKey.duckOutput,
             SettingsKey.micKeepWarm, SettingsKey.turnDetection, SettingsKey.streamingPartials,
-            SettingsKey.captionsEnabled, SettingsKey.captionsLanguage, SettingsKey.autoStartCallRecording,
             SettingsKey.animation, Telemetry.consentKey,
         ]
         var lines = keys.map { "\($0): \(defaults.object(forKey: $0).map { "\($0)" } ?? "—")" }

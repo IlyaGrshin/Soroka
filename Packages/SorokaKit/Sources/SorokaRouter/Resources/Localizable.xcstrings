@@ -34,50 +34,6 @@
         }
       }
     },
-    "Расшифровка после звонка" : {
-      "comment" : "Recognition task",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transcript after the call"
-          }
-        }
-      }
-    },
-    "Собеседники в субтитрах" : {
-      "comment" : "Recognition task",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speakers in captions"
-          }
-        }
-      }
-    },
-    "Собеседники после звонка" : {
-      "comment" : "Recognition task",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speakers after the call"
-          }
-        }
-      }
-    },
-    "Субтитры" : {
-      "comment" : "Recognition task",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captions"
-          }
-        }
-      }
-    },
     "запасная №%lld" : {
       "comment" : "A fallback model and its rank, because better ones are not installed",
       "localizations" : {

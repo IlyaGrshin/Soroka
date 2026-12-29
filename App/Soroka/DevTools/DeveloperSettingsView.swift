@@ -1,24 +1,20 @@
 #if DEBUG
 import AppKit
-import SorokaCalls
 import SorokaInput
 import SwiftUI
 
-// Soroka Dev only (not localized): the full settings that the simple Settings page leaves out. Every call setting
-// lives here for now; the models and diagnostics pages are in DeveloperModelSettings.swift.
+// Soroka Dev only (not localized): the full settings that the simple Settings page leaves out; the models and diagnostics pages are in DeveloperModelSettings.swift.
 
 /// Soroka Dev: the full settings (the tabs the window had before the simple page), in their own window.
 struct DeveloperSettingsView: View {
     private enum Page: String, CaseIterable, Identifiable {
-        case dictation, vocabulary, calls, storage, models, diagnostics, about
+        case dictation, vocabulary, models, diagnostics, about
         var id: String { rawValue }
 
         var title: String {
             switch self {
             case .dictation: "Диктовка"
             case .vocabulary: "Словарь"
-            case .calls: "Звонки"
-            case .storage: "Хранилище"
             case .models: "Модели"
             case .diagnostics: "Диагностика"
             case .about: "О программе"
@@ -29,8 +25,6 @@ struct DeveloperSettingsView: View {
             switch self {
             case .dictation: "waveform"
             case .vocabulary: "character.book.closed"
-            case .calls: "phone"
-            case .storage: "internaldrive"
             case .models: "shippingbox"
             case .diagnostics: "gauge.with.dots.needle.33percent"
             case .about: "info.circle"
@@ -46,8 +40,6 @@ struct DeveloperSettingsView: View {
             switch page {
             case .dictation: DictationSettings()
             case .vocabulary: ScrollView { VocabularyPage().padding(20) }
-            case .calls: CallSettings()
-            case .storage: StorageSettings()
             case .models: ModelSettings()
             case .diagnostics: DiagnosticsSettings()
             case .about: AboutSettings()
@@ -270,206 +262,16 @@ extension MicKeepWarm {
     }
 }
 
-/// One sentence per permission: what Soroka uses it for and what it never does (the system audio one is shared with
-/// the Release prompt in `SystemAudioAccess`).
-extension PermissionCopy {
-    static let microphone = "Soroka включает микрофон, только пока вы держите клавишу диктовки или записываете звонок, и не сохраняет звук."
+/// One sentence per permission: what Soroka uses it for and what it never does. The Info.plist usage
+/// description in project.yml repeats the microphone line.
+enum PermissionCopy {
+    static let microphone = "Soroka включает микрофон, только пока вы держите клавишу диктовки, и не сохраняет звук."
     static let inputMonitoring = "Soroka реагирует только на клавишу Fn и не видит, что вы печатаете."
 
     static func accessibility(_ key: DictationKey) -> String {
         let insert = "Soroka вставляет текст туда, где стоит курсор, и читает только поле, в которое вы диктуете."
         return key.needsInputMonitoring ? insert
             : insert + " Через этот же доступ Soroka замечает нажатие клавиши \(key.name) и не видит, что вы печатаете."
-    }
-}
-
-// MARK: - Звонки
-
-struct CallSettings: View {
-    @Environment(CallController.self) private var calls
-    @AppStorage(SettingsKey.captionsLanguage) private var captionsLanguage = SettingsKey.Default.captionsLanguage
-    @AppStorage(SettingsKey.captionsClickThrough) private var captionsClickThrough = SettingsKey.Default.captionsClickThrough
-    @AppStorage(SettingsKey.captionsTextSize) private var captionsTextSize = SettingsKey.Default.captionsTextSize
-    private var delivery = ModelDelivery.shared
-
-    /// English captions without the English pack: macOS 26+ falls back to the system recognizer, macOS 15 has none.
-    private var needsEnglishPack: Bool {
-        guard #unavailable(macOS 26) else { return false }
-        return captionsLanguage == "en" && !delivery.isInstalled("en")
-    }
-
-    var body: some View {
-        @Bindable var calls = calls
-        Form {
-            Section {
-                Toggle("Записывать звонки автоматически" as String, isOn: $calls.autoStart)
-            } footer: {
-                Text(verbatim: "Запись начинается, когда приложение звонка (Zoom, Телемост, Meet в браузере и другие) включает микрофон, и заканчивается через 15\u{00A0}секунд после звонка. Сохраняется только текст.")
-            }
-            Section {
-                Toggle("Показывать субтитры" as String, isOn: $calls.captionsEnabled)
-                Picker("Язык субтитров" as String, selection: $captionsLanguage) {
-                    Text(verbatim: "Авто").tag("auto")
-                    Text(verbatim: "Русский").tag("ru")
-                    Text(verbatim: "Английский").tag("en")
-                }
-                .pickerStyle(.segmented)
-                .disabled(!calls.captionsEnabled)
-                Picker("Размер текста" as String, selection: $captionsTextSize) {
-                    ForEach(CaptionsTextSize.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
-                }
-                .disabled(!calls.captionsEnabled)
-                Toggle("Пропускать клики сквозь субтитры" as String, isOn: $captionsClickThrough)
-                    .disabled(!calls.captionsEnabled)
-            } header: {
-                Text(verbatim: "Субтитры")
-            } footer: {
-                VStack(alignment: .leading, spacing: 4) {
-                    if needsEnglishPack {
-                        Text(verbatim: "Для английских субтитров скачайте английский язык в разделе «Модели».")
-                    }
-                    Text(verbatim: "«Авто» определяет язык по первым секундам речи и заново для каждого нового собеседника. Язык применяется со следующего звонка. Чтобы передвинуть или растянуть панель субтитров, выключите «Пропускать клики сквозь субтитры». Положение и размер панели сохранятся.")
-                }
-            }
-            SystemAudioSection()
-        }
-        .formStyle(.grouped)
-    }
-}
-
-extension CaptionsTextSize {
-    var title: String {
-        switch self {
-        case .small: "Мелкий"
-        case .medium: "Средний"
-        case .large: "Крупный"
-        }
-    }
-}
-
-/// System audio recording: status as far as Soroka knows it (macOS reports none), a request and System Settings.
-struct SystemAudioSection: View {
-    @AppStorage(SettingsKey.systemAudioRequested) private var requested = false
-    @AppStorage(SettingsKey.systemAudioConfirmed) private var confirmed = false
-    @AppStorage(SettingsKey.systemAudioSilent) private var silent = false
-
-    var body: some View {
-        // The @AppStorage flags re-render the row when a capture learns the answer.
-        let status: Permissions.SystemAudio = silent ? .silent : confirmed ? .granted : requested ? .requested : .notRequested
-        Section {
-            LabeledContent {
-                SetupStatusLabel(state: status.state, text: status.text)
-            } label: {
-                Text(verbatim: "Запись системного звука")
-                Text(PermissionCopy.systemAudio)
-            }
-            if !requested {
-                Button("Запросить доступ" as String) { Task { await SystemAudioAccess.request() } }
-            }
-            Button("Открыть Системные настройки" as String) { SystemSettingsPane.systemAudio.open() }
-        } header: {
-            Text(verbatim: "Разрешения")
-        } footer: {
-            switch status {
-            case .silent:
-                Text(verbatim: "Последняя запись прошла без звука приложения. Откройте Системные настройки → Конфиденциальность и безопасность → Запись экрана и системного звука и включите Soroka в списке «Только запись системного звука».")
-            case .granted:
-                Text(verbatim: "Последняя запись получила звук приложения.")
-            case .requested, .notRequested:
-                Text(verbatim: "macOS не сообщает приложениям, выдан ли этот доступ. Soroka узнаёт это по первой записи: если звука нет, здесь появится подсказка.")
-            }
-        }
-    }
-}
-
-extension Permissions {
-    /// System audio recording has no status API: what Soroka knows from its own requests and captures.
-    /// `.silent`: the last capture got only silence (`SettingsKey.systemAudioSilent`); `.granted`: a capture got
-    /// sound (`systemAudioConfirmed`); `.requested`: asked, answer unknown.
-    enum SystemAudio {
-        case notRequested, requested, granted, silent
-
-        var state: SetupState {
-            switch self {
-            case .granted: .done
-            case .silent: .missing
-            case .requested: .unknown
-            case .notRequested: .optional
-            }
-        }
-
-        var text: String {
-            switch self {
-            case .granted: "Разрешено"
-            case .silent: "Звук не поступает"
-            case .requested: "Запрошено"
-            case .notRequested: "Soroka спросит при первой записи"
-            }
-        }
-    }
-}
-
-// MARK: - Хранилище
-
-struct StorageSettings: View {
-    @Environment(CallController.self) private var calls
-    @State private var usage: (count: Int, bytes: Int64)?
-    @State private var confirmingDelete = false
-    @State private var deleteError: String?
-
-    private var busy: Bool {
-        switch calls.phase {
-        case .recording, .processing: true
-        case .idle, .failed, .captioning: false
-        }
-    }
-
-    var body: some View {
-        Form {
-            Section {
-                LabeledContent("Папка" as String) {
-                    Text(calls.archive.directory.path(percentEncoded: false))
-                        .lineLimit(1).truncationMode(.middle)
-                        .textSelection(.enabled)
-                        .foregroundStyle(.secondary)
-                }
-                LabeledContent("Звонков" as String) { Text(verbatim: usage.map { "\($0.count)" } ?? "—").numericValue(usage?.count) }
-                LabeledContent("Занимают" as String) { Text(verbatim: usage.map { $0.bytes.fileSize } ?? "—").numericValue(usage?.bytes.fileSize) }
-                Button("Показать в Finder" as String, systemImage: "folder") { Finder.reveal(calls.archive.directory) }
-            } header: {
-                Text(verbatim: "Расшифровки звонков")
-            } footer: {
-                Text(verbatim: "Хранится только текст расшифровок (сжатый), без звука. Поисковый индекс лежит в той же папке.")
-            }
-            Section {
-                Button("Удалить все звонки…" as String, role: .destructive) { confirmingDelete = true }
-                    .disabled(busy || usage?.count == 0)  // swiftlint:disable:this empty_count - tuple (count, bytes), not a collection
-            } footer: {
-                if busy { Text(verbatim: "Дождитесь окончания записи звонка.") }
-                if let deleteError { Text(deleteError).foregroundStyle(.red) }
-            }
-        }
-        .formStyle(.grouped)
-        .task(id: calls.transcripts.count) { refresh() }
-        .confirmationDialog("Удалить все расшифровки звонков?" as String, isPresented: $confirmingDelete) {
-            Button("Удалить \(usage?.count ?? 0) звонков" as String, role: .destructive) { deleteAll() }
-        } message: {
-            Text(verbatim: "Это действие нельзя отменить.")
-        }
-    }
-
-    private func refresh() {
-        usage = calls.archive.usage()
-    }
-
-    private func deleteAll() {
-        do {
-            try calls.deleteAll()
-            deleteError = nil
-        } catch {
-            deleteError = "Не удалось удалить звонки. \(error.localizedDescription)"
-        }
-        refresh()
     }
 }
 
@@ -487,7 +289,7 @@ struct AboutSettings: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(AppInfo.name).font(.title2.weight(.semibold))
                         Text(verbatim: "Версия \(version)").foregroundStyle(.secondary)
-                        Text(verbatim: "Диктовка и расшифровка звонков на этом Mac").foregroundStyle(.secondary)
+                        Text(verbatim: "Диктовка на этом Mac").foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 4)
@@ -496,7 +298,7 @@ struct AboutSettings: View {
             Section("Конфиденциальность" as String) {
                 Label("Soroka никуда не отправляет ни звук, ни текст. В сеть она выходит за моделями и обновлениями, а технические метрики отправляет, только если вы это разрешили." as String, systemImage: "network.slash")
                 Label("Все модели распознавания работают на этом Mac: на Neural Engine, CPU и GPU." as String, systemImage: "cpu")
-                Label("Звук не сохраняется. От звонков остаётся только текст расшифровки. Удалить его можно в разделе «Хранилище»." as String, systemImage: "waveform.slash")
+                Label("Звук не сохраняется." as String, systemImage: "waveform.slash")
                 Label("Словарь и настройки хранятся только на этом Mac." as String, systemImage: "lock")
             }
             TelemetrySection()
@@ -570,24 +372,11 @@ struct TelemetrySection: View {
 #Preview("Для разработчиков") {
     DeveloperSettingsView()
         .environment(AppModel(autoStart: false))
-        .environment(CallController())
 }
 
 #Preview("Диктовка") {
     DictationSettings()
         .environment(AppModel(autoStart: false))
-        .frame(width: 600, height: 500)
-}
-
-#Preview("Звонки") {
-    CallSettings()
-        .environment(CallController())
-        .frame(width: 600, height: 500)
-}
-
-#Preview("Хранилище") {
-    StorageSettings()
-        .environment(CallController())
         .frame(width: 600, height: 500)
 }
 

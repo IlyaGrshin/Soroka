@@ -21,13 +21,10 @@ public struct SetupReading: Sendable, Equatable {
     public struct Background: Sendable, Equatable {
         public var remaining: Double
         public var overdue: Bool
-        /// Only the dictation recognizer is left (it serves from the CPU until the Neural Engine takes over).
-        public var onlyDictation: Bool
 
-        public init(remaining: Double, overdue: Bool, onlyDictation: Bool) {
+        public init(remaining: Double, overdue: Bool) {
             self.remaining = remaining
             self.overdue = overdue
-            self.onlyDictation = onlyDictation
         }
     }
 

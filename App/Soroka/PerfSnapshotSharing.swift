@@ -13,7 +13,6 @@ enum MetricLabels {
         case "dictation.hotkey_main_ms": "Клавиша → главный поток"
         case "dictation.hotkey_after_idle_ms":
             "Нажатие после простоя → обработчик"
-        case "calls.detect_ms": "Обнаружение звонка"
         case "dictation.segment_insert_ms": "Вставка фрагмента при диктовке"
         case "insert.pasteboard_read_ms": "Вставка через буфер обмена: ожидание"
         case "dictation.live_chunks": "Фрагментов вставлено во время речи"
@@ -37,16 +36,6 @@ enum MetricLabels {
         case "asr.decode_ms": "Декодер"
         case "asr.decode_loop_ms": "Цикл декодера"
         case "asr.rnnt_deferred": "Отложенные шаги декодера"
-        case "lid.identify_ms": "Определение языка"
-        case "lid.cascade_short": "Язык определён по короткому отрывку"
-        case "live.encoder_ms": "Субтитры: энкодер"
-        case "live.decode_ms": "Субтитры: декодер"
-        case "live.window_ms": "Субтитры: окно"
-        case "live.hop_ms": "Субтитры: шаг"
-        case "live.chunk_to_caption_ms": "Субтитры: звук → на экране"
-        case "live.lid_ms": "Субтитры: определение языка"
-        case "live.lid_speech_s": "Субтитры: речь до выбора языка"
-        case "live.lid_switches": "Субтитры: смена языка"
         case "model.cpu_bridge": "Временная модель на процессоре"
         case "model.cpu_bridge_freed_mb":
             "Освобождено после временной модели, МБ"
@@ -54,18 +43,14 @@ enum MetricLabels {
         case "model.ane_bridge_failed": "Neural Engine не подготовился"
         case "model.prewarm_ms": "Фоновая подготовка модели"
         case "model.prewarm_failed": "Фоновая подготовка не удалась"
-        case "diarization.nemotron_step_ms": "Собеседники: шаг разметки"
         case "insert.accessibility": "Вставка через Универсальный доступ"
         case "insert.pasteboard": "Вставка через буфер обмена"
         case "insert.failed": "Вставка не удалась"
         case "mic.device_change": "Смена микрофона"
         case "mic.device_change_failed": "Новый микрофон не запустился"
         case "dictation.audio_s": "Длительность диктовки"
-        case "calls.duration_s": "Длительность звонка"
-        case "calls.post_s_per_audio_h":
-            "Расшифровка после звонка на час звука"
         case let base where base.hasPrefix("error."):
-            // The area (dictation, calls…) in the title; the error code is shown under it as the variant.
+            // The area (dictation, engine…) in the title; the error code is shown under it as the variant.
             "Ошибка: \(String(base.dropFirst("error.".count)))"
         default: key.base
         }
@@ -82,7 +67,6 @@ enum MetricLabels {
         case .endToEnd: "Отпускание клавиши → текст"
         case .asrSegment: "Распознавание фрагмента"
         case .asrRTFx: "Скорость распознавания"
-        case .livePartialLatency: "Субтитры: задержка"
         case .modelLoad: "Загрузка модели"
         case .modelWarmup: "Прогрев модели"
         }
@@ -149,7 +133,7 @@ enum MetricLabels {
         try? json.write(to: persistDirectory.appending(path: "\(stamp).json"), options: .atomic)
     }
 
-    /// Every 5 minutes while the app runs (calls and captions record metrics without a dictation).
+    /// Every 5 minutes while the app runs.
     static func startPeriodicPersist() {
         Task {
             while !Task.isCancelled {

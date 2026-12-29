@@ -4,14 +4,6 @@ import SorokaCore
 /// What a model is routed for. Raw values are the `task` keys of `routing.json`.
 public enum RouteTask: String, Sendable, Codable, CaseIterable, Hashable {
     case dictation
-    /// Live captions (streaming ASR).
-    case captions
-    /// Post-call recognition of the recorded channels / speaker turns.
-    case postCall
-    /// Live speaker labels in captions.
-    case speakersLive = "speakers.live"
-    /// Post-call speaker turns.
-    case speakersOffline = "speakers.offline"
     case vad
     /// Semantic end of utterance (dictation).
     case endOfTurn
@@ -19,19 +11,14 @@ public enum RouteTask: String, Sendable, Codable, CaseIterable, Hashable {
     public var title: String {
         switch self {
         case .dictation: String(localized: "Диктовка", bundle: .module, comment: "Recognition task")
-        case .captions: String(localized: "Субтитры", bundle: .module, comment: "Recognition task")
-        case .postCall: String(localized: "Расшифровка после звонка", bundle: .module, comment: "Recognition task")
-        case .speakersLive: String(localized: "Собеседники в субтитрах", bundle: .module, comment: "Recognition task")
-        case .speakersOffline: String(localized: "Собеседники после звонка", bundle: .module, comment: "Recognition task")
         case .vad: String(localized: "Детектор речи", bundle: .module, comment: "Recognition task")
         case .endOfTurn: String(localized: "Конец фразы", bundle: .module, comment: "Recognition task")
         }
     }
 }
 
-/// Language of a routing cell. `auto`: language-independent tasks (VAD, speakers); for recognition tasks a request
-/// with `auto` resolves to the default language (RU, then EN) — language ID itself picks per speaker between the
-/// RU and EN routes (`SorokaInference.CallRecognizers`).
+/// Language of a routing cell. `auto`: language-independent tasks (VAD, end of turn); for dictation a request with
+/// `auto` resolves to the default language (RU, then EN).
 public enum RouteLanguage: String, Sendable, Codable, CaseIterable, Hashable {
     case auto
     // `Language`, case by case (`RouterTests` compares them).
@@ -44,9 +31,6 @@ public enum RouteLanguage: String, Sendable, Codable, CaseIterable, Hashable {
     public init(_ language: Language?) {
         self = language.flatMap { Self(rawValue: $0.rawValue) } ?? .auto
     }
-
-    /// "ru" | "en" | anything else → auto (the `captionsLanguage` setting values).
-    public init(setting: String?) { self = setting.flatMap(Self.init(rawValue:)) ?? .auto }
 
     public var language: Language? { Language(rawValue: rawValue) }
 
@@ -68,14 +52,14 @@ public enum RouteCompute: String, Sendable, Codable, Hashable {
 public struct ModelChoice: Sendable, Codable, Hashable {
     /// Catalog id (`Bench/cells.json` → `models`), e.g. `gigaam_v3_e2e_rnnt_pal6`.
     public var model: String
-    /// Engine family, e.g. `gigaam_v3_e2e_rnnt`, `nemotron_diar`.
+    /// Engine family, e.g. `gigaam_v3_e2e_rnnt`, `silero_vad`.
     public var engine: String
-    /// Asset variant, e.g. `pal6`, `low_pal6`, `offline_fp16`.
+    /// Asset variant, e.g. `pal6`, `fp16`.
     public var variant: String
     public var compute: RouteCompute
     /// Files relative to the models directory that must exist; empty = built into the app.
     public var files: [String]
-    /// Engine parameters: `hop`, `latency`, `file`, `partialHop`, …
+    /// Engine parameters: `file`, `partialHop`, …
     public var parameters: [String: String]
 
     public init(model: String, engine: String, variant: String, compute: RouteCompute, files: [String] = [],

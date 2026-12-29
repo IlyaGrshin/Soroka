@@ -50,17 +50,4 @@ public struct VADInputNormalizer: Sendable {
         gainDB = max(0, min(maxGainDB, targetDB - level, floorCeilingDB - floor))
         return gainDB > 0.01 ? pow(10, gainDB / 20) : 1
     }
-
-    /// Whole-recording variant (post-call pass): the same causal AGC run over the audio in `frame`-sample steps.
-    public static func normalized(_ audio: [Float], frame: Int = 512) -> [Float] {
-        var normalizer = Self()
-        var out = [Float]()
-        out.reserveCapacity(audio.count)
-        var i = 0
-        while i < audio.count {
-            out += normalizer.process(Array(audio[i..<min(i + frame, audio.count)]))
-            i += frame
-        }
-        return out
-    }
 }

@@ -1,7 +1,5 @@
 import Foundation
-import Synchronization
 import Testing
-@testable import SorokaCalls
 @testable import SorokaInference
 
 @Suite struct ProgressEventsTests {
@@ -50,23 +48,5 @@ import Testing
             if event.isFinal { break }
         }
         #expect(kinds == ["queued", "started", "failed"])
-    }
-
-    @Test func finalPassReportsProgressToCompletion() async throws {
-        let audio = [Float](repeating: 0.1, count: 10 * 16_000)
-        let turns = [SpeakerTurn(start: 1, end: 2, speaker: 0), SpeakerTurn(start: 3, end: 5, speaker: 1),
-                     SpeakerTurn(start: 6, end: 9, speaker: 0)]
-        let recognizers = CallRecognizers(ru: nil, en: nil, fallback: LengthEngine())
-        let seen = Mutex<[CallFinalPass.Progress]>([])
-        var stats = CallFinalPass.Stats()
-        _ = try await CallFinalPass.transcribeByTurns(audio, turns: turns, recognizers: recognizers, stats: &stats) { p in
-            seen.withLock { $0.append(p) }
-        }
-        let reports = seen.withLock { $0 }
-        #expect(reports.first?.turnsDone == 0)
-        #expect(reports.last?.turnsDone == 3 && reports.last?.turnsTotal == 3)
-        #expect(reports.last?.fraction == 1)
-        #expect(zip(reports, reports.dropFirst()).allSatisfy { $0.fraction <= $1.fraction })
-        #expect(abs((reports.last?.audioDone ?? 0) - (reports.last?.audioTotal ?? -1)) < 1e-9)
     }
 }

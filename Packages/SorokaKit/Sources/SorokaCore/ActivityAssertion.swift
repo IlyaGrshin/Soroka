@@ -15,14 +15,12 @@ public struct ProcessInfoActivityBackend: ActivityBackend {
     public func end(_ activity: any NSObjectProtocol) { ProcessInfo.processInfo.endActivity(activity) }
 }
 
-/// A `ProcessInfo` activity held only while latency-critical work runs (a dictation, a call), so a windowless
+/// A `ProcessInfo` activity held only while latency-critical work runs (a dictation), so a windowless
 /// menu-bar app is not App Napped then (timer coalescing, lowered priority) and holds nothing while idle.
 /// `hold()` / `release()` are idempotent (begin and end stay balanced however often they are called); deinit releases.
 public final class ActivityAssertion: Sendable {
     /// Dictation: no App Nap, precise timers. Idle system sleep stays allowed (`.userInitiated` alone would block it).
     public static let dictation: ProcessInfo.ActivityOptions = [.userInitiatedAllowingIdleSystemSleep, .latencyCritical]
-    /// Calls and captions: no App Nap and no idle system sleep while recording or processing the call.
-    public static let call: ProcessInfo.ActivityOptions = [.userInitiated]
 
     private let options: ProcessInfo.ActivityOptions
     private let reason: String

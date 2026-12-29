@@ -2,9 +2,9 @@ import Foundation
 import os
 
 /// The app was `com.soroka.app` before it became `com.grshn.soroka`. On the first launch under the new identifier,
-/// settings (onboarding completed, vocabulary, engine choice, captions, dev flags…) are copied from the old defaults
+/// settings (onboarding completed, vocabulary, engine choice, dev flags…) are copied from the old defaults
 /// domain so nothing has to be set up again. Files live at path-based locations (`~/Library/Application Support/Soroka`,
-/// `Soroka-Dev`) and need no migration. TCC grants (microphone, Input Monitoring, Accessibility, system audio) are keyed
+/// `Soroka-Dev`) and need no migration. TCC grants (microphone, Input Monitoring, Accessibility) are keyed
 /// to the bundle identifier and cannot be carried over — onboarding asks for them once more.
 enum LegacyDefaults {
     static let legacyDomain = "com.soroka.app"

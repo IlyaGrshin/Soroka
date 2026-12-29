@@ -10,7 +10,7 @@ extension CoreMLRunner {
     public static func forgetShared() { registry.removeAll() }
 
     /// A runner for these load parameters, shared by every engine that asks while one holds it: engines of the same
-    /// model (dictation and calls both use GigaAM e2e_rnnt) keep one copy in memory and one `run` queue on the ANE.
+    /// model (a recognizer restarted while the old one still runs) keep one copy in memory and one `run` queue on the ANE.
     /// Concurrent requests share one load; a failed load is retried by the next request. The registry holds runners
     /// weakly: the last engine to drop a runner unloads it.
     public static func shared(url: URL, computeUnit: ComputeUnit? = nil, only: Set<String>? = nil,
