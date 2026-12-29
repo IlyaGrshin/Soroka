@@ -58,7 +58,7 @@ The app connects to the internet for these things only:
 |---|---|---|
 | Models | when you pick a language, and about once a day to check for new versions | the Soroka version |
 | App updates ([Sparkle](https://sparkle-project.org)) | once a day; can be turned off | a normal web request, without a system profile |
-| Technical metrics | once a day, only if you agree | delays, counters and error codes, the Mac model, chip and memory, macOS and Soroka versions, interface language, installed packs. No text, audio, app names or persistent identifier |
+| Technical metrics | once a day, unless you decline: “Send” is selected in advance during setup, and Settings can change it later | delays, counters and error codes, the Mac model, chip and memory, macOS and Soroka versions, interface language, installed packs. No text, audio, app names or persistent identifier |
 | Support report | only when you send it from Settings | your note, Soroka's log since its last launch, speed measurements, permissions, settings and model state. No dictated text or audio. It reaches the developer as a file in Telegram |
 
 As with any web request, the server sees your IP address. The code for the
@@ -123,8 +123,8 @@ cd Packages/SorokaKit && swift test
 | `Tools/convert` | export of the models from PyTorch to Core ML |
 | `Tools/cloudflare` | the model and metrics server, and the website |
 
-The modules, the signed build and the release steps are described in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-`METRICS.md`, `plan.md` and `Tools/RELEASE.md` are working documents in Russian.
+The modules, project rules, known macOS traps and the backlog are in [CLAUDE.md](CLAUDE.md), written for a coding agent but
+readable by people. Signing and release steps are in [Tools/RELEASE.md](Tools/RELEASE.md) (in Russian).
 
 ## Credits
 
@@ -141,4 +141,7 @@ The modules, the signed build and the release steps are described in [docs/DEVEL
 The full license texts are in [App/Soroka/Licenses.txt](App/Soroka/Licenses.txt). The benchmark texts have
 [their own licenses](Bench/manifests/README.md).
 
-Soroka itself has no license yet: you can read the code, but no permission to reuse it has been given.
+## License
+
+Copyright 2026 Ilya Grishin. Soroka's own code is licensed under the [Apache License 2.0](LICENSE). The models, third-party
+components and benchmark texts keep their own licenses. The license gives no right to use the Soroka name or icon.
