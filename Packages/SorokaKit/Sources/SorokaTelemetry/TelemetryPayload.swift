@@ -1,6 +1,6 @@
 import Foundation
 
-// Privacy contract (plan.md «Технические метрики от пользователей», Settings → О программе → «Что отправляется»).
+// Privacy contract (what the app may send; Settings → О программе → «Что отправляется»).
 //
 // Sent only after the user agreed (off until then), at most once a day, to the model host (`SorokaModelsURL`,
 // POST /t/v1, HMAC like the model downloads). NEVER sent: text (recognized, inserted, typed, vocabulary), audio,

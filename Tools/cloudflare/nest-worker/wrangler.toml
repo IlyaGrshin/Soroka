@@ -25,6 +25,13 @@ name = "SUPPORT_LIMIT"
 namespace_id = "1001"
 simple = { limit = 20, period = 60 }
 
+# Technical metrics, all senders together: 60 reports a minute. The signing key can be read out of the app, so a valid
+# signature does not prove who sent a report; the limit bounds the writes and the cost. The app retries after a 429.
+[[ratelimits]]
+name = "TELEMETRY_LIMIT"
+namespace_id = "1002"
+simple = { limit = 60, period = 60 }
+
 # No Workers Logs / traces: request bodies and client addresses are never kept.
 [observability]
 enabled = false

@@ -220,6 +220,9 @@ export async function handleTelemetry(request, env, url, auth) {
     return new Response(null, { status: 400 });
   }
   if (!env.TELEMETRY) return new Response(null, { status: 503 });
+  if (env.TELEMETRY_LIMIT && !(await env.TELEMETRY_LIMIT.limit({ key: "telemetry" })).success) {
+    return new Response(null, { status: 429 });
+  }
   const reportID = crypto.randomUUID();
   for (const point of dataPoints(report, reportID)) env.TELEMETRY.writeDataPoint(point);
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });

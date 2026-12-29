@@ -12,7 +12,7 @@ private let telemetryLog = Logger(subsystem: "com.grshn.soroka", category: "tele
 /// Opt-in anonymous technical metrics: off until the user agrees (onboarding step «Технические метрики», or a one-time
 /// prompt for people who finished onboarding before it existed), switchable in Settings → Ещё.
 ///
-/// What may leave the Mac is fixed by `SorokaTelemetry` (privacy contract in `TelemetryPayload.swift` and plan.md):
+/// What may leave the Mac is fixed by `SorokaTelemetry` (privacy contract in `TelemetryPayload.swift`):
 /// latency percentiles, counts, compute placement and the Mac/OS/app class, never text, audio, keystrokes, app or
 /// window names, exact timestamps, names, serial numbers or identifiers. Every 10 minutes, at background priority,
 /// the new `PerfRecorder` values are merged into a local daily aggregate (only with consent); once a day it goes to

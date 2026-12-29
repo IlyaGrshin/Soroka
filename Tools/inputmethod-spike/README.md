@@ -1,7 +1,14 @@
 # Вставка через метод ввода: прототип (2026-12-15)
 
+> **Warning: unsafe by design, experiment only.** This shelved prototype talks to Soroka over distributed notifications
+> without any authentication. While it is the selected input method, any process of the same user can insert text into
+> the focused field and read up to 64 characters before the caret. It is not part of the app, is not built with it and
+> was never shipped. Do not install it on a Mac you use; if you did, follow «Удаление» below.
+
 Проверка, можно ли на macOS 27.3 вставлять диктовку без «Обхода защиты системы и приложений»: через свой метод
-ввода (InputMethodKit). Итоги и цифры в `plan.md`, раздел «macOS 27.3: «Обход защиты системы и приложений»». Ждём
+ввода (InputMethodKit). Вставка работает без разрешений (11–44 мс в TextEdit, Telegram,
+Slack), но метод ввода становится третьей раскладкой в переключении, и скрыть его нельзя. Включать его только на время
+диктовки не выходит: публичный вызов ждёт 2–5 с, закрытый даёт 120–430 мс и мигание раскладки. Поэтому ждём
 entitlement Apple для ассистивных приложений; этот код не в приложении и не собирается вместе с ним.
 
 | файл | что |

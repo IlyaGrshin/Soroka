@@ -532,9 +532,9 @@
   },
   "measurements": [
     {"model": "gigaam_v3_e2e_rnnt_pal6", "parameters": {"hop": "0.32"}, "set": "fleurs_ru_test_100", "wer": 5.89, "costMsPerSecond": 56.6,
-     "source": "plan.md «Русские живые субтитры: GigaAM rnnt, буферизованный стриминг» (step P95 18.1 ms / 0.32 s)"},
+     "source": "asr-stream, 2026-10-05 (step P95 18.1 ms / 0.32 s)"},
     {"model": "gigaam_v3_e2e_rnnt_pal6", "parameters": {"hop": "0.16"}, "set": "fleurs_ru_test_100", "wer": 5.94, "costMsPerSecond": 112.5,
-     "source": "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)"},
+     "source": "asr-stream, 2026-10-05 (step P95 18.0 ms / 0.16 s)"},
 
     {"model": "nemotron_diar_low_pal6", "set": "ytru", "der": 13.1, "costMsPerSecond": 40.3,
      "source": "Tools/convert/nemotron_diar/RESULTS.md §4 (Swift, b0.5) + §5 (step P95 29 ms / 0.72 s)"},
@@ -557,7 +557,7 @@
        {"condition": "normal", "parameters": {"streamingPartials": "true", "partialHop": "0.32"}, "runs": ["router_conditions_1006/dict_partials_on_0.32/2026-10-06T01-40-14Z-perf-dictation"], "computeMsPerSecond": 57.0, "aneMsPerSecond": 43.1, "cpuMsPerSecond": 13.9, "wer": {"fleurs_ru_test_30": 3.32}, "wordVisibleMs": {"p50": 59, "p95": 573}, "updatesPerSecond": 3.27, "rewritesPerMin": 58.7, "summary": "partials hop 0.32: ANE+CPU 57 ms per audio s (43 + 14), word visible P50/P95 59/573 ms, 3.3 updates/s, 59 rewritten words/min, WER 3.32 (FLEURS-ru 30)"},
        {"condition": "lowPower", "parameters": {"streamingPartials": "true", "partialHop": "0.64"}, "runs": ["router_conditions_1006/dict_partials_on_0.64/2026-10-06T01-45-50Z-perf-dictation"], "computeMsPerSecond": 32.9, "aneMsPerSecond": 25.5, "cpuMsPerSecond": 7.4, "wer": {"fleurs_ru_test_30": 3.32}, "wordVisibleMs": {"p50": 162, "p95": 658}, "updatesPerSecond": 2.09, "rewritesPerMin": 36.4, "summary": "partials hop 0.64 (measured): compute −42% (32.9 ms/s), word visible P50/P95 162/658 ms (+103/+85), WER 3.32 (same final text)"},
        {"condition": "hot", "parameters": {"streamingPartials": "false"}, "runs": ["router_conditions_1006/dict_partials_off_0.32/2026-10-06T01-51-28Z-perf-dictation"], "computeMsPerSecond": 13.4, "aneMsPerSecond": 11.0, "cpuMsPerSecond": 2.4, "wer": {"fleurs_ru_test_30": 3.32}, "wordVisibleMs": {"p50": 433, "p95": 1093}, "updatesPerSecond": 0.9, "rewritesPerMin": 19.5, "summary": "streaming partials off (measured): compute −76% (13.4 ms/s; 1 s speculative partials only), word visible P50/P95 433/1093 ms, WER 3.32 (same)"}],
-     "note": "Stage-2 cleanup (2026-10-06): GigaAM ctc (farfield 6.49 vs 5.88) and Parakeet Ultra are no longer candidates (bench-only). Golos crowd is left out: its references spell brands and numbers in Cyrillic words and Parakeet Ultra likely saw it in training (plan.md «Важная оговорка по метрикам на Golos»). Partials: hop 0.32 s costs ~20 ms per update (plan.md «потоковые частичные гипотезы»); lowPower/hot values measured 2026-10-06 (conditionMeasurements; machine shared with another bench run, timings noisy)."},
+     "note": "Stage-2 cleanup (2026-10-06): GigaAM ctc (farfield 6.49 vs 5.88) and Parakeet Ultra are no longer candidates (bench-only). Golos crowd is left out: its references spell brands and numbers in Cyrillic words and Parakeet Ultra likely saw it in training. Partials: hop 0.32 s costs ~20 ms per update; lowPower/hot values measured 2026-10-06 (conditionMeasurements; machine shared with another bench run, timings noisy)."},
     {"task": "dictation", "language": "en", "metric": "wer", "latency": "asr",
      "sets": ["fleurs_en_test_100", "librispeech_other_test_500_100", "fleurs_en_test", "librispeech_other_test_500"],
      "candidates": [{"model": "parakeet_unified_en_pal6"}, {"model": "tinyasr_en"}],
@@ -1048,13 +1048,13 @@
     {"task": "speakers.offline", "language": "auto", "metric": "der", "latency": "cost",
      "sets": ["ytru", "ami_fa"],
      "candidates": [{"model": "nemotron_diar_offline_fp16"}, {"model": "nemotron_diar_very_low_pal6", "parameters": {"bridge": "1.0"}}, {"model": "nemotron_diar_low_pal6"}],
-     "pins": {"*": {"model": "nemotron_diar_very_low_pal6", "parameters": {"bridge": "1.0"}, "reason": "follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; plan.md «Постобработка Nemotron», Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low)"}},
+     "pins": {"*": {"model": "nemotron_diar_very_low_pal6", "parameters": {"bridge": "1.0"}, "reason": "follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low)"}},
      "note": "pyannote community-1 (ytru 16.2, ami_fa 38.3) is bench-only since the stage-2 cleanup. offline_fp16 stays a candidate (used if a dev setup has it and the pin is lifted)."},
     {"task": "vad", "language": "auto",
      "candidates": [{"model": "silero_vad_v6"}, {"model": "energy_vad"}],
      "pins": {"*": {"model": "silero_vad_v6", "reason": "no accuracy bench; Silero is the VAD every bench run used; CPU 66 µs vs ANE 661 µs per window (Bench/README.md Core AI findings)"}}},
     {"task": "endOfTurn", "language": "auto",
      "candidates": [{"model": "smart_turn_v3_2", "parameters": {"threshold": "0.7"}}, {"model": "pause_only"}],
-     "pins": {"*": {"model": "smart_turn_v3_2", "reason": "speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st, plan.md «Замеры на свободной машине»); still opt-in via Settings → Smart Turn"}}}
+     "pins": {"*": {"model": "smart_turn_v3_2", "reason": "speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st); still opt-in via Settings → Smart Turn"}}}
   ]
 }

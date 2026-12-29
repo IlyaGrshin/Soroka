@@ -1,4 +1,7 @@
 // Spike: a minimal input method that inserts text it receives over distributed notifications.
+// UNSAFE, experiment only: the channel is not authenticated. While this input method is selected, any process of this
+// user can insert text and read up to 64 characters before the caret (README.md «Безопасность»). A product needs an XPC
+// Mach service with `setCodeSigningRequirement` and replies on that connection only.
 // Logs only lengths and timings, never the text.
 import Cocoa
 import InputMethodKit

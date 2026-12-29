@@ -6,8 +6,8 @@ import Foundation
 ///
 /// - `entries`: replacements. Each Russian spelling is expanded into its case forms (`Inflection`) and every form maps
 ///   to the uninflected Latin name, as Russian IT texts write it («на гитхабе» → «на GitHub»). Words that are also
-///   ordinary Russian words or common names are left out or only replaced after a preposition (`after`); the list and
-///   the reasons are in plan.md «Встроенный словарь для дизайна и разработки».
+///   ordinary Russian words or common names are left out or only replaced after a preposition (`after`); examples:
+///   «ява», «го», «скетч», «зум», «сафари», «курсор» are out, «кафка» and «питон» need a preposition.
 /// - `terms`: Cyrillic jargon boosted in recognition (`GigaAMRNNTEngine.setBiasPhrases`), never replaced.
 ///
 /// The user's own replacements and terms, and pairs learned from corrections, win over these (`Vocabulary`).

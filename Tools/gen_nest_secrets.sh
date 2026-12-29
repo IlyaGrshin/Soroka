@@ -6,12 +6,15 @@
 # A missing item becomes an empty key: the app then reports that model downloads are not configured (Debug builds
 # try the keychain at run time). The bytes are XOR-masked so they are not plain strings in the binary — this keeps
 # casual scrapers off the host, it is not DRM. Nothing is printed; the file is rewritten only when it changes.
+# SOROKA_NEST_KEYS=NO (environment or an xcodebuild setting) skips the keychain: empty keys, what a build without the
+# owner's keychain items gets.
 # usage: Tools/gen_nest_secrets.sh <out.swift>
 set -eu
 out=${1:?usage: gen_nest_secrets.sh out.swift}
 
 read_hex() {  # service → hex secret or empty
   local value
+  [[ "${SOROKA_NEST_KEYS:-}" == NO ]] && return
   value=$(security find-generic-password -s "$1" -w 2>/dev/null || true)
   value=${value//[[:space:]]/}
   if [[ -n "$value" && ! "$value" =~ '^([0-9a-fA-F]{2})+$' ]]; then

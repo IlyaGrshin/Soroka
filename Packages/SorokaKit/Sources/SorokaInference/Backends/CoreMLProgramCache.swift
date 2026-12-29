@@ -24,7 +24,8 @@ import Foundation
 ///
 /// Measured: removing a bundle under a live CPU model leaves that model working (same outputs); a later CPU load of
 /// the function, in the same or a new process, recompiles it (~0.9 s for a GigaAM bucket) and writes it again; a
-/// Neural-Engine load in a new process stays warm (0.23 s, same outputs). See plan.md «Мост на CPU дорого стоит диску».
+/// Neural-Engine load in a new process stays warm (0.23 s, same outputs). Left alone, the
+/// bridge programs take 2.2 GB (GigaAM) and 3.7 GB (Parakeet).
 enum CoreMLProgramCache {
     struct Removal: Sendable, Equatable {
         var bundles = 0

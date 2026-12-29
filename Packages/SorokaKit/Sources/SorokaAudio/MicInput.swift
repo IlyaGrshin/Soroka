@@ -35,7 +35,7 @@ private let ringSeconds = 30.0
 
 /// `AVAudioEngine` input node → `AVAudioSinkNode`, the input unit bound to the default input device itself: by
 /// default AVAudioEngine on macOS runs a private aggregate of the default input *and output* devices, so every capture
-/// also starts the output device and loses ~23 ms more speech at a cold start (measured 2026-10-07, plan.md).
+/// also starts the output device and loses ~23 ms more speech at a cold start (measured 2026-10-07).
 final class EngineMicInput: MicInput {
     let engine = AVAudioEngine()
     let ring: AudioRingBuffer
@@ -61,7 +61,7 @@ final class EngineMicInput: MicInput {
         }
         // The rate of the bound device's own stream: the input node still reports the format of the engine's default
         // aggregate (default input + output) it started on, 44.1 or 48 kHz while AirPods record at 24 kHz, and an
-        // engine connected at the wrong rate starts but never delivers a buffer (2026-11-02, plan.md).
+        // engine connected at the wrong rate starts but never delivers a buffer (2026-11-02).
         let rate = context.device.flatMap(MicHAL.inputStreamRate) ?? input.outputFormat(forBus: 0).sampleRate
         guard rate > 0 else { throw SorokaError.audio("No microphone input (0 Hz)") }
         sampleRate = rate

@@ -53,7 +53,7 @@ only, real speech padded into the bucket), median of 3 alternating runs, load av
 WER = `soroka-bench asr --engine gigaam-rnnt --compute ane` on the full sets, scored with `score.py`;
 "plain" = items where no hypothesis of the three runs below contains digits/Latin (same rule as
 `summarize_duel.py`, but the subset is computed over these three runs, so absolute plain values differ from
-plan.md's multi-engine table: fp16 FLEURS plain here 3.31 vs 2.68 there).
+the 2026-10-05 multi-engine table: fp16 FLEURS plain here 3.31 vs 2.68 there).
 
 | variant | asset | ANE 5 s | ANE 15 s | FLEURS-ru WER / plain | Golos crowd WER / plain | Golos farfield WER / plain |
 |---|---|---|---|---|---|---|

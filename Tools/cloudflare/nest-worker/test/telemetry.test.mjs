@@ -111,3 +111,9 @@ test("model routes still refuse other methods", async () => {
   const response = await worker.fetch(new Request("https://soroka-nest.example/manifest/latest.json", { method: "POST" }), env());
   assert.equal(response.status, 404);
 });
+
+test("over the global rate limit: 429, nothing written", async () => {
+  const e = { ...env(), TELEMETRY_LIMIT: { limit: async () => ({ success: false }) } };
+  assert.equal((await worker.fetch(signedRequest(JSON.stringify(sample())), e)).status, 429);
+  assert.equal(e.points.length, 0);
+});

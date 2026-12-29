@@ -34,7 +34,7 @@ W1005 18:25:37.595000 83444 .venv/lib/python3.13/site-packages/torch/utils/_pytr
   [fp16] exported joint in 0s
 coreai-torch 0.4.3: converting 10 program(s) to Core AI
   [fp16] to_coreai in 8s
-/Users/grshn/Documents/GitHub/Soroka/Tools/convert/parakeet/.venv/lib/python3.13/site-packages/numpy/_core/fromnumeric.py:54: RuntimeWarning: overflow encountered in multiply
+Tools/convert/parakeet/.venv/lib/python3.13/site-packages/numpy/_core/fromnumeric.py:54: RuntimeWarning: overflow encountered in multiply
   return bound(*args, **kwds)
 W1005 18:26:34.832000 83536 .venv/lib/python3.13/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
 W1005 18:26:34.832000 83534 .venv/lib/python3.13/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
@@ -89,4 +89,4 @@ Input X contains infinity or a value too large for dtype('float64').
 Can't perform palettization: The number of channels at 0th axis (167) is not divisible by channel_group_size (16).
 Cannot perform palettization on coreai.constant. Skipped this op.
   [pal6] palettize_weights {'n_bits': 6, 'granularity': <CompressionGranularity.PER_GROUPED_CHANNEL: 'per_grouped_channel'>, 'group_size': 16} in 391s; {'skipped': 6, 'hits': 2051, 'kmeans': 316}
-[parakeet_unified_en/pal6] saved /Users/grshn/Documents/GitHub/Soroka/Tools/convert/parakeet/out/parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel in 451s
+[parakeet_unified_en/pal6] saved Tools/convert/parakeet/out/parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel in 451s

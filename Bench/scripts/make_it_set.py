@@ -7,8 +7,8 @@ A term is written `[spoken|Written]` (Milena reads the Cyrillic `spoken` form th
 reference has `Written`, e.g. «в [фигме|Figma]» → audio «в фигме», reference «в Figma») or `[jargon]` (Cyrillic
 jargon: spoken = written). Each item records `terms` (the written forms that must appear in the hypothesis) for
 `score_it.py`. Every other sentence is read faster (-r 220). TTS speech is clean and the spoken forms were written by
-the same person who wrote the built-in vocabulary, so the gain measured here is optimistic (see plan.md
-«Встроенный словарь для дизайна и разработки»).
+the same person who wrote the built-in vocabulary, so the gain measured here is optimistic (some written forms
+were also adjusted to the model's answers on this set).
 """
 import json
 import re

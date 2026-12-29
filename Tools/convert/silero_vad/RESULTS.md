@@ -2,7 +2,7 @@
 
 > **0.2.5:** the Core AI exporter (`.aimodel`, coreai-torch / coreai-opt) was removed; the model ships as Core ML only (`coreml/export.py`, see `../README.md`). Numbers and commands below that concern `.aimodel` are historical; scripts they name may no longer exist.
 
-> **2026-12-15:** the exporter now takes `silero-vad` 6.3: same network and IO, new weights (upstream: short pauses and quiet speech detected better, fewer false positives). `coreml/export.py` parity vs the 6.3 JIT: max |Δp| 9.5e-7. The parity and latency tables below were measured on 6.2.3. Dictation A/B: `plan.md` «Silero VAD 6.3 и АРУ на входе VAD в диктовке».
+> **2026-12-15:** the exporter now takes `silero-vad` 6.3: same network and IO, new weights (upstream: short pauses and quiet speech detected better, fewer false positives). `coreml/export.py` parity vs the 6.3 JIT: max |Δp| 9.5e-7. The parity and latency tables below were measured on 6.2.3. Dictation A/B (`Bench/results/silero63_1215`), WER 6.2.3 → 6.3, both with the VAD input normalized: FLEURS-ru 100 5.26 → 5.52, at −30 dB 5.94 → 6.15, Golos farfield 100 8.67 → 6.79.
 
 Source: `silero-vad` 6.2.3 (PyPI, MIT). Weights and network come from the bundled `silero_vad.jit`, using the 16 kHz branch.
 Toolchain: `coreai-torch` 0.4.3, `coreai-opt` 0.3.0, `coreai-core` 1.0.0b3, torch 2.13.0 (macOS 27, M4).

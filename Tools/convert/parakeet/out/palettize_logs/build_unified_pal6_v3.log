@@ -34,7 +34,7 @@ W1005 18:33:24.622000 84657 .venv/lib/python3.13/site-packages/torch/utils/_pytr
   [fp16] exported joint in 0s
 coreai-torch 0.4.3: converting 10 program(s) to Core AI
   [fp16] to_coreai in 8s
-/Users/grshn/Documents/GitHub/Soroka/Tools/convert/parakeet/.venv/lib/python3.13/site-packages/numpy/_core/fromnumeric.py:54: RuntimeWarning: overflow encountered in multiply
+Tools/convert/parakeet/.venv/lib/python3.13/site-packages/numpy/_core/fromnumeric.py:54: RuntimeWarning: overflow encountered in multiply
   return bound(*args, **kwds)
 W1005 18:34:22.739000 84761 .venv/lib/python3.13/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
 W1005 18:34:22.739000 84760 .venv/lib/python3.13/site-packages/torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
@@ -209,4 +209,4 @@ Cannot perform palettization on coreai.constant. Skipped this op.
 Cannot perform palettization on coreai.constant. Skipped this op.
 Cannot perform palettization on coreai.constant. Skipped this op.
   [pal6] palettize_weights {'n_bits': 6, 'granularity': <CompressionGranularity.PER_GROUPED_CHANNEL: 'per_grouped_channel'>, 'group_size': 16} in 435s; {'skipped': 6, 'hits': 2051, 'kmeans': 316, 'nan_lut': [((1024, 1024, 1, 1), inf, 7), ((4096, 1024), inf, 1), ((1024, 4096), inf, 5), ((1024, 4096), inf, 0), ((1024, 4096), inf, 0), ((1024, 4096), inf, 1), ((1024, 4096), inf, 1), ((1024, 4096), inf, 1), ((1024, 4096), inf, 3), ((1024, 4096), inf, 1), ((1024, 4096), inf, 3), ((1024, 4096), inf, 2), ((1024, 4096), inf, 3), ((1024, 4096), inf, 4), ((1024, 4096), inf, 5)]}
-[parakeet_unified_en/pal6] saved /Users/grshn/Documents/GitHub/Soroka/Tools/convert/parakeet/out/parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel in 495s
+[parakeet_unified_en/pal6] saved Tools/convert/parakeet/out/parakeet_unified_en_pal6/parakeet_unified_en_pal6.aimodel in 495s

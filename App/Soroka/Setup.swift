@@ -193,8 +193,8 @@ enum PermissionCopy {
 extension MicSource {
     /// Settings → Диктовка → «Микрофон», for dictation and «Я» in calls.
     @MainActor func applyPreference() {
-        // Bluetooth headphones as the input: record from the Mac (AirPods give no sound for a short phrase, plan.md
-        // «AirPods…»); chosen in «Микрофон», they are recorded.
+        // Bluetooth headphones as the input: record from the Mac (AirPods give no sound for a short
+        // phrase); chosen in «Микрофон», they are recorded.
         preferBuiltIn = true
         ranking = MicChoice.shared.ranking
     }

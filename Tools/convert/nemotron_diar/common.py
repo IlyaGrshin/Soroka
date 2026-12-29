@@ -3,16 +3,26 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# Big outputs live in the MAIN checkout (gitignored), also when this file runs from a worktree.
-MAIN = Path("/Users/grshn/Documents/GitHub/Soroka/Tools/convert/nemotron_diar")
+
+
+def main_checkout() -> Path:
+    """The main checkout, also when this file runs from a git worktree; outside git, the tree this file is in."""
+    git = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=HERE,
+                         capture_output=True, text=True, check=False)
+    return Path(git.stdout.strip()).parent if git.returncode == 0 else HERE.parents[2]
+
+
+# Big outputs live in the MAIN checkout (gitignored).
+MAIN = main_checkout() / "Tools/convert/nemotron_diar"
 OUT = MAIN / "out"
 NEMO_FILE = OUT / "hf" / "Nemotron-3-Diarization.nemo"
 HF_DIR = OUT / "hf"
 # Diarization test sets prepared by the bench agent (read only).
-BENCH = Path("/Users/grshn/Documents/GitHub/Soroka/Bench")
+BENCH = main_checkout() / "Bench"
 
 SAMPLE_RATE = 16_000
 HOP = 160          # 10 ms mel hop

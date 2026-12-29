@@ -13,7 +13,7 @@
   "parakeet_v3_1006/offline_fleurs_en_test_100/2026-10-06T04-35-03Z-asr",
   "parakeet_v3_1006/offline_librispeech_other_test_500_100/2026-10-06T04-35-12Z-asr",
   "parakeet_v3_1006/stream_fleurs_en_test_100/2026-10-06T04-35-17Z-asr",
-  "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)",
+  "asr-stream, 2026-10-05 (step P95 18.0 ms / 0.16 s)",
   "remeasure_1005_2128/live_en/2026-10-05T12-50-58Z-asr",
   "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr",
   "router_conditions_1006/captions_fleurs_ru_test_100_hop0.32/2026-10-06T01-37-47Z-asr",
@@ -9542,7 +9542,7 @@
     "summary": "fastest within δ 0.5 WER: ru30 3.66 (best 3.66), fleurs_ru_test_100 5.89 (best 5.89), latency 64.8, 169 MB; normal hop 0.32: compute 45.7 / 28.3 ms per audio s (FLEURS / Golos farfield), WER 5.89 / 7.26, committed P95 1172 ms, flicker 78/min",
     "rulePick": "gigaam_v3_e2e_rnnt_pal6{hop=0.32}",
     "sources": [
-     "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)",
+     "asr-stream, 2026-10-05 (step P95 18.0 ms / 0.16 s)",
      "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr",
      "router_conditions_1006/captions_fleurs_ru_test_100_hop0.32/2026-10-06T01-37-47Z-asr",
      "router_conditions_1006/captions_golos_farfield_test_100_hop0.32/2026-10-06T01-39-54Z-asr"
@@ -9573,7 +9573,7 @@
     "summary": "fastest within δ 0.5 WER: ru30 3.66 (best 3.66), fleurs_ru_test_100 5.89 (best 5.89), latency 64.8, 169 MB; lowPower hop 0.48 (measured): compute −25% / −24% (34.3 / 21.6 ms/s), WER 5.78 / 7.26 (same), committed P95 +287 ms (1459), flicker 57/min",
     "rulePick": "gigaam_v3_e2e_rnnt_pal6{hop=0.32}",
     "sources": [
-     "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)",
+     "asr-stream, 2026-10-05 (step P95 18.0 ms / 0.16 s)",
      "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr",
      "router_conditions_1006/captions_fleurs_ru_test_100_hop0.32/2026-10-06T01-37-47Z-asr",
      "router_conditions_1006/captions_fleurs_ru_test_100_hop0.48/2026-10-06T01-38-39Z-asr",
@@ -9605,7 +9605,7 @@
     "summary": "fastest within δ 0.5 WER: ru30 3.66 (best 3.66), fleurs_ru_test_100 5.89 (best 5.89), latency 64.8, 169 MB; hot hop 0.64 (measured): compute −34% / −54% (30.2 / 12.9 ms/s), WER 5.52 / 7.73 (Golos +0.47, within δ 0.5), committed P95 +626 ms (1798), flicker 45/min",
     "rulePick": "gigaam_v3_e2e_rnnt_pal6{hop=0.32}",
     "sources": [
-     "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)",
+     "asr-stream, 2026-10-05 (step P95 18.0 ms / 0.16 s)",
      "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr",
      "router_conditions_1006/captions_fleurs_ru_test_100_hop0.32/2026-10-06T01-37-47Z-asr",
      "router_conditions_1006/captions_fleurs_ru_test_100_hop0.64/2026-10-06T01-39-20Z-asr",
@@ -9650,7 +9650,7 @@
     "summary": "lightest within δ 0.5 WER: ru30 3.66 (best 3.66), fleurs_ru_test_100 5.89 (best 5.89), latency 64.8, 169 MB",
     "rulePick": "gigaam_v3_e2e_rnnt_pal6{hop=0.32}",
     "sources": [
-     "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)",
+     "asr-stream, 2026-10-05 (step P95 18.0 ms / 0.16 s)",
      "remeasure_1005_2128/live_ru/2026-10-05T12-50-25Z-asr",
      "router_conditions_1006/captions_fleurs_ru_test_100_hop0.32/2026-10-06T01-37-47Z-asr"
     ]
@@ -10213,7 +10213,7 @@
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; plan.md «Постобработка Nemotron», Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
      "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
@@ -10273,7 +10273,7 @@
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; plan.md «Постобработка Nemotron», Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
      "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
@@ -10333,7 +10333,7 @@
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; plan.md «Постобработка Nemotron», Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_offline_fp16)",
     "rulePick": "nemotron_diar_offline_fp16",
     "sources": [
      "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
@@ -10393,7 +10393,7 @@
    ],
    "evidence": {
     "objective": "size",
-    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; plan.md «Постобработка Nemotron», Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_low_pal6)",
+    "summary": "pinned: follows the live asset (2026-10-07): app-mode DER on ytru 10.1 with same-speaker gaps < 1.0 s bridged (10.7 at 0.5 s; leave-one-video-out 10.2, confusion and flips unchanged; Bench/results/nemotron_postproc_1007), same as low_pal6 at 0.5; post-call ~2.5 min per hour of audio (42 vs 27 ms per audio second, Bench/results/nemotron_very_low_1007). Before: user decision 2026-10-06: one 79 MB Nemotron for live and post-call keeps the core pack ~0.1 GB instead of ~0.3 GB; app-mode DER on ytru 10.7 vs 10.6 (offline_fp16), post-call ~1.6 min per hour of audio vs ~5 s (Bench/results/nemotron_offline_vs_low) (rule: nemotron_diar_low_pal6)",
     "rulePick": "nemotron_diar_low_pal6",
     "sources": [
      "Bench/results/nemotron_very_low_1007 (live: Swift, b0.5, label latency 0.66 s; step P95 21.7 ms / 0.48 s)",
@@ -10557,7 +10557,7 @@
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st, plan.md «Замеры на свободной машине»); still opt-in via Settings → Smart Turn",
+    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st); still opt-in via Settings → Smart Turn",
     "rulePick": null,
     "sources": []
    }
@@ -10591,7 +10591,7 @@
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st, plan.md «Замеры на свободной машине»); still opt-in via Settings → Smart Turn",
+    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st); still opt-in via Settings → Smart Turn",
     "rulePick": null,
     "sources": []
    }
@@ -10625,7 +10625,7 @@
    ],
    "evidence": {
     "objective": "latency",
-    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st, plan.md «Замеры на свободной машине»); still opt-in via Settings → Smart Turn",
+    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st); still opt-in via Settings → Smart Turn",
     "rulePick": null,
     "sources": []
    }
@@ -10659,7 +10659,7 @@
    ],
    "evidence": {
     "objective": "size",
-    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st, plan.md «Замеры на свободной машине»); still opt-in via Settings → Smart Turn",
+    "summary": "pinned: speech end → segment P50 352 → 232 ms at a 10.5 ms decision (Bench/results/remeasure_1005_2128/dict_st); still opt-in via Settings → Smart Turn",
     "rulePick": null,
     "sources": []
    }
@@ -10677,7 +10677,7 @@
     "fleurs_ru_test": 4.41,
     "golos_farfield_test": 5.88
    },
-   "note": "Stage-2 cleanup (2026-10-06): GigaAM ctc (farfield 6.49 vs 5.88) and Parakeet Ultra are no longer candidates (bench-only). Golos crowd is left out: its references spell brands and numbers in Cyrillic words and Parakeet Ultra likely saw it in training (plan.md «Важная оговорка по метрикам на Golos»). Partials: hop 0.32 s costs ~20 ms per update (plan.md «потоковые частичные гипотезы»); lowPower/hot values measured 2026-10-06 (conditionMeasurements; machine shared with another bench run, timings noisy).",
+   "note": "Stage-2 cleanup (2026-10-06): GigaAM ctc (farfield 6.49 vs 5.88) and Parakeet Ultra are no longer candidates (bench-only). Golos crowd is left out: its references spell brands and numbers in Cyrillic words and Parakeet Ultra likely saw it in training. Partials: hop 0.32 s costs ~20 ms per update; lowPower/hot values measured 2026-10-06 (conditionMeasurements; machine shared with another bench run, timings noisy).",
    "conditionMeasurements": [
     {
      "condition": "normal",
@@ -10971,7 +10971,7 @@
       "fleurs_ru_test_100": {
        "value": 5.94,
        "latency": 112.5,
-       "source": "plan.md «Русские живые субтитры» (step P95 18.0 ms / 0.16 s)"
+       "source": "asr-stream, 2026-10-05 (step P95 18.0 ms / 0.16 s)"
       }
      }
     }
