@@ -32,11 +32,10 @@ enum OnboardingStep: Int, CaseIterable, Identifiable {
     }
 }
 
-/// macOS 27 Setup Assistant geometry (OnBoardingKit `OBTemplateView`, measured; plan.md «Онбординг как Ассистент
-/// настройки»): 800×600 window, a 450 pt leading-aligned column with 175 pt margins, picture, 17 pt bold title,
-/// 17 pt secondary body, the step's controls 27 pt below, a 63 pt button tray.
-/// One type scale for the content under the header: 13 pt for what you read first (semibold for row titles),
-/// 12 pt secondary for explanations, 2 pt extra line spacing on multi-line text.
+/// macOS 27 Setup Assistant geometry (OnBoardingKit `OBTemplateView`, measured): 800×600 window, a 450 pt
+/// leading-aligned column with 175 pt margins, picture, 17 pt bold title, 17 pt secondary body, the step's controls 27
+/// pt below, a 63 pt button tray. One type scale for the content under the header: 13 pt for what you read first
+/// (semibold for row titles), 12 pt secondary for explanations, 2 pt extra line spacing on multi-line text.
 enum OnboardingFont {
     // one step heavier over the sky background.
     static let heading = Font.system(size: 13, weight: .bold)

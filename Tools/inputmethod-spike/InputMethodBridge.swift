@@ -14,9 +14,9 @@ import SorokaInput
 /// method's bundle it would count as the input method itself), not here: `TISSelectInputSource` in a GUI app changes
 /// that app's own input context, in a plain process the frontmost app's. Enabling a third-party input source the
 /// public way takes 2–5 s (macOS resolves the bundle's quarantine first); the helper uses the private
-/// `TISEnableInputSourceWithOptions(source, 0x2)`, ~5 ms (plan.md «macOS 27.3»).
+/// `TISEnableInputSourceWithOptions(source, 0x2)`, ~5 ms.
 ///
-/// The prototype lives outside the repo (installed by hand in ~/Library/Input Methods, plan.md «macOS 27.3») and
+/// The prototype lives outside the repo (installed by hand in ~/Library/Input Methods, see the README) and
 /// talks over distributed notifications: any process can read them, so this stays a Soroka Dev experiment.
 @MainActor
 final class InputMethodBridge {

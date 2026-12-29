@@ -96,7 +96,7 @@ detection are what matters; YT-RU (real Russian conversations) is the closest pr
 **0.64 s and 0.32 s configs (2026-10-07, YT-RU only, pal6 ANE, b0.5):** `very_low` (N = 264 + 264 + 6 + 2 = 536)
 DER 13.0 (confusion 1.9), label latency 0.66 s, step 18.9 ms P50 / 21.7 P95 per 0.48 s; `ultra_low` (N = 532) DER 13.4,
 0.34 s, ≈ 19 ms per 0.24 s. Post-call (app mode) with `very_low`: DER 10.7, 42 ms per audio second. `very_low_pal6`
-is the shipped asset since then (`Bench/results/nemotron_very_low_1007`, plan.md «Nemotron: живые метки 0.64 с»).
+is the shipped asset since then (`Bench/results/nemotron_very_low_1007`).
 
 ## 5. Latency per step (one chunk = 0.72 s of audio at the 1.04 s config)
 
@@ -158,7 +158,7 @@ zsh run_swift.sh nemotron_diar_low_fp16.aimodel ane ru ami ytru   # soroka-bench
 .venv/bin/python der.py --set ami [--collar 0 --ref-dir out/fa_rttm] <runs…>;  zsh score.sh <set> <runs…>
 ```
 
-## 8. Post-processing tuning (2026-10-07, very_low_pal6, YT-RU; `plan.md` «Постобработка Nemotron»)
+## 8. Post-processing tuning (2026-10-07, very_low_pal6, YT-RU)
 
 `postproc.py` now has NeMo-style hysteresis (`--onset/--offset`), `--pad-onset/--pad-offset`, `--min-on`, the bridge
 (= min_duration_off), the post-call app mode (`--exclusive`) and a replay of the live smoother (`--live`, matches the

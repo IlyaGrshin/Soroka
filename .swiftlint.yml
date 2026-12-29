@@ -14,7 +14,7 @@ excluded:
 
 disabled_rules:
   - trailing_comma          # Swift 6.1+ allows trailing commas anywhere; both styles are in use
-  - todo                    # TODOs are tracked in plan.md
+  - todo                    # TODOs are tracked in CLAUDE.md «Backlog»
 
 opt_in_rules:
   - contains_over_filter_count

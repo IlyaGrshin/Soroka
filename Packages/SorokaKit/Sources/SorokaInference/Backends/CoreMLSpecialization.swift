@@ -7,10 +7,10 @@ import Foundation
 /// 133 vs 52 s, Parakeet 4 functions 190 vs 71 s) and bought nothing measurable on the ANE: with the default strategy
 /// the GigaAM 5 s bucket (back to back, and every 320 ms at utility priority as the partials run) and Parakeet's
 /// streaming window (back to back, and every 560 ms as captions call it) stay within 2.5 % (3 + 3 processes,
-/// interleaved; plan.md «Core ML везде»). So every Neural Engine load uses the default strategy; CPU-only loads
-/// (decoder/joint steps, Silero, the CPU bridge) keep `.fastPrediction`, where it pays (decoder step 0.04 vs 0.2 ms in
-/// the dictation pattern) and compiling costs nothing. `SOROKA_COREML_SPECIALIZATION=fast|default` applies one
-/// strategy to every load (A/B).
+/// interleaved, 2026-10-09), and cold compiles are shorter. So every Neural Engine load uses the default strategy;
+/// CPU-only loads (decoder/joint steps, Silero, the CPU bridge) keep `.fastPrediction`, where it pays (decoder step
+/// 0.04 vs 0.2 ms in the dictation pattern) and compiling costs nothing. `SOROKA_COREML_SPECIALIZATION=fast|default`
+/// applies one strategy to every load (A/B).
 public enum CoreMLSpecialization: String, Sendable, CaseIterable {
     case fastPrediction = "fast"
     case standard = "default"

@@ -5,9 +5,9 @@ import SorokaInput
 import SorokaText
 import SwiftUI
 
-/// Settings window (⌘,): one page for everyday use (plan.md «Простые настройки»), in the onboarding's look (its width,
-/// sky background and cells, roomier rows) and sized to fit without scrolling. Everything else (model choice, live
-/// insertion, the microphone between dictations, Smart Turn, every call setting for now, storage, models,
+/// Settings window (⌘,): one page for everyday use (the owner's decision, 2026-10-10), in the onboarding's look (its
+/// width, sky background and cells, roomier rows) and sized to fit without scrolling. Everything else (model choice,
+/// live insertion, the microphone between dictations, Smart Turn, every call setting for now, storage, models,
 /// diagnostics, beta updates) is in `DeveloperSettingsView`, opened from the bottom in Soroka Dev only.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model

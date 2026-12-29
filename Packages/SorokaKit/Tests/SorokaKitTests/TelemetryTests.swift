@@ -165,7 +165,7 @@ private func sampleDrain() -> [String: LatencyHistogram] {
     ]
 
     /// Every field the schema has (all levels). Adding one fails here: update the Worker's validator, the privacy
-    /// contract (plan.md, TelemetryPayload.swift) and bump `schema`.
+    /// contract (TelemetryPayload.swift) and bump `schema`.
     static let allFields: Set<String> = [
         "schema", "period_days", "machine", "app", "packs", "latency", "shares", "counts", "usage", "placement", "errors",
         "machine.model", "machine.chip", "machine.ram_gb", "machine.macos", "machine.macos_build", "machine.ui_language",

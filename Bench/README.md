@@ -17,7 +17,7 @@ uv run scripts/summarize_duel.py results/duel_ru --out results/summary_ru.md
 #   every model runs on Core ML (`.mlmodelc`), as in the app. Core AI and the Core AI-only reference models (GigaAM
 #   CTC, Parakeet Ultra, Parakeet Unified fp16/int8, Whisper, pyannote, LS-EEND, embedding labeller) were removed in
 #   0.2.5 together with their duel scripts and suites (runtime-parity, step-profile --ab, leak); their results stay in
-#   plan.md (plan.md «Core AI удалён (0.2.5)»)
+#   Tools/convert/*/RESULTS.md
 # GigaAM rnnt: --engine gigaam-rnnt --model …/gigaam_v3_e2e_rnnt --step-dir …/gigaam_v3_e2e_rnnt_fused [--rnnt-decode model|hybrid]
 #   contextual biasing: --bias manifests/bias_terms_ru.txt [--bias-weight 3 --bias-slack 2 --bias-over-blank 1]
 python3 scripts/make_bias_set.py                     # rare-term TTS set → manifests/tts_bias_ru.jsonl
@@ -68,7 +68,7 @@ soroka-bench call-watch [--mode events|poll] [--seconds 600]   # idle wake-ups: 
 # binary name for a cold cache (Core ML caches per process name), one cold ANE compile at a time
 soroka-bench runner-load --model <x.mlmodelc> --compute ane [--per-function 0 --cpu-bridge]   # compile per function, bridge
                         [--calls 40 --gap-ms 300 --priority utility]   # + warm latency of every function (idle gap = dictation/captions pattern)
-# Core ML specialization (CoreMLSpecialization.policy): default on the ANE, fast on CPU-only loads (plan.md «Core ML везде»);
+# Core ML specialization (CoreMLSpecialization.policy): default on the ANE, fast on CPU-only loads;
 # SOROKA_COREML_SPECIALIZATION=fast|default applies one to every load (A/B); a fresh binary name per cold run
 soroka-bench step-profile --model <…_step_fp16.mlmodelc> [--burst 30 --idle 20] [--functions decoder,joint]
                           [--stateful 1]   # where an RNN-T decoder step's time goes (buffer patterns)
@@ -104,7 +104,7 @@ python3 scripts/make_routing.py [--check]          # cells.json + results/** →
 1. **Preallocate IO**: every function's inputs and outputs live in `MLMultiArray`s allocated once per input shape
    (`IOBuffers`, `outputBackings`), so a warm call allocates no tensors; callers bucket dynamic dimensions.
 2. **Recurrent state** (RNN-T decoders, Silero): one fixed input set, the new state copied back into it after each
-   step; alternating two buffer sets made every `prediction` ~15 µs slower (`step-profile`, plan.md).
+   step; alternating two buffer sets made every `prediction` ~15 µs slower (`step-profile`).
 3. **ANE only for static-shape fp16 / LUT assets**; tiny stateful models (Silero, decoder steps) run on the CPU.
 4. **Validate inputs against the description** before calling (`FunctionSpec.validate`: rank, static dims, dtype).
 5. **One cold ANE compile at a time** (`CoreMLRunner.aneLoadGate`; scripts: sequential, under a timeout); a cold-cache
@@ -137,8 +137,8 @@ graphs, which the Core ML exports share (`Tools/convert/<model>/coreml`).
 
 ## Core AI findings (historical: Core AI was removed in 0.2.5)
 
-The Core AI runtime, its AOT `.aimodelc` add-ons and the reference models that needed it are gone (plan.md «Core AI
-удалён (0.2.5)»). Kept as the record of why the code looked as it did; the mitigations named here no longer exist.
+The Core AI runtime, its AOT `.aimodelc` add-ons and the reference models that needed it are gone. Kept as the record
+of why the code looked as it did; the mitigations named here no longer exist.
 
 | Issue | Evidence | Mitigation in code |
 |---|---|---|

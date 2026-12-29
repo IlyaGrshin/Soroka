@@ -16,8 +16,8 @@ public enum CallFinalPass {
     /// Nemotron 3 Diarization over the whole channel (offline asset: 30 s chunks, ≈ 1000× real time on the ANE) →
     /// non-overlapping turns (each 10 ms frame goes to its most probable active speaker; same-speaker gaps < `bridge`
     /// are bridged), so overlapped speech is recognized once. Bridge 1.0 s (the `speakers.offline` route): Nemotron marks
-    /// speech word-tight, so 0.5 s left 4.6 % of YT-RU speech missed (DER 10.7 → 10.1, confusion unchanged; plan.md
-    /// «Постобработка Nemotron»).
+    /// speech word-tight, so 0.5 s left 4.6 % of YT-RU speech missed (DER 10.7 → 10.1, confusion unchanged;
+    /// Tools/convert/nemotron_diar/RESULTS.md §8).
     public static func diarize(_ audio: [Float], nemotron: NemotronDiarizer, bridge: Double = 1.0) async throws -> [SpeakerTurn] {
         let stream = try nemotron.makeStream()
         _ = try await stream.feed(diarizationInput(audio))

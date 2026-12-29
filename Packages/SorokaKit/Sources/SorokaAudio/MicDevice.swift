@@ -129,7 +129,7 @@ public enum MicHAL {
     /// The input to record from and its rate now (nil: no input device): the default input, or with `preferBuiltIn`
     /// the Mac's own microphone while the default is a Bluetooth headset (unless the lid is closed). A headset's
     /// microphone switches it from its music profile to the headset one: playback stutters and turns to phone
-    /// quality, and the first buffer takes up to seconds (AirPods Pro: 0.7–3.4 s, 2026-10-21, plan.md).
+    /// quality, and the first buffer takes up to seconds (AirPods Pro: 0.7–3.4 s, 2026-10-21).
     /// With the lid closed the Mac's own microphone hears nothing: a connected wired input is taken instead.
     /// `ranking` (the user's order, UIDs top first): its first connected microphone wins; none → as above.
     public static func currentSignature(preferBuiltIn: Bool = false, ranking: [String]? = nil) -> MicDeviceSignature? {
@@ -166,8 +166,8 @@ public enum MicHAL {
     }
 
     /// Microphones that hear the room right away: the Mac's own and wired ones (USB, Thunderbolt, a display's). Not
-    /// Bluetooth (AirPods: the first sound 0.7–3.4 s after the key, the music turns to phone quality, plan.md
-    /// «AirPods…»), a virtual device or an aggregate (BlackHole, Krisp, Zoom: no live sound of their own), an iPhone
+    /// Bluetooth (AirPods: the first sound 0.7–3.4 s after the key, the music turns to phone
+    /// quality), a virtual device or an aggregate (BlackHole, Krisp, Zoom: no live sound of their own), an iPhone
     /// over Continuity (listed whenever the phone is near, maybe in a pocket), nor an unknown transport.
     static func rankable(_ transport: UInt32?) -> Bool {
         guard let transport else { return false }

@@ -21,7 +21,7 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
         case model
         /// Joint in Swift, LSTM step in the model; near-ties re-scored by the model joint. Token-identical to `.model`
         /// (300/300 RU test utterances; every Swift/model argmax disagreement had a top-2 margin < 0.02). The LSTM in
-        /// Swift too was faster but not token-identical (plan.md «Core ML: декодер GigaAM…»), so it was removed.
+        /// Swift too was faster but not token-identical (771 of 775 FLEURS-ru texts), so it was removed.
         case hybrid
     }
 
@@ -162,7 +162,8 @@ public final class GigaAMRNNTEngine: ASREngine, @unchecked Sendable {
 
     /// Bonus per matched token for the user's terms (measured on rare names, `RESULTS_rnnt.md`).
     public static let defaultBiasWeight: Float = 3
-    /// Bonus for the built-in design/development list (plan.md «Встроенный словарь для дизайна и разработки»).
+    /// Bonus for the built-in design/development list: at 3 it cuts words down to the stem
+    /// (tts_it_ru: WER 19.17 at 1.25, 21.06 at 3).
     public static let builtinBiasWeight: Float = 1.25
 
     private func addBiasSequences(_ phrases: [String], weight: Float, to sequences: inout [(tokens: [Int], weight: Float)]) -> [String] {

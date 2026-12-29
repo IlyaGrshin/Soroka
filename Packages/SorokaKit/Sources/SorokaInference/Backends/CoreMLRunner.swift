@@ -12,7 +12,7 @@ public enum ComputeUnit: String, Sendable, Hashable, CaseIterable {
 
 /// Owns the functions of one compiled Core ML model (`.mlmodelc`, multifunction: one `MLModel` per function via
 /// `MLModelConfiguration.functionName`) and runs them on Float32 tensors. The only model runtime, on macOS 15, 26
-/// and 27 (Core AI was removed in 0.2.5, plan.md «Core AI удалён (0.2.5)»). Packs that an older app installed for
+/// and 27 (Core AI was removed in 0.2.5). Packs that an older app installed for
 /// Core AI hold no `.mlmodelc`, so to this app they are not installed until `RuntimeMigration` replaces them.
 ///
 /// What it guarantees:

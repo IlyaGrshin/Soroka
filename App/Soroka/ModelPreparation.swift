@@ -240,7 +240,7 @@ enum ModelFamily: Equatable {
         }
     }
 
-    /// Cold preparation time, Neural Engine (Core ML, M4 on macOS 27.0, 2026-10-09, plan.md «Core ML везде»): with the
+    /// Cold preparation time, Neural Engine (Core ML, M4 on macOS 27.0, 2026-10-09): with the
     /// default specialization on the ANE (`CoreMLSpecialization.policy`) GigaAM 58 s (5 buckets), Parakeet EN 70 s
     /// (4 functions), Nemotron 11 s, Smart Turn 0.5 s; Silero is CPU only. Approximate, shown with «≈»; replaced by this
     /// Mac's own measurement after the first preparation.
