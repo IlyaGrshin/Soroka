@@ -98,9 +98,17 @@ case $cmd in
       echo "FAIL: upload of $1 failed 5 times" >&2
       return 1
     }
-    for key in ${(f)missing}; do
+    keys=(${(fu)missing})  # unique: a pack without a legacy base lists its parts twice
+    for key in $keys; do
       [[ -f "$OUT/$key" ]] || { echo "FAIL: $key is not on the host and not in $OUT (rebuild with --force)" >&2; exit 1; }
-      put "$key" "$OUT/$key" application/octet-stream
+    done
+    (( dry )) || npx --yes wrangler@latest --version >/dev/null  # fill the npx cache before the parallel runs
+    while (( ${#keys} )); do  # four parts at a time; any failure stops before the manifest
+      pids=()
+      for key in ${keys[1,4]}; do put "$key" "$OUT/$key" application/octet-stream & pids+=($!); done
+      keys=(${keys[5,-1]})
+      for pid in $pids; do wait $pid || failed=1; done
+      (( ! ${failed:-0} )) || { echo "FAIL: manifest not uploaded" >&2; exit 1; }
     done
     if [[ -z "$missing" ]]; then echo "all parts already on the host"; fi
     # The manifest last: clients see a new version only when every part is there.
