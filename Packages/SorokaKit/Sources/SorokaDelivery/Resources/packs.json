@@ -5,30 +5,25 @@
     {
       "id": "core",
       "title": "Основа",
-      "detail": "Паузы в речи, конец фразы, собеседники",
+      "detail": "Паузы в речи, конец фразы",
       "titles": {"ru": "Основа", "en": "Core"},
-      "details": {"ru": "Паузы в речи, конец фразы, собеседники", "en": "Speech pauses, end of phrase, speakers"},
+      "details": {"ru": "Паузы в речи, конец фразы", "en": "Speech pauses, end of phrase"},
       "languages": [],
       "required": true,
       "minAppVersion": "0.2.1",
-      "approxBytes": 105000000,
+      "approxBytes": 17825792,
       "files": [
         "silero_vad/silero_vad_v6_fp32_explicit.mlmodelc",
         "smart_turn/smart_turn_v3_2_fp16.mlmodelc",
-        "smart_turn/mel_filters.f32",
-        "nemotron_diar/nemotron_diar_very_low_pal6.mlmodelc",
-        "nemotron_diar/mel_filters.f32",
-        "nemotron_diar/window.f32",
-        "nemotron_diar/pre_encode.f32",
-        "nemotron_diar/silence.f32"
+        "smart_turn/mel_filters.f32"
       ]
     },
     {
       "id": "ru",
       "title": "Русский",
-      "detail": "Диктовка, субтитры и звонки на русском (GigaAM v3)",
+      "detail": "Диктовка на русском (GigaAM v3)",
       "titles": {"ru": "Русский", "en": "Russian"},
-      "details": {"ru": "Диктовка, субтитры и звонки на русском (GigaAM v3)", "en": "Dictation, captions and calls in Russian (GigaAM v3)"},
+      "details": {"ru": "Диктовка на русском (GigaAM v3)", "en": "Dictation in Russian (GigaAM v3)"},
       "languages": ["ru"],
       "required": false,
       "minAppVersion": "0.2.1",
@@ -48,9 +43,9 @@
     {
       "id": "en",
       "title": "Английский",
-      "detail": "Диктовка, субтитры и звонки на английском (Parakeet Unified)",
+      "detail": "Диктовка на английском (Parakeet Unified)",
       "titles": {"ru": "Английский", "en": "English"},
-      "details": {"ru": "Диктовка, субтитры и звонки на английском (Parakeet Unified)", "en": "Dictation, captions and calls in English (Parakeet Unified)"},
+      "details": {"ru": "Диктовка на английском (Parakeet Unified)", "en": "Dictation in English (Parakeet Unified)"},
       "languages": ["en"],
       "required": false,
       "minAppVersion": "0.2.1",

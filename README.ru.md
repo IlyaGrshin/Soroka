@@ -35,9 +35,9 @@ Soroka: диктовка для Mac. Удерживайте клавишу и г
 | Испанский | TinyASR | 5,26 % | 39,1 МБ вместе с итальянским и португальским |
 | Итальянский | TinyASR | 5,56 % | тот же файл |
 | Португальский | TinyASR | 7,39 % | тот же файл |
-| Ещё 67 языков, от арабского до вьетнамского | TinyASR | см. ниже | около 40–55 МБ на файл |
+| Ещё 67 языков, от арабского до вьетнамского | TinyASR | см. ниже | 37–52 МБ на файл |
 
-Кроме них ставится общий пакет, 102,8 МБ. Доля ошибок (WER) показывает, сколько слов распознано неверно: чем меньше, тем
+Кроме них ставится общий пакет, 17,4 МБ. Доля ошибок (WER) показывает, сколько слов распознано неверно: чем меньше, тем
 лучше. Она измерена на тестовой части FLEURS, это чёткое чтение вслух: 775 фраз для GigaAM и по 100 для остальных строк. С
 дальним микрофоном ошибок больше, особенно у маленьких моделей. Все замеры и их условия: [METRICS.md](METRICS.md).
 
@@ -133,7 +133,6 @@ cd Packages/SorokaKit && swift test
 |---|---|---|
 | [GigaAM v3](https://huggingface.co/ai-sage/GigaAM-v3) | SaluteDevices | MIT |
 | [Parakeet Unified EN 0.6B](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) | NVIDIA | NVIDIA Open Model License |
-| [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) | NVIDIA | OpenMDW 1.1 |
 | [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), модели и библиотека | Telegram | Apache 2.0 |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Silero Team | MIT |
 | [Smart Turn v3.2](https://github.com/pipecat-ai/smart-turn) | Daily | BSD 2-Clause |

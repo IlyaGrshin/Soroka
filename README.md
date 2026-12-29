@@ -34,9 +34,9 @@ languages have a small model.
 | Spanish | TinyASR | 5.26% | 39.1 MB, with Italian and Portuguese |
 | Italian | TinyASR | 5.56% | same file |
 | Portuguese | TinyASR | 7.39% | same file |
-| 67 more languages, from Arabic to Vietnamese | TinyASR | see below | about 40–55 MB per file |
+| 67 more languages, from Arabic to Vietnamese | TinyASR | see below | 37–52 MB per file |
 
-A common pack of 102.8 MB is installed as well. Word error rate is the share of words recognized wrongly, lower is
+A common pack of 17.4 MB is installed as well. Word error rate is the share of words recognized wrongly, lower is
 better. It was measured on the test part of FLEURS, clear read speech: 775 phrases for GigaAM and 100 for every other row.
 Expect more errors with a distant microphone, above all from the small models. All measurements, with their conditions,
 are in [METRICS.md](METRICS.md) (in Russian).
@@ -134,7 +134,6 @@ readable by people. Signing and release steps are in [Tools/RELEASE.md](Tools/RE
 |---|---|---|
 | [GigaAM v3](https://huggingface.co/ai-sage/GigaAM-v3) | SaluteDevices | MIT |
 | [Parakeet Unified EN 0.6B](https://huggingface.co/nvidia/parakeet-unified-en-0.6b) | NVIDIA | NVIDIA Open Model License |
-| [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) | NVIDIA | OpenMDW 1.1 |
 | [TinyASR](https://huggingface.co/TelegramMessenger/TinyASR), models and library | Telegram | Apache 2.0 |
 | [Silero VAD](https://github.com/snakers4/silero-vad) | Silero Team | MIT |
 | [Smart Turn v3.2](https://github.com/pipecat-ai/smart-turn) | Daily | BSD 2-Clause |

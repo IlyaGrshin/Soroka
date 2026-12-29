@@ -112,8 +112,8 @@ Bench/                   manifests, scripts (fetch, score, summarize, gates), re
 - **Hotkey.** `FnKeyMonitor`: Fn via IOHIDManager (Apple top-case usage page 0xFF/0x03, needs Input Monitoring;
   macOS 27 sends no CGEvent when 🌐 is set to «действие не требуется»), right ⌥/⌘ via an active CGEvent tap that needs
   only Accessibility.
-- **Calls and captions** were removed after 0.2.15 (never on in Release; last commit with them: tag `v0.2.15`). Leftovers on
-  purpose: Nemotron in the published `core` pack and its exporter, `calls`/`call_minutes` = 0 in technical metrics (the Worker
+- **Calls and captions** were removed after 0.2.15 (off in Release since 0.2.6; last with them: tag `v0.2.15`). Leftovers on
+  purpose: Nemotron in the frozen Core AI base of `core` and its exporter, `calls`/`call_minutes` = 0 in technical metrics (the Worker
   requires them), users' old files in `~/Library/Application Support/Soroka/calls/` (never delete them).
 - **Delivery.** `SorokaDelivery/Resources/packs.json` declares packs (core / ru / en / tiny-*) and their files;
   `soroka-pack build` publishes them as each pack's `runtimes.coreml` variant (own version and archive, `minAppVersion`)

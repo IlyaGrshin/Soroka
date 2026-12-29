@@ -104,7 +104,7 @@ Silero VAD, Smart Turn, Nemotron very_low_pal6, Parakeet Unified EN v3: `<имя
 | Кэш Core ML после первого запуска с мостом: на пике / после перехода на ANE и уборки / после 2 перезапусков | GigaAM 2213 МБ / 156 КБ / 156 КБ; Parakeet 2443 + 1221 МБ / 48 КБ / 48 КБ (2026-10-09) | `runner-load --compute ane --per-function 0 --cpu-bridge 2000 --linger 40`, затем `--leftovers 1`, под новым именем бинаря |
 | Утечка на ANE, путь раннера: GigaAM encoder_5s × 20 000, Parakeet окно потока × 10 000 | роста нет (2026-10-09) | тогда `soroka-bench leak` (удалён в 0.2.5 вместе с Core AI); перемер: память процесса в «Ресурсах» Инструментов разработчика на долгой диктовке |
 | Размер `.mlmodelc`: Silero / Smart Turn / Nemotron / Parakeet ANE + шаг | 1.26 / 16.1 / 83.2 / 544.5 + 16.6 МБ | `export.py` → `out/sizes.json` |
-| Пакеты (вариант `coreml`), установлено: core / ru / en | 102.8 (загрузка 104.9) / 178.3 / 561.3 МБ | `soroka-pack files` / `build` (тестовые ключи) |
+| Пакеты (вариант `coreml`), установлено: core / ru / en | 17.4 (загрузка 17.8; без Nemotron, собрано 2026-12-29) / 178.3 / 561.3 МБ | `soroka-pack files` / `build` (тестовые ключи) |
 
 ### 1e. TinyASR: маленькие модели (CPU, int4)
 
@@ -218,7 +218,7 @@ batch: весь клип одним буфером, пресет `.longDictation
 
 | Метрика | Сейчас | Цель/бюджет | Как мерить | Источник, дата |
 |---|---|---|---|---|
-| Пакет `core` (Silero, Smart Turn, Nemotron low_pal6) | 102.8 МБ загрузки | — | `zsh Tools/pack_models.sh build` | release 0.2.0 |
+| Пакет `core` (Silero, Smart Turn) | 17.8 МБ загрузки | — | `zsh Tools/pack_models.sh build` | сборка пакетов 2026-12-29, ещё не опубликована |
 | Пакет `ru` (GigaAM) | 176.2 МБ | — | то же | release 0.2.0 |
 | Пакет `en` (Parakeet Unified v3) | 620.8 МБ | — | то же | release 0.2.0 |
 | Модели установлены, всего (core + ru + en) | 0.88 ГБ | ≤ 1.5 ГиБ | `uv run Bench/scripts/check_budget.py` | release 0.2.0 |

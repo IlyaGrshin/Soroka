@@ -22,7 +22,7 @@ uv run export.py --help
 |---|---|---|---|
 | GigaAM v3 e2e_rnnt (`ru`: `gigaam_v3_e2e_rnnt/`, `gigaam_v3_e2e_rnnt_fused/`) | `uv run export.py` (`--only aux\|step\|encoder`, `--check-only --audio <wav>`) | `gigaam_v3_e2e_rnnt_fp16_ane.mlmodelc`, `gigaam_v3_e2e_rnnt_step_fp16.mlmodelc`; `fused/` | `frontend.json`, `window.f32`, `mel_filters.f32`, `vocab.json`: `rnnt_common.write_aux`; `fused/rnnt_step_weights.f16/.json`, `fused/vocab_scores.json`: `export_rnnt_weights.py` (also standalone) |
 | Parakeet Unified EN v3 (`en`: `parakeet_unified_en/`) | `uv run export.py` (`--only aux\|step\|encoder`) | `parakeet_unified_en_ane_pal6.mlmodelc`, `parakeet_unified_en_step_fp16.mlmodelc` | `mel_filters.f32`, `window.f32`, `vocab.json`, `frontend.json`: `model_fns.write_aux` |
-| Nemotron 3 Diarization (`core`: `nemotron_diar/`) | `uv run export.py` (`--config low`, `--only aux`) | `nemotron_diar_very_low_pal6.mlmodelc` | `window.f32`, `mel_filters.f32`, `pre_encode.f32`, `silence.f32`: `nd_model.front_end_constants` |
+| Nemotron 3 Diarization (not shipped: `nemotron_diar/`) | `uv run export.py` (`--config low`, `--only aux`) | `nemotron_diar_very_low_pal6.mlmodelc` | `window.f32`, `mel_filters.f32`, `pre_encode.f32`, `silence.f32`: `nd_model.front_end_constants` |
 | TinyASR (`tiny-*`: `tinyasr/`) | `zsh tinyasr/fetch.sh` (downloads, no export) | `../out/*.tzf` | `silero_vad.onnx`: same script |
 | Silero VAD v6 (`core`: `silero_vad/`) | `uv run export.py` (parity vs `silero_vad.jit`) | `silero_vad_v6_fp32_explicit.mlmodelc` | none |
 | Smart Turn v3.2 (`core`: `smart_turn/`) | `uv run export.py` (CPU parity vs ONNX fp32) | `smart_turn_v3_2_fp16.mlmodelc` | `mel_filters.f32`: `export.py` (`WhisperFeatureExtractor`, = `smart_turn/reference.py`) |
@@ -61,7 +61,7 @@ Checkpoints are downloaded on first use. From a worktree, point the exporters at
   `decode.py`; `parakeet/coreml_probe/asr.py torch`; `nemotron_diar/coreml_probe/stream_parity.py` vs `torch_ref.py`;
   `smart_turn/coreml_probe/parity.py` vs the ONNX fp32 reference; `silero_vad/coreml_probe/parity.py` vs
   `silero_vad.jit`. Wrap a first Neural Engine load in `watchdog.py` and run one at a time.
-* Nemotron is exported only because the published `core` pack still contains it; the app no longer loads it.
+* Nemotron went from the app and the `core` pack with calls (0.2.16); its exporter stays for a possible return.
 * PyTorch references against the original frameworks: `parakeet/ref_check.py`, `parakeet/nemo_ref.py`,
   `nemotron_diar/nemo_ref.py` + `check_torch.py` (NeMo env, `nemotron_diar/.venv`), `smart_turn/reference.py`
   (onnxruntime env). `parakeet/` keeps its own uv project for `ref_check.py` / `ane_compare.py`.

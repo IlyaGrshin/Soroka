@@ -5,7 +5,7 @@
 # ~/Library/Application Support/Soroka/models/<name> links to that directory. Only Core ML files are exposed (Core AI
 # was removed in 0.2.5). Links to models the app no longer uses are removed (symlinks only: the exports stay).
 #
-# Side files come from the Core ML export directory (`uv run export.py --only aux` in gigaam/parakeet/nemotron_diar
+# Side files come from the Core ML export directory (`uv run export.py --only aux` in gigaam/parakeet
 # coreml/, Tools/convert/README.md), else from the model's older export directory that still holds them.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -65,8 +65,6 @@ model gigaam_v3_e2e_rnnt "$G/coreml/out" -- "$G/out/e2e_rnnt_pal6_v2" "$G/out/e2
 model gigaam_v3_e2e_rnnt_fused "$G/coreml/out/fused" -- "$G/out/e2e_rnnt_fused"
 P="$CONVERT/parakeet"
 model parakeet_unified_en "$P/coreml/out" -- "$P/out/parakeet_unified_en_v3" "$P/out/parakeet_unified_en"
-N="$CONVERT/nemotron_diar"
-model nemotron_diar "$N/coreml/out" -- "$N/out/coreai"
 model tinyasr "$CONVERT/tinyasr/out"
 model silero_vad "$CONVERT/silero_vad/coreml/out"
 model smart_turn "$CONVERT/smart_turn/coreml/out" -- "$CONVERT/smart_turn/out"
