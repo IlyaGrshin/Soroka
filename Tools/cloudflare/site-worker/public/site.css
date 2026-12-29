@@ -98,7 +98,7 @@ main:has(+ .changelog:not([hidden])) { min-height: calc(100svh - 9rem); }
 .download:focus-visible { outline: 0.1875rem solid rgba(160, 190, 255, 0.9); outline-offset: 0.1875rem; }
 .download svg { width: 1.125rem; height: 1.125rem; }
 /* Secondary text lightens the sky under it (like vibrancy on macOS) instead of laying flat grey over it. */
-.meta, .language { color: rgba(255, 255, 255, 0.5); mix-blend-mode: plus-lighter; }
+.meta, .corner a { color: rgba(255, 255, 255, 0.5); mix-blend-mode: plus-lighter; }
 .meta { font-size: 0.875rem; line-height: 1.45; }
 .meta > span { display: block; }
 
@@ -121,18 +121,16 @@ main:has(+ .changelog:not([hidden])) { min-height: calc(100svh - 9rem); }
 .changelog li a, .changelog p a { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
 .changelog li::marker { color: rgba(255, 255, 255, 0.4); }
 
-.language {
-  position: absolute;
-  top: 1.25rem;
-  right: 1.5rem;
+.corner { position: absolute; top: 1.25rem; right: 1.5rem; display: flex; mix-blend-mode: plus-lighter; }
+.corner a {
   font-size: 0.875rem;
   text-decoration: none;
   padding: 0.375rem 0.625rem;
   border-radius: 999px;
   transition: color 0.15s ease, background-color 0.15s ease;
 }
-.language:hover { color: rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.08); }
-.language:focus-visible { outline: 0.125rem solid rgba(160, 190, 255, 0.9); outline-offset: 0.125rem; }
+.corner a:hover { color: rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.08); }
+.corner a:focus-visible { outline: 0.125rem solid rgba(160, 190, 255, 0.9); outline-offset: 0.125rem; }
 @media (prefers-reduced-motion: reduce) {
   .reveal { transition: none; }
 }
