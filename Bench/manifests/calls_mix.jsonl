@@ -1,8 +1,0 @@
-{"id": "mixed_0", "kind": "mixed", "app": "../data/calls_mix/mixed_0_app.wav", "mic": "../data/calls_mix/mixed_0_mic.wav", "ref": "../data/calls_mix/mixed_0.json"}
-{"id": "mixed_en_me_0", "kind": "mixed_en_me", "app": "../data/calls_mix/mixed_en_me_0_app.wav", "mic": "../data/calls_mix/mixed_en_me_0_mic.wav", "ref": "../data/calls_mix/mixed_en_me_0.json"}
-{"id": "ru_0", "kind": "ru", "app": "../data/calls_mix/ru_0_app.wav", "mic": "../data/calls_mix/ru_0_mic.wav", "ref": "../data/calls_mix/ru_0.json"}
-{"id": "en_0", "kind": "en", "app": "../data/calls_mix/en_0_app.wav", "mic": "../data/calls_mix/en_0_mic.wav", "ref": "../data/calls_mix/en_0.json"}
-{"id": "mixed_1", "kind": "mixed", "app": "../data/calls_mix/mixed_1_app.wav", "mic": "../data/calls_mix/mixed_1_mic.wav", "ref": "../data/calls_mix/mixed_1.json"}
-{"id": "mixed_en_me_1", "kind": "mixed_en_me", "app": "../data/calls_mix/mixed_en_me_1_app.wav", "mic": "../data/calls_mix/mixed_en_me_1_mic.wav", "ref": "../data/calls_mix/mixed_en_me_1.json"}
-{"id": "ru_1", "kind": "ru", "app": "../data/calls_mix/ru_1_app.wav", "mic": "../data/calls_mix/ru_1_mic.wav", "ref": "../data/calls_mix/ru_1.json"}
-{"id": "en_1", "kind": "en", "app": "../data/calls_mix/en_1_app.wav", "mic": "../data/calls_mix/en_1_mic.wav", "ref": "../data/calls_mix/en_1.json"}

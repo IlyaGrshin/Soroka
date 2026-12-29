@@ -3,21 +3,20 @@
 
 Inputs:
   * scored bench runs under --results (every `<run>/perf.json` + `<run>/scores.json`, any depth): `asr` runs give
-    WER and P95 `asr.segment_ms`, `asr-stream` runs give WER and P95 `live.hop_ms` (cost = ms of compute per audio
-    second at the candidate's hop);
+    WER and P95 `asr.segment_ms`;
   * `cells.json`: installable model variants (`models`), routing cells (task × language, candidates, test sets),
-    manual measurements for what the bench does not record yet (diarization DER, …) and manual pins.
+    optional manual measurements (`measurements`) for what the bench does not record, and manual pins.
 
 Per cell (task, language) and condition (normal | lowPower | hot | lowMemory):
   1. best[set] = lowest error among the cell's candidates on each test set;
   2. a candidate qualifies if it was measured on at least one of the cell's sets and is within δ of best[set] on
-     every set it was measured on (WER δ = 0.5 pp, DER δ = 1 pp);
+     every set it was measured on (WER δ = 0.5 pp);
   3. objective "latency" (normal, lowPower, hot): lowest mean P95 latency / compute cost; latencies within
      `latencyTie` (10%) of the fastest are a tie, broken by size. Objective "size" (lowMemory): smallest, then fastest;
   4. a pin in cells.json overrides the pick (the rule's pick and the reason stay in the evidence);
   5. fallbacks, in order: the other qualified candidates (same objective), then measured ones by quality gap, then
      unmeasured ones as listed. The app takes the first installed one.
-Condition parameters (e.g. a longer captions hop when hot) are merged into every choice of that condition's cell;
+Condition parameters (e.g. no streaming partials when hot) are merged into every choice of that condition's cell;
 their measured effect (`conditionMeasurements`: compute per audio second, word latency, WER, flicker vs normal, with
 run ids) goes into that condition's evidence.
 
@@ -35,7 +34,7 @@ CONDITIONS = ["normal", "lowPower", "hot", "lowMemory"]
 
 
 def load_runs(results: Path) -> list[dict]:
-    """Scored asr / asr-stream runs: one record per run (engine label, size, set, WER, latency)."""
+    """Scored asr runs: one record per run (engine label, size, set, WER, latency)."""
     runs = []
     if not results.exists():
         return runs
@@ -49,7 +48,7 @@ def load_runs(results: Path) -> list[dict]:
         except (json.JSONDecodeError, OSError):
             continue
         suite = p.get("suite")
-        if suite not in ("asr", "asr-stream"):
+        if suite != "asr":
             continue
         labels = p.get("labels", {})
         label = s.get("engine") or labels.get("engine")
@@ -58,10 +57,9 @@ def load_runs(results: Path) -> list[dict]:
         if not label or not manifest or wer is None:
             continue
         metrics = p.get("metrics", {})
-        key = f"asr.segment_ms[{label}]" if suite == "asr" else next((k for k in metrics if k.startswith("live.hop_ms")), None)
-        latency = metrics.get(key, {}).get("p95") if key else None
+        latency = metrics.get(f"asr.segment_ms[{label}]", {}).get("p95")
         runs.append({
-            "run": str(run.relative_to(results)), "name": run.name, "suite": suite, "engine": label,
+            "run": str(run.relative_to(results)), "name": run.name, "engine": label,
             "sizeBytes": int(s.get("size_bytes") or labels.get("size_bytes") or 0),
             "set": Path(manifest).stem, "wer": wer, "latency": latency,
         })
@@ -89,20 +87,15 @@ def choice(models: dict, cand: dict, cell_params: dict, cond_params: dict) -> di
 
 def measure(cell: dict, cand: dict, cfg: dict, runs: list[dict]) -> dict[str, dict]:
     """set → {metric value, latency, source} for one candidate (newest bench run, else a manual measurement)."""
-    metric, kind, sets = cell.get("metric"), cell.get("latency"), cell.get("sets", [])
+    metric, sets = cell.get("metric"), cell.get("sets", [])
     params = cand.get("parameters", {})
     out: dict[str, dict] = {}
     if metric == "wer":
-        suite = "asr" if kind == "asr" else "asr-stream"
         matchers = cand.get("bench") or cfg["models"][cand["model"]].get("bench", [])
         for run in sorted(runs, key=lambda r: r["name"]):
-            if run["suite"] != suite or run["set"] not in sets or not any(matches(m, run, params) for m in matchers):
+            if run["set"] not in sets or not any(matches(m, run, params) for m in matchers):
                 continue
-            latency = run["latency"]
-            if kind == "stream" and latency is not None:
-                hop = float(params["hop"]) if "hop" in params else cell.get("hopSeconds", {}).get(params.get("latency"))
-                latency = round(latency / hop, 1) if hop else None
-            out[run["set"]] = {"value": run["wer"], "latency": latency, "run": run["run"]}  # newest wins
+            out[run["set"]] = {"value": run["wer"], "latency": run["latency"], "run": run["run"]}  # newest wins
     for m in cfg.get("measurements", []):
         if m["model"] != cand["model"] or m["set"] not in sets or m["set"] in out:
             continue
@@ -148,8 +141,7 @@ def build_cell(cell: dict, cfg: dict, runs: list[dict]) -> tuple[list[dict], dic
         "candidates": [{
             "model": st["cand"]["model"], "parameters": st["cand"].get("parameters", {}), "sizeMB": st["size"],
             "qualified": st["qualified"], "gap": st["gap"], "latency": st["latency"],
-            "latencyKind": {"asr": "P95 ms per utterance", "stream": "compute ms per audio second (P95 hop)",
-                            "cost": "compute ms per audio second"}.get(cell.get("latency")),
+            "latencyKind": {"asr": "P95 ms per utterance"}.get(cell.get("latency")),
             "measurements": {s: v for s, v in st["meas"].items()},
         } for st in stats],
     }
@@ -235,7 +227,7 @@ def main() -> None:
         "version": 2,
         "generator": "Bench/scripts/make_routing.py",
         "rule": "fastest (P95 latency / compute per audio second; ±10% = tie → lighter) within δ of the best per test "
-                "set (WER 0.5 pp, DER 1 pp); lowMemory: lightest within δ; pins where noted",
+                "set (WER 0.5 pp); lowMemory: lightest within δ; pins where noted",
         "sources": used,
         "cells": cells,
         "evidence": evidence,

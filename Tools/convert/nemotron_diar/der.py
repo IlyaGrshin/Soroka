@@ -1,7 +1,7 @@
 """DER table for several runs (pyannote.metrics, overlap scored), optional alternative references.
 
     .venv/bin/python der.py --set ami [--collar 0.25] [--ref-dir out/fa_rttm] <run dir> [<run dir> …] [-v]
-Same metric as Bench/scripts/score_live_diar.py (collar 0.25, skip_overlap=False) when --ref-dir is not given.
+Same metric as the former Bench/scripts/score_live_diar.py (collar 0.25, skip_overlap=False) when --ref-dir is not given.
 """
 
 from __future__ import annotations
