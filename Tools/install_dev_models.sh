@@ -67,6 +67,7 @@ P="$CONVERT/parakeet"
 model parakeet_unified_en "$P/coreml/out" -- "$P/out/parakeet_unified_en_v3" "$P/out/parakeet_unified_en"
 N="$CONVERT/nemotron_diar"
 model nemotron_diar "$N/coreml/out" -- "$N/out/coreai"
+model tinyasr "$CONVERT/tinyasr/out"
 model silero_vad "$CONVERT/silero_vad/coreml/out"
 model smart_turn "$CONVERT/smart_turn/coreml/out" -- "$CONVERT/smart_turn/out"
 

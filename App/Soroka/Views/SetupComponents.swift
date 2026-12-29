@@ -79,17 +79,20 @@ struct ChoiceCellGroup<Content: View>: View {
 struct ChoiceCellMetrics: Sendable {
     var height: CGFloat = 36
     var inset: CGFloat = 12
+    /// A cell with a second line.
+    var twoLineHeight: CGFloat { height + 10 }
 }
 
 extension EnvironmentValues {
     @Entry var choiceCellMetrics = ChoiceCellMetrics()
 }
 
-/// One selectable cell: optional leading emoji, title, trailing detail and a checkmark that draws itself in
+/// One selectable cell: optional leading emoji, title with an optional second line, trailing detail and a checkmark that draws itself in
 /// (macOS 26 Draw On; scale and fade before 26).
 struct ChoiceCell<Detail: View>: View {
     var leading: String?
     let title: String
+    var subtitle: String?
     let selected: Bool
     let action: () -> Void
     @ViewBuilder var detail: Detail
@@ -100,7 +103,10 @@ struct ChoiceCell<Detail: View>: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let leading { Text(verbatim: leading).font(.system(size: 15)) }
-                Text(title).font(OnboardingFont.text)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(OnboardingFont.text)
+                    if let subtitle { Text(subtitle).font(OnboardingFont.detail).onboardingSecondary() }
+                }
                 Spacer(minLength: 8)
                 detail.font(OnboardingFont.detail) // the detail sets its own color (green «Установлен», grey size)
                 ZStack {
@@ -109,7 +115,7 @@ struct ChoiceCell<Detail: View>: View {
                 .frame(width: 16)
             }
             .padding(.horizontal, metrics.inset)
-            .frame(height: metrics.height)
+            .frame(height: subtitle == nil ? metrics.height : metrics.twoLineHeight)
             .contentShape(.rect)
             .opacity(isEnabled ? 1 : 0.6)
         }
@@ -131,8 +137,8 @@ struct ChoiceCell<Detail: View>: View {
 }
 
 extension ChoiceCell where Detail == EmptyView {
-    init(leading: String? = nil, title: String, selected: Bool, action: @escaping () -> Void) {
-        self.init(leading: leading, title: title, selected: selected, action: action) { EmptyView() }
+    init(leading: String? = nil, title: String, subtitle: String? = nil, selected: Bool, action: @escaping () -> Void) {
+        self.init(leading: leading, title: title, subtitle: subtitle, selected: selected, action: action) { EmptyView() }
     }
 }
 

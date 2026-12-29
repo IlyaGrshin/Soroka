@@ -19,11 +19,29 @@ enum Routing {
         }
     }()
     static let router = ModelRouter(table: table, availability: PackModelAvailability())
+    /// Dictation's own router: with a language's small model ticked, its installed large one no longer answers.
+    static let dictationRouter = ModelRouter(table: table, availability: DictationModelAvailability())
     static let monitor = ConditionMonitor()
 
     /// Route for `task` under the current conditions.
     static func route(_ task: RouteTask, _ language: RouteLanguage = .auto) -> Route? {
         router.route(task: task, language: language, conditions: monitor.conditions)
+    }
+
+    /// Dictation: the language chosen in Settings, else (automatic, or its pack is missing) the first ticked one,
+    /// Russian first, else any installed one. A pack can hold more languages than the user ticked.
+    static func dictationRoute() -> Route? {
+        let order = [DictationLanguage.current].compactMap { $0 } + DictationLanguage.ticked + Language.allCases
+        return order.lazy.compactMap { dictationRoute($0) }.first
+    }
+
+    private static func dictationRoute(_ language: Language) -> Route? {
+        dictationRouter.route(task: .dictation, language: RouteLanguage(language), conditions: monitor.conditions)
+    }
+
+    /// Ticked languages dictation can run in with the installed models.
+    static var dictationLanguages: [Language] {
+        DictationLanguage.ticked.filter { dictationRoute($0) != nil }
     }
 
     /// The choice's file, wherever it is installed (development link or downloaded pack).
@@ -49,6 +67,9 @@ enum Routing {
             return try makeRNNT(choice)
         case "parakeet_unified_en":
             return try makeParakeet(choice)
+        case "tinyasr":
+            guard let language = choice.string("language").flatMap(Language.init(rawValue:)) else { fallthrough }
+            return TinyASREngine(modelURL: url(choice), language: language, vadURL: url(choice, file: 1))
         default:
             throw SorokaError.modelNotFound(String(localized: "движок \(choice.engine)", comment: "Detail in «Soroka can't find a model (…)»"))
         }
@@ -84,4 +105,16 @@ enum Routing {
 /// Installed = every file of the choice resolves in the models layout (development link or downloaded pack).
 struct PackModelAvailability: ModelAvailability {
     func isInstalled(_ choice: ModelChoice) -> Bool { choice.files.allSatisfy { ModelLocator.resolve($0) != nil } }
+}
+
+/// Installed, except a language's large model while the user has ticked the small one and it is there.
+struct DictationModelAvailability: ModelAvailability {
+    func isInstalled(_ choice: ModelChoice) -> Bool {
+        let installed = PackModelAvailability()
+        let large: [String: Language] = ["gigaam_v3_e2e_rnnt": .ru, "parakeet_unified_en": .en]
+        if let language = large[choice.engine], DictationLanguage.prefersCompact(language),
+           let compact = Routing.table.cell(.dictation, RouteLanguage(language), .normal)?.choices.first(where: { $0.engine == "tinyasr" }),
+           installed.isInstalled(compact) { return false }
+        return installed.isInstalled(choice)
+    }
 }

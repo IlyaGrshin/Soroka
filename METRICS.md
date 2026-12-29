@@ -111,6 +111,31 @@ Silero VAD, Smart Turn, Nemotron very_low_pal6, Parakeet Unified EN v3: `<имя
 | Размер `.mlmodelc`: Silero / Smart Turn / Nemotron / Parakeet ANE + шаг | 1.26 / 16.1 / 83.2 / 544.5 + 16.6 МБ | `export.py` → `out/sizes.json` |
 | Пакеты (вариант `coreml`), установлено: core / ru / en | 102.8 (загрузка 104.9) / 178.3 / 561.3 МБ | `soroka-pack files` / `build` (тестовые ключи) |
 
+### 1e. TinyASR: маленькие модели (CPU, int4)
+
+`soroka-bench asr --engine tinyasr --model <models>/tinyasr/<файл>.tzf --lang <язык> --manifest Bench/manifests/<набор>.jsonl` →
+`score.py`. Источник всех строк: `Bench/results/tinyasr_1229`, 2026-12-29, `plan.md` «TinyASR: маленькие модели и шесть новых языков».
+
+| Набор (100 фраз) | Файл | WER / CER | Пунктуация F1 |
+|---|---|---|---|
+| FLEURS-ru | en-ru-uk | 5.47 / 1.81 | 82.5 |
+| FLEURS-ru −30 дБ | en-ru-uk | 5.63 / 1.87 | — |
+| Golos farfield | en-ru-uk | 14.99 / 4.44 | — |
+| FLEURS-en | en-ru-uk | 8.26 / 3.77 | 74.7 |
+| LibriSpeech other | en-ru-uk | 8.37 / 3.74 | — |
+| FLEURS-uk | en-ru-uk | 7.51 / 2.31 | 83.6 |
+| FLEURS-de | fr-de | 7.77 / 2.15 | 86.8 |
+| FLEURS-fr | fr-de | 9.15 / 3.17 | 77.2 |
+| FLEURS-es | en-es-it-pt | 5.26 / 1.84 | 77.3 |
+| FLEURS-it | en-es-it-pt | 5.56 / 1.57 | 66.9 |
+| FLEURS-pt | en-es-it-pt | 7.39 / 3.17 | 78.8 |
+
+| Метрика | Сейчас | Источник, дата |
+|---|---|---|
+| Распознавание фразы, FLEURS-en 100 (`asr.segment_ms`) | P50 51.5 / P95 115.4 мс | `latency_en`, 2026-12-29 |
+| Распознавание фразы, FLEURS-de 100 (`asr.segment_ms`) | P50 106.5 / P95 211.7 мс | `latency_de`, 2026-12-29 |
+| Пиковая память процесса бенча, en / de | 242 / 349 МБ | `/usr/bin/time -l`, 2026-12-29 |
+
 ### 1b. Конкурент: системная диктовка Apple (`DictationTranscriber`, 0 МБ)
 
 Движок `apple-dictation` (ru-RU ассет `com.apple.siri.asr.assistant.ru_RU` 3100.50009.81609, en-US 3100.50017.81609),
@@ -172,7 +197,7 @@ batch: весь клип одним буфером, пресет `.longDictation
 | DMG | 5.0 МБ | ≤ 40 МБ | `Tools/release.sh` | release 0.2.0 |
 | Подготовка для Neural Engine при первом запуске (M4, 26A428, Core ML, специализация default) | GigaAM 57.7 с, Parakeet 70.2 с, Nemotron 10.8 с, Smart Turn 0.46 с | в фоне, не на критическом пути | `SOROKA_COREML_SPECIALIZATION=default soroka-bench runner-load --model <x.mlmodelc> --compute ane` под новым именем бинаря (= первый запуск: своих программ ANE в системном кэше у Core ML нет) | `plan.md` «Core ML везде», 2026-10-09 |
 | Диктовка до готовности ANE (мост на CPU), GigaAM | первый ответ через 1.6 с, вызов на 5 с звука 53 мс; ANE через 125 с | готово ≤ 2 с | `runner-load --model <…_fp16_ane.mlmodelc> --compute ane --per-function 0 --cpu-bridge 2000` под новым именем бинаря | `plan.md` «macOS 26: раннер Core ML и GigaAM», 2026-10-08 |
-| Тесты SorokaKit | 284 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-10-09 (после удаления Core AI) |
+| Тесты SorokaKit | 417 | все зелёные | `cd Packages/SorokaKit && swift test` | прогон 2026-12-29 |
 
 ## 5. Модели в продукте
 

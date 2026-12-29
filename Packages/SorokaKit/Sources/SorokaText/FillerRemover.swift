@@ -23,9 +23,17 @@ public struct FillerRemover: Sendable {
         clauseStarters: ["that", "which", "who", "when", "if", "where", "because", "but", "so", "while", "although"]
     )
 
+    /// Languages without rules of their own: only sounds that are no word in any of them (German «er», Portuguese «um»
+    /// are words).
+    public static let other = Self(hesitationPatterns: ["h+m{2,}", "m{2,}", "е{3,}", "м{2,}", "хм+"], discourseFillers: [])
+
     /// The rules for `language`; unknown (nil) gets Russian, the primary language.
     public static func `for`(_ language: Language?) -> Self {
-        language == .en ? english : russian
+        switch language {
+        case .ru, nil: russian
+        case .en: english
+        default: other
+        }
     }
 
     /// Words that keep the comma when a filler between commas is removed: "думаю, типа, что" → "думаю, что".

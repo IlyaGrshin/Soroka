@@ -189,6 +189,18 @@ import SorokaCore
         #expect(everything.route(task: .speakersOffline)?.choice.double("bridge") == 1.0)
         #expect(everything.route(task: .speakersOffline, conditions: [.lowMemory])?.choice.model == "nemotron_diar_very_low_pal6")
         #expect(everything.route(task: .vad, language: .ru)?.choice.engine == "silero_vad")
+        // Every language has a dictation route; English prefers the large model, the small one is its fallback.
+        for language in Language.allCases {
+            for condition in RouteCondition.allCases {
+                #expect(table.cell(.dictation, RouteLanguage(language), condition) != nil, "\(language)/\(condition)")
+            }
+        }
+        #expect(everything.route(task: .dictation, language: .en)?.choice.engine == "parakeet_unified_en")
+        let compact = ModelRouter(table: table, availability: InstalledModels(["tinyasr_ru", "tinyasr_en", "tinyasr_uk"]))
+        #expect(compact.route(task: .dictation, language: .en)?.choice.string("language") == "en")
+        #expect(compact.route(task: .dictation, language: .uk)?.choice.string("language") == "uk")
+        #expect(compact.route(task: .dictation, language: .ru)?.choice.string("language") == "ru")
+        #expect(everything.route(task: .dictation, language: .ru)?.choice.engine == "gigaam_v3_e2e_rnnt")
         // Nothing installed: built-in fallbacks only.
         let nothing = ModelRouter(table: table, availability: InstalledModels([]))
         #expect(nothing.route(task: .vad)?.choice.engine == "energy_vad")

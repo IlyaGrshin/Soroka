@@ -33,33 +33,22 @@ public enum RouteTask: String, Sendable, Codable, CaseIterable, Hashable {
 /// with `auto` resolves to the default language (RU, then EN) — language ID itself picks per speaker between the
 /// RU and EN routes (`SorokaInference.CallRecognizers`).
 public enum RouteLanguage: String, Sendable, Codable, CaseIterable, Hashable {
-    case ru, en, auto
+    case ru, en, uk, de, fr, es, it, pt, auto
 
     public init(_ language: Language?) {
-        switch language {
-        case .ru: self = .ru
-        case .en: self = .en
-        case nil: self = .auto
-        }
+        self = language.flatMap { Self(rawValue: $0.rawValue) } ?? .auto
     }
 
     /// "ru" | "en" | anything else → auto (the `captionsLanguage` setting values).
     public init(setting: String?) { self = setting.flatMap(Self.init(rawValue:)) ?? .auto }
 
-    public var language: Language? {
-        switch self {
-        case .ru: .ru
-        case .en: .en
-        case .auto: nil
-        }
-    }
+    public var language: Language? { Language(rawValue: rawValue) }
 
     /// Cells tried for a request, in order.
     var lookupOrder: [Self] {
         switch self {
-        case .ru: [.ru, .auto]
-        case .en: [.en, .auto]
         case .auto: [.auto, .ru, .en]
+        default: [self, .auto]
         }
     }
 }

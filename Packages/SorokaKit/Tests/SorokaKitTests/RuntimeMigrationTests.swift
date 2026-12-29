@@ -35,6 +35,7 @@ import Testing
     @Test func legacyPacksAreReadFromTheFiles() {
         #expect(RuntimeMigration.isLegacy(Self.entry("ru", version: "b1", files: ["ru/m.aimodel", "ru/v.json"])))
         #expect(!RuntimeMigration.isLegacy(Self.entry("ru", version: "m1", files: ["ru/m.mlmodelc", "ru/v.json"])))
+        #expect(!RuntimeMigration.isLegacy(Self.entry("tiny-de-fr", version: "t1", files: ["tinyasr/fr-de.tzf", "tinyasr/silero_vad.onnx"])))
         #expect(RuntimeMigration.legacyPacks(Self.oldInstall) == ["core", "ru"])
         #expect(RuntimeMigration.legacyPacks(InstalledPacks()).isEmpty)
     }

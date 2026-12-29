@@ -261,7 +261,10 @@ func bytes(_ count: Int, seed: UInt8) -> Data { Data((0..<count).map { UInt8(tru
         #expect(catalog.pack("core")?.required == true)
         #expect(catalog.packIDs(for: ["ru"]) == ["core", "ru"])
         #expect(catalog.packIDs(for: ["ru", "en"]) == ["core", "ru", "en"])
-        #expect(catalog.languages == ["ru", "en"])
+        #expect(catalog.packIDs(for: ["ru", "en.compact"]) == ["core", "ru", "tiny-en-uk"])
+        #expect(catalog.packIDs(for: ["ru.compact"]) == ["core", "tiny-en-uk"])
+        #expect(catalog.packIDs(for: ["de"]) == ["core", "tiny-de-fr"])
+        #expect(catalog.languages == ["ru", "en", "ru.compact", "en.compact", "uk", "de", "fr", "es", "it", "pt"])
     }
 
     @Test func catalogGlobs() throws {

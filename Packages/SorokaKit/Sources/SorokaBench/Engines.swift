@@ -1,4 +1,5 @@
 import Foundation
+import SorokaCore
 import SorokaInference
 import SorokaText
 
@@ -45,6 +46,11 @@ enum EngineFactory {
             }
             print("rnnt decode: \(engine.decodeMode.rawValue)")
             return engine
+        case "tinyasr":
+            // --model <x.tzf> (silero_vad.onnx next to it, or --tiny-vad)  --lang ru|en|uk|… (one of the file's languages)
+            guard let language = Language(rawValue: args.string("lang", default: "ru")) else { throw BenchError.unknownEngine("tinyasr lang") }
+            return TinyASREngine(modelURL: URL(filePath: try args.require("model")), language: language,
+                                 vadURL: args.string("tiny-vad").map { URL(filePath: $0) })
         case "apple":
             return SpeechTranscriberEngine(language: args.string("lang") == "ru" ? .ru : .en)
         case "apple-dictation":

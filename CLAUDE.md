@@ -54,6 +54,9 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
   (uv, coremltools → `<name>.mlmodelc`, `--only aux` writes the side files), parity probes against PyTorch in
   `coreml_probe/` (Tools/convert/README.md). The Core AI-only reference models (Whisper, pyannote, LS-EEND, GigaAM CTC)
   went with Core AI in 0.2.5; their results stay in plan.md and `Tools/convert/*/RESULTS.md`.
+- **TinyASR** (`TinyASREngine`, from 0.2.15): the one non-Core ML runtime, a CPU library in `Packages/SorokaKit/Vendor`
+  (`Tools/build_tinyasr.sh`, weights: `Tools/convert/tinyasr/fetch.sh`). Dictation only: small RU/EN models offered instead
+  of the large ones (selection codes `ru.compact`, `en.compact`) and UK/DE/FR/ES/IT/PT. `Routing.dictationRoute()` picks the language.
 - **Inference.** Core ML only (Core AI removed in 0.2.5, plan.md «Core AI удалён (0.2.5)»): `CoreMLRunner.shared`
   hands out runners (`.mlmodelc`; routing and engines name the `.mlmodelc` directly). Specialization: `.standard` on the
   Neural Engine, `.fastPrediction` on CPU-only loads (`CoreMLSpecialization`). Shared runner per asset, serialized
@@ -72,7 +75,7 @@ zsh Tools/release.sh <ver> && zsh Tools/publish.sh <ver>   # notarized DMG + app
 - **Calls.** System audio uses the global process tap (a per-bundle-ID tap gets no audio from browsers); mic = «Я»,
   tap = собеседники. Only text is stored (`CallStore`, FTS index); audio spools to a temp file and is deleted after
   the post-call pass.
-- **Delivery.** `SorokaDelivery/Resources/packs.json` declares packs (core / ru / en) and their Core ML files;
+- **Delivery.** `SorokaDelivery/Resources/packs.json` declares packs (core / ru / en / tiny-*) and their files;
   `soroka-pack build` publishes them as each pack's `runtimes.coreml` variant (own version and archive, `minAppVersion`)
   in an Ed25519-signed manifest, and copies each pack's legacy base entry (the frozen Core AI files that apps up to
   0.2.3 install on 27) unchanged from the published manifest: never drop or rebuild it (Tools/RELEASE.md «Модели»). The

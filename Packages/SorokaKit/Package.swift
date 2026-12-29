@@ -20,7 +20,9 @@ let package = Package(
         .target(name: "SorokaCore", resources: [.process("Resources/Localizable.xcstrings")]),
         .target(name: "SorokaMetrics", dependencies: ["SorokaCore"]),
         .target(name: "SorokaAudio", dependencies: ["SorokaCore", "SorokaMetrics"]),
-        .target(name: "SorokaInference", dependencies: ["SorokaCore", "SorokaMetrics", "SorokaAudio"],
+        // TinyASR (Rust, C API), built by Tools/build_tinyasr.sh from a pinned commit.
+        .binaryTarget(name: "CTinyASR", path: "Vendor/CTinyASR.xcframework"),
+        .target(name: "SorokaInference", dependencies: ["SorokaCore", "SorokaMetrics", "SorokaAudio", "CTinyASR"],
                 // New (non-deprecated) Accelerate BLAS/LAPACK headers.
                 cSettings: [.define("ACCELERATE_NEW_LAPACK")],
                 swiftSettings: [.unsafeFlags(["-Xcc", "-DACCELERATE_NEW_LAPACK"])]),

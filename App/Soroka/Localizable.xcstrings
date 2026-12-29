@@ -1,6 +1,106 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "Лицензии" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licenses"
+          }
+        }
+      }
+    },
+    "Удалить модель «%@»?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%@”?"
+          }
+        }
+      }
+    },
+    "Удалить модель «%@»" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%@”"
+          }
+        }
+      }
+    },
+    "Освободится %@. Модель можно будет скачать снова." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This frees up %@. You can download the model again later."
+          }
+        }
+      }
+    },
+    "Не удалось удалить модель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t delete the model"
+          }
+        }
+      }
+    },
+    "Маленькая модель, чуть хуже (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small model, less accurate (%@)"
+          }
+        }
+      }
+    },
+    "Большая модель, точнее (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large model, more accurate (%@)"
+          }
+        }
+      }
+    },
+    "Маленькая · TinyASR" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small · TinyASR"
+          }
+        }
+      }
+    },
+    "Язык диктовки" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dictation language"
+          }
+        }
+      }
+    },
+    "Скрывать значок в строке меню" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide menu bar icon"
+          }
+        }
+      }
+    },
     "Удалить все…" : {
       "localizations" : {
         "en" : {
@@ -429,6 +529,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Everything stays on this Mac"
+          }
+        }
+      }
+    },
+    "Чтобы открыть настройки, запустите Soroka ещё раз." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To show Settings, open Soroka again."
           }
         }
       }

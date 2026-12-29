@@ -194,26 +194,46 @@ private struct PackProgress: View {
 private struct PackStatus: View {
     let id: String
     let delivery: ModelDelivery
+    /// In a language cell: the mark and the size, without the word.
+    var compact = false
+    /// A compact status next to a second line that already names the size: the mark alone.
+    var showsSize = true
 
     var body: some View {
         let size = (delivery.sizesAreExact ? "" : "≈\u{00A0}") + delivery.installedSize(id).fileSize
         Group {
             switch delivery.stages[id] {
             case .downloading?, .waiting?, .extracting?:
-                Text(size)
+                Text(verbatim: showsSize ? size : "")
             default:
                 if delivery.updateAvailable(id) {
-                    Label("Есть обновление · \(size)", systemImage: "arrow.down.circle").foregroundStyle(.tint)
+                    Label {
+                        if compact {
+                            Text(verbatim: showsSize ? size : "").accessibilityLabel(Text("Есть обновление · \(size)"))
+                        } else {
+                            Text("Есть обновление · \(size)")
+                        }
+                    } icon: {
+                        Image(systemName: "arrow.down.circle").accessibilityHidden(true)
+                    }
+                    .foregroundStyle(.tint)
                 } else if delivery.isInstalled(id) {
                     Label {
-                        Text("Установлен · \(size)").foregroundStyle(.green)
+                        Group {
+                            if compact {
+                                Text(verbatim: showsSize ? size : "").accessibilityLabel(Text("Установлен · \(size)"))
+                            } else {
+                                Text("Установлен · \(size)")
+                            }
+                        }
+                        .foregroundStyle(.green)
                     } icon: {
                         Image(systemName: "checkmark.circle.fill")
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(.white, .green) // white check on a green disc
                     }
                 } else {
-                    Text(size).foregroundStyle(.secondary)
+                    Text(verbatim: showsSize ? size : "").foregroundStyle(.secondary)
                 }
             }
         }
@@ -243,15 +263,22 @@ private struct ErrorRow: View {
 /// starts the download (`startIfNeeded`); it goes on in the background during the next steps.
 struct LanguageTilesSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.choiceCellMetrics) private var metrics
     var delivery = ModelDelivery.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             ChoiceCellGroup {
-                ForEach(Array(delivery.languagePacks.enumerated()), id: \.element.id) { index, pack in
-                    if index > 0 { Divider().padding(.leading, 12) }
-                    cell(pack)
+                // The page doesn't scroll (`OnboardingView`), the list does: the half-visible row says there is more.
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(delivery.languageChoices.enumerated()), id: \.element.id) { index, choice in
+                            if index > 0 { Divider().padding(.leading, 12) }
+                            cell(choice)
+                        }
+                    }
                 }
+                .frame(height: metrics.twoLineHeight * 2.5)
             }
             status
             SetupStatusLine()
@@ -261,22 +288,27 @@ struct LanguageTilesSection: View {
         .onChange(of: delivery.installed) { model.refreshSetup() }
     }
 
-    private func cell(_ pack: PackSpec) -> some View {
-        let selected = !Set(pack.languages).isDisjoint(with: delivery.selection)
-        let code = pack.languages.first ?? pack.id
-        return ChoiceCell(leading: Self.flag(code), title: Self.endonym(code), selected: selected) {
-            if selected { delivery.selection.subtract(pack.languages) } else { delivery.selection.formUnion(pack.languages) }
+    private func cell(_ choice: ModelDelivery.LanguageChoice) -> some View {
+        ChoiceCell(leading: Self.flag(choice.id), title: Self.endonym(choice.id), subtitle: Self.quality(choice, delivery),
+                   selected: delivery.selection.contains(choice.id)) {
+            delivery.toggle(choice)
         } detail: {
-            PackStatus(id: pack.id, delivery: delivery)
+            PackStatus(id: choice.pack.id, delivery: delivery, compact: true, showsSize: Self.quality(choice, delivery) == nil).fixedSize()
         }
         .disabled(delivery.isRunning)
     }
 
     /// Flag emoji in front of the language name.
     static func flag(_ code: String) -> String? {
-        switch code {
+        switch ModelDelivery.language(of: code) {
         case "ru": "🇷🇺"
         case "en": "🇺🇸"
+        case "uk": "🇺🇦"
+        case "de": "🇩🇪"
+        case "fr": "🇫🇷"
+        case "es": "🇪🇸"
+        case "it": "🇮🇹"
+        case "pt": "🇵🇹"
         default: nil
         }
     }
@@ -311,8 +343,19 @@ struct LanguageTilesSection: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// A cell's second line, only when a language has two models to choose from: what the model's size means, and the size.
+    static func quality(_ choice: ModelDelivery.LanguageChoice, _ delivery: ModelDelivery) -> String? {
+        let language = ModelDelivery.language(of: choice.id)
+        guard delivery.languageChoices.count(where: { ModelDelivery.language(of: $0.id) == language }) > 1 else { return nil }
+        let size = delivery.installedSize(choice.pack.id).fileSize
+        return choice.id == ModelDelivery.compactCode(language)
+            ? String(localized: "Маленькая модель, чуть хуже (\(size))", comment: "Language cell: the small recognition model; the argument is its size")
+            : String(localized: "Большая модель, точнее (\(size))", comment: "Language cell: the large recognition model; the argument is its size")
+    }
+
     /// The language in its own name: «Русский», «English».
     static func endonym(_ code: String) -> String {
+        let code = ModelDelivery.language(of: code)
         let locale = Locale(identifier: code)
         return locale.localizedString(forLanguageCode: code)?.capitalized(with: locale) ?? code
     }

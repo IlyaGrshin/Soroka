@@ -8,9 +8,9 @@ import Foundation
 /// of 0.2.5 on (`coreAICacheDirectories`).
 public enum RuntimeMigration {
     /// The pack holds Core AI files only: an older app installed its legacy base. Older records don't name the runtime,
-    /// so it is read from the file list (a `coreml` variant always has `.mlmodelc` entries).
+    /// so it is read from the file list (a `coreml` variant always has `.mlmodelc` or, for TinyASR, `.tzf` entries).
     public static func isLegacy(_ entry: InstalledPacks.Entry) -> Bool {
-        !entry.files.contains { $0.hasSuffix(".mlmodelc") }
+        !entry.files.contains { $0.hasSuffix(".mlmodelc") || $0.hasSuffix(".tzf") }
     }
 
     /// Installed packs with Core AI files only, sorted.

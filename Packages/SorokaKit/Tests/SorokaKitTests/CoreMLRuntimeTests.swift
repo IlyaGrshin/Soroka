@@ -154,14 +154,15 @@ import Testing
         #expect(try JSONDecoder().decode(PackManifest.Variant.self, from: Data(json.utf8)).minAppVersion == nil)
     }
 
-    @Test func bundledCatalogDeclaresCoreMLFilesOnly() throws {
+    @Test func bundledCatalogDeclaresCoreMLOrTinyASRFiles() throws {
         let catalog = try PackCatalog.bundled()
-        #expect(catalog.packs.map(\.id) == ["core", "ru", "en"])
+        #expect(catalog.packs.map(\.id) == ["core", "ru", "en", "tiny-en-uk", "tiny-de-fr", "tiny-es-it-pt"])
         for pack in catalog.packs {
-            #expect(pack.files.contains { $0.hasSuffix(".mlmodelc") }, "\(pack.id)")
+            let tiny = pack.id.hasPrefix("tiny-")
+            #expect(pack.files.contains { $0.hasSuffix(tiny ? ".tzf" : ".mlmodelc") }, "\(pack.id)")
             #expect(!pack.files.contains { $0.contains(".aimodel") }, "\(pack.id)")
-            // Only apps with the Core ML runtime and step sessions can use them.
-            #expect(pack.minAppVersion == "0.2.1", "\(pack.id)")
+            // Only apps with the Core ML runtime and step sessions (TinyASR: with its library) can use them.
+            #expect(pack.minAppVersion == (tiny ? "0.2.15" : "0.2.1"), "\(pack.id)")
         }
     }
 }

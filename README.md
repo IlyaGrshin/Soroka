@@ -24,6 +24,7 @@ Packages/SorokaKit/      all logic, SwiftPM:
   SorokaInference        `CoreMLRunner`s (`.mlmodelc`, shared per asset, CPU bridge while the
                          ANE compiles, step sessions on preallocated MLMultiArrays), log-mel frontend,
                          engines: GigaAM e2e_rnnt, Parakeet Unified EN (offline + streaming), Apple SpeechTranscriber (26+),
+                         TinyASR (CPU, small models: RU/EN alternative + UK, DE, FR, ES, IT, PT),
                          Silero VAD, Smart Turn, Nemotron 3 Diarization, RU/EN language ID from decoder confidence
   SorokaPipelines        push-to-talk pipeline: incremental segments, speculative tail, live events; per-press
                          dictation config; the insertion session (live insertion into the field, app and bench)

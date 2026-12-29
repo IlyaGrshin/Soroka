@@ -118,12 +118,13 @@ final class AppModel {
         case lockLimit
     }
 
-    var menuBarSymbol: String {
+    /// SF Symbol of the current state in the menu bar; nil at rest: the magpie (`MenuBarIcon`).
+    var menuBarSymbol: String? {
         switch phase {
         case .listening: "waveform.circle.fill"
         case .processing: "ellipsis.circle"
         case .failed, .needsSetup: "exclamationmark.circle"
-        default: "waveform"
+        default: nil
         }
     }
 
@@ -157,8 +158,8 @@ final class AppModel {
                 self.refreshPermissions()
                 // Another pack (e.g. English while Russian dictation runs) leaves dictation alone: only the new
                 // models are prepared in the background. A different dictation model reloads the recognizer.
-                if !replaced, self.pipeline != nil, !self.starting, self.dictationModelUnchanged {
-                    self.prepareInBackground()
+                if !replaced, self.pipeline != nil, !self.starting {
+                    if self.dictationModelUnchanged { self.prepareInBackground() } else { self.dictationLanguagesChanged() }
                 } else {
                     Task { await self.restartEngine() }
                 }
@@ -243,7 +244,7 @@ final class AppModel {
         listenBeforeReady()
         do {
             let engine = try makeEngine()
-            try await engine.prepare()
+            try await prepare(engine)
             self.engine = engine
             biasEngine = engine as? GigaAMRNNTEngine
             await updateBias()
@@ -268,6 +269,8 @@ final class AppModel {
             phase = .ready
             watchRoute()
             prepareInBackground()
+        } catch is CancellationError where restartPending {
+            // Another language was chosen meanwhile: `start` restarts with it.
         } catch {
             PerfRecorder.shared.recordError(error, area: "engine")
             phase = .failed(error.localizedDescription)
@@ -277,8 +280,7 @@ final class AppModel {
     /// The routed dictation model is the one running (a pack change needs no recognizer reload).
     private var dictationModelUnchanged: Bool {
         guard DictationEngineChoice.effective == .auto, let current = dictationRoute else { return false }
-        let route = Routing.route(.dictation, .ru) ?? Routing.route(.dictation, .en)
-        return route?.choice.model == current.choice.model
+        return Routing.dictationRoute()?.choice.model == current.choice.model
     }
 
     /// After the recognizer: the models dictation can do without for now, in `PreparationOrder` (end of phrase,
@@ -294,7 +296,7 @@ final class AppModel {
         var seen = Set<URL>()
         let requests = items.compactMap { item -> ModelPrewarmRequest? in
             guard let route = Routing.route(item.task, item.language), let file = route.choice.files.first,
-                  !dictationFiles.contains(file) else { return nil }
+                  file.hasSuffix(".mlmodelc"), !dictationFiles.contains(file) else { return nil }
             let url = Routing.url(route.choice)
             guard seen.insert(url).inserted else { return nil }
             return ModelPrewarmRequest(url: url, computeUnit: Routing.computeUnit(route.choice))
@@ -370,8 +372,8 @@ final class AppModel {
         let preferred = DictationEngineChoice.effective.rawValue
         dictationRoute = nil
         dictationAsset = nil
-        // Russian first; with only the English pack installed, dictation runs in English.
-        if preferred == "auto", let route = Routing.route(.dictation, .ru) ?? Routing.route(.dictation, .en) {
+        // The chosen language, else Russian first; with only another language's pack installed, dictation runs in it.
+        if preferred == "auto", let route = Routing.dictationRoute() {
             log.info("dictation route: \(route.label, privacy: .public)")
             dictationRoute = route
             if let file = route.choice.files.first {
@@ -388,11 +390,82 @@ final class AppModel {
                                                comment: "Detail in «Soroka can't find a model (…)»"))
     }
 
+    /// Settings → Языки → «Язык диктовки» (nil: automatic); reloads the recognizer when the model changes.
+    var dictationLanguageChoice = DictationLanguage.current {
+        didSet {
+            guard dictationLanguageChoice != oldValue else { return }
+            DictationLanguage.current = dictationLanguageChoice
+            dictationLanguagesChanged()
+        }
+    }
+
+    /// A language was chosen, ticked or unticked, or its pack arrived. If dictation now runs another model, that model
+    /// loads first while the current one keeps working: a load can wait minutes behind a Neural Engine compile. The
+    /// latest choice wins: it drops a switch, or a start, still waiting for the previous one.
+    func dictationLanguagesChanged() {
+        languageSwitch?.cancel()
+        languageSwitch = nil
+        guard !DictationLanguage.ticked.isEmpty, !dictationModelUnchanged, let route = Routing.dictationRoute() else { return }
+        if starting {
+            restartPending = true
+            finishLoad(loadID, .failure(CancellationError()))
+            return
+        }
+        guard pipeline != nil else { return }
+        log.info("dictation switches to: \(route.label, privacy: .public)")
+        languageSwitch = Task { [weak self] in
+            // A failure shows after the restart, which loads the same model again.
+            let next = try? Routing.makeASR(route.choice)
+            try? await next?.prepare()
+            guard !Task.isCancelled, let self else { return }
+            await self.restartEngine() // fast: `next` keeps the loaded model shared
+            withExtendedLifetime(next) {}
+        }
+    }
+
+    private var languageSwitch: Task<Void, Never>?
+
+    /// `load` waiting for its recognizer, by number, so that a dropped one finishing late resumes nobody.
+    private var loadID = 0
+    private var loadWaiter: CheckedContinuation<Void, any Error>?
+
+    /// Prepares `engine`; throws `CancellationError` at once when `dictationLanguagesChanged` drops this load.
+    private func prepare(_ engine: any ASREngine) async throws {
+        loadID += 1
+        let id = loadID
+        try await withCheckedThrowingContinuation { continuation in
+            loadWaiter = continuation
+            Task {
+                do {
+                    try await engine.prepare()
+                    finishLoad(id, .success(()))
+                } catch {
+                    finishLoad(id, .failure(error))
+                }
+            }
+        }
+    }
+
+    private func finishLoad(_ id: Int, _ result: Result<Void, any Error>) {
+        guard id == loadID, let waiter = loadWaiter else { return }
+        loadWaiter = nil
+        waiter.resume(with: result)
+    }
+
+    /// The language `routeWatch` follows.
+    private var routeWatchLanguage: RouteLanguage?
+
     /// Re-routes dictation when the conditions change (power, heat, memory): parameters apply from the next
     /// dictation, a different model restarts the engine — `restartEngine` waits for the key release.
     private func watchRoute() {
+        let language = dictationRoute?.language ?? .ru
+        if routeWatchLanguage != language {
+            routeWatch?.cancel()
+            routeWatch = nil
+        }
         guard routeWatch == nil else { return }
-        let routes = Routing.router.watch(task: .dictation, language: dictationRoute?.language ?? .ru,
+        routeWatchLanguage = language
+        let routes = Routing.dictationRouter.watch(task: .dictation, language: language,
                                           conditions: Routing.monitor.updates())
         routeWatch = Task { [weak self] in
             for await route in routes {

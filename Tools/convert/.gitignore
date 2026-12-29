@@ -4,3 +4,4 @@
 *.wav
 *.aiff
 .dev_models/
+tinyasr/out/

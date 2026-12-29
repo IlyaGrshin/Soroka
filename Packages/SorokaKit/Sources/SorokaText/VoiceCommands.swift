@@ -29,8 +29,14 @@ public struct VoiceCommands: Sendable {
         self.quotes = quotes
     }
 
-    /// The commands of `language` (nil: Russian, the primary language).
-    public static func `for`(_ language: Language?) -> Self { language == .en ? english : russian }
+    /// The commands of `language` (nil: Russian, the primary language); only Russian and English have them.
+    public static func `for`(_ language: Language?) -> Self {
+        switch language {
+        case .ru, nil: russian
+        case .en: english
+        default: none
+        }
+    }
 
     public static let russian = Self(phrases: [
         (.newLine, "новая строка"), (.newLine, "с новой строки"), (.newLine, "перенос строки"),

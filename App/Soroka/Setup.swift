@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import SorokaAudio
+import SorokaCore
 import SorokaInput
 
 /// Persistent keys for settings shared between the app, onboarding and the Settings window.
@@ -38,6 +39,10 @@ enum SettingsKey {
     static let voiceCommands = "voiceCommands"
     /// Motion in Soroka (default on; off: as macOS «Уменьшить движение», which counts too: `ReduceMotion`).
     static let animation = "animation"
+    /// Dictation language, a `Language` code; absent: Russian if installed, else the first installed one (`DictationLanguage`).
+    static let dictationLanguage = "dictationLanguage"
+    /// No icon in the menu bar (default off); opening Soroka again shows Settings (`AppDelegate`).
+    static let hideMenuBarIcon = "hideMenuBarIcon"
     /// The microphone chosen in Settings → Звук → «Микрофон»: `["uid": …, "name": …]`; absent: automatic
     /// (`MicChoice`).
     static let micChoice = "micChoice"
@@ -94,6 +99,7 @@ enum SettingsKey {
         static let duckOutput = true
         static let voiceCommands = true
         static let animation = true
+        static let hideMenuBarIcon = false
         static let turnDetection = false
         static let turnThreshold = 0.7
         static let turnTextCue = false
@@ -114,6 +120,7 @@ enum SettingsKey {
             duckOutput: Default.duckOutput,
             voiceCommands: Default.voiceCommands,
             animation: Default.animation,
+            hideMenuBarIcon: Default.hideMenuBarIcon,
             turnDetection: Default.turnDetection,
             turnThreshold: Float(Default.turnThreshold),
             turnTextCue: Default.turnTextCue,
@@ -223,7 +230,7 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
 
     var isInstalled: Bool {
         switch self {
-        case .auto: Routing.route(.dictation, .ru) != nil || Routing.route(.dictation, .en) != nil
+        case .auto: Routing.dictationRoute() != nil
         case .gigaAMRNNT: ModelLocator.gigaAMRNNT() != nil
         }
     }
@@ -234,12 +241,31 @@ enum DictationEngineChoice: String, CaseIterable, Identifiable {
 
     /// Dictation runs GigaAM e2e_rnnt (the only model with vocabulary boosting), chosen or routed.
     static var usesRNNT: Bool {
-        effective == .gigaAMRNNT || (effective == .auto && Routing.route(.dictation, .ru)?.choice.engine == "gigaam_v3_e2e_rnnt")
+        effective == .gigaAMRNNT || (effective == .auto && Routing.dictationRoute()?.choice.engine == "gigaam_v3_e2e_rnnt")
     }
 
     /// The chosen engine, or the first installed one when the chosen pack is missing.
     static var effective: Self {
         current.isInstalled ? current : (allCases.first(where: \.isInstalled) ?? current)
+    }
+}
+
+/// The dictation language chosen in Settings → Языки (`dictationLanguage` user default; absent: automatic).
+enum DictationLanguage {
+    static var current: Language? {
+        get { UserDefaults.standard.string(forKey: SettingsKey.dictationLanguage).flatMap(Language.init(rawValue:)) }
+        set { UserDefaults.standard.set(newValue?.rawValue, forKey: SettingsKey.dictationLanguage) }
+    }
+
+    private static var codes: [String] { UserDefaults.standard.stringArray(forKey: ModelDelivery.languagesKey) ?? Array(ModelLocator.installedLanguages) }
+
+    /// The small model of `language` is ticked instead of the large one.
+    static func prefersCompact(_ language: Language) -> Bool { codes.contains(ModelDelivery.compactCode(language.rawValue)) }
+
+    /// Languages ticked in Settings or onboarding, in `Language` order (a language counts with either of its models).
+    static var ticked: [Language] {
+        let ticked = Set(codes.map(ModelDelivery.language(of:)))
+        return Language.allCases.filter { ticked.contains($0.rawValue) }
     }
 }
 

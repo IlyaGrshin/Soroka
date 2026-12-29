@@ -88,6 +88,9 @@ $B/generate_keys -x sparkle_private.key   # резервная копия при
 | `core` (всегда) | Silero VAD, Smart Turn, Nemotron 3 Diarization very_low_pal6 | 104.9 / 102.8 МБ, 2 части | 102.8 / 102 МБ, 2 части |
 | `ru` | GigaAM v3 e2e_rnnt pal6_v2 + шаг decoder/joint + веса Swift-декодера, front-end | 180.4 / 178.3 МБ, 2 части | 176.2 / 175.8 МБ, 2 части |
 | `en` | Parakeet Unified EN v3 (один ANE-ассет: stream + offline) + шаг | 570.4 / 561.3 МБ, 6 частей | 620.8 / 604.5 МБ, 7 частей |
+| `tiny-en-uk` (с 0.2.15) | TinyASR: русский, английский, украинский + Silero ONNX | 40.9 / 40.5 МБ, 1 часть | нет |
+| `tiny-de-fr` (с 0.2.15) | TinyASR: немецкий, французский + Silero ONNX | 39.8 / 39.2 МБ, 1 часть | нет |
+| `tiny-es-it-pt` (с 0.2.15) | TinyASR: испанский, итальянский, португальский + Silero ONNX | 39.8 / 39.1 МБ, 1 часть | нет |
 
 `approxBytes` в `packs.json` — размер скачивания из последнего манифеста (приложение показывает его, пока манифест
 не загружен); после сборки новых пакетов обновите его вместе с этой таблицей.

@@ -25,15 +25,31 @@ import SwiftUI
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1.5))
                 NSApp.setActivationPolicy(.regular)
-                NSApp.activate()
-                // The app menu's «Настройки…» item (SwiftUI's Settings scene), as ⌘, would.
-                if let item = NSApp.mainMenu?.items.first?.submenu?.items.first(where: { $0.keyEquivalent == "," }) {
-                    _ = item.target.map { NSApp.sendAction(item.action!, to: $0, from: item) }
-                        ?? NSApp.sendAction(item.action!, to: nil, from: item)
-                }
+                Self.openSettings()
             }
         }
         #endif
+    }
+
+    /// Soroka opened again while it runs (Finder, Spotlight): Settings, the way back when the menu bar icon is hidden.
+    /// During onboarding the system brings its window forward instead.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        let onboarding = sender.windows.first { $0.identifier?.rawValue.hasPrefix("onboarding") == true }
+        if let onboarding, onboarding.isVisible || onboarding.isMiniaturized { return true }
+        Self.openSettings()
+        return false
+    }
+
+    /// Without the menu bar icon SwiftUI would quit the app when its last window (Settings) closes, and as soon as the
+    /// icon itself is removed.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// The app menu's «Настройки…» item (SwiftUI's Settings scene), as ⌘, would.
+    private static func openSettings() {
+        NSApp.activate()
+        guard let item = NSApp.mainMenu?.items.first?.submenu?.items.first(where: { $0.keyEquivalent == "," }),
+              let action = item.action else { return }
+        NSApp.sendAction(action, to: item.target, from: item)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -62,6 +78,7 @@ struct SorokaApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model: AppModel
     @State private var calls: CallController
+    @AppStorage(SettingsKey.hideMenuBarIcon) private var hideMenuBarIcon = SettingsKey.Default.hideMenuBarIcon
     /// Onboarding opens at launch until completed, and again whenever required setup is missing.
     private let showOnboarding: Bool
 
@@ -91,7 +108,8 @@ struct SorokaApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra {
+        // The binding is also written when the user ⌘-drags the icon out of the menu bar.
+        MenuBarExtra(isInserted: Binding(get: { !hideMenuBarIcon }, set: { hideMenuBarIcon = !$0 })) {
             MenuBarView()
                 .environment(model)
                 .environment(calls)

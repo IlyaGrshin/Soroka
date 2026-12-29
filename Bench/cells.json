@@ -27,6 +27,54 @@
                 {"engine": "parakeet_unified_en_v3@coreai:pal6@stream560ms", "parameters": {"latency": "560ms"}}],
       "about": "v3 (parakeet/RESULTS_split.md): one 576 MB ANE asset — offline buckets 5/15/30 s + 560 ms streaming window over one 6-bit LUT weight set (linears as 1×1 convs, blocked rel-shift, time-last subsampling in every function) — + 16 MB decoder/joint (CPU). Earlier evidence: v2 split assets / legacy single asset (same weights and math, the streaming window then had the [1,C,T,F] pad-mask bug on ramp-up/final hops)"
     },
+    "tinyasr_ru": {
+      "engine": "tinyasr", "variant": "en-ru-uk", "compute": "cpu", "sizeMB": 40,
+      "files": ["tinyasr/en-ru-uk.tzf", "tinyasr/silero_vad.onnx"],
+      "parameters": {"language": "ru"},
+      "bench": [{"engine": "tinyasr_en-ru-uk@tinyasr:int4"}]
+    },
+    "tinyasr_en": {
+      "engine": "tinyasr", "variant": "en-ru-uk", "compute": "cpu", "sizeMB": 40,
+      "files": ["tinyasr/en-ru-uk.tzf", "tinyasr/silero_vad.onnx"],
+      "parameters": {"language": "en"},
+      "bench": [{"engine": "tinyasr_en-ru-uk@tinyasr:int4"}]
+    },
+    "tinyasr_uk": {
+      "engine": "tinyasr", "variant": "en-ru-uk", "compute": "cpu", "sizeMB": 40,
+      "files": ["tinyasr/en-ru-uk.tzf", "tinyasr/silero_vad.onnx"],
+      "parameters": {"language": "uk"},
+      "bench": [{"engine": "tinyasr_en-ru-uk@tinyasr:int4"}]
+    },
+    "tinyasr_de": {
+      "engine": "tinyasr", "variant": "fr-de", "compute": "cpu", "sizeMB": 39,
+      "files": ["tinyasr/fr-de.tzf", "tinyasr/silero_vad.onnx"],
+      "parameters": {"language": "de"},
+      "bench": [{"engine": "tinyasr_fr-de@tinyasr:int4"}]
+    },
+    "tinyasr_fr": {
+      "engine": "tinyasr", "variant": "fr-de", "compute": "cpu", "sizeMB": 39,
+      "files": ["tinyasr/fr-de.tzf", "tinyasr/silero_vad.onnx"],
+      "parameters": {"language": "fr"},
+      "bench": [{"engine": "tinyasr_fr-de@tinyasr:int4"}]
+    },
+    "tinyasr_es": {
+      "engine": "tinyasr", "variant": "en-es-it-pt", "compute": "cpu", "sizeMB": 39,
+      "files": ["tinyasr/en-es-it-pt.tzf", "tinyasr/silero_vad.onnx"],
+      "parameters": {"language": "es"},
+      "bench": [{"engine": "tinyasr_en-es-it-pt@tinyasr:int4"}]
+    },
+    "tinyasr_it": {
+      "engine": "tinyasr", "variant": "en-es-it-pt", "compute": "cpu", "sizeMB": 39,
+      "files": ["tinyasr/en-es-it-pt.tzf", "tinyasr/silero_vad.onnx"],
+      "parameters": {"language": "it"},
+      "bench": [{"engine": "tinyasr_en-es-it-pt@tinyasr:int4"}]
+    },
+    "tinyasr_pt": {
+      "engine": "tinyasr", "variant": "en-es-it-pt", "compute": "cpu", "sizeMB": 39,
+      "files": ["tinyasr/en-es-it-pt.tzf", "tinyasr/silero_vad.onnx"],
+      "parameters": {"language": "pt"},
+      "bench": [{"engine": "tinyasr_en-es-it-pt@tinyasr:int4"}]
+    },
     "nemotron_diar_low_pal6": {
       "engine": "nemotron_diar", "variant": "low_pal6", "compute": "ane", "sizeMB": 79,
       "files": ["nemotron_diar/nemotron_diar_low_pal6.mlmodelc", "nemotron_diar/mel_filters.f32"],
@@ -82,7 +130,7 @@
   "cells": [
     {"task": "dictation", "language": "ru", "metric": "wer", "latency": "asr",
      "sets": ["fleurs_ru_test", "golos_farfield_test"],
-     "candidates": [{"model": "gigaam_v3_e2e_rnnt_pal6"}],
+     "candidates": [{"model": "gigaam_v3_e2e_rnnt_pal6"}, {"model": "tinyasr_ru"}],
      "parameters": {"streamingPartials": "true", "partialHop": "0.32"},
      "conditionParameters": {"lowPower": {"partialHop": "0.64"}, "hot": {"streamingPartials": "false"}},
      "conditionMeasurements": [
@@ -92,7 +140,37 @@
      "note": "Stage-2 cleanup (2026-10-06): GigaAM ctc (farfield 6.49 vs 5.88) and Parakeet Ultra are no longer candidates (bench-only). Golos crowd is left out: its references spell brands and numbers in Cyrillic words and Parakeet Ultra likely saw it in training (plan.md «Важная оговорка по метрикам на Golos»). Partials: hop 0.32 s costs ~20 ms per update (plan.md «потоковые частичные гипотезы»); lowPower/hot values measured 2026-10-06 (conditionMeasurements; machine shared with another bench run, timings noisy)."},
     {"task": "dictation", "language": "en", "metric": "wer", "latency": "asr",
      "sets": ["fleurs_en_test_100", "librispeech_other_test_500_100", "fleurs_en_test", "librispeech_other_test_500"],
-     "candidates": [{"model": "parakeet_unified_en_pal6"}],
+     "candidates": [{"model": "parakeet_unified_en_pal6"}, {"model": "tinyasr_en"}],
+     "parameters": {"streamingPartials": "true", "partialHop": "0.32"},
+     "conditionParameters": {"lowPower": {"partialHop": "0.64"}, "hot": {"streamingPartials": "false"}}},
+    {"task": "dictation", "language": "uk", "metric": "wer", "latency": "asr",
+     "sets": ["fleurs_uk_test_100"],
+     "candidates": [{"model": "tinyasr_uk"}],
+     "parameters": {"streamingPartials": "true", "partialHop": "0.32"},
+     "conditionParameters": {"lowPower": {"partialHop": "0.64"}, "hot": {"streamingPartials": "false"}}},
+    {"task": "dictation", "language": "de", "metric": "wer", "latency": "asr",
+     "sets": ["fleurs_de_test_100"],
+     "candidates": [{"model": "tinyasr_de"}],
+     "parameters": {"streamingPartials": "true", "partialHop": "0.32"},
+     "conditionParameters": {"lowPower": {"partialHop": "0.64"}, "hot": {"streamingPartials": "false"}}},
+    {"task": "dictation", "language": "fr", "metric": "wer", "latency": "asr",
+     "sets": ["fleurs_fr_test_100"],
+     "candidates": [{"model": "tinyasr_fr"}],
+     "parameters": {"streamingPartials": "true", "partialHop": "0.32"},
+     "conditionParameters": {"lowPower": {"partialHop": "0.64"}, "hot": {"streamingPartials": "false"}}},
+    {"task": "dictation", "language": "es", "metric": "wer", "latency": "asr",
+     "sets": ["fleurs_es_test_100"],
+     "candidates": [{"model": "tinyasr_es"}],
+     "parameters": {"streamingPartials": "true", "partialHop": "0.32"},
+     "conditionParameters": {"lowPower": {"partialHop": "0.64"}, "hot": {"streamingPartials": "false"}}},
+    {"task": "dictation", "language": "it", "metric": "wer", "latency": "asr",
+     "sets": ["fleurs_it_test_100"],
+     "candidates": [{"model": "tinyasr_it"}],
+     "parameters": {"streamingPartials": "true", "partialHop": "0.32"},
+     "conditionParameters": {"lowPower": {"partialHop": "0.64"}, "hot": {"streamingPartials": "false"}}},
+    {"task": "dictation", "language": "pt", "metric": "wer", "latency": "asr",
+     "sets": ["fleurs_pt_test_100"],
+     "candidates": [{"model": "tinyasr_pt"}],
      "parameters": {"streamingPartials": "true", "partialHop": "0.32"},
      "conditionParameters": {"lowPower": {"partialHop": "0.64"}, "hot": {"streamingPartials": "false"}}},
     {"task": "captions", "language": "ru", "metric": "wer", "latency": "stream",

@@ -24,7 +24,13 @@
   "router_conditions_1006/captions_golos_farfield_test_100_hop0.64/2026-10-06T01-40-10Z-asr",
   "router_conditions_1006/dict_partials_off_0.32/2026-10-06T01-51-28Z-perf-dictation",
   "router_conditions_1006/dict_partials_on_0.32/2026-10-06T01-40-14Z-perf-dictation",
-  "router_conditions_1006/dict_partials_on_0.64/2026-10-06T01-45-50Z-perf-dictation"
+  "router_conditions_1006/dict_partials_on_0.64/2026-10-06T01-45-50Z-perf-dictation",
+  "tinyasr_1229/fleurs_de_test_100",
+  "tinyasr_1229/fleurs_es_test_100",
+  "tinyasr_1229/fleurs_fr_test_100",
+  "tinyasr_1229/fleurs_it_test_100",
+  "tinyasr_1229/fleurs_pt_test_100",
+  "tinyasr_1229/fleurs_uk_test_100"
  ],
  "cells": [
   {
@@ -42,6 +48,21 @@
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "tinyasr_ru",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "ru",
       "streamingPartials": "true",
       "partialHop": "0.32"
      }
@@ -76,6 +97,21 @@
       "streamingPartials": "true",
       "partialHop": "0.64"
      }
+    },
+    {
+     "model": "tinyasr_ru",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "ru",
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
     }
    ],
    "evidence": {
@@ -104,6 +140,21 @@
      ],
      "parameters": {
       "stepDirectory": "gigaam_v3_e2e_rnnt_fused",
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "tinyasr_ru",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "ru",
       "streamingPartials": "false",
       "partialHop": "0.32"
      }
@@ -138,6 +189,21 @@
       "streamingPartials": "true",
       "partialHop": "0.32"
      }
+    },
+    {
+     "model": "tinyasr_ru",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "ru",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
     }
    ],
    "evidence": {
@@ -165,6 +231,21 @@
       "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "tinyasr_en",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "en",
       "streamingPartials": "true",
       "partialHop": "0.32"
      }
@@ -198,6 +279,21 @@
       "streamingPartials": "true",
       "partialHop": "0.64"
      }
+    },
+    {
+     "model": "tinyasr_en",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "en",
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
     }
    ],
    "evidence": {
@@ -225,6 +321,21 @@
       "parakeet_unified_en/parakeet_unified_en_step_fp16.mlmodelc"
      ],
      "parameters": {
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    },
+    {
+     "model": "tinyasr_en",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "en",
       "streamingPartials": "false",
       "partialHop": "0.32"
      }
@@ -258,6 +369,21 @@
       "streamingPartials": "true",
       "partialHop": "0.32"
      }
+    },
+    {
+     "model": "tinyasr_en",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "en",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
     }
    ],
    "evidence": {
@@ -267,6 +393,726 @@
     "sources": [
      "parakeet_v3_1006/offline_fleurs_en_test_100/2026-10-06T04-35-03Z-asr",
      "parakeet_v3_1006/offline_librispeech_other_test_500_100/2026-10-06T04-35-12Z-asr"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "uk",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "tinyasr_uk",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "uk",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_uk_test_100 7.51 (best 7.51), latency 128.7, 40 MB",
+    "rulePick": "tinyasr_uk",
+    "sources": [
+     "tinyasr_1229/fleurs_uk_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "uk",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "tinyasr_uk",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "uk",
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_uk_test_100 7.51 (best 7.51), latency 128.7, 40 MB",
+    "rulePick": "tinyasr_uk",
+    "sources": [
+     "tinyasr_1229/fleurs_uk_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "uk",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "tinyasr_uk",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "uk",
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_uk_test_100 7.51 (best 7.51), latency 128.7, 40 MB",
+    "rulePick": "tinyasr_uk",
+    "sources": [
+     "tinyasr_1229/fleurs_uk_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "uk",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "tinyasr_uk",
+     "engine": "tinyasr",
+     "variant": "en-ru-uk",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-ru-uk.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "uk",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: fleurs_uk_test_100 7.51 (best 7.51), latency 128.7, 40 MB",
+    "rulePick": "tinyasr_uk",
+    "sources": [
+     "tinyasr_1229/fleurs_uk_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "de",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "tinyasr_de",
+     "engine": "tinyasr",
+     "variant": "fr-de",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/fr-de.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "de",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_de_test_100 7.77 (best 7.77), latency 268.8, 39 MB",
+    "rulePick": "tinyasr_de",
+    "sources": [
+     "tinyasr_1229/fleurs_de_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "de",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "tinyasr_de",
+     "engine": "tinyasr",
+     "variant": "fr-de",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/fr-de.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "de",
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_de_test_100 7.77 (best 7.77), latency 268.8, 39 MB",
+    "rulePick": "tinyasr_de",
+    "sources": [
+     "tinyasr_1229/fleurs_de_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "de",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "tinyasr_de",
+     "engine": "tinyasr",
+     "variant": "fr-de",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/fr-de.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "de",
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_de_test_100 7.77 (best 7.77), latency 268.8, 39 MB",
+    "rulePick": "tinyasr_de",
+    "sources": [
+     "tinyasr_1229/fleurs_de_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "de",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "tinyasr_de",
+     "engine": "tinyasr",
+     "variant": "fr-de",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/fr-de.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "de",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: fleurs_de_test_100 7.77 (best 7.77), latency 268.8, 39 MB",
+    "rulePick": "tinyasr_de",
+    "sources": [
+     "tinyasr_1229/fleurs_de_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "fr",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "tinyasr_fr",
+     "engine": "tinyasr",
+     "variant": "fr-de",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/fr-de.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "fr",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_fr_test_100 9.15 (best 9.15), latency 215.9, 39 MB",
+    "rulePick": "tinyasr_fr",
+    "sources": [
+     "tinyasr_1229/fleurs_fr_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "fr",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "tinyasr_fr",
+     "engine": "tinyasr",
+     "variant": "fr-de",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/fr-de.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "fr",
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_fr_test_100 9.15 (best 9.15), latency 215.9, 39 MB",
+    "rulePick": "tinyasr_fr",
+    "sources": [
+     "tinyasr_1229/fleurs_fr_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "fr",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "tinyasr_fr",
+     "engine": "tinyasr",
+     "variant": "fr-de",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/fr-de.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "fr",
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_fr_test_100 9.15 (best 9.15), latency 215.9, 39 MB",
+    "rulePick": "tinyasr_fr",
+    "sources": [
+     "tinyasr_1229/fleurs_fr_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "fr",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "tinyasr_fr",
+     "engine": "tinyasr",
+     "variant": "fr-de",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/fr-de.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "fr",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: fleurs_fr_test_100 9.15 (best 9.15), latency 215.9, 39 MB",
+    "rulePick": "tinyasr_fr",
+    "sources": [
+     "tinyasr_1229/fleurs_fr_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "es",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "tinyasr_es",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "es",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_es_test_100 5.26 (best 5.26), latency 113.1, 39 MB",
+    "rulePick": "tinyasr_es",
+    "sources": [
+     "tinyasr_1229/fleurs_es_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "es",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "tinyasr_es",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "es",
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_es_test_100 5.26 (best 5.26), latency 113.1, 39 MB",
+    "rulePick": "tinyasr_es",
+    "sources": [
+     "tinyasr_1229/fleurs_es_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "es",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "tinyasr_es",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "es",
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_es_test_100 5.26 (best 5.26), latency 113.1, 39 MB",
+    "rulePick": "tinyasr_es",
+    "sources": [
+     "tinyasr_1229/fleurs_es_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "es",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "tinyasr_es",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "es",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: fleurs_es_test_100 5.26 (best 5.26), latency 113.1, 39 MB",
+    "rulePick": "tinyasr_es",
+    "sources": [
+     "tinyasr_1229/fleurs_es_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "it",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "tinyasr_it",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "it",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_it_test_100 5.56 (best 5.56), latency 207.5, 39 MB",
+    "rulePick": "tinyasr_it",
+    "sources": [
+     "tinyasr_1229/fleurs_it_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "it",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "tinyasr_it",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "it",
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_it_test_100 5.56 (best 5.56), latency 207.5, 39 MB",
+    "rulePick": "tinyasr_it",
+    "sources": [
+     "tinyasr_1229/fleurs_it_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "it",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "tinyasr_it",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "it",
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_it_test_100 5.56 (best 5.56), latency 207.5, 39 MB",
+    "rulePick": "tinyasr_it",
+    "sources": [
+     "tinyasr_1229/fleurs_it_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "it",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "tinyasr_it",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "it",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: fleurs_it_test_100 5.56 (best 5.56), latency 207.5, 39 MB",
+    "rulePick": "tinyasr_it",
+    "sources": [
+     "tinyasr_1229/fleurs_it_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "pt",
+   "condition": "normal",
+   "choices": [
+    {
+     "model": "tinyasr_pt",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "pt",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_pt_test_100 7.39 (best 7.39), latency 128.7, 39 MB",
+    "rulePick": "tinyasr_pt",
+    "sources": [
+     "tinyasr_1229/fleurs_pt_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "pt",
+   "condition": "lowPower",
+   "choices": [
+    {
+     "model": "tinyasr_pt",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "pt",
+      "streamingPartials": "true",
+      "partialHop": "0.64"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_pt_test_100 7.39 (best 7.39), latency 128.7, 39 MB",
+    "rulePick": "tinyasr_pt",
+    "sources": [
+     "tinyasr_1229/fleurs_pt_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "pt",
+   "condition": "hot",
+   "choices": [
+    {
+     "model": "tinyasr_pt",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "pt",
+      "streamingPartials": "false",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "latency",
+    "summary": "fastest within δ 0.5 WER: fleurs_pt_test_100 7.39 (best 7.39), latency 128.7, 39 MB",
+    "rulePick": "tinyasr_pt",
+    "sources": [
+     "tinyasr_1229/fleurs_pt_test_100"
+    ]
+   }
+  },
+  {
+   "task": "dictation",
+   "language": "pt",
+   "condition": "lowMemory",
+   "choices": [
+    {
+     "model": "tinyasr_pt",
+     "engine": "tinyasr",
+     "variant": "en-es-it-pt",
+     "compute": "cpu",
+     "files": [
+      "tinyasr/en-es-it-pt.tzf",
+      "tinyasr/silero_vad.onnx"
+     ],
+     "parameters": {
+      "language": "pt",
+      "streamingPartials": "true",
+      "partialHop": "0.32"
+     }
+    }
+   ],
+   "evidence": {
+    "objective": "size",
+    "summary": "lightest within δ 0.5 WER: fleurs_pt_test_100 7.39 (best 7.39), latency 128.7, 39 MB",
+    "rulePick": "tinyasr_pt",
+    "sources": [
+     "tinyasr_1229/fleurs_pt_test_100"
     ]
    }
   },

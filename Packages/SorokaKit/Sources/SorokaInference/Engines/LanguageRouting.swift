@@ -49,7 +49,7 @@ public struct CallRecognizers: Sendable {
         switch language {
         case .ru: ru ?? fallback ?? en
         case .en: en ?? fallback ?? ru
-        case nil: ru ?? en ?? fallback
+        default: ru ?? en ?? fallback
         }
     }
 

@@ -56,8 +56,11 @@ final class SetupProgress {
     private func dictationEstimate(model: AppModel, delivery: ModelDelivery) -> Double {
         let estimates = PreparationEstimates()
         if let asset = model.dictationAsset { return estimates.readySeconds(file: asset.file, unit: asset.unit) }
-        let language: RouteLanguage = delivery.selection.contains("ru") || delivery.selection.isEmpty ? .ru : .en
-        guard let choice = Routing.table.cell(.dictation, language, .normal)?.choices.first,
+        let selected = Set(delivery.selection.map(ModelDelivery.language(of:)))
+        let language = Language.allCases.first { selected.contains($0.rawValue) } ?? .ru
+        let compact = delivery.selection.contains(ModelDelivery.compactCode(language.rawValue))
+        guard let choice = Routing.table.cell(.dictation, RouteLanguage(language), .normal)?.choices
+                .first(where: { !compact || $0.engine == "tinyasr" }),
               let file = choice.files.first else {
             return ModelFamily.russian.seedReadySeconds(unit: "neuralEngine")
         }

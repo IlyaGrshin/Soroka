@@ -5,6 +5,7 @@
   golos_crowd_test_1k    bond005/sberdevices_golos_10h_crowd test, random 1000 utterances (seed 0)
   golos_farfield_test    bond005/sberdevices_golos_100h_farfield test — far-field microphone
   fleurs_en_test         google/fleurs en_us test — read speech, punctuated references
+  fleurs_{uk,de,fr,es,it,pt}_test_100  google/fleurs test, random 100 each (seed 0)
   librispeech_{clean,other}_test_500   openslr/librispeech_asr test, random 500 each (CC-BY-4.0)
 
 Audio bytes are written as-is (AVFoundation in soroka-bench reads wav/flac directly).
@@ -44,6 +45,11 @@ SETS = {
         "urls": [f"{HF}/google/fleurs/resolve/d5f215a493cfee7cb1c6cf53fca907904cd02f61/en_us/test/0000.parquet"],
         "text": "transcription", "punct": "raw_transcription", "domain": "fleurs", "sample": None, "lang": "en",
     },
+    # The other dictation languages (TinyASR): 100 random clips each.
+    **{f"fleurs_{lang}_test_100": {
+        "urls": [f"{HF}/google/fleurs/resolve/d5f215a493cfee7cb1c6cf53fca907904cd02f61/{config}/test/0000.parquet"],
+        "text": "transcription", "punct": "raw_transcription", "domain": "fleurs", "sample": 100, "lang": lang,
+    } for lang, config in {"uk": "uk_ua", "de": "de_de", "fr": "fr_fr", "es": "es_419", "it": "it_it", "pt": "pt_br"}.items()},
     "librispeech_clean_test_500": {
         "urls": [f"{HF}/openslr/librispeech_asr/resolve/2b9f39377850ffce6bf6358257ae9f84b2349497/clean/test/0000.parquet"],
         "text": "text", "punct": None, "domain": "librispeech_clean", "sample": 500, "lang": "en",

@@ -422,12 +422,13 @@ struct CaptionsClickThroughToggle: View {
     }
 }
 
-/// Menu bar icon: the dictation state. The status item shows a static snapshot of the label (symbol effects do not
+/// Menu bar icon: the app icon's magpie at rest (`MenuBarMagpie`, a template image), a symbol for every other dictation
+/// state. The status item shows a static snapshot of the label (symbol effects do not
 /// run there), so listening and recognizing step the symbol's variable value instead.
 struct MenuBarIcon: View {
     let phase: AppModel.Phase
     /// `AppModel.menuBarSymbol`.
-    let symbol: String
+    let symbol: String?
     @State private var tick = 0
     @ReduceMotion private var reduceMotion
 
@@ -445,7 +446,7 @@ struct MenuBarIcon: View {
     }
 
     var body: some View {
-        Image(systemName: symbol, variableValue: value)
+        image
             .task(id: TaskKey(phase: phase, animated: animated)) {
                 tick = 0
                 guard animated else { return }
@@ -456,6 +457,10 @@ struct MenuBarIcon: View {
                 }
             }
             .accessibilityLabel("\(AppInfo.name): \(phase.title)")
+    }
+
+    private var image: Image {
+        if let symbol { Image(systemName: symbol, variableValue: value) } else { Image("MenuBarMagpie") }
     }
 
     private struct TaskKey: Equatable {

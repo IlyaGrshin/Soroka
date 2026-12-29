@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "about": "Downloadable model packs. `files` are the Core ML files (paths relative to the models directory: the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh; the last component may be a glob (*, ?, [...]), `exclude` filters matched names). The app installs a pack into models/<id>/<path>. soroka-pack builds them into the manifest as the pack's `runtimes.coreml` variant (own content-hash version and archive; `minAppVersion` = the first app with the Core ML runtime). The manifest's top-level (base) entry of each pack is the frozen Core AI file set that apps up to 0.2.3 install on macOS 27: Core AI was removed in 0.2.5, so it is no longer declared here; soroka-pack copies it unchanged from the published manifest (Tools/RELEASE.md, «Модели»). approxBytes is the download (archive) size from the latest manifest, rounded to MB; it is shown before the signed manifest is loaded (as the download and, roughly, the disk size). `title`/`detail` are Russian (the fallback); `titles`/`details` map language codes to the text shown in that UI language and are copied into the manifest. Tools/pack_models.sh builds and publishes.",
+  "about": "Downloadable model packs. `files` are the Core ML files, or TinyASR's `.tzf` (its own CPU runtime; `languages` «ru.compact» and «en.compact» are the small models offered instead of the `ru` and `en` packs) (paths relative to the models directory: the layout of ~/Library/Application Support/Soroka/models and of Tools/install_dev_models.sh; the last component may be a glob (*, ?, [...]), `exclude` filters matched names). The app installs a pack into models/<id>/<path>. soroka-pack builds them into the manifest as the pack's `runtimes.coreml` variant (own content-hash version and archive; `minAppVersion` = the first app with the Core ML runtime). The manifest's top-level (base) entry of each pack is the frozen Core AI file set that apps up to 0.2.3 install on macOS 27: Core AI was removed in 0.2.5, so it is no longer declared here; soroka-pack copies it unchanged from the published manifest (Tools/RELEASE.md, «Модели»). approxBytes is the download (archive) size from the latest manifest, rounded to MB; it is shown before the signed manifest is loaded (as the download and, roughly, the disk size). `title`/`detail` are Russian (the fallback); `titles`/`details` map language codes to the text shown in that UI language and are copied into the manifest. Tools/pack_models.sh builds and publishes.",
   "packs": [
     {
       "id": "core",
@@ -61,6 +61,51 @@
         "parakeet_unified_en/mel_filters.f32",
         "parakeet_unified_en/window.f32",
         "parakeet_unified_en/vocab.json"
+      ]
+    },
+    {
+      "id": "tiny-en-uk",
+      "title": "Русский и английский (маленькие), украинский",
+      "detail": "Диктовка (TinyASR)",
+      "titles": {"ru": "Русский и английский (маленькие), украинский", "en": "Russian and English (small), Ukrainian"},
+      "details": {"ru": "Диктовка (TinyASR)", "en": "Dictation (TinyASR)"},
+      "languages": ["ru.compact", "en.compact", "uk"],
+      "required": false,
+      "minAppVersion": "0.2.15",
+      "approxBytes": 40894464,
+      "files": [
+        "tinyasr/en-ru-uk.tzf",
+        "tinyasr/silero_vad.onnx"
+      ]
+    },
+    {
+      "id": "tiny-de-fr",
+      "title": "Немецкий, французский",
+      "detail": "Диктовка (TinyASR)",
+      "titles": {"ru": "Немецкий, французский", "en": "German, French"},
+      "details": {"ru": "Диктовка (TinyASR)", "en": "Dictation (TinyASR)"},
+      "languages": ["de", "fr"],
+      "required": false,
+      "minAppVersion": "0.2.15",
+      "approxBytes": 39845888,
+      "files": [
+        "tinyasr/fr-de.tzf",
+        "tinyasr/silero_vad.onnx"
+      ]
+    },
+    {
+      "id": "tiny-es-it-pt",
+      "title": "Испанский, итальянский, португальский",
+      "detail": "Диктовка (TinyASR)",
+      "titles": {"ru": "Испанский, итальянский, португальский", "en": "Spanish, Italian, Portuguese"},
+      "details": {"ru": "Диктовка (TinyASR)", "en": "Dictation (TinyASR)"},
+      "languages": ["es", "it", "pt"],
+      "required": false,
+      "minAppVersion": "0.2.15",
+      "approxBytes": 39845888,
+      "files": [
+        "tinyasr/en-es-it-pt.tzf",
+        "tinyasr/silero_vad.onnx"
       ]
     }
   ]

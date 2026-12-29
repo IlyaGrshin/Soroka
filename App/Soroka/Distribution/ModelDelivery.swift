@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import os
 import Security
+import SorokaCore
 import SorokaDelivery
 import SorokaInference
 import SorokaMetrics
@@ -73,8 +74,8 @@ final class ModelDelivery {
         case waiting, downloading, extracting, installed
     }
 
-    /// UserDefaults: selected languages ("ru", "en").
-    static let languagesKey = "modelLanguages"
+    /// UserDefaults: selected languages ("ru", "en", "de"…, `compactCode`).
+    nonisolated static let languagesKey = "modelLanguages"
     /// `modelPacksChanged` userInfo: `[String]` ids of packs whose installed files were replaced.
     nonisolated static let replacedPacksKey = "replacedPacks"
 
@@ -162,6 +163,35 @@ final class ModelDelivery {
     }
 
     var isRunning: Bool { activity == .running }
+
+    /// The selection code of a language's small model (TinyASR), offered instead of the large one («ru.compact»).
+    nonisolated static func compactCode(_ language: String) -> String { language + ".compact" }
+
+    /// The language of a selection code: «en» for both «en» and «en.compact».
+    nonisolated static func language(of code: String) -> String { code.split(separator: ".").first.map(String.init) ?? code }
+
+    struct LanguageChoice: Identifiable {
+        /// Language code, or `compactCode`.
+        let id: String
+        let pack: PackSpec
+    }
+
+    /// The selectable languages, one per cell, in `Language` order; a language's small model follows its large one.
+    var languageChoices: [LanguageChoice] {
+        let all = languagePacks.flatMap { pack in pack.languages.map { LanguageChoice(id: $0, pack: pack) } }
+        return Language.allCases.flatMap { language in
+            [language.rawValue, Self.compactCode(language.rawValue)].compactMap { code in all.first { $0.id == code } }
+        }
+    }
+
+    /// Ticks or unticks a language; its large and small models exclude each other.
+    func toggle(_ choice: LanguageChoice) {
+        if selection.contains(choice.id) {
+            selection.remove(choice.id)
+        } else {
+            selection = selection.filter { Self.language(of: $0) != Self.language(of: choice.id) }.union([choice.id])
+        }
+    }
 
     /// Language packs in catalog order (core is not selectable).
     var languagePacks: [PackSpec] { catalog.packs.filter { !$0.languages.isEmpty } }
@@ -314,6 +344,38 @@ final class ModelDelivery {
             reloadInstalled()
             if !plan.isEmpty { NotificationCenter.default.post(name: .modelPacksChanged, object: nil) }
         }
+    }
+
+    // MARK: Removal
+
+    /// Language packs on this Mac, in catalog order.
+    var installedLanguagePacks: [PackSpec] { languagePacks.filter { isInstalled($0.id) } }
+
+    /// A downloaded language pack may go while another one is left for dictation and nothing is being downloaded.
+    func canRemove(_ id: String) -> Bool {
+        installed.packs[id] != nil && installedLanguagePacks.contains { $0.id != id } && run == nil && activity != .paused
+    }
+
+    /// Size on disk of an installed pack.
+    func diskSize(_ id: String) -> Int64 { installed.packs[id]?.installedBytes ?? installedSize(id) }
+
+    /// Deletes a downloaded pack and unticks its languages. If none stays ticked, the first language left on this Mac
+    /// is, so that dictation has a model. Files go only between sessions (`swapGate`); dictation then moves to another
+    /// model by itself (`modelPacksChanged`).
+    func remove(_ pack: PackSpec) async throws {
+        while !(await Self.swapGate()) { try await Task.sleep(for: .milliseconds(300)) }
+        guard canRemove(pack.id) else { return }
+        try await downloader.remove(pack.id)
+        var left = selection.subtracting(pack.languages)
+        if !languageChoices.contains(where: { left.contains($0.id) && $0.pack.id != pack.id && isInstalled($0.pack.id) }),
+           let next = languageChoices.first(where: { $0.pack.id != pack.id && isInstalled($0.pack.id) }) {
+            left.insert(next.id)
+        }
+        selection = left
+        reloadInstalled()
+        CoreMLRunner.forgetShared() // a pack downloaded again must not be served from the deleted files
+        deliveryLog.info("removed pack \(pack.id, privacy: .public)")
+        postPacksChanged()
     }
 
     // MARK: Runtime migration

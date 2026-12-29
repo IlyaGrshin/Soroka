@@ -1,4 +1,6 @@
 import AppKit
+import SorokaCore
+import SorokaDelivery
 import SorokaInput
 import SorokaText
 import SwiftUI
@@ -14,6 +16,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.capitalization) private var capitalization = SettingsKey.Default.capitalization
     @AppStorage(SettingsKey.duckOutput) private var duckOutput = SettingsKey.Default.duckOutput
     @AppStorage(SettingsKey.voiceCommands) private var voiceCommands = SettingsKey.Default.voiceCommands
+    @AppStorage(SettingsKey.hideMenuBarIcon) private var hideMenuBarIcon = SettingsKey.Default.hideMenuBarIcon
     @Bindable private var telemetry = Telemetry.shared
     @Bindable private var micChoice = MicChoice.shared
     private let launchAtLogin = LaunchAtLogin.shared
@@ -59,6 +62,9 @@ struct SettingsView: View {
                         Button("Открыть") { launchAtLogin.openLoginItemsSettings() }.glassButtonStyle(prominent: false)
                     }
                 }
+                SettingsDivider()
+                SettingsToggle("Скрывать значок в строке меню", caption: "Чтобы открыть настройки, запустите Soroka ещё раз.",
+                               isOn: $hideMenuBarIcon)
             }
             SettingsGroup("Текст") {
                 // As in the keyboard settings (macOS dictation's «Автопунктуация», iOS's «Автопрописные»).
@@ -97,6 +103,13 @@ struct SettingsView: View {
                 SettingsToggle("Отправлять технические метрики", isOn: Binding(
                     get: { telemetry.consent == .granted }, set: { telemetry.choose($0) }))
                     .disabled(!telemetry.isAvailable && telemetry.consent != .granted)
+                SettingsDivider()
+                SettingsRow("Лицензии") {
+                    Button("Открыть…") {
+                        if let file = Bundle.main.url(forResource: "Licenses", withExtension: "txt") { NSWorkspace.shared.open(file) }
+                    }
+                    .glassButtonStyle(prominent: false)
+                }
                 SettingsDivider()
                 SettingsRow("Отчёт для поддержки") {
                     if savingReport { ProgressView() }
@@ -208,22 +221,27 @@ private struct SettingsGroup<Content: View>: View {
 /// Settings rows are roomier than the onboarding's lists (the window has room to scroll).
 private enum SettingsRowMetrics {
     static let cells = ChoiceCellMetrics(height: 42, inset: 14)
-    /// Taller than the onboarding's 600: the page fits without scrolling (a missing permission row may scroll).
+    /// Taller than the onboarding's 600: nearly the whole page fits (more would not fit a 13-inch screen).
     static let windowHeight: CGFloat = 887
 }
 
 private struct SettingsRow<Trailing: View>: View {
     let title: LocalizedStringKey
+    let caption: LocalizedStringKey?
     @ViewBuilder var trailing: Trailing
 
-    init(_ title: LocalizedStringKey, @ViewBuilder trailing: () -> Trailing) {
+    init(_ title: LocalizedStringKey, caption: LocalizedStringKey? = nil, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
+        self.caption = caption
         self.trailing = trailing()
     }
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(title).font(OnboardingFont.text)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(OnboardingFont.text)
+                if let caption { Text(caption).font(OnboardingFont.detail).onboardingSecondary() }
+            }
             Spacer(minLength: 8)
             trailing.controlSize(.small)
         }
@@ -235,15 +253,17 @@ private struct SettingsRow<Trailing: View>: View {
 
 private struct SettingsToggle: View {
     let title: LocalizedStringKey
+    let caption: LocalizedStringKey?
     @Binding var isOn: Bool
 
-    init(_ title: LocalizedStringKey, isOn: Binding<Bool>) {
+    init(_ title: LocalizedStringKey, caption: LocalizedStringKey? = nil, isOn: Binding<Bool>) {
         self.title = title
+        self.caption = caption
         _isOn = isOn
     }
 
     var body: some View {
-        SettingsRow(title) {
+        SettingsRow(title, caption: caption) {
             Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).tint(.green)
         }
     }
@@ -253,23 +273,104 @@ private struct SettingsDivider: View {
     var body: some View { Divider().padding(.leading, SettingsRowMetrics.cells.inset) }
 }
 
-/// The languages as onboarding cells: ticking one downloads it right away; unticking never deletes here (that is in
-/// the developer settings → Модели).
+/// The languages as onboarding cells: ticking one downloads it right away; unticking never deletes (that is the
+/// row's trash button).
 private struct SettingsLanguages: View {
+    @Environment(AppModel.self) private var model
     var delivery = ModelDelivery.shared
 
     var body: some View {
-        ForEach(Array(delivery.languagePacks.enumerated()), id: \.element.id) { index, pack in
-            if index > 0 { SettingsDivider() }
-            let code = pack.languages.first ?? pack.id
-            let selected = !Set(pack.languages).isDisjoint(with: delivery.selection)
-            ChoiceCell(leading: LanguageTilesSection.flag(code), title: LanguageTilesSection.endonym(code), selected: selected) {
-                if selected { delivery.selection.subtract(pack.languages) } else { delivery.selection.formUnion(pack.languages) }
-                LanguageTilesSection.startIfNeeded(delivery)
+        // The list lives in files and defaults: `installed` and `selection` are read so that it follows them.
+        let languages = (delivery.installed, delivery.selection).1.isEmpty ? [] : Routing.dictationLanguages
+        if languages.count > 1 {
+            @Bindable var model = model
+            SettingsRow("Язык диктовки") {
+                Picker("Язык диктовки", selection: $model.dictationLanguageChoice) {
+                    Text("Автоматически").tag(Language?.none)
+                    Divider()
+                    ForEach(languages, id: \.self) { Text(verbatim: LanguageTilesSection.endonym($0.rawValue)).tag(Optional($0)) }
+                }
+                .labelsHidden()
+                .fixedSize()
             }
-            .disabled(delivery.isRunning)
+            SettingsDivider()
+        }
+        ForEach(Array(delivery.languageChoices.enumerated()), id: \.element.id) { index, choice in
+            if index > 0 { SettingsDivider() }
+            SettingsLanguageRow(choice: choice, delivery: delivery)
         }
         .task { await delivery.refresh() }
+    }
+}
+
+/// A language cell. Hovering a downloaded model shows a trash button (also in the context menu and as a VoiceOver
+/// action); deleting asks first and names every language of the pack. The last model has none: dictation needs it.
+private struct SettingsLanguageRow: View {
+    let choice: ModelDelivery.LanguageChoice
+    let delivery: ModelDelivery
+    @Environment(AppModel.self) private var model
+    @State private var hovering = false
+    @State private var confirming = false
+    @State private var failure: String?
+
+    var body: some View {
+        let pack = choice.pack
+        let removable = delivery.canRemove(pack.id)
+        ChoiceCell(leading: LanguageTilesSection.flag(choice.id), title: LanguageTilesSection.endonym(choice.id),
+                   subtitle: LanguageTilesSection.quality(choice, delivery),
+                   selected: delivery.selection.contains(choice.id)) {
+            delivery.toggle(choice)
+            LanguageTilesSection.startIfNeeded(delivery)
+            model.dictationLanguagesChanged()
+        }
+        .disabled(delivery.isRunning)
+        .overlay(alignment: .trailing) {
+            // Over the cell, not inside it: a button in a button's label gets no clicks of its own.
+            if hovering, removable || delivery.isDevelopmentInstall(pack.id) {
+                Button { confirming = true } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 13))
+                        .frame(width: 28, height: 28)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .onboardingSecondary()
+                .disabled(!removable) // development links (Soroka Dev) are never deleted
+                .opacity(removable ? 1 : 0.4)
+                .help(removable ? Text("Удалить модель «\(pack.localizedTitle())»") : Text(verbatim: "Модель разработчика: удалить нельзя"))
+                .accessibilityHidden(true) // the cell has the action
+                .padding(.trailing, SettingsRowMetrics.cells.inset + 20) // left of the checkmark
+            }
+        }
+        .onHover { hovering = $0 }
+        .contextMenu {
+            if removable { Button("Удалить…", role: .destructive) { confirming = true } }
+        }
+        .accessibilityActions {
+            if removable { Button("Удалить…") { confirming = true } }
+        }
+        .confirmationDialog("Удалить модель «\(pack.localizedTitle())»?", isPresented: $confirming) {
+            Button("Удалить", role: .destructive) { remove() }
+        } message: {
+            Text("Освободится \(delivery.diskSize(pack.id).fileSize). Модель можно будет скачать снова.")
+        }
+        .alert("Не удалось удалить модель", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        } message: {
+            Text(failure ?? "")
+        }
+    }
+
+    private func remove() {
+        Task {
+            do {
+                try await delivery.remove(choice.pack)
+                if let chosen = model.dictationLanguageChoice, !DictationLanguage.ticked.contains(chosen) {
+                    model.dictationLanguageChoice = nil
+                }
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
     }
 }
 

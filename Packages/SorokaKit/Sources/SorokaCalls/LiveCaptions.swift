@@ -369,7 +369,7 @@ actor AutoLanguageCaptions {
         case .ru:
             await config.streamVAD.reset()
             current = .ru(config.ru.makeStream(hop: config.hop, vad: config.streamVAD))
-        case .en:
+        default: // the identifier decides between Russian and English only
             current = .en(try await config.en.makeStream(config.latency))
         }
         return try await feed(audio(from: from))

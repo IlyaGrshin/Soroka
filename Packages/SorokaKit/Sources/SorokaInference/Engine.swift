@@ -1,8 +1,9 @@
 import SorokaCore
 
-/// Which runtime executes a model: Core ML for the shipped models, `system` for Apple's speech recognizers (bench).
+/// Which runtime executes a model: Core ML, TinyASR's own CPU runtime, or `system` for Apple's speech recognizers (bench).
 public enum BackendKind: String, Sendable, Codable, CaseIterable, Hashable {
     case coreML = "coreml"
+    case tinyASR = "tinyasr"
     case system
 }
 

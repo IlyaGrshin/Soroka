@@ -198,11 +198,11 @@ final class ModelPreparation {
 
 /// What a model asset is, for the user (and its seed estimate).
 enum ModelFamily: Equatable {
-    case russian, english, speakers, endOfTurn, voiceActivity, other
+    case russian, english, compact, speakers, endOfTurn, voiceActivity, other
 
     init(file: String) {
         let f = file.lowercased()
-        self = f.contains("gigaam") ? .russian : f.contains("parakeet") ? .english : f.contains("nemotron") ? .speakers
+        self = f.contains("gigaam") ? .russian : f.contains("parakeet") ? .english : f.hasSuffix(".tzf") ? .compact : f.contains("nemotron") ? .speakers
             : f.contains("smart_turn") ? .endOfTurn : f.contains("silero") ? .voiceActivity : .other
     }
 
@@ -210,6 +210,7 @@ enum ModelFamily: Equatable {
         switch self {
         case .russian: String(localized: "Русский · GigaAM", comment: "Model being prepared: purpose · model name")
         case .english: String(localized: "Английский · Parakeet", comment: "Model being prepared: purpose · model name")
+        case .compact: String(localized: "Маленькая · TinyASR", comment: "Model being prepared: purpose · model name")
         case .speakers: String(localized: "Собеседники · Nemotron", comment: "Model being prepared: purpose · model name")
         case .endOfTurn: String(localized: "Конец фразы · Smart Turn", comment: "Model being prepared: purpose · model name")
         case .voiceActivity: String(localized: "Паузы в речи · Silero", comment: "Model being prepared: purpose · model name")
@@ -219,7 +220,7 @@ enum ModelFamily: Equatable {
 
     var symbol: String {
         switch self {
-        case .russian, .english: "character.bubble"
+        case .russian, .english, .compact: "character.bubble"
         case .speakers: "person.2.wave.2"
         case .endOfTurn: "text.bubble"
         case .voiceActivity: "waveform"
@@ -231,10 +232,11 @@ enum ModelFamily: Equatable {
         switch self {
         case .russian: 0
         case .english: 1
-        case .speakers: 2
-        case .endOfTurn: 3
-        case .voiceActivity: 4
-        case .other: 5
+        case .compact: 2
+        case .speakers: 3
+        case .endOfTurn: 4
+        case .voiceActivity: 5
+        case .other: 6
         }
     }
 
@@ -249,7 +251,7 @@ enum ModelFamily: Equatable {
         case .english: return ane ? 70 : 3
         case .speakers: return ane ? 11 : 1
         case .endOfTurn: return ane ? 1 : 1
-        case .voiceActivity: return 1
+        case .voiceActivity, .compact: return 1
         case .other: return ane ? 60 : 5
         }
     }
