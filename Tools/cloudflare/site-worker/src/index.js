@@ -21,6 +21,8 @@ export default {
     if (url.pathname === "/" || url.pathname === "/en/") return page(request, env);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     if (path === "/android") return android(request, env);
+    // The TestFlight public link. Temporary: it changes if the tester group is recreated, and goes with an App Store release.
+    if (path === "/ios") return Response.redirect("https://testflight.apple.com/join/vNyggeSd", 302);
     if (path !== "/download" && path !== "/download/beta") return env.ASSETS.fetch(request);
 
     const feed = await env.TAIL.get("appcast.xml");

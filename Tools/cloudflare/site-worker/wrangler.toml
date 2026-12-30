@@ -5,6 +5,7 @@
 #   /download        latest stable DMG (from appcast.xml, so every Tools/publish.sh updates it automatically)
 #   /download/beta   latest DMG including the beta channel
 #   /android         latest APK (android/latest.json, Tools/android_release.sh)
+#   /ios             redirect to the TestFlight public link
 # Deploy: npx wrangler@latest deploy   (from this directory)
 name = "soroka-site"
 main = "src/index.js"
@@ -26,4 +27,4 @@ dataset = "soroka_downloads"
 directory = "./public"
 binding = "ASSETS"
 # The pages get the version from the Worker; everything else in public/ is served as is.
-run_worker_first = ["/", "/en/", "/download", "/download/*", "/android", "/android/"]
+run_worker_first = ["/", "/en/", "/download", "/download/*", "/android", "/android/", "/ios", "/ios/"]
