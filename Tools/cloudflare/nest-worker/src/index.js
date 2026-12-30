@@ -8,10 +8,12 @@
 // links; it is not DRM — the key ships inside the app. Integrity is separate (signed manifest + per-pack hashes).
 // Supports GET/HEAD and Range (resumable downloads).
 //
-// Two other routes, where the HMAC also covers the body hash and no IP, headers or bodies are logged:
-// POST /t/v1, opt-in anonymous technical metrics (src/telemetry.js: strict schema, Analytics Engine), and
+// Three other routes, where the HMAC also covers the body hash and no IP, headers or bodies are logged:
+// POST /t/v1, opt-in anonymous technical metrics (src/telemetry.js: strict schema, Analytics Engine),
+// POST /t/android/v1, the same from Android (src/android.js), and
 // POST /support/v1, a support report the user sent (src/support.js: forwarded to Telegram, answers with a code).
 
+import { handleAndroid } from "./android.js";
 import { checkHeaders } from "./headers.js";
 import { handleSupport } from "./support.js";
 import { handleTelemetry } from "./telemetry.js";
@@ -23,6 +25,7 @@ export default {
     const auth = async (message, signature) =>
       timingSafeEqual(await hmacHex(env.NEST_HMAC_KEY, message), signature.toLowerCase());
     if (request.method === "POST" && url.pathname === "/t/v1") return handleTelemetry(request, env, url, auth);
+    if (request.method === "POST" && url.pathname === "/t/android/v1") return handleAndroid(request, env, url, auth);
     if (request.method === "POST" && url.pathname === "/support/v1") return handleSupport(request, env, url, auth);
     if (request.method !== "GET" && request.method !== "HEAD") return notFound();
 

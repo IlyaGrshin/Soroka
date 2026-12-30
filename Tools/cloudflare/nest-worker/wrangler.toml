@@ -19,6 +19,11 @@ bucket_name = "soroka-nest"
 binding = "TELEMETRY"
 dataset = "soroka_telemetry"
 
+# The same from Android (POST /t/android/v1).
+[[analytics_engine_datasets]]
+binding = "TELEMETRY_ANDROID"
+dataset = "soroka_android"
+
 # Support reports, all senders together: 20 a minute, so a leaked key cannot flood the chat.
 [[ratelimits]]
 name = "SUPPORT_LIMIT"

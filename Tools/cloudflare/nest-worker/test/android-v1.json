@@ -1,0 +1,1 @@
+{"schema":1,"period_days":1,"version":"0.1.6","maker":"samsung","android":36,"ram_gb":8,"counts":{"dictation.button":12,"dictation.keyboard":3,"dictation.empty":1,"finish.200":9,"finish.500":5,"error.microphone_lost":1,"crash.anr":1,"exception.java.lang.IllegalStateException@com.grshn.soroka.mobile.FloatingButton.show:182":1}}

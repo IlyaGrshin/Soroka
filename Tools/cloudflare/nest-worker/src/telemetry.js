@@ -58,10 +58,10 @@ const MAX_VALUE = 1e7;
 
 class Invalid extends Error {}
 
-function fail(what) { throw new Invalid(what); }
+export function fail(what) { throw new Invalid(what); }
 function isObject(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
 
-function exactKeys(obj, required, optional = [], where = "") {
+export function exactKeys(obj, required, optional = [], where = "") {
   if (!isObject(obj)) fail(`${where}: object expected`);
   for (const key of Object.keys(obj)) {
     if (!required.includes(key) && !optional.includes(key)) fail(`${where}: unknown field`);
@@ -69,17 +69,17 @@ function exactKeys(obj, required, optional = [], where = "") {
   for (const key of required) if (!(key in obj)) fail(`${where}: missing field`);
 }
 
-function str(v, re, where) {
+export function str(v, re, where) {
   if (typeof v !== "string" || !re.test(v)) fail(`${where}: bad string`);
   return v;
 }
 
-function oneOf(v, list, where) {
+export function oneOf(v, list, where) {
   if (!list.includes(v)) fail(`${where}: not allowed`);
   return v;
 }
 
-function int(v, where, min = 0, max = MAX_VALUE) {
+export function int(v, where, min = 0, max = MAX_VALUE) {
   if (!Number.isInteger(v) || v < min || v > max) fail(`${where}: bad integer`);
   return v;
 }
@@ -89,7 +89,7 @@ function num(v, where) {
   return v;
 }
 
-function map(obj, limit, keyCheck, valueCheck, where) {
+export function map(obj, limit, keyCheck, valueCheck, where) {
   if (!isObject(obj)) fail(`${where}: object expected`);
   const entries = Object.entries(obj);
   if (entries.length > limit) fail(`${where}: too many entries`);
@@ -199,8 +199,10 @@ export function dataPoints(p, reportID) {
   return rows.map((r, i) => ({ indexes: [`${reportID}:${i}`], ...r }));
 }
 
+export const handleTelemetry = (request, env, url, auth) => receive(request, env, url, auth, validate, dataPoints, env.TELEMETRY);
+
 /** The whole route; `auth(message, signature)` is the Worker's HMAC check. Never logs the body or the client. */
-export async function handleTelemetry(request, env, url, auth) {
+export async function receive(request, env, url, auth, validate, dataPoints, dataset) {
   const notFound = () => new Response("Not found", { status: 404 });
   const time = checkHeaders(request);
   if (time === null) return notFound();
@@ -219,11 +221,11 @@ export async function handleTelemetry(request, env, url, auth) {
   } catch {
     return new Response(null, { status: 400 });
   }
-  if (!env.TELEMETRY) return new Response(null, { status: 503 });
+  if (!dataset) return new Response(null, { status: 503 });
   if (env.TELEMETRY_LIMIT && !(await env.TELEMETRY_LIMIT.limit({ key: "telemetry" })).success) {
     return new Response(null, { status: 429 });
   }
   const reportID = crypto.randomUUID();
-  for (const point of dataPoints(report, reportID)) env.TELEMETRY.writeDataPoint(point);
+  for (const point of dataPoints(report, reportID)) dataset.writeDataPoint(point);
   return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
