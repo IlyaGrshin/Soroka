@@ -1,26 +1,108 @@
-# Soroka
+<p align="center"><img src="Tools/cloudflare/site-worker/public/icon-512.png" width="144" height="144" alt=""></p>
 
-English | [Русский](README.ru.md)
+<h1 align="center">Soroka</h1>
 
-Soroka is a dictation app for Mac. Hold a key and speak, and the text appears in whatever app you are typing in, while
-you are still talking. Speech is recognized on the Mac itself, without an account.
+<p align="center"><b>Dictation that stays on your device</b><br>Speak, and your words appear in any app while you are still talking.</p>
 
-**[Download for macOS](https://soroka.ilyagrshn.com/download)** · [Website](https://soroka.ilyagrshn.com/en/)
+<p align="center"><a href="https://soroka.ilyagrshn.com/download"><b>Download for macOS</b></a> &nbsp;·&nbsp; <a href="https://soroka.ilyagrshn.com/en/">Website</a></p>
 
-It is for people who write a lot in Russian or English and don't want to send their voice to a server. Another 73
-languages have a small model.
+<p align="center"><sub>Free. macOS 15 or later, Apple silicon.</sub></p>
 
-## Features
+## Why Soroka?
 
-- Dictation into any text field with a held key: Fn, right ⌥ or right ⌘. Press the key twice to dictate hands-free.
-- Text goes in as you speak, phrase by phrase. Words still being recognized show next to the cursor.
-- Punctuation and capital letters, each of which you can turn off. Filler words are removed.
-- Voice commands such as “new line” and “open quote”.
-- Snippets: say “my email” and Soroka types the address you saved.
-- A vocabulary for names and terms, a built-in one for design and development, and learning from your corrections.
-- Other sound is turned down while you dictate.
+<table>
+<tr>
+<td width="33%" align="center" valign="top">
+
+**Private**
+
+Your voice and your text never leave your device. Speech is recognized right on it.
+
+</td>
+<td width="33%" align="center" valign="top">
+
+**Live**
+
+Text goes in phrase by phrase as you speak. The newest words show next to the cursor.
+
+</td>
+<td width="33%" align="center" valign="top">
+
+**Everywhere**
+
+Mail, chats, documents, code: Soroka types wherever you can.
+
+</td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top">
+
+**Accurate**
+
+96 of 100 words are right in clear Russian and English speech. [How we measured](#languages)
+
+</td>
+<td width="33%" align="center" valign="top">
+
+**Multilingual**
+
+75 languages, from Arabic to Vietnamese. Download only the ones you speak.
+
+</td>
+<td width="33%" align="center" valign="top">
+
+**Offline**
+
+Download a language once, then dictate without internet.
+
+</td>
+</tr>
+<tr>
+<td width="33%" align="center" valign="top">
+
+**Tidy**
+
+Punctuation and capital letters are added, filler words are removed.
+
+</td>
+<td width="33%" align="center" valign="top">
+
+**Personal**
+
+Soroka knows your names and terms, and learns from your corrections.
+
+</td>
+<td width="33%" align="center" valign="top">
+
+**Open**
+
+No account and no subscription. The code is open under Apache 2.0.
+
+</td>
+</tr>
+</table>
+
+## How it works
+
+1. **Hold** Fn, right ⌥ or right ⌘. Press the key twice to dictate hands-free.
+2. **Speak.** Other sound is turned down while you dictate.
+3. **Release.** The text is already in place.
+
+Say “new line” or “open quote” to format as you go. Say “my email”, and a snippet types the address you saved.
 
 ## Languages
+
+| | Model | Wrong words | On disk |
+|---|---|---:|---:|
+| **Russian** | GigaAM v3 | 4.44% | 178.3 MB |
+| **English** | Parakeet Unified EN | 4.13% | 561.3 MB |
+| **73 more languages** | TinyASR | 5–32% | 37–52 MB per file |
+
+Russian and English also have a small model, 40.5 MB for both. You choose the dictation language in Settings: Soroka does not
+detect it while you speak. The interface is in Russian and English.
+
+<details>
+<summary><b>Accuracy by language and how it was measured</b></summary>
 
 | Language | Model | Word error rate | Installed size |
 |---|---|---:|---:|
@@ -41,20 +123,23 @@ better. It was measured on the test part of FLEURS, clear read speech: 775 phras
 Expect more errors with a distant microphone, above all from the small models. All measurements, with their conditions,
 are in [METRICS.md](METRICS.md) (in Russian).
 
-The 67 other languages come with 0.2.16. Of the 60 we could measure, those written with spaces between words range from 5% of
+Of the 67 other languages we could measure 60. Those written with spaces between words range from 5% of
 wrong words (Arabic, Slovak, Indonesian) to 32% (Sorani Kurdish). The app marks the weakest ones “Makes more mistakes”. There
 were no recordings to measure Albanian, Bashkir, Kurmanji Kurdish, Norwegian Nynorsk, Sinhala, Tatar and Turkmen.
 
-You choose the dictation language in Settings. Dictation does not detect it while you speak. The interface is in Russian
-and English.
+</details>
 
 ## Privacy
 
-Recognition runs on the Mac. Your audio, the recognized text and your keystrokes are never sent anywhere, and dictation
-audio is not saved to disk. Soroka reads the text around the cursor to continue your sentence correctly and, if learning
-from corrections is on, to see which words you fixed. This stays on the Mac too.
+**Your audio, your text and your keystrokes are never sent anywhere.** Dictation audio is not saved to disk. Soroka reads
+the text around the cursor to continue your sentence correctly and, if learning from corrections is on, to see which words
+you fixed. This stays on your device too.
 
-The app connects to the internet for these things only:
+Soroka goes online to download models, check for updates and send technical metrics: delays, counters and error codes. “Send” is
+selected in advance during setup. You can decline there or later in Settings.
+
+<details>
+<summary><b>Everything Soroka sends, and when</b></summary>
 
 | What | When | What is sent |
 |---|---|---|
@@ -69,6 +154,8 @@ As with any web request, the server sees your IP address. The code for the
 Debug builds have developer tools that can save dictations to the Mac's disk for benchmarks. They are off by default and
 missing from the released app.
 
+</details>
+
 ## Requirements
 
 - macOS 15 or later
@@ -79,7 +166,13 @@ macOS asks for access to the microphone and for Accessibility, which Soroka uses
 Accessibility is called System & App Protection Override. The Fn key also needs Input Monitoring. After the first
 download, macOS prepares the large models for the Neural Engine. Dictation runs on the CPU until that is done.
 
-## Build from source
+## For developers
+
+Soroka is a native Swift app. The large models run on the Neural Engine through Core ML, the small ones on the CPU. All
+measurements are in [METRICS.md](METRICS.md) (in Russian).
+
+<details>
+<summary><b>Build from source</b></summary>
 
 You need Xcode 27, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and, optionally, SwiftLint. Checked with Xcode 27.3.
 
@@ -114,7 +207,10 @@ The tests need no models:
 cd Packages/SorokaKit && swift test
 ```
 
-## Repository
+</details>
+
+<details>
+<summary><b>What is where</b></summary>
 
 | Folder | Contents |
 |---|---|
@@ -127,6 +223,8 @@ cd Packages/SorokaKit && swift test
 
 The modules, project rules, known macOS traps and the backlog are in [CLAUDE.md](CLAUDE.md), written for a coding agent but
 readable by people. Signing and release steps are in [Tools/RELEASE.md](Tools/RELEASE.md) (in Russian).
+
+</details>
 
 ## Credits
 
