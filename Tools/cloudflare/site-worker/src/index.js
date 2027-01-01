@@ -6,6 +6,8 @@
 // Notes for releases the feed no longer lists or lists without notes in a language (changelog).
 import archive from "./changelog-archive.json";
 
+const TESTFLIGHT = "https://testflight.apple.com/join/vNyggeSd";
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -20,9 +22,10 @@ export default {
     }
     if (url.pathname === "/" || url.pathname === "/en/") return page(request, env);
     const path = url.pathname.replace(/\/+$/, "") || "/";
+    if (previews[path] && PREVIEW_BOTS.test(request.headers.get("User-Agent") ?? "") && !url.searchParams.has("get")) return preview(path);
     if (path === "/android") return android(request, env);
     // The TestFlight public link. Temporary: it changes if the tester group is recreated, and goes with an App Store release.
-    if (path === "/ios") return Response.redirect("https://testflight.apple.com/join/vNyggeSd", 302);
+    if (path === "/ios") return Response.redirect(TESTFLIGHT, 302);
     if (path !== "/download" && path !== "/download/beta") return env.ASSETS.fetch(request);
 
     const feed = await env.TAIL.get("appcast.xml");
@@ -34,6 +37,68 @@ export default {
     return file(request, env, key, "application/x-apple-diskimage", latest.shortVersion, path === "/download/beta" ? "beta" : "stable");
   },
 };
+
+// What messengers and social networks show for a link that leads straight to TestFlight or to a file. In
+// English for everyone: link-preview bots don't say what the reader's language is.
+const previews = {
+  "/ios": {
+    title: "Soroka: offline dictation for iPhone",
+    description: "A dictation keyboard: tap the microphone and speak, and the text appears in any app. "
+      + "Speech is recognized on your iPhone, with no account and no internet. Beta on TestFlight.",
+    image: "og-ios.jpg",
+    alt: "The Soroka icon in a night sky with the words “Offline dictation for iPhone”",
+    target: TESTFLIGHT,
+    action: "Open in TestFlight",
+  },
+  "/android": {
+    title: "Soroka: offline dictation for Android",
+    description: "A dictation keyboard: tap the microphone and speak, and the text appears in any app. "
+      + "Speech is recognized on your phone, with no account and no internet. Free.",
+    image: "og-android.jpg",
+    alt: "The Soroka icon in a night sky with the words “Offline dictation for Android”",
+    // Past this page, also for a browser that looks like a bot (CUBOT phones).
+    target: "/android?get",
+    action: "Download APK",
+  },
+};
+
+function preview(path) {
+  const { title, description, image, alt, target, action } = previews[path];
+  const site = "https://soroka.ilyagrshn.com";
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="description" content="${description}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Soroka">
+<meta property="og:url" content="${site}${path}">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:image" content="${site}/${image}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${alt}">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script>location.replace("${target}")</script>
+</head>
+<body><a href="${target}">${action}</a></body>
+</html>`;
+  return new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex",
+      Vary: "User-Agent",
+    },
+  });
+}
 
 // The APK that Tools/android_release.sh published last, named by android/latest.json; the app looks for updates there too.
 async function android(request, env) {

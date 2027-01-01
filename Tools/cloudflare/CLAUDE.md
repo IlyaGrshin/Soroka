@@ -3,5 +3,5 @@
 - Workers: `Tools/cloudflare/nest-worker` (soroka-nest: HMAC + custom UA, models; POST /t/v1 opt-in technical metrics →
   Analytics Engine; POST /t/android/v1 the same from Android → dataset `soroka_android`; POST /support/v1 support reports the user sends → Telegram as files; `node --test test/*.test.mjs`) and `Tools/cloudflare/site-worker` (soroka.ilyagrshn.com: the
   static landing in `public/`, `/` Russian and `/en/` English, the onboarding's sky shader and dictation ported to
-  WebGL2/JS in `sky.js`/`dictation.js`, version and «Что нового» (the stable releases' `Soroka-<ver>{,.en}.md` notes) injected from the appcast; `/download`: latest DMG by appcast, `/android`: latest APK by `android/latest.json`, `/ios`: redirect to the TestFlight public link).
+  WebGL2/JS in `sky.js`/`dictation.js`, version and «Что нового» (the stable releases' `Soroka-<ver>{,.en}.md` notes) injected from the appcast; `/download`: latest DMG by appcast, `/android`: latest APK by `android/latest.json`, `/ios`: redirect to the TestFlight public link; link-preview bots get a page with Open Graph tags at both, `previews`).
   Deploy with `npx wrangler@latest deploy` from the directory.
