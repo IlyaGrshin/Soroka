@@ -14,7 +14,7 @@ public struct PackSpec: Sendable, Codable, Hashable, Identifiable {
     public var details: [String: String]?
     /// Language codes served by the pack ("ru", "en"); empty = language-independent.
     public var languages: [String]
-    /// Installed with any selection (VAD, end of turn, speakers).
+    /// Installed with any selection (VAD, end of turn).
     public var required: Bool
     /// Oldest app that can run these files (the `coreml` variant's `minAppVersion`).
     public var minAppVersion: String

@@ -1,7 +1,0 @@
-.cache/
-.venv/
-out/**/*.aimodel
-*.wav
-*.rttm
-!out/**/*.rttm
-__pycache__/

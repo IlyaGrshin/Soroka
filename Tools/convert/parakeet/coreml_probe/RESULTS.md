@@ -3,7 +3,7 @@
 Question: can the shipped Parakeet assets (`parakeet_unified_en_ane_pal6.aimodel`: offline buckets 5/15/30 s + the
 560 ms streaming window over one 6-bit weight set, 561 MB; `parakeet_unified_en_step_fp16.aimodel`: decoder + joint,
 16 MB, CPU; RESULTS_split.md «v3») run through Core ML (macOS 15 opset) on the ANE with the same size, speed and WER?
-Earlier probes: `../../gigaam/coreml_probe/RESULTS.md` (GigaAM, same recipe), `../../nemotron_diar/coreml_probe/`.
+Earlier probes: `../../gigaam/coreml_probe/RESULTS.md` (GigaAM, same recipe), `../../nemotron_diar/coreml_probe/` (removed, last in tag `v0.2.15`).
 
 ```sh
 uv run export.py enc --fns encoder_stream_560ms encoder_30s --layers 1 --variants fp16 pal6   # 1-layer probes (ANE 0.5–1.3 s)
