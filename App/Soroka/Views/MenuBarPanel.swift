@@ -1,13 +1,11 @@
-#if DEBUG
 import AppKit
 import SwiftUI
 
-// Prototype, Soroka Dev only (`defaults write com.grshn.soroka.dev animatedMenu -bool YES`, then relaunch): the magpie
-// flies out of the menu bar into the menu's header while the glass card grows under it, as the dot does in ChatGPT.
-// `MenuBarExtra` draws its window and icon separately and can't do this, so here the status item and the panel are ours.
+// The menu on macOS 26 and newer: the magpie flies out of the menu bar into the menu's header while the glass card grows
+// under it, as the dot does in ChatGPT. `MenuBarExtra` draws its window and icon separately and can't do this, so here the
+// status item and the panel are ours. macOS 15 has no Liquid Glass and keeps `MenuBarExtra`.
 //
 // One transparent panel covers the icon's slot and the card: the magpie never changes windows on its way.
-// On a second display the icon's copy stays empty while the menu is open.
 
 /// Everything the panel draws. Coordinates are the panel's own, y down.
 @MainActor @Observable final class MenuBarPanelState {
@@ -25,7 +23,9 @@ import SwiftUI
 
 /// Owns the status item and the panel, opens and closes the menu.
 @MainActor final class MenuBarPanelController: NSObject, NSWindowDelegate {
-    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: SettingsKey.animatedMenu) }
+    static var isSupported: Bool {
+        if #available(macOS 26, *) { true } else { false }
+    }
 
     // Critically damped, fitted to a 60 fps recording of ChatGPT's menu.
     private static let openSpring = Animation.spring(duration: 0.39, bounce: 0)
@@ -35,7 +35,7 @@ import SwiftUI
 
     private static let gap: CGFloat = 5          // menu bar → card
     private static let margin: CGFloat = 60      // room for the glass shadow
-    private static let panelHeight: CGFloat = 640
+    private static let maxPanelHeight: CGFloat = 900
 
     private let model: AppModel
     private let state = MenuBarPanelState()
@@ -43,6 +43,10 @@ import SwiftUI
     private let panel = MenuPanelWindow(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                         backing: .buffered, defer: false)
     private var isOpen = false
+    /// The opening has finished: the button can show «⌃» too, for the icon's copies on other displays.
+    private var settled = false
+    private var iconHidden: Bool?
+    private var removal: NSKeyValueObservation?
     private var openedAt = ContinuousClock.now
     private var monitors: [Any] = []
     private var ticker: Task<Void, Never>?
@@ -65,17 +69,36 @@ import SwiftUI
             button.action = #selector(toggle)
             button.sendAction(on: [.leftMouseDown, .rightMouseDown])
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(applyVisibility),
-                                               name: UserDefaults.didChangeNotification, object: nil)
+        // Posted on whichever thread wrote the setting, hence the queue.
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyVisibility() }
+        }
         applyVisibility()
+        item.behavior = .removalAllowed
+        removal = item.observe(\.isVisible) { [weak self] _, _ in
+            Task { @MainActor in self?.storeVisibility() }
+        }
         trackPhase()
         // Building the card takes longer than a frame, so it waits ready in the hidden panel (and doesn't redraw there).
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in prepareContent() }
     }
 
-    @objc private func applyVisibility() {
-        let visible = !UserDefaults.standard.bool(forKey: SettingsKey.hideMenuBarIcon)
-        if item.isVisible != visible { item.isVisible = visible }
+    private func applyVisibility() {
+        let hidden = UserDefaults.standard.bool(forKey: SettingsKey.hideMenuBarIcon)
+        // Compared with the last setting, not with the item: AppKit stores the item's visibility in the defaults while it
+        // changes, so this runs in the middle of a removal and must not undo it.
+        guard hidden != iconHidden else { return }
+        iconHidden = hidden
+        if hidden { close() }
+        item.isVisible = !hidden
+    }
+
+    /// The user ⌘-dragged the icon out of the menu bar: the same as «Скрывать значок в строке меню».
+    private func storeVisibility() {
+        let hidden = !item.isVisible
+        guard hidden != iconHidden else { return }
+        iconHidden = hidden
+        UserDefaults.standard.set(hidden, forKey: SettingsKey.hideMenuBarIcon)
     }
 
     // MARK: Icon
@@ -111,21 +134,38 @@ import SwiftUI
             NSImage(named: "MenuBarMagpie")
         }
         image?.isTemplate = true
-        // While the panel shows, it draws the icon; the button only keeps the width.
-        item.button?.image = panel.isVisible ? NSImage(size: image?.size ?? .init(width: 18, height: 18)) : image
+        item.button?.image = panel.isVisible ? placeholder(size: image?.size ?? .init(width: 18, height: 18)) : image
+    }
+
+    /// While the panel shows, it draws the icon and the button only keeps the width. Once open, the button has the same
+    /// «⌃» under the panel's: the other displays repeat the button, not the panel.
+    private func placeholder(size: CGSize) -> NSImage {
+        let chevron = settled ? NSImage(systemSymbolName: "chevron.up", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold)) : nil
+        let image = NSImage(size: size, flipped: false) { bounds in
+            if let chevron {
+                chevron.draw(in: CGRect(x: bounds.midX - chevron.size.width / 2, y: bounds.midY - chevron.size.height / 2,
+                                        width: chevron.size.width, height: chevron.size.height))
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     // MARK: Open and close
 
     @objc private func toggle() {
+        // ⌘ on the icon moves it along the menu bar or out of it.
+        if NSApp.currentEvent?.type == .leftMouseDown, NSEvent.modifierFlags.contains(.command) { return }
         if isOpen { close() } else { open() }
     }
 
     private func open() {
-        guard let button = item.button, let bar = button.window, let screen = bar.screen else { return }
+        guard let button = item.button, let (slot, screen) = iconSlot() else { return }
         isOpen = true
         if !panel.isVisible {
-            place(button: button, slot: bar.frame, screen: screen)
+            place(button: button, slot: slot, screen: screen)
             state.opening = true
             openedAt = .now
             prepareContent()
@@ -141,6 +181,20 @@ import SwiftUI
         }
     }
 
+    /// Where the icon is, on the display it was clicked on. The button's own window is on one display only; the others show
+    /// copies at the same distance from the right edge.
+    private func iconSlot() -> (CGRect, NSScreen)? {
+        guard let bar = item.button?.window, let home = bar.screen ?? NSScreen.main else { return nil }
+        let pointer = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }), screen != home,
+              pointer.y >= screen.visibleFrame.maxY else { return (bar.frame, home) }
+        let height = max(screen.frame.maxY - screen.visibleFrame.maxY, 24)
+        var slot = CGRect(x: screen.frame.maxX - (home.frame.maxX - bar.frame.minX), y: screen.frame.maxY - height,
+                          width: bar.frame.width, height: height)
+        if !(slot.minX...slot.maxX).contains(pointer.x) { slot.origin.x = pointer.x - slot.width / 2 }
+        return (slot, screen)
+    }
+
     private func prepareContent() {
         guard !(panel.contentView is NSHostingView<MenuBarPanelContent>) else { return }
         let host = NSHostingView(rootView: MenuBarPanelContent(state: state, model: model))
@@ -154,6 +208,8 @@ import SwiftUI
         isOpen = false
         // Turned back halfway: the title isn't there yet and must not flash.
         if openedAt.duration(to: .now) > .milliseconds(450) { state.opening = false }
+        settled = false
+        trackPhase()
         move(to: 0, Self.closeSpring)
     }
 
@@ -163,18 +219,24 @@ import SwiftUI
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             state.progress = target
             state.lift = target
-            if target == 0 { retire() }
+            if target == 0 { retire() } else { settle() }
             return
         }
         withAnimation(spring) { state.progress = target }
         withAnimation(spring.delay(Self.liftDelay)) { state.lift = target }
-        guard target == 0 else { return }
         // The icon is within a fraction of a point of its slot by then. SwiftUI's own completion waits for the spring's
         // last tail, about a second in which the invisible panel would still hold the keyboard.
         retirement = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.closeTime))
-            if !Task.isCancelled { self?.retire() }
+            guard !Task.isCancelled else { return }
+            if target == 0 { self?.retire() } else { self?.settle() }
         }
+    }
+
+    private func settle() {
+        guard NSScreen.screens.count > 1 else { return }
+        settled = true
+        trackPhase()
     }
 
     private func retire() {
@@ -189,11 +251,13 @@ import SwiftUI
         let width = MenuBarView.width + 2 * Self.margin
         let edges = (screen.visibleFrame.minX + 8)...(screen.visibleFrame.maxX - 8 - MenuBarView.width)
         let cardX = min(max(slot.midX - MenuBarView.width / 2, edges.lowerBound), edges.upperBound).rounded()
-        let frame = CGRect(x: cardX - Self.margin, y: screen.frame.maxY - Self.panelHeight, width: width, height: Self.panelHeight)
+        let height = min(screen.frame.height, Self.maxPanelHeight)
+        let frame = CGRect(x: cardX - Self.margin, y: screen.frame.maxY - height, width: width, height: height)
         panel.setFrame(frame, display: false)
         state.slot = CGRect(x: slot.minX - frame.minX, y: frame.maxY - slot.maxY, width: slot.width, height: slot.height)
         // The height stays: the card reports it only when it changes, and clicks are checked against it.
-        state.card = CGRect(x: Self.margin, y: screen.frame.maxY - screen.visibleFrame.maxY + Self.gap,
+        // A menu bar that hides itself is not in `visibleFrame`, the slot is.
+        state.card = CGRect(x: Self.margin, y: screen.frame.maxY - min(screen.visibleFrame.maxY, slot.minY) + Self.gap,
                             width: MenuBarView.width, height: state.card.height)
         let dark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         state.barTint = dark ? .white : .black
@@ -350,4 +414,3 @@ private func ramp(_ value: Double, _ from: Double, _ to: Double) -> Double {
     let t = min(1, max(0, (value - from) / (to - from)))
     return t * t * (3 - 2 * t)
 }
-#endif

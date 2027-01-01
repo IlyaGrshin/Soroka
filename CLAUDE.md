@@ -126,6 +126,10 @@ What was decided and why, where the code alone doesn't say. Change one only with
   (WER 12 on FLEURS-ru, no punctuation; re-measure when Apple ships a new `siri.asr.assistant.ru_RU` asset). Apple
   Foundation Models have no Russian (macOS 27.0).
 - No noise suppression before recognition: it raises the error rate.
+- The menu is our own status item and panel on macOS 26+ (`MenuBarPanel`: the magpie flies out of the menu bar, fitted to
+  ChatGPT's menu), `MenuBarExtra` on 15 (no Liquid Glass, no Mac to test on). Our item is created before SwiftUI's, so it keeps
+  the name «Item-0» and the place the user gave the icon. Its visibility follows changes of `hideMenuBarIcon`, never every
+  defaults change: AppKit writes defaults while the icon is being removed, and answering that loops until the stack ends.
 - Settings stay one short page; everything else goes to `DeveloperSettingsView` (Dev only). Fillers are always removed.
 
 **Text insertion**

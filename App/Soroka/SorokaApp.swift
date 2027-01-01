@@ -6,15 +6,16 @@ import SwiftUI
 /// Becoming a regular app *before* launch finishes lets the system activate it normally.
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     static var needsOnboardingAtLaunch = false
-    #if DEBUG
-    /// Set when the menu prototype replaces `MenuBarExtra` (`MenuBarPanelController.isEnabled`).
+    /// Set when our own menu replaces `MenuBarExtra` (`MenuBarPanelController.isSupported`).
     static var menuPanelModel: AppModel?
     private var menuPanel: MenuBarPanelController?
-    #endif
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         Self.quitOtherInstances()
         if Self.needsOnboardingAtLaunch { NSApp.setActivationPolicy(.regular) }
+        // Before SwiftUI makes its own (hidden) status item: the first one is «Item-0», under which the system remembers
+        // where the user put the icon.
+        menuPanel = Self.menuPanelModel.map(MenuBarPanelController.init)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -25,7 +26,6 @@ import SwiftUI
         Telemetry.shared.offerIfNeeded(onboardingShown: Self.needsOnboardingAtLaunch)
         LaunchAtLogin.shared.start() // on by default once onboarding is completed (Release only)
         #if DEBUG
-        menuPanel = Self.menuPanelModel.map(MenuBarPanelController.init)
         // `open -a "Soroka Dev" --args -debugOpenSettings 1` opens Settings at launch (argument domain, nothing stored).
         if UserDefaults.standard.bool(forKey: SettingsKey.debugOpenSettings) {
             Task { @MainActor in
@@ -99,9 +99,7 @@ struct SorokaApp: App {
         let model = AppModel()
         PackUpdater.shared.start(model: model) // background updates of installed model packs
         _model = State(initialValue: model)
-        #if DEBUG
-        if MenuBarPanelController.isEnabled { AppDelegate.menuPanelModel = model }
-        #endif
+        if MenuBarPanelController.isSupported { AppDelegate.menuPanelModel = model }
         model.refreshPermissions()
         var onboarding = !UserDefaults.standard.bool(forKey: SettingsKey.onboardingCompleted) || model.setupMissing
         #if DEBUG
@@ -112,11 +110,9 @@ struct SorokaApp: App {
         AppDelegate.needsOnboardingAtLaunch = showOnboarding
     }
 
-    /// Also written when the user ⌘-drags the icon out of the menu bar.
+    /// The menu on macOS 15. Also written when the user ⌘-drags the icon out of the menu bar.
     private var menuBarExtraInserted: Binding<Bool> {
-        #if DEBUG
-        if MenuBarPanelController.isEnabled { return .constant(false) }
-        #endif
+        if MenuBarPanelController.isSupported { return .constant(false) }
         return Binding(get: { !hideMenuBarIcon }, set: { hideMenuBarIcon = !$0 })
     }
 

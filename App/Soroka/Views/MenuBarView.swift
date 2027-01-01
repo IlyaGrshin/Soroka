@@ -49,7 +49,7 @@ struct MenuBarView: View {
                 }
                 .buttonBorderShape(reveal == nil ? .automatic : .circle)
             }
-            // The menu window is glass already: only the primary action gets a glass button (the prototype: all of them).
+            // The menu window is glass already: only the primary action gets a glass button (`MenuBarPanel`: all of them).
             .menuButtonStyle(glass: reveal != nil)
             .controlSize(.large)
         }
@@ -127,7 +127,7 @@ private extension View {
 }
 
 extension EnvironmentValues {
-    /// Set by `MenuBarPanel` (prototype): it draws the header's symbol itself, this is the opacity of the text under it.
+    /// Set by `MenuBarPanel` (macOS 26+): it draws the header's symbol itself, this is the opacity of the text under it.
     @Entry var menuHeaderReveal: Double?
 }
 
