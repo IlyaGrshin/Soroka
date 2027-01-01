@@ -4,9 +4,12 @@ import SwiftUI
 /// Menu bar window: what is needed right now (dictation status, the last dictation) and navigation; settings are in
 /// Settings.
 struct MenuBarView: View {
+    static let width: CGFloat = 330
+
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.menuHeaderReveal) private var reveal
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -25,30 +28,33 @@ struct MenuBarView: View {
                     Label("Настройки", systemImage: "gearshape").frame(maxWidth: .infinity)
                 }
                 .keyboardShortcut(",")
-                #if DEBUG
-                if DevTools.shared.enabled {
-                    // Dev-only: not localized.
-                    Button("Инструменты разработчика" as String, systemImage: "hammer") { open("devtools") }
+                Group {
+                    #if DEBUG
+                    if DevTools.shared.enabled {
+                        // Dev-only: not localized.
+                        Button("Инструменты разработчика" as String, systemImage: "hammer") { open("devtools") }
+                            .labelStyle(.iconOnly)
+                            .help(Text(verbatim: "Инструменты разработчика"))
+                    }
+                    #endif
+                    if Updates.shared.isAvailable {
+                        Button("Проверить обновления…", systemImage: "arrow.down.circle") { Updates.shared.checkForUpdates() }
+                            .labelStyle(.iconOnly)
+                            .help("Проверить обновления…")
+                    }
+                    Button("Выйти", systemImage: "power") { NSApplication.shared.terminate(nil) }
                         .labelStyle(.iconOnly)
-                        .help(Text(verbatim: "Инструменты разработчика"))
+                        .keyboardShortcut("q")
+                        .help("Выйти из \(AppInfo.name)")
                 }
-                #endif
-                if Updates.shared.isAvailable {
-                    Button("Проверить обновления…", systemImage: "arrow.down.circle") { Updates.shared.checkForUpdates() }
-                        .labelStyle(.iconOnly)
-                        .help("Проверить обновления…")
-                }
-                Button("Выйти", systemImage: "power") { NSApplication.shared.terminate(nil) }
-                    .labelStyle(.iconOnly)
-                    .keyboardShortcut("q")
-                    .help("Выйти из \(AppInfo.name)")
+                .buttonBorderShape(reveal == nil ? .automatic : .circle)
             }
-            // The menu window is glass already: only the primary action gets a glass button.
-            .buttonStyle(.bordered)
+            // The menu window is glass already: only the primary action gets a glass button (the prototype: all of them).
+            .menuButtonStyle(glass: reveal != nil)
             .controlSize(.large)
         }
         .padding(16)
-        .frame(width: 330)
+        .frame(width: Self.width)
     }
 
     private func open(_ id: String) {
@@ -60,8 +66,13 @@ struct MenuBarView: View {
 /// App status, centered and large: it is how the app is used («Удерживайте Fn и говорите»). An animated symbol in a
 /// tinted circle, the phase as the headline, the app's name under it.
 struct StatusHeader: View {
+    static let glyphSize: CGFloat = 56
+    /// The symbol's centre from the top of the menu: the menu's padding, the header's, half of the circle.
+    static let glyphCenterY: CGFloat = 16 + 6 + glyphSize / 2
+
     let phase: AppModel.Phase
     @ReduceMotion private var reduceMotion
+    @Environment(\.menuHeaderReveal) private var reveal
 
     var body: some View {
         VStack(spacing: 8) {
@@ -73,8 +84,10 @@ struct StatusHeader: View {
                               isActive: phase == .listening && !reduceMotion)
                 .symbolEffect(.pulse, options: .repeating, isActive: (phase == .processing || phase == .starting) && !reduceMotion)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 56, height: 56)
+                .frame(width: Self.glyphSize, height: Self.glyphSize)
                 .background(phase.tint.opacity(0.15), in: .circle)
+                .opacity(reveal == nil ? 1 : 0)
+                .background { if reveal != nil { Color.clear.glassCard(in: .circle) } }
                 .accessibilityHidden(true) // the title below says the same
             Text(phase.title)
                 .font(.title3.weight(.semibold))
@@ -82,6 +95,7 @@ struct StatusHeader: View {
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
+                .opacity(reveal ?? 1)
             if case .failed(let message) = phase {
                 ErrorDetailsButton(details: message)
             }
@@ -97,12 +111,24 @@ struct StatusHeader: View {
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
+            .opacity(reveal ?? 1)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .smooth, value: phase)
         .accessibilityElement(children: .contain)
     }
+}
+
+private extension View {
+    @ViewBuilder func menuButtonStyle(glass: Bool) -> some View {
+        if glass { glassButtonStyle() } else { buttonStyle(.bordered) }
+    }
+}
+
+extension EnvironmentValues {
+    /// Set by `MenuBarPanel` (prototype): it draws the header's symbol itself, this is the opacity of the text under it.
+    @Entry var menuHeaderReveal: Double?
 }
 
 /// «Подробнее» next to a short error phrase: a popover with the full, selectable error text and a copy button.
@@ -249,11 +275,15 @@ struct MenuBarIcon: View {
 
     /// Listening: the waveform bars fill up and back; recognizing: the dots fill one by one.
     private var value: Double? {
-        if reduceMotion { return nil }
-        return switch phase {
-        case .listening: [0.25, 0.5, 0.75, 1, 0.75, 0.5][tick % 6]
-        case .processing: [0.34, 0.67, 1][tick % 3]
-        default: nil
+        let steps = Self.steps(for: phase)
+        return reduceMotion || steps.isEmpty ? nil : steps[tick % steps.count]
+    }
+
+    static func steps(for phase: AppModel.Phase) -> [Double] {
+        switch phase {
+        case .listening: [0.25, 0.5, 0.75, 1, 0.75, 0.5]
+        case .processing: [0.34, 0.67, 1]
+        default: []
         }
     }
 

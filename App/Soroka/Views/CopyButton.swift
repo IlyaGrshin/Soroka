@@ -14,14 +14,23 @@ struct CopyButton: View {
     let title: LocalizedStringKey
     @Binding var copied: Bool
     let copy: () -> Void
+    @Environment(\.menuHeaderReveal) private var menuReveal
 
     var body: some View {
+        if menuReveal == nil {
+            button.buttonStyle(.borderless)
+        } else {
+            // `MenuBarPanel` scales the card from a point; AppKit draws the borderless style and misplaces it there.
+            button.buttonStyle(.plain).foregroundStyle(.secondary)
+        }
+    }
+
+    private var button: some View {
         Button(title, systemImage: copied ? "checkmark" : "doc.on.doc") {
             copy()
             copied = true
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
         .contentTransition(.symbolEffect(.replace))
         .help(copied ? Text("Скопировано") : Text(title))
         .task(id: copied) {

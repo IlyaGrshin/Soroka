@@ -68,6 +68,8 @@ enum SettingsKey {
     static let overlayDemoInsert = "overlayDemoInsert"
     /// `-debugOpenOverlayDemo 1`: the overlay demo window opens at launch.
     static let debugOpenOverlayDemo = "debugOpenOverlayDemo"
+    /// Prototype: the menu flies out of the menu bar icon (`MenuBarPanelController`) instead of `MenuBarExtra`'s window.
+    static let animatedMenu = "animatedMenu"
     #endif
 
     /// The registered defaults (`registerDefaults`). `@AppStorage` initial values use the same constants, so each

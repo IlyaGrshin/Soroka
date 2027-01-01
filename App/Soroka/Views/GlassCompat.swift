@@ -13,4 +13,14 @@ extension View {
             if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
         }
     }
+
+    /// A Liquid Glass surface behind the view on macOS 26+, a material on macOS 15.
+    @ViewBuilder
+    func glassCard(in shape: some Shape) -> some View {
+        if #available(macOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape)
+        }
+    }
 }
