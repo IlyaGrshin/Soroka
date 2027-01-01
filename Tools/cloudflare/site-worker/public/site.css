@@ -111,11 +111,11 @@ main:has(+ .changelog:not([hidden])) { min-height: calc(100svh - 9rem); }
   /* Its arrival (.reveal) scales from the top, the part in view, not from the middle below the fold. */
   transform-origin: 50% 0;
 }
-.changelog h2 { margin: 0 0 2rem; font-size: 1.375rem; font-weight: 600; line-height: 1.3; color: var(--ink); }
+.changelog h2 { margin: 0 0 1.75rem; font-size: 1.25rem; font-weight: 600; line-height: 1.3; color: var(--ink); }
 .changelog article + article { margin-top: 2.25rem; }
-.changelog h3 { display: inline; margin: 0; font-size: 1.0625rem; font-weight: 600; color: var(--primary); }
-.changelog time { margin-left: 0.625rem; font-size: 0.875rem; color: rgba(255, 255, 255, 0.5); mix-blend-mode: plus-lighter; }
-.changelog ul, .changelog p { margin: 0.75rem 0 0; color: rgba(255, 255, 255, 0.78); font-size: 1rem; }
+.changelog h3 { display: inline; margin: 0; font-size: 1rem; font-weight: 600; color: var(--primary); }
+.changelog time { margin-left: 0.625rem; font-size: 0.8125rem; color: rgba(255, 255, 255, 0.5); mix-blend-mode: plus-lighter; }
+.changelog ul, .changelog p { margin: 0.75rem 0 0; color: rgba(255, 255, 255, 0.78); font-size: 0.9375rem; }
 .changelog ul { padding-left: 1.125rem; }
 .changelog li + li { margin-top: 0.5rem; }
 .changelog li a, .changelog p a { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
