@@ -147,6 +147,7 @@ selected in advance during setup. You can decline there or later in Settings.
 | App updates ([Sparkle](https://sparkle-project.org)) | once a day; can be turned off | a normal web request, without a system profile |
 | Technical metrics | once a day, unless you decline: “Send” is selected in advance during setup, and Settings can change it later | delays, counters and error codes, the Mac model, chip and memory, macOS and Soroka versions, interface language, installed packs. No text, audio, app names or persistent identifier |
 | Technical metrics, Android | once a day, only after you tap “Send”; Settings can change it later | counters of dictations, errors and crashes with their place in Soroka's code, the phone's maker and memory, Android and Soroka versions. No text, audio, app names, languages, phone model or identifier |
+| Technical metrics, iPhone | once a day, only after you tap “Send”; Settings can change it later | counters of dictations, errors and crashes with their place in Soroka's code, how long the microphone takes to start, the iPhone's model, iOS and Soroka versions. Only the app sends them, the keyboard has no network code. No text, audio, app names, languages or identifier |
 | Support report | only when you send it from Settings | your note, Soroka's log since its last launch, speed measurements, permissions, settings and model state. No dictated text or audio. It reaches the developer as a file in Telegram |
 
 As with any web request, the server sees your IP address. The code for the

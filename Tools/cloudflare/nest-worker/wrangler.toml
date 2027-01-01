@@ -24,6 +24,11 @@ dataset = "soroka_telemetry"
 binding = "TELEMETRY_ANDROID"
 dataset = "soroka_android"
 
+# The same from the iPhone (POST /t/ios/v1).
+[[analytics_engine_datasets]]
+binding = "TELEMETRY_IOS"
+dataset = "soroka_ios"
+
 # Support reports, all senders together: 20 a minute, so a leaked key cannot flood the chat.
 [[ratelimits]]
 name = "SUPPORT_LIMIT"
