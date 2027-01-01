@@ -4,6 +4,15 @@
 // without running this; the misheard first guess for the app's name is the stage's data-revision.
 import { start } from "/dictation.js";
 
+// A phone can't use the Mac download: its own app takes that place, and the greeting speaks of the phone. Done before the
+// greeting is read below, so nothing changes in front of the visitor. iPads keep the Mac page: there is no app for them.
+const phone = /iPhone|iPod/.test(navigator.userAgent) ? "iphone" : /Android/.test(navigator.userAgent) ? "android" : null;
+if (phone) {
+  const template = document.querySelector(`template[data-phone="${phone}"]`);
+  document.getElementById("actions").replaceChildren(template.content);
+  for (const word of document.querySelectorAll("[data-for]")) word.textContent = template.dataset[word.dataset.for];
+}
+
 const stage = document.getElementById("stage");
 const sentences = [...document.querySelectorAll("#said > span")].map((span) => span.textContent);
 const reveal = (id) => document.getElementById(id).classList.add("shown");

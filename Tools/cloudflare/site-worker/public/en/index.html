@@ -48,26 +48,47 @@
 <main>
   <div class="column">
     <img class="icon reveal" id="icon" src="/icon.webp" width="112" height="112" alt="">
-    <h1 class="sr">Soroka: dictation for&nbsp;Mac</h1>
+    <h1 class="sr">Soroka: dictation for&nbsp;<span data-for="name">Mac</span></h1>
     <!-- The greeting (the app's English DemoScript.welcome): read by crawlers and screen readers, dictated below. -->
-    <p class="sr" id="said"><span>Hi! This is Soroka, dictation that works on the&nbsp;fly.</span> <span>No account needed: recognition runs right on your&nbsp;Mac.</span> <span>No internet needed either, just download the&nbsp;models once.</span> <span>And you can speak any of&nbsp;75&nbsp;languages.</span></p>
+    <p class="sr" id="said"><span>Hi! This is Soroka, dictation that works on the&nbsp;fly.</span> <span>No account needed: recognition runs right on your&nbsp;<span data-for="device">Mac</span>.</span> <span>No internet needed either, just download the&nbsp;models once.</span> <span>And you can speak any of&nbsp;<span data-for="languages">75</span>&nbsp;languages.</span></p>
     <div class="stage" id="stage" data-revision="Sorok" aria-hidden="true">
       <div class="page-text"></div>
       <canvas class="fx"></canvas>
       <div class="bubble-text"></div>
     </div>
     <div class="actions reveal" id="actions">
-      <a class="download" href="/download">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m-4.5-4.5L10 13l4.5-4.5M4 17h12"/></svg>
-        Download for&nbsp;macOS
-      </a>
+      <div class="downloads">
+        <a class="download" href="/download">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m-4.5-4.5L10 13l4.5-4.5M4 17h12"/></svg>
+          Download for&nbsp;macOS
+        </a>
+        <div class="phones" role="group" aria-label="Soroka for phones">
+          <a class="phone" href="/ios" title="Beta for iOS">iOS <span class="beta" aria-hidden="true">β</span><span class="sr">beta</span></a>
+          <a class="phone" href="/android" title="Beta for Android">Android <span class="beta" aria-hidden="true">β</span><span class="sr">beta</span></a>
+        </div>
+      </div>
       <span class="meta"><span id="version" data-label="Version"></span><span>macOS&nbsp;15 or&nbsp;later, Apple&nbsp;silicon</span></span>
     </div>
+    <!-- On a phone (landing.js) its own app takes the Mac download's place; the data goes into the [data-for] words. -->
+    <template data-phone="iphone" data-name="iPhone" data-device="iPhone" data-languages="75" data-changelog=" on&nbsp;Mac">
+      <a class="download" href="/ios">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m-4.5-4.5L10 13l4.5-4.5M4 17h12"/></svg>
+        <span>Download for&nbsp;iPhone <span class="beta" aria-hidden="true">β</span><span class="sr">beta</span></span>
+      </a>
+      <span class="meta"><span>Beta on&nbsp;TestFlight, iOS&nbsp;18 or&nbsp;later</span><span>Also available for&nbsp;Mac</span></span>
+    </template>
+    <template data-phone="android" data-name="Android" data-device="phone" data-languages="34" data-changelog=" on&nbsp;Mac">
+      <a class="download" href="/android">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v10m-4.5-4.5L10 13l4.5-4.5M4 17h12"/></svg>
+        <span>Download for&nbsp;Android <span class="beta" aria-hidden="true">β</span><span class="sr">beta</span></span>
+      </a>
+      <span class="meta"><span>Beta, Android&nbsp;11 or&nbsp;later</span><span>Also available for&nbsp;Mac</span></span>
+    </template>
   </div>
 </main>
 <!-- The release notes from the feed, filled and shown by the Worker (src/index.js changelog). -->
 <section class="changelog reveal" id="changelog" aria-labelledby="changelog-title" hidden>
-  <h2 id="changelog-title">What’s new</h2>
+  <h2 id="changelog-title">What’s new<span data-for="changelog"></span></h2>
   <div id="releases"></div>
 </section>
 <nav class="corner">

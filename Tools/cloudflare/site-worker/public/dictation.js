@@ -898,7 +898,9 @@ export async function start(stage, script, revision) {
     page = new Page(pageLayer, width);
     for (const sentence of SCRIPT) {
       if (!page.empty && page.layout().room < NEW_LINE_BELOW) page.newLine();
-      page.append(sentence, page.layout(sentence).live.positions);
+      const layout = page.layout(sentence);
+      page.place(layout.committed, false); // their line re-centers around the words joining it
+      page.append(sentence, layout.live.positions);
     }
   }
 
